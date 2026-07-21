@@ -1,17 +1,8 @@
 import type { BuildState } from './build'
 import type { WorldObjectData } from './components'
-import type { ObjectDefinition, Vec2 } from './types'
+import type { EconomyBalance, ObjectDefinition, Vec2 } from './types'
 
-export interface EconomyBalance {
-  /** Household funds a new game starts with (Zimbos, Ƶ). */
-  startingFunds: number
-  /** Fraction of the purchase price an unused object resells for. */
-  resaleFactorNew: number
-  /** Condition lost each time a sim finishes using an object. */
-  wearPerUse: number
-  /** Condition never drops below this floor. */
-  minCondition: number
-}
+export type { EconomyBalance }
 
 /** Depreciated resale value: price × new-resale factor × condition. */
 export function resaleValue(price: number, condition: number, balance: EconomyBalance): number {

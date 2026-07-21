@@ -78,6 +78,27 @@ export interface InteractionDefinition {
   performSpot: 'stand' | 'on-object'
   /** What autonomy believes this restores (may exaggerate, like real ads). */
   advertised: Partial<Record<NeedId, number>>
+  /** Skill xp per minute while performing; negative values rot the skill. */
+  skillGain?: Record<string, number>
+  /** Hook into hardcoded systems (job hunting, paying bills). */
+  special?: 'find-job' | 'pay-bills'
+  /** Blocked unless the household service is active (and powered). */
+  requiresService?: 'power' | 'streaming'
+}
+
+export interface CareerLevelDef {
+  title: string
+  dailyPay: number
+}
+
+export interface CareerDef {
+  id: string
+  name: string
+  levels: CareerLevelDef[]
+  startHour: number
+  endHour: number
+  /** Days of the week that are workdays (0 = first day of the week). */
+  workDays: number[]
 }
 
 export type ObjectSlot = 'floor' | 'wall' | 'surface'
@@ -133,15 +154,35 @@ export interface AutonomyBalance {
   bossedWindowMinutes: number
 }
 
+export interface BillingBalance {
+  periodDays: number
+  utilitiesBase: number
+  utilitiesPerObject: number
+  streamingFee: number
+  /** Property tax rate applied to the estimated lot value. */
+  taxRate: number
+  /** Days after issue before utilities are cut. */
+  cutoffDays: number
+  /** Days after issue before the repo man collects. */
+  repoDays: number
+}
+
+export interface EconomyBalance {
+  /** Household funds a new game starts with (Zimbos, Ƶ). */
+  startingFunds: number
+  /** Fraction of the purchase price an unused object resells for. */
+  resaleFactorNew: number
+  /** Condition lost each time a sim finishes using an object. */
+  wearPerUse: number
+  /** Condition never drops below this floor. */
+  minCondition: number
+  billing: BillingBalance
+}
+
 export interface SimBalance {
   needs: NeedsBalance
   autonomy: AutonomyBalance
-  economy: {
-    startingFunds: number
-    resaleFactorNew: number
-    wearPerUse: number
-    minCondition: number
-  }
+  economy: EconomyBalance
   /** Walk speed in meters per sim-minute. */
   walkSpeed: number
   /** Length of the abandon transition when an action is cancelled. */
@@ -201,4 +242,11 @@ export interface SimWorldEvents {
     romanceDelta: number
   }
   memoryAdded: { sim: Entity; memory: MemoryEntry }
+  billIssued: { amount: number; day: number }
+  billsPaid: { amount: number }
+  utilitiesCut: Record<string, never>
+  repoMan: { defId: string; value: number }
+  careerAssigned: { sim: Entity; careerId: string }
+  paycheck: { sim: Entity; amount: number }
+  careerPromoted: { sim: Entity; careerId: string; level: number }
 }

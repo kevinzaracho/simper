@@ -10,6 +10,7 @@ import type { PlacementCheck } from './economy'
 import {
   ActionQueue,
   Autonomy,
+  Career,
   Identity,
   Memories,
   Moodlets,
@@ -17,13 +18,22 @@ import {
   Npc,
   NeedsC,
   Position,
+  Skills,
   WorldObject,
 } from './components'
-import type { ActionQueueData, IdentityData, NpcData, WorldObjectData } from './components'
+import type {
+  ActionQueueData,
+  CareerData,
+  IdentityData,
+  NpcData,
+  SkillsData,
+  WorldObjectData,
+} from './components'
 import { NEED_IDS } from './types'
 import type {
   ActionInstance,
   ActionSource,
+  CareerDef,
   InteractionDefinition,
   MemoryEntry,
   MoodletDefinition,
@@ -94,6 +104,10 @@ export interface SimWorldOptions {
   moodlets: MoodletDefinition[]
   /** Sim-to-sim interaction definitions (chat, joke…). */
   socials?: SocialInteractionDefinition[]
+  /** Rabbit-hole career tracks. */
+  careers?: CareerDef[]
+  /** Where working sims catch their ride (lot edge). */
+  carpoolSpot?: Vec2
   seed: number
   pathFinder?: PathFinder
   /** Construction state; a fresh empty grid when omitted. */
@@ -117,9 +131,20 @@ export class SimWorld {
   private readonly catalog = new Map<string, ObjectDefinition>()
   private readonly moodletDefs = new Map<string, MoodletDefinition>()
   private readonly socialDefs = new Map<string, SocialInteractionDefinition>()
+  private readonly careerDefs = new Map<string, CareerDef>()
   private readonly whileMoodletIds = new Set<string>()
   private readonly relationships = new Map<string, RelationshipData>()
+  private readonly carpoolSpot: Vec2
   private readonly minutesPerTick: number
+
+  /** Household billing: one bill at a time, consequences when it goes stale. */
+  readonly billing = {
+    pending: 0,
+    /** Day the current bill was issued (null = nothing due). */
+    issuedDay: null as number | null,
+    lastIssueDay: 0,
+    utilitiesCut: false,
+  }
 
   constructor(options: SimWorldOptions) {
     this.clock = new SimClock(options.calendar)
@@ -136,12 +161,16 @@ export class SimWorld {
     }
     for (const def of options.moodlets) this.moodletDefs.set(def.id, def)
     for (const def of options.socials ?? []) this.socialDefs.set(def.id, def)
+    for (const def of options.careers ?? []) this.careerDefs.set(def.id, def)
+    this.carpoolSpot = options.carpoolSpot ?? { x: 0.5, z: 12 }
 
     this.world.addSystem(createClockSystem(this.clock))
     this.world.addSystem({ name: 'needs-decay', update: () => this.tickNeedsDecay() })
     this.world.addSystem({ name: 'movement', update: () => this.tickMovement() })
     this.world.addSystem({ name: 'actions', update: () => this.tickActions() })
     this.world.addSystem({ name: 'npcs', update: () => this.tickNpcs() })
+    this.world.addSystem({ name: 'careers', update: () => this.tickCareers() })
+    this.world.addSystem({ name: 'billing', update: () => this.tickBilling() })
     this.world.addSystem({ name: 'moodlets', update: () => this.tickMoodlets() })
     this.world.addSystem({ name: 'autonomy', update: () => this.tickAutonomy() })
   }
@@ -158,6 +187,7 @@ export class SimWorld {
     this.world.addComponent(e, Moodlets, { active: [] })
     this.world.addComponent(e, Autonomy, { enabled: true, idleTicks: 0, playerCommandMinutes: [] })
     this.world.addComponent(e, Memories, { entries: [] })
+    this.world.addComponent(e, Skills, { xp: {} })
     return e
   }
 
@@ -171,11 +201,23 @@ export class SimWorld {
     return e
   }
 
-  listSims(): Array<{ entity: Entity; identity: IdentityData; isNpc: boolean; dormant: boolean }> {
+  listSims(): Array<{
+    entity: Entity
+    identity: IdentityData
+    isNpc: boolean
+    dormant: boolean
+    atWork: boolean
+  }> {
     const out = []
     for (const [entity, identity] of this.world.query(Identity)) {
       const npc = this.world.getComponent(entity, Npc)
-      out.push({ entity, identity, isNpc: npc !== undefined, dormant: npc?.dormant ?? false })
+      out.push({
+        entity,
+        identity,
+        isNpc: npc !== undefined,
+        dormant: npc?.dormant ?? false,
+        atWork: this.world.getComponent(entity, Career)?.atWork ?? false,
+      })
     }
     return out
   }
@@ -644,7 +686,9 @@ export class SimWorld {
 
   private tickNeedsDecay(): void {
     const decay = this.balance.needs.decayPerMinute
-    for (const [, needs] of this.world.query(NeedsC)) {
+    for (const [e, needs] of this.world.query(NeedsC)) {
+      // the rabbit-hole workplace covers basic needs
+      if (this.world.getComponent(e, Career)?.atWork) continue
       for (const need of NEED_IDS) {
         needs[need] = clamp01to100(needs[need] - decay[need] * this.minutesPerTick)
       }
@@ -781,6 +825,19 @@ export class SimWorld {
       this.bus.emit('actionFailed', { sim, action, reason: 'in-use' })
       return
     }
+    if (interaction.requiresService === 'power' && this.billing.utilitiesCut) {
+      queue.current = null
+      this.bus.emit('actionFailed', { sim, action, reason: 'no-power' })
+      return
+    }
+    if (
+      interaction.requiresService === 'streaming' &&
+      this.billing.utilitiesCut // streaming rides on the same overdue bill
+    ) {
+      queue.current = null
+      this.bus.emit('actionFailed', { sim, action, reason: 'no-service' })
+      return
+    }
     object.inUseBy = sim
     action.phase = 'performing'
     action.totalTicks = Math.max(1, Math.round(interaction.durationMinutes / this.minutesPerTick))
@@ -815,6 +872,14 @@ export class SimWorld {
         )
       }
     }
+    if (interaction.skillGain) {
+      const skills = this.world.getComponent(sim, Skills)
+      if (skills) {
+        for (const [skill, perMinute] of Object.entries(interaction.skillGain)) {
+          skills.xp[skill] = Math.max(0, (skills.xp[skill] ?? 0) + perMinute * this.minutesPerTick)
+        }
+      }
+    }
     action.remainingTicks--
     const fullNeed = interaction.completeWhenFull
     const critical = interaction.interruptWhenCritical?.some((need) => needs[need] < 3) ?? false
@@ -829,6 +894,11 @@ export class SimWorld {
       }
     }
     if (interaction.grantsMoodlet) this.addTimedMoodlet(sim, interaction.grantsMoodlet)
+    if (interaction.special === 'find-job') {
+      if (!this.world.getComponent(sim, Career)) this.assignCareer(sim)
+    } else if (interaction.special === 'pay-bills') {
+      this.payBills()
+    }
     // objects wear out with use → depreciation
     if (action.objectEntity !== null) {
       const object = this.world.getComponent(action.objectEntity, WorldObject)
@@ -863,6 +933,177 @@ export class SimWorld {
       if (pos) {
         pos.x = action.returnSpot.x
         pos.z = action.returnSpot.z
+      }
+    }
+  }
+
+  // ── Careers & billing ────────────────────────────────────────────────────
+
+  assignCareer(sim: Entity, careerId?: string): CareerDef | null {
+    const ids = [...this.careerDefs.keys()]
+    if (ids.length === 0) return null
+    const id = careerId ?? this.rng.pick(ids)
+    const def = this.careerDefs.get(id)
+    if (!def) return null
+    this.world.addComponent(sim, Career, {
+      careerId: id,
+      level: 0,
+      performance: 50,
+      atWork: false,
+      lastWorkedDay: 0,
+    })
+    this.remember(sim, 'career', `Got a job: ${def.levels[0]?.title ?? def.name}`)
+    this.bus.emit('careerAssigned', { sim, careerId: id })
+    return def
+  }
+
+  getCareer(sim: Entity): { def: CareerDef; data: CareerData } | null {
+    const data = this.world.getComponent(sim, Career)
+    const def = data && this.careerDefs.get(data.careerId)
+    return data && def ? { def, data } : null
+  }
+
+  getSkills(sim: Entity): SkillsData {
+    return this.world.getComponent(sim, Skills) ?? { xp: {} }
+  }
+
+  static skillLevel(xp: number): number {
+    return Math.min(10, Math.floor(xp / 100))
+  }
+
+  /** Estimated value of everything on the lot, for property tax. */
+  lotValue(): number {
+    let value = 0
+    for (const { def } of this.listObjects()) value += def.price
+    const snap = this.build.snapshot()
+    value += snap.walls.length * 15 + snap.tiles.length * 8
+    return value
+  }
+
+  payBills(): boolean {
+    if (this.billing.pending === 0) return true
+    if (this.funds < this.billing.pending) return false
+    this.funds -= this.billing.pending
+    const amount = this.billing.pending
+    this.billing.pending = 0
+    this.billing.issuedDay = null
+    this.billing.utilitiesCut = false
+    this.bus.emit('billsPaid', { amount })
+    return true
+  }
+
+  private tickBilling(): void {
+    const cfg = this.balance.economy.billing
+    const day = this.clock.day
+    // issue a new bill when the period elapses (only one outstanding at a time)
+    if (
+      this.billing.pending === 0 &&
+      day - this.billing.lastIssueDay >= cfg.periodDays &&
+      this.clock.hourOfDay >= 9
+    ) {
+      const objectCount = this.listObjects().length
+      const amount = Math.round(
+        cfg.utilitiesBase +
+          cfg.utilitiesPerObject * objectCount +
+          cfg.streamingFee +
+          cfg.taxRate * this.lotValue(),
+      )
+      this.billing.pending = amount
+      this.billing.issuedDay = day
+      this.billing.lastIssueDay = day
+      this.bus.emit('billIssued', { amount, day })
+      return
+    }
+    if (this.billing.pending > 0 && this.billing.issuedDay !== null) {
+      const overdueDays = day - this.billing.issuedDay
+      if (!this.billing.utilitiesCut && overdueDays >= cfg.cutoffDays) {
+        this.billing.utilitiesCut = true
+        this.bus.emit('utilitiesCut', {})
+      }
+      if (overdueDays >= cfg.repoDays) {
+        // the repo man takes the most valuable idle object
+        const candidates = this.listObjects()
+          .filter(({ data }) => data.inUseBy === null)
+          .sort((a, b) => b.def.price - a.def.price)
+        const victim = candidates[0]
+        if (victim) {
+          const value = Math.round(victim.def.price * 0.75)
+          this.world.destroyEntity(victim.entity)
+          this.billing.pending = Math.max(0, this.billing.pending - value)
+          this.bus.emit('repoMan', { defId: victim.def.id, value })
+          for (const { entity, identity } of this.listSims()) {
+            if (identity.isPlayer) this.addTimedMoodlet(entity, 'repo-man')
+          }
+          if (this.billing.pending === 0) {
+            this.billing.issuedDay = null
+            this.billing.utilitiesCut = false
+          }
+        } else {
+          // nothing to take — write the debt off
+          this.billing.pending = 0
+          this.billing.issuedDay = null
+          this.billing.utilitiesCut = false
+        }
+      }
+    }
+  }
+
+  private tickCareers(): void {
+    for (const [sim, career, pos, queue] of this.world.query(Career, Position, ActionQueue)) {
+      const def = this.careerDefs.get(career.careerId)
+      if (!def) continue
+      const level = def.levels[Math.min(career.level, def.levels.length - 1)]
+      if (!level) continue
+      const day = this.clock.day
+      const hour = this.clock.hourOfDay
+      const workday = def.workDays.includes((day - 1) % 7)
+
+      if (career.atWork) {
+        if (hour >= def.endHour || !workday) {
+          career.atWork = false
+          pos.x = this.carpoolSpot.x
+          pos.z = this.carpoolSpot.z
+          pos.y = 0
+          const mood = this.getMood(sim)
+          career.performance = Math.max(
+            0,
+            Math.min(100, career.performance + (mood >= 55 ? 3 : mood >= 30 ? 1 : -2)),
+          )
+          const pay = Math.round(level.dailyPay * (0.7 + career.performance / 200))
+          this.funds += pay
+          this.bus.emit('paycheck', { sim, amount: pay })
+          if (career.performance >= 85 && career.level + 1 < def.levels.length) {
+            career.level++
+            career.performance = 55
+            this.addTimedMoodlet(sim, 'promoted')
+            const title = def.levels[career.level]?.title ?? def.name
+            this.remember(sim, 'career', `Promoted: ${title}`)
+            this.bus.emit('careerPromoted', { sim, careerId: career.careerId, level: career.level })
+          }
+        }
+        continue
+      }
+
+      if (!workday || career.lastWorkedDay === day) continue
+      if (hour >= def.startHour && hour < def.endHour) {
+        if (hour >= def.startHour + 2) {
+          // slept through the shift
+          career.lastWorkedDay = day
+          career.performance = Math.max(0, career.performance - 10)
+          this.addTimedMoodlet(sim, 'missed-work')
+          this.remember(sim, 'career', 'Missed a shift')
+          continue
+        }
+        const dist = Math.hypot(this.carpoolSpot.x - pos.x, this.carpoolSpot.z - pos.z)
+        if (dist < 1.5) {
+          career.atWork = true
+          career.lastWorkedDay = day
+          queue.current = null
+          queue.queue.length = 0
+          this.world.removeComponent(sim, Movement)
+        } else if (!queue.current && queue.queue.length === 0) {
+          this.queueGoHere(sim, this.carpoolSpot, 'autonomy')
+        }
       }
     }
   }

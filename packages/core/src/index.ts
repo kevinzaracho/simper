@@ -12,6 +12,7 @@ export type { SimWorldOptions } from './sim/simWorld'
 export {
   ActionQueue,
   Autonomy,
+  Career,
   Identity,
   Memories,
   Moodlets,
@@ -19,17 +20,20 @@ export {
   NeedsC,
   Npc,
   Position,
+  Skills,
   WorldObject,
 } from './sim/components'
 export type {
   ActionQueueData,
   AutonomyData,
+  CareerData,
   IdentityData,
   MemoriesData,
   MoodletsData,
   MovementData,
   NpcData,
   PositionData,
+  SkillsData,
   WorldObjectData,
 } from './sim/components'
 export { NEED_IDS } from './sim/types'
@@ -69,6 +73,8 @@ export type {
   MoodletInstance,
   NeedId,
   Needs,
+  CareerDef,
+  CareerLevelDef,
   MemoryEntry,
   NeedsBalance,
   ObjectDefinition,

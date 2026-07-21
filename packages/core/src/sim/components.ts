@@ -72,3 +72,22 @@ export const Autonomy = defineComponent<AutonomyData>('Autonomy')
 export const WorldObject = defineComponent<WorldObjectData>('WorldObject')
 export const Npc = defineComponent<NpcData>('Npc')
 export const Memories = defineComponent<MemoriesData>('Memories')
+
+export interface SkillsData {
+  /** Raw xp per skill id; level = floor(xp / 100), capped at 10. */
+  xp: Record<string, number>
+}
+
+export interface CareerData {
+  careerId: string
+  level: number
+  /** 0..100; drives promotions and pay bonuses. */
+  performance: number
+  /** True while the sim is off at the rabbit-hole workplace. */
+  atWork: boolean
+  /** Day number of the last shift that was credited. */
+  lastWorkedDay: number
+}
+
+export const Skills = defineComponent<SkillsData>('Skills')
+export const Career = defineComponent<CareerData>('Career')
