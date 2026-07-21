@@ -1,6 +1,6 @@
 import { defineComponent } from '../ecs'
 import type { Entity } from '../ecs'
-import type { ActionInstance, MoodletInstance, Needs, PathPoint, Vec2 } from './types'
+import type { ActionInstance, MemoryEntry, MoodletInstance, Needs, PathPoint, Vec2 } from './types'
 
 export interface PositionData extends Vec2 {
   /** Walk height (floor level); follows nav path y. */
@@ -37,6 +37,21 @@ export interface AutonomyData {
   playerCommandMinutes: number[]
 }
 
+export interface NpcData {
+  /** Off-lot home anchor: the NPC regenerates needs while "at home". */
+  homeSpot: Vec2
+  /** Hour the NPC heads home for the night. */
+  sleepHour: number
+  /** Hour the NPC comes back out to live their life. */
+  wakeHour: number
+  /** True while parked at home regenerating (skips autonomy). */
+  dormant: boolean
+}
+
+export interface MemoriesData {
+  entries: MemoryEntry[]
+}
+
 export interface WorldObjectData {
   defId: string
   position: Vec2
@@ -55,3 +70,5 @@ export const ActionQueue = defineComponent<ActionQueueData>('ActionQueue')
 export const Moodlets = defineComponent<MoodletsData>('Moodlets')
 export const Autonomy = defineComponent<AutonomyData>('Autonomy')
 export const WorldObject = defineComponent<WorldObjectData>('WorldObject')
+export const Npc = defineComponent<NpcData>('Npc')
+export const Memories = defineComponent<MemoriesData>('Memories')

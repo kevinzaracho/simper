@@ -24,7 +24,36 @@ export interface PathPoint extends Vec2 {
 }
 
 /** Poses the renderer knows how to animate. */
-export type SimPose = 'idle' | 'walking' | 'standing-use' | 'sitting' | 'lying' | 'eating'
+export type SimPose = 'idle' | 'walking' | 'standing-use' | 'sitting' | 'lying' | 'eating' | 'talking'
+
+/** Sim-to-sim interactions (chat, joke, flirt…). */
+export interface SocialInteractionDefinition {
+  id: string
+  label: string
+  durationMinutes: number
+  /** Range of the friendship change on completion (rng-rolled). */
+  friendshipDelta: [number, number]
+  /** Range of the romance change; omit for platonic interactions. */
+  romanceDelta?: [number, number]
+  /** Social need restored per minute for both participants. */
+  socialPerMinute: number
+  /** Friendship required before this shows up (e.g. deep talk, flirt). */
+  minFriendship?: number
+}
+
+export interface RelationshipData {
+  friendship: number
+  romance: number
+  /** Total completed social interactions between the pair. */
+  interactions: number
+}
+
+export interface MemoryEntry {
+  day: number
+  timeLabel: string
+  kind: string
+  text: string
+}
 
 export interface InteractionDefinition {
   id: string
@@ -128,6 +157,8 @@ export interface ActionInstance {
   /** '__go_here' is the special ground-click move action. */
   interactionId: string
   objectEntity: Entity | null
+  /** Set for social interactions: the sim being talked to. */
+  targetSim?: Entity
   /** Only set for '__go_here'. */
   destination?: Vec2
   phase: ActionPhase
@@ -137,6 +168,8 @@ export interface ActionInstance {
   source: ActionSource
   /** Where the sim stood before an on-object interaction moved them. */
   returnSpot?: Vec2
+  /** Times a social action re-pathed after its target moved. */
+  repaths?: number
 }
 
 export interface MoodletInstance {
@@ -160,4 +193,12 @@ export interface SimWorldEvents {
   moodletAdded: { sim: Entity; defId: string }
   objectPurchased: { entity: Entity; defId: string; price: number }
   objectSold: { defId: string; refund: number }
+  socialPerformed: {
+    a: Entity
+    b: Entity
+    interactionId: string
+    friendshipDelta: number
+    romanceDelta: number
+  }
+  memoryAdded: { sim: Entity; memory: MemoryEntry }
 }

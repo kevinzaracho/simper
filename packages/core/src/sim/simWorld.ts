@@ -11,29 +11,35 @@ import {
   ActionQueue,
   Autonomy,
   Identity,
+  Memories,
   Moodlets,
   Movement,
+  Npc,
   NeedsC,
   Position,
   WorldObject,
 } from './components'
-import type { ActionQueueData, IdentityData, WorldObjectData } from './components'
+import type { ActionQueueData, IdentityData, NpcData, WorldObjectData } from './components'
 import { NEED_IDS } from './types'
 import type {
   ActionInstance,
   ActionSource,
   InteractionDefinition,
+  MemoryEntry,
   MoodletDefinition,
   Needs,
   ObjectDefinition,
   PathFinder,
+  RelationshipData,
   SimBalance,
   SimPose,
   SimWorldEvents,
+  SocialInteractionDefinition,
   Vec2,
 } from './types'
 
 export const GO_HERE = '__go_here'
+export const SOCIAL_PARTNER = '__social_partner'
 
 /** Rotate an object-local offset by quarter-turns around Y. */
 export function rotateOffset(offset: Vec2, quarterTurns: number): Vec2 {
@@ -49,6 +55,30 @@ export function rotateOffset(offset: Vec2, quarterTurns: number): Vec2 {
 
 const clamp01to100 = (v: number) => Math.max(0, Math.min(100, v))
 
+/** Trim a path so it stops `shortBy` meters before its end (conversation distance). */
+function stopShort<T extends Vec2 & { y?: number }>(path: T[], shortBy = 0.75): T[] {
+  const pts = [...path]
+  let remaining = shortBy
+  while (pts.length >= 2 && remaining > 0) {
+    const last = pts[pts.length - 1] as T
+    const prev = pts[pts.length - 2] as T
+    const segLen = Math.hypot(last.x - prev.x, last.z - prev.z)
+    if (segLen <= remaining) {
+      pts.pop()
+      remaining -= segLen
+    } else {
+      const t = (segLen - remaining) / segLen
+      pts[pts.length - 1] = {
+        ...last,
+        x: prev.x + (last.x - prev.x) * t,
+        z: prev.z + (last.z - prev.z) * t,
+      }
+      remaining = 0
+    }
+  }
+  return pts
+}
+
 /** Straight-line fallback used when no real pathfinder is provided. */
 const directPath: PathFinder = {
   findPath: (from, to) => [
@@ -62,6 +92,8 @@ export interface SimWorldOptions {
   balance: SimBalance
   catalog: ObjectDefinition[]
   moodlets: MoodletDefinition[]
+  /** Sim-to-sim interaction definitions (chat, joke…). */
+  socials?: SocialInteractionDefinition[]
   seed: number
   pathFinder?: PathFinder
   /** Construction state; a fresh empty grid when omitted. */
@@ -84,7 +116,9 @@ export class SimWorld {
   private readonly balance: SimBalance
   private readonly catalog = new Map<string, ObjectDefinition>()
   private readonly moodletDefs = new Map<string, MoodletDefinition>()
+  private readonly socialDefs = new Map<string, SocialInteractionDefinition>()
   private readonly whileMoodletIds = new Set<string>()
+  private readonly relationships = new Map<string, RelationshipData>()
   private readonly minutesPerTick: number
 
   constructor(options: SimWorldOptions) {
@@ -101,11 +135,13 @@ export class SimWorld {
       for (const i of def.interactions) if (i.whileMoodlet) this.whileMoodletIds.add(i.whileMoodlet)
     }
     for (const def of options.moodlets) this.moodletDefs.set(def.id, def)
+    for (const def of options.socials ?? []) this.socialDefs.set(def.id, def)
 
     this.world.addSystem(createClockSystem(this.clock))
     this.world.addSystem({ name: 'needs-decay', update: () => this.tickNeedsDecay() })
     this.world.addSystem({ name: 'movement', update: () => this.tickMovement() })
     this.world.addSystem({ name: 'actions', update: () => this.tickActions() })
+    this.world.addSystem({ name: 'npcs', update: () => this.tickNpcs() })
     this.world.addSystem({ name: 'moodlets', update: () => this.tickMoodlets() })
     this.world.addSystem({ name: 'autonomy', update: () => this.tickAutonomy() })
   }
@@ -121,7 +157,32 @@ export class SimWorld {
     this.world.addComponent(e, ActionQueue, { current: null, queue: [], nextActionId: 1 })
     this.world.addComponent(e, Moodlets, { active: [] })
     this.world.addComponent(e, Autonomy, { enabled: true, idleTicks: 0, playerCommandMinutes: [] })
+    this.world.addComponent(e, Memories, { entries: [] })
     return e
+  }
+
+  spawnNpc(
+    identity: Omit<IdentityData, 'isPlayer'>,
+    position: Vec2,
+    npc: Omit<NpcData, 'dormant'>,
+  ): Entity {
+    const e = this.spawnSim({ ...identity, isPlayer: false }, position)
+    this.world.addComponent(e, Npc, { ...npc, homeSpot: { ...npc.homeSpot }, dormant: false })
+    return e
+  }
+
+  listSims(): Array<{ entity: Entity; identity: IdentityData; isNpc: boolean; dormant: boolean }> {
+    const out = []
+    for (const [entity, identity] of this.world.query(Identity)) {
+      const npc = this.world.getComponent(entity, Npc)
+      out.push({ entity, identity, isNpc: npc !== undefined, dormant: npc?.dormant ?? false })
+    }
+    return out
+  }
+
+  simName(sim: Entity): string {
+    const id = this.world.getComponent(sim, Identity)
+    return id ? `${id.firstName} ${id.lastName}` : `sim ${sim}`
   }
 
   placeObject(defId: string, position: Vec2, rotation = 0): Entity {
@@ -229,7 +290,7 @@ export class SimWorld {
     return true
   }
 
-  queueGoHere(sim: Entity, destination: Vec2): boolean {
+  queueGoHere(sim: Entity, destination: Vec2, source: ActionSource = 'player'): boolean {
     const queue = this.world.getComponent(sim, ActionQueue)
     if (!queue || queue.queue.length >= this.balance.maxQueuedActions) return false
     queue.queue.push({
@@ -241,9 +302,9 @@ export class SimWorld {
       remainingTicks: 0,
       totalTicks: 0,
       cancelRequested: false,
-      source: 'player',
+      source,
     })
-    this.trackPlayerCommand(sim)
+    if (source === 'player') this.trackPlayerCommand(sim)
     return true
   }
 
@@ -267,7 +328,274 @@ export class SimWorld {
     if (auto) auto.enabled = enabled
   }
 
-  // ── UI queries ───────────────────────────────────────────────────────────
+  // ── Relationships & social ───────────────────────────────────────────────
+
+  private pairKey(a: Entity, b: Entity): string {
+    return a < b ? `${a}|${b}` : `${b}|${a}`
+  }
+
+  getRelationship(a: Entity, b: Entity): RelationshipData {
+    const key = this.pairKey(a, b)
+    let rel = this.relationships.get(key)
+    if (!rel) {
+      rel = { friendship: 0, romance: 0, interactions: 0 }
+      this.relationships.set(key, rel)
+    }
+    return rel
+  }
+
+  listRelationships(sim: Entity): Array<{ other: Entity; data: RelationshipData }> {
+    const out = []
+    for (const { entity } of this.listSims()) {
+      if (entity === sim) continue
+      const data = this.relationships.get(this.pairKey(sim, entity))
+      if (data) out.push({ other: entity, data })
+    }
+    return out
+  }
+
+  listSocials(sim: Entity, target: Entity): SocialInteractionDefinition[] {
+    const rel = this.getRelationship(sim, target)
+    return [...this.socialDefs.values()].filter(
+      (s) => rel.friendship >= (s.minFriendship ?? -100),
+    )
+  }
+
+  getMemories(sim: Entity): MemoryEntry[] {
+    return this.world.getComponent(sim, Memories)?.entries ?? []
+  }
+
+  private remember(sim: Entity, kind: string, text: string): void {
+    const memories = this.world.getComponent(sim, Memories)
+    if (!memories) return
+    const memory: MemoryEntry = {
+      day: this.clock.day,
+      timeLabel: this.clock.timeLabel,
+      kind,
+      text,
+    }
+    memories.entries.push(memory)
+    if (memories.entries.length > 24) memories.entries.shift()
+    this.bus.emit('memoryAdded', { sim, memory })
+  }
+
+  queueSocial(
+    sim: Entity,
+    target: Entity,
+    socialId: string,
+    source: ActionSource = 'player',
+  ): boolean {
+    const queue = this.world.getComponent(sim, ActionQueue)
+    if (!queue || !this.socialDefs.has(socialId)) return false
+    if (sim === target || !this.world.isAlive(target)) return false
+    if (queue.queue.length >= this.balance.maxQueuedActions) return false
+    queue.queue.push({
+      id: queue.nextActionId++,
+      interactionId: socialId,
+      objectEntity: null,
+      targetSim: target,
+      phase: 'moving',
+      remainingTicks: 0,
+      totalTicks: 0,
+      cancelRequested: false,
+      source,
+    })
+    if (source === 'player') this.trackPlayerCommand(sim)
+    return true
+  }
+
+  private startSocialAction(sim: Entity, queue: ActionQueueData, action: ActionInstance): void {
+    const pos = this.world.getComponent(sim, Position)
+    const target = action.targetSim
+    const targetPos = target !== undefined ? this.world.getComponent(target, Position) : undefined
+    if (!pos || target === undefined || !targetPos) {
+      this.bus.emit('actionFailed', { sim, action, reason: 'missing-target' })
+      return
+    }
+    const path = this.pathFinder.findPath(pos, targetPos)
+    if (!path) {
+      this.bus.emit('actionFailed', { sim, action, reason: 'no-path' })
+      return
+    }
+    this.world.addComponent(sim, Movement, { path: stopShort(path), nextIndex: 0 })
+    queue.current = action
+    this.bus.emit('actionStarted', { sim, action })
+  }
+
+  private tickSocialMoving(sim: Entity, queue: ActionQueueData, action: ActionInstance): void {
+    if (action.cancelRequested) {
+      this.world.removeComponent(sim, Movement)
+      this.toAbandoning(sim, queue, action)
+      return
+    }
+    if (this.world.hasComponent(sim, Movement)) return
+    const target = action.targetSim as Entity
+    const pos = this.world.getComponent(sim, Position)
+    const targetPos = this.world.getComponent(target, Position)
+    const social = this.socialDefs.get(action.interactionId)
+    if (!pos || !targetPos || !social || !this.world.isAlive(target)) {
+      queue.current = null
+      this.bus.emit('actionFailed', { sim, action, reason: 'missing-target' })
+      return
+    }
+    const dist = Math.hypot(targetPos.x - pos.x, targetPos.z - pos.z)
+    if (dist > 2.5) {
+      // target wandered off — chase a couple of times, then give up
+      action.repaths = (action.repaths ?? 0) + 1
+      if (action.repaths > 3) {
+        queue.current = null
+        this.bus.emit('actionFailed', { sim, action, reason: 'target-moved' })
+        return
+      }
+      const path = this.pathFinder.findPath(pos, targetPos)
+      if (!path) {
+        queue.current = null
+        this.bus.emit('actionFailed', { sim, action, reason: 'no-path' })
+        return
+      }
+      this.world.addComponent(sim, Movement, { path: stopShort(path), nextIndex: 0 })
+      return
+    }
+    // target must be free (idle, walking on their own, or already our partner)
+    const targetQueue = this.world.getComponent(target, ActionQueue)
+    if (!targetQueue) {
+      queue.current = null
+      this.bus.emit('actionFailed', { sim, action, reason: 'missing-target' })
+      return
+    }
+    if (targetQueue.current && targetQueue.current.phase === 'performing') {
+      queue.current = null
+      this.bus.emit('actionFailed', { sim, action, reason: 'busy' })
+      return
+    }
+    // interrupt their walk and pull them into the conversation
+    this.world.removeComponent(target, Movement)
+    targetQueue.current = {
+      id: targetQueue.nextActionId++,
+      interactionId: SOCIAL_PARTNER,
+      objectEntity: null,
+      targetSim: sim,
+      phase: 'performing',
+      remainingTicks: Math.max(1, Math.round(social.durationMinutes / this.minutesPerTick)),
+      totalTicks: Math.max(1, Math.round(social.durationMinutes / this.minutesPerTick)),
+      cancelRequested: false,
+      source: 'autonomy',
+    }
+    action.phase = 'performing'
+    action.totalTicks = Math.max(1, Math.round(social.durationMinutes / this.minutesPerTick))
+    action.remainingTicks = action.totalTicks
+    // face each other
+    pos.facing = Math.atan2(targetPos.x - pos.x, targetPos.z - pos.z)
+    targetPos.facing = Math.atan2(pos.x - targetPos.x, pos.z - targetPos.z)
+  }
+
+  private tickSocialPerforming(sim: Entity, queue: ActionQueueData, action: ActionInstance): void {
+    const target = action.targetSim as Entity
+    const social = this.socialDefs.get(action.interactionId)
+    const needs = this.world.getComponent(sim, NeedsC)
+    const targetNeeds = this.world.getComponent(target, NeedsC)
+    if (!social || !needs || !targetNeeds || !this.world.isAlive(target)) {
+      this.releasePartner(sim, target)
+      queue.current = null
+      return
+    }
+    if (action.cancelRequested) {
+      this.releasePartner(sim, target)
+      this.toAbandoning(sim, queue, action)
+      return
+    }
+    const gain = social.socialPerMinute * this.minutesPerTick
+    needs.social = clamp01to100(needs.social + gain)
+    targetNeeds.social = clamp01to100(targetNeeds.social + gain)
+    action.remainingTicks--
+    if (action.remainingTicks > 0) return
+
+    // roll the outcome
+    const rel = this.getRelationship(sim, target)
+    const before = rel.friendship
+    const friendshipDelta = this.rng.int(social.friendshipDelta[0], social.friendshipDelta[1])
+    const romanceDelta = social.romanceDelta
+      ? this.rng.int(social.romanceDelta[0], social.romanceDelta[1])
+      : 0
+    rel.friendship = Math.max(-100, Math.min(100, rel.friendship + friendshipDelta))
+    rel.romance = Math.max(0, Math.min(100, rel.romance + romanceDelta))
+    rel.interactions++
+
+    const simName = this.simName(sim)
+    const targetName = this.simName(target)
+    if (rel.interactions === 1) {
+      this.remember(sim, 'met', `Met ${targetName}`)
+      this.remember(target, 'met', `Met ${simName}`)
+    }
+    if (before < 50 && rel.friendship >= 50) {
+      this.remember(sim, 'friends', `Became good friends with ${targetName}`)
+      this.remember(target, 'friends', `Became good friends with ${simName}`)
+    }
+    if (friendshipDelta < 0) {
+      this.remember(sim, 'argument', `Argued with ${targetName}`)
+      this.remember(target, 'argument', `Argued with ${simName}`)
+    }
+    if (romanceDelta > 0) {
+      this.remember(sim, 'romance', `Shared a spark with ${targetName}`)
+      this.remember(target, 'romance', `Shared a spark with ${simName}`)
+    }
+
+    this.releasePartner(sim, target)
+    queue.current = null
+    this.bus.emit('socialPerformed', {
+      a: sim,
+      b: target,
+      interactionId: action.interactionId,
+      friendshipDelta,
+      romanceDelta,
+    })
+    this.bus.emit('actionCompleted', { sim, action })
+  }
+
+  private releasePartner(sim: Entity, target: Entity): void {
+    const targetQueue = this.world.getComponent(target, ActionQueue)
+    if (
+      targetQueue?.current?.interactionId === SOCIAL_PARTNER &&
+      targetQueue.current.targetSim === sim
+    ) {
+      targetQueue.current = null
+    }
+  }
+
+  // ── NPC daily life ───────────────────────────────────────────────────────
+
+  private tickNpcs(): void {
+    const hour = this.clock.hourOfDay
+    for (const [e, npc, pos, queue, needs] of this.world.query(
+      Npc,
+      Position,
+      ActionQueue,
+      NeedsC,
+    )) {
+      const night = npc.sleepHour > npc.wakeHour
+        ? hour >= npc.sleepHour || hour < npc.wakeHour
+        : hour >= npc.sleepHour && hour < npc.wakeHour
+      if (npc.dormant) {
+        // home is a rabbit hole: needs regenerate off-screen
+        for (const need of NEED_IDS) {
+          needs[need] = clamp01to100(needs[need] + 0.6 * this.minutesPerTick)
+        }
+        if (!night) npc.dormant = false
+        continue
+      }
+      if (night) {
+        const distHome = Math.hypot(npc.homeSpot.x - pos.x, npc.homeSpot.z - pos.z)
+        if (distHome < 1.5) {
+          npc.dormant = true
+          queue.current = null
+          queue.queue.length = 0
+          this.world.removeComponent(e, Movement)
+        } else if (!queue.current && queue.queue.length === 0) {
+          this.queueGoHere(e, npc.homeSpot, 'autonomy')
+        }
+      }
+    }
+  }
 
   getNeeds(sim: Entity): Needs | undefined {
     return this.world.getComponent(sim, NeedsC)
@@ -290,6 +618,7 @@ export class SimWorld {
     if (!current) return 'idle'
     if (current.phase === 'moving') return 'walking'
     if (current.phase === 'abandoning') return 'idle'
+    if (current.targetSim !== undefined) return 'talking'
     const interaction = this.interactionFor(current)
     return interaction?.pose ?? 'standing-use'
   }
@@ -303,6 +632,11 @@ export class SimWorld {
 
   labelFor(action: ActionInstance): string {
     if (action.interactionId === GO_HERE) return 'Go here'
+    if (action.interactionId === SOCIAL_PARTNER) return 'Chatting'
+    if (action.targetSim !== undefined) {
+      const social = this.socialDefs.get(action.interactionId)
+      if (social) return `${social.label} (${this.simName(action.targetSim)})`
+    }
     return this.interactionFor(action)?.label ?? action.interactionId
   }
 
@@ -353,6 +687,26 @@ export class SimWorld {
         continue
       }
       const action = queue.current
+      if (action.interactionId === SOCIAL_PARTNER) {
+        // passive side of a conversation, driven by the initiator; clear if orphaned
+        const initiator = action.targetSim
+        const initiatorQueue =
+          initiator !== undefined ? this.world.getComponent(initiator, ActionQueue) : undefined
+        if (
+          initiator === undefined ||
+          !this.world.isAlive(initiator) ||
+          initiatorQueue?.current?.targetSim !== sim
+        ) {
+          queue.current = null
+        }
+        continue
+      }
+      if (action.targetSim !== undefined) {
+        if (action.phase === 'moving') this.tickSocialMoving(sim, queue, action)
+        else if (action.phase === 'performing') this.tickSocialPerforming(sim, queue, action)
+        else this.tickAbandoningPhase(queue, action)
+        continue
+      }
       if (action.phase === 'moving') this.tickMovingPhase(sim, queue, action)
       else if (action.phase === 'performing') this.tickPerformingPhase(sim, queue, action)
       else this.tickAbandoningPhase(queue, action)
@@ -362,6 +716,10 @@ export class SimWorld {
   private startAction(sim: Entity, queue: ActionQueueData, action: ActionInstance): void {
     const pos = this.world.getComponent(sim, Position)
     if (!pos) return
+    if (action.targetSim !== undefined) {
+      this.startSocialAction(sim, queue, action)
+      return
+    }
     if (action.interactionId === GO_HERE) {
       const path = action.destination && this.pathFinder.findPath(pos, action.destination)
       if (!path) {
@@ -611,6 +969,30 @@ export class SimWorld {
           score -= distance * distanceCost
           if (score > (best?.score ?? -Infinity)) {
             best = { object: objectEntity, interactionId: interaction.id, score }
+          }
+        }
+      }
+      // socializing competes with objects: seek the nearest available sim
+      const socialUrgency = (100 - needs.social) / 100
+      if (this.socialDefs.size > 0 && socialUrgency > 0.2) {
+        let nearest: { entity: Entity; dist: number } | null = null
+        for (const { entity, dormant } of this.listSims()) {
+          if (entity === sim || dormant) continue
+          const otherPos = this.world.getComponent(entity, Position)
+          const otherQueue = this.world.getComponent(entity, ActionQueue)
+          if (!otherPos || otherQueue?.current?.phase === 'performing') continue
+          const dist = Math.hypot(otherPos.x - pos.x, otherPos.z - pos.z)
+          if (!nearest || dist < nearest.dist) nearest = { entity, dist }
+        }
+        if (nearest) {
+          const score = socialUrgency * socialUrgency * 45 - nearest.dist * distanceCost
+          if (score > (best?.score ?? -Infinity) && score >= minScore) {
+            const options = ['chat', 'tell-joke'].filter((id) => this.socialDefs.has(id))
+            if (options.length > 0) {
+              this.queueSocial(sim, nearest.entity, this.rng.pick(options), 'autonomy')
+              auto.idleTicks = 0
+              continue
+            }
           }
         }
       }

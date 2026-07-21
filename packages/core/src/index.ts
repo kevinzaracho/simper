@@ -7,15 +7,17 @@ export { SimClock, createClockSystem } from './clock'
 export type { CalendarConfig } from './clock'
 export { Rng } from './rng'
 export { EventBus } from './events'
-export { GO_HERE, SimWorld, rotateOffset } from './sim/simWorld'
+export { GO_HERE, SOCIAL_PARTNER, SimWorld, rotateOffset } from './sim/simWorld'
 export type { SimWorldOptions } from './sim/simWorld'
 export {
   ActionQueue,
   Autonomy,
   Identity,
+  Memories,
   Moodlets,
   Movement,
   NeedsC,
+  Npc,
   Position,
   WorldObject,
 } from './sim/components'
@@ -23,8 +25,10 @@ export type {
   ActionQueueData,
   AutonomyData,
   IdentityData,
+  MemoriesData,
   MoodletsData,
   MovementData,
+  NpcData,
   PositionData,
   WorldObjectData,
 } from './sim/components'
@@ -65,9 +69,12 @@ export type {
   MoodletInstance,
   NeedId,
   Needs,
+  MemoryEntry,
   NeedsBalance,
   ObjectDefinition,
   ObjectSlot,
+  RelationshipData,
+  SocialInteractionDefinition,
   PathFinder,
   PathPoint,
   SimBalance,
