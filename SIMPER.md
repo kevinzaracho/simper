@@ -159,12 +159,22 @@ screenshot verification reviewed, README/CHANGELOG updated, conventional commit(
     `shadows="percentage"` (PCF) because three r185 deprecated PCFSoftShadowMap.
     Versions: React 19.2, three 0.185, R3F 9.6, drei 10.7, Vite 8, Vitest 4, Playwright 1.61.
 
-### M1 — Engine Core
-- Fixed-timestep loop with pause/x1/x2/x3; in-game clock/calendar; seeded RNG service.
-- Free camera rig (orbit/pan/zoom, smooth), ortho toggle; day/night sun cycle + lighting pass
+### M1 — Engine Core ✅ DONE (2026-07-21)
+- [x] Fixed-timestep loop with pause/x1/x2/x3; in-game clock/calendar; seeded RNG service.
+- [x] Free camera rig (orbit/pan/zoom, smooth), ortho toggle; day/night sun cycle + lighting pass
   v1 (shadows, AO, fog, color grading); art palette tokens defined.
-- One test lot: terrain patch, procedural low-poly house shell, props via instancing.
-- ✅ AC: perf HUD shows 60fps; time controls verified in E2E; day/night visibly cycles.
+- [x] One test lot: terrain patch, procedural low-poly house shell, props via instancing.
+- [x] ✅ AC: perf HUD shows 60fps; time controls verified in E2E; day/night visibly cycles.
+  - Verified: E2E (6 tests) — pause freezes ticks, x3/x1 tick ratio ≈3, clock+calendar advance,
+    noon-vs-midnight screenshot luminance ratio >1.35, ortho toggle changes projection, and a
+    headed perf test (real GPU — headless SwiftShader says nothing) polls the fps HUD ≥55.
+    19 core unit tests cover loop/clock/rng. Screenshots m1-{morning,noon,dusk,night,ortho}
+    visually inspected; fixed a roof-gable-on-wrong-axis bug and instanced-canopy color bug
+    the screenshots exposed before closing.
+  - Decisions: time balance = 1 real second : 1 sim minute at x1 (Sims-like, day = 24 real min),
+    lives in content/calendar. Sun/lighting keyframed per hour (pure `computeSunState`, unit
+    tested). AO via N8AO + SMAA + subtle grading (@react-three/postprocessing). Speed scales
+    accumulated sim-time, never tick size; catch-up capped at 0.25s to avoid death spirals.
 
 ### M2 — The Simper Lives
 - Character: rigged low-poly humanoid, walk/idle/sit/sleep/eat animation set, name+surname
