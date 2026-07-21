@@ -1,3 +1,8 @@
 export { World, defineComponent } from './ecs'
 export type { Entity, ComponentType, System } from './ecs'
 export { SIM_DT, TICKS_PER_SECOND } from './time'
+export { FixedLoop } from './loop'
+export type { GameSpeed } from './loop'
+export { SimClock, createClockSystem } from './clock'
+export type { CalendarConfig } from './clock'
+export { Rng } from './rng'
