@@ -1,0 +1,134 @@
+import type { Entity } from '../ecs'
+
+export type NeedId = 'hunger' | 'energy' | 'hygiene' | 'bladder' | 'fun' | 'social'
+
+export const NEED_IDS: readonly NeedId[] = [
+  'hunger',
+  'energy',
+  'hygiene',
+  'bladder',
+  'fun',
+  'social',
+]
+
+export type Needs = Record<NeedId, number>
+
+export interface Vec2 {
+  x: number
+  z: number
+}
+
+/** Poses the renderer knows how to animate. */
+export type SimPose = 'idle' | 'walking' | 'standing-use' | 'sitting' | 'lying' | 'eating'
+
+export interface InteractionDefinition {
+  id: string
+  label: string
+  durationMinutes: number
+  /** Need deltas applied per sim-minute while performing. */
+  perMinute?: Partial<Record<NeedId, number>>
+  /** Need deltas applied once on successful completion. */
+  onComplete?: Partial<Record<NeedId, number>>
+  /** Complete early once this need is full. */
+  completeWhenFull?: NeedId
+  /** Abort early (still "completed") if any of these needs turns critical. */
+  interruptWhenCritical?: NeedId[]
+  /** Moodlet granted on successful completion. */
+  grantsMoodlet?: string
+  /** Moodlet active while performing (e.g. Comfy on a sofa). */
+  whileMoodlet?: string
+  pose: SimPose
+  /** Object-local spot the sim walks to (rotated with the object). */
+  standOffset: Vec2
+  /** Where the sim's body is while performing. */
+  performSpot: 'stand' | 'on-object'
+  /** What autonomy believes this restores (may exaggerate, like real ads). */
+  advertised: Partial<Record<NeedId, number>>
+}
+
+export interface ObjectDefinition {
+  id: string
+  name: string
+  price: number
+  category: string
+  footprint: { w: number; d: number }
+  interactions: InteractionDefinition[]
+}
+
+export interface MoodletDefinition {
+  id: string
+  label: string
+  /** Contribution to mood; positive or negative. */
+  weight: number
+  /** Lifetime for timed moodlets; conditional ones omit this. */
+  durationMinutes?: number
+}
+
+export interface NeedsBalance {
+  /** Decay per sim-minute for each need (positive numbers). */
+  decayPerMinute: Needs
+  /** Need level below which the matching distress moodlet activates. */
+  distressThresholds: Needs
+}
+
+export interface AutonomyBalance {
+  /** Idle sim-minutes before autonomy kicks in. */
+  graceMinutes: number
+  /** Minimum utility score required to bother acting. */
+  minScore: number
+  /** Score penalty per meter of distance. */
+  distanceCost: number
+  /** Player commands within the window that trigger the Bossed Around moodlet. */
+  bossedCommandCount: number
+  bossedWindowMinutes: number
+}
+
+export interface SimBalance {
+  needs: NeedsBalance
+  autonomy: AutonomyBalance
+  /** Walk speed in meters per sim-minute. */
+  walkSpeed: number
+  /** Length of the abandon transition when an action is cancelled. */
+  abandonMinutes: number
+  maxQueuedActions: number
+}
+
+export type ActionPhase = 'moving' | 'performing' | 'abandoning'
+export type ActionSource = 'player' | 'autonomy'
+
+export interface ActionInstance {
+  id: number
+  /** '__go_here' is the special ground-click move action. */
+  interactionId: string
+  objectEntity: Entity | null
+  /** Only set for '__go_here'. */
+  destination?: Vec2
+  phase: ActionPhase
+  remainingTicks: number
+  totalTicks: number
+  cancelRequested: boolean
+  source: ActionSource
+  /** Where the sim stood before an on-object interaction moved them. */
+  returnSpot?: Vec2
+}
+
+export interface MoodletInstance {
+  defId: string
+  weight: number
+  /** Remaining sim-minutes; conditional moodlets refresh every tick. */
+  remainingMinutes: number
+  conditional: boolean
+}
+
+/** Interface the nav package implements; core stays dependency-free. */
+export interface PathFinder {
+  findPath(from: Vec2, to: Vec2): Vec2[] | null
+}
+
+export interface SimWorldEvents {
+  actionStarted: { sim: Entity; action: ActionInstance }
+  actionCompleted: { sim: Entity; action: ActionInstance }
+  actionCancelled: { sim: Entity; action: ActionInstance }
+  actionFailed: { sim: Entity; action: ActionInstance; reason: string }
+  moodletAdded: { sim: Entity; defId: string }
+}

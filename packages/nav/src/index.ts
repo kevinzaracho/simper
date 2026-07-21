@@ -1,3 +1,6 @@
+export { LotNavMesh, initNav } from './lotNavMesh'
+export type { NavBox, NavWorldDesc } from './lotNavMesh'
+
 export interface GridPoint {
   x: number
   y: number

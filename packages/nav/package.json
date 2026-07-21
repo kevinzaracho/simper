@@ -15,5 +15,10 @@
   "devDependencies": {
     "typescript": "^5.9.3",
     "vitest": "^4.1.10"
+  },
+  "dependencies": {
+    "@recast-navigation/core": "^0.43.1",
+    "@recast-navigation/generators": "^0.43.1",
+    "@simper/core": "workspace:*"
   }
 }

@@ -13,7 +13,9 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@simper/core": "workspace:*"
+    "@simper/core": "workspace:*",
+    "@simper/content": "workspace:*",
+    "@simper/nav": "workspace:*"
   },
   "devDependencies": {
     "typescript": "^5.9.3",

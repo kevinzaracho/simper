@@ -1,0 +1,53 @@
+import { defineComponent } from '../ecs'
+import type { Entity } from '../ecs'
+import type { ActionInstance, MoodletInstance, Needs, Vec2 } from './types'
+
+export interface PositionData extends Vec2 {
+  /** Radians around Y. */
+  facing: number
+}
+
+export interface MovementData {
+  path: Vec2[]
+  nextIndex: number
+}
+
+export interface IdentityData {
+  firstName: string
+  lastName: string
+  isPlayer: boolean
+}
+
+export interface ActionQueueData {
+  current: ActionInstance | null
+  queue: ActionInstance[]
+  nextActionId: number
+}
+
+export interface MoodletsData {
+  active: MoodletInstance[]
+}
+
+export interface AutonomyData {
+  enabled: boolean
+  idleTicks: number
+  /** Clock minutes at which the player issued commands (bossed-around tracking). */
+  playerCommandMinutes: number[]
+}
+
+export interface WorldObjectData {
+  defId: string
+  position: Vec2
+  /** Quarter-turns around Y: 0..3. */
+  rotation: number
+  inUseBy: Entity | null
+}
+
+export const Position = defineComponent<PositionData>('Position')
+export const Movement = defineComponent<MovementData>('Movement')
+export const Identity = defineComponent<IdentityData>('Identity')
+export const NeedsC = defineComponent<Needs>('Needs')
+export const ActionQueue = defineComponent<ActionQueueData>('ActionQueue')
+export const Moodlets = defineComponent<MoodletsData>('Moodlets')
+export const Autonomy = defineComponent<AutonomyData>('Autonomy')
+export const WorldObject = defineComponent<WorldObjectData>('WorldObject')

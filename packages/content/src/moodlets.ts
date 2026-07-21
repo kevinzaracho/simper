@@ -1,0 +1,20 @@
+import type { MoodletDefinition } from '@simper/core'
+
+/**
+ * Moodlet catalog. `low-<need>` ids are conditional distress moodlets managed
+ * by the moodlet system; ids without duration are "while" moodlets active only
+ * during an interaction; the rest are timed buffs/debuffs.
+ */
+export const MOODLETS: MoodletDefinition[] = [
+  { id: 'low-hunger', label: 'Starving', weight: -15 },
+  { id: 'low-energy', label: 'Exhausted', weight: -12 },
+  { id: 'low-hygiene', label: 'Stinky', weight: -10 },
+  { id: 'low-bladder', label: 'Bursting', weight: -12 },
+  { id: 'low-fun', label: 'Bored', weight: -8 },
+  { id: 'low-social', label: 'Lonely', weight: -8 },
+  { id: 'comfy', label: 'Comfy', weight: 5 },
+  { id: 'well-rested', label: 'Well Rested', weight: 10, durationMinutes: 240 },
+  { id: 'full-belly', label: 'Full Belly', weight: 10, durationMinutes: 180 },
+  { id: 'squeaky-clean', label: 'Squeaky Clean', weight: 8, durationMinutes: 180 },
+  { id: 'bossed-around', label: 'Bossed Around', weight: -8, durationMinutes: 45 },
+]

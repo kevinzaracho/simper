@@ -6,3 +6,44 @@ export type { GameSpeed } from './loop'
 export { SimClock, createClockSystem } from './clock'
 export type { CalendarConfig } from './clock'
 export { Rng } from './rng'
+export { EventBus } from './events'
+export { GO_HERE, SimWorld, rotateOffset } from './sim/simWorld'
+export type { SimWorldOptions } from './sim/simWorld'
+export {
+  ActionQueue,
+  Autonomy,
+  Identity,
+  Moodlets,
+  Movement,
+  NeedsC,
+  Position,
+  WorldObject,
+} from './sim/components'
+export type {
+  ActionQueueData,
+  AutonomyData,
+  IdentityData,
+  MoodletsData,
+  MovementData,
+  PositionData,
+  WorldObjectData,
+} from './sim/components'
+export { NEED_IDS } from './sim/types'
+export type {
+  ActionInstance,
+  ActionPhase,
+  ActionSource,
+  AutonomyBalance,
+  InteractionDefinition,
+  MoodletDefinition,
+  MoodletInstance,
+  NeedId,
+  Needs,
+  NeedsBalance,
+  ObjectDefinition,
+  PathFinder,
+  SimBalance,
+  SimPose,
+  SimWorldEvents,
+  Vec2,
+} from './sim/types'
