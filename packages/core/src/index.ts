@@ -29,6 +29,24 @@ export type {
   WorldObjectData,
 } from './sim/components'
 export { NEED_IDS } from './sim/types'
+export {
+  BuildState,
+  LEVEL_HEIGHT,
+  MAX_FLOOR,
+  STAIR_RUN,
+  edgeKey,
+  stairLanding,
+  stairTiles,
+  tileKey,
+} from './sim/build'
+export type {
+  BuildSnapshot,
+  EdgeDir,
+  StairData,
+  WallData,
+  WallEdge,
+  WallOpening,
+} from './sim/build'
 export type {
   ActionInstance,
   ActionPhase,
@@ -42,6 +60,7 @@ export type {
   NeedsBalance,
   ObjectDefinition,
   PathFinder,
+  PathPoint,
   SimBalance,
   SimPose,
   SimWorldEvents,

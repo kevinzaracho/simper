@@ -1,14 +1,16 @@
 import { defineComponent } from '../ecs'
 import type { Entity } from '../ecs'
-import type { ActionInstance, MoodletInstance, Needs, Vec2 } from './types'
+import type { ActionInstance, MoodletInstance, Needs, PathPoint, Vec2 } from './types'
 
 export interface PositionData extends Vec2 {
+  /** Walk height (floor level); follows nav path y. */
+  y: number
   /** Radians around Y. */
   facing: number
 }
 
 export interface MovementData {
-  path: Vec2[]
+  path: PathPoint[]
   nextIndex: number
 }
 

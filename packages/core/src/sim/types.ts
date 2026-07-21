@@ -18,6 +18,11 @@ export interface Vec2 {
   z: number
 }
 
+/** A nav waypoint; y carries the walk height for multi-floor paths. */
+export interface PathPoint extends Vec2 {
+  y?: number
+}
+
 /** Poses the renderer knows how to animate. */
 export type SimPose = 'idle' | 'walking' | 'standing-use' | 'sitting' | 'lying' | 'eating'
 
@@ -122,7 +127,7 @@ export interface MoodletInstance {
 
 /** Interface the nav package implements; core stays dependency-free. */
 export interface PathFinder {
-  findPath(from: Vec2, to: Vec2): Vec2[] | null
+  findPath(from: PathPoint, to: PathPoint): PathPoint[] | null
 }
 
 export interface SimWorldEvents {

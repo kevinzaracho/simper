@@ -101,7 +101,7 @@ export class SimWorld {
   spawnSim(identity: IdentityData, position: Vec2): Entity {
     const e = this.world.createEntity()
     this.world.addComponent(e, Identity, { ...identity })
-    this.world.addComponent(e, Position, { ...position, facing: 0 })
+    this.world.addComponent(e, Position, { ...position, y: 0, facing: 0 })
     const needs = Object.fromEntries(NEED_IDS.map((n) => [n, 80])) as Needs
     this.world.addComponent(e, NeedsC, needs)
     this.world.addComponent(e, ActionQueue, { current: null, queue: [], nextActionId: 1 })
@@ -257,11 +257,13 @@ export class SimWorld {
         if (dist <= remaining) {
           pos.x = target.x
           pos.z = target.z
+          if (target.y !== undefined) pos.y = target.y
           movement.nextIndex++
           remaining -= dist
         } else {
           pos.x += (dx / dist) * remaining
           pos.z += (dz / dist) * remaining
+          if (target.y !== undefined) pos.y += ((target.y - pos.y) / dist) * remaining
           pos.facing = Math.atan2(dx, dz)
           remaining = 0
         }
