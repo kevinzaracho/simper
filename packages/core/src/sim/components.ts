@@ -43,6 +43,8 @@ export interface WorldObjectData {
   /** Quarter-turns around Y: 0..3. */
   rotation: number
   inUseBy: Entity | null
+  /** 1 = new; wears with use, drives resale value. */
+  condition: number
 }
 
 export const Position = defineComponent<PositionData>('Position')

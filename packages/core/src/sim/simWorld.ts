@@ -4,6 +4,9 @@ import { World } from '../ecs'
 import type { Entity } from '../ecs'
 import { EventBus } from '../events'
 import { Rng } from '../rng'
+import { BuildState } from './build'
+import { applyWear, resaleValue, validatePlacement } from './economy'
+import type { PlacementCheck } from './economy'
 import {
   ActionQueue,
   Autonomy,
@@ -61,6 +64,10 @@ export interface SimWorldOptions {
   moodlets: MoodletDefinition[]
   seed: number
   pathFinder?: PathFinder
+  /** Construction state; a fresh empty grid when omitted. */
+  build?: BuildState
+  /** Nav ground half-extent, used for placement bounds. */
+  halfExtent?: number
 }
 
 export class SimWorld {
@@ -68,7 +75,11 @@ export class SimWorld {
   readonly clock: SimClock
   readonly rng: Rng
   readonly bus = new EventBus<SimWorldEvents>()
+  readonly build: BuildState
   pathFinder: PathFinder
+  /** Household funds in Zimbos (Ƶ). */
+  funds: number
+  private readonly halfExtent: number
 
   private readonly balance: SimBalance
   private readonly catalog = new Map<string, ObjectDefinition>()
@@ -82,6 +93,9 @@ export class SimWorld {
     this.balance = options.balance
     this.minutesPerTick = options.calendar.simMinutesPerTick
     this.pathFinder = options.pathFinder ?? directPath
+    this.build = options.build ?? new BuildState()
+    this.funds = options.balance.economy.startingFunds
+    this.halfExtent = options.halfExtent ?? 30
     for (const def of options.catalog) {
       this.catalog.set(def.id, def)
       for (const i of def.interactions) if (i.whileMoodlet) this.whileMoodletIds.add(i.whileMoodlet)
@@ -119,12 +133,71 @@ export class SimWorld {
       position: { ...position },
       rotation,
       inUseBy: null,
+      condition: 1,
     })
     return e
   }
 
   getDefinition(defId: string): ObjectDefinition | undefined {
     return this.catalog.get(defId)
+  }
+
+  listCatalog(): ObjectDefinition[] {
+    return [...this.catalog.values()]
+  }
+
+  listObjects(): Array<{ entity: Entity; def: ObjectDefinition; data: WorldObjectData }> {
+    const out: Array<{ entity: Entity; def: ObjectDefinition; data: WorldObjectData }> = []
+    for (const [entity, data] of this.world.query(WorldObject)) {
+      const def = this.catalog.get(data.defId)
+      if (def) out.push({ entity, def, data })
+    }
+    return out
+  }
+
+  // ── Buy mode ─────────────────────────────────────────────────────────────
+
+  checkPlacement(defId: string, position: Vec2, rotation: number): PlacementCheck {
+    const def = this.catalog.get(defId)
+    if (!def) return { ok: false, reason: 'out-of-bounds' }
+    return validatePlacement(def, position, rotation, this.build, this.listObjects(), this.halfExtent)
+  }
+
+  buyObject(
+    defId: string,
+    position: Vec2,
+    rotation = 0,
+  ): { ok: boolean; reason?: string | undefined; entity?: Entity } {
+    const def = this.catalog.get(defId)
+    if (!def) return { ok: false, reason: 'unknown-object' }
+    if (this.funds < def.price) return { ok: false, reason: 'insufficient-funds' }
+    const check = this.checkPlacement(defId, position, rotation)
+    if (!check.ok) return { ok: false, reason: check.reason }
+    const entity = this.placeObject(defId, position, rotation)
+    this.funds -= def.price
+    this.bus.emit('objectPurchased', { entity, defId, price: def.price })
+    return { ok: true, entity }
+  }
+
+  /** Depreciated resale value of a placed object. */
+  resaleFor(entity: Entity): number {
+    const data = this.world.getComponent(entity, WorldObject)
+    const def = data && this.catalog.get(data.defId)
+    if (!data || !def) return 0
+    return resaleValue(def.price, data.condition, {
+      ...this.balance.economy,
+    })
+  }
+
+  sellObject(entity: Entity): { ok: boolean; refund: number } {
+    const data = this.world.getComponent(entity, WorldObject)
+    const def = data && this.catalog.get(data.defId)
+    if (!data || !def || data.inUseBy !== null) return { ok: false, refund: 0 }
+    const refund = this.resaleFor(entity)
+    this.funds += refund
+    this.world.destroyEntity(entity)
+    this.bus.emit('objectSold', { defId: def.id, refund })
+    return { ok: true, refund }
   }
 
   // ── Commands ─────────────────────────────────────────────────────────────
@@ -398,6 +471,11 @@ export class SimWorld {
       }
     }
     if (interaction.grantsMoodlet) this.addTimedMoodlet(sim, interaction.grantsMoodlet)
+    // objects wear out with use → depreciation
+    if (action.objectEntity !== null) {
+      const object = this.world.getComponent(action.objectEntity, WorldObject)
+      if (object) object.condition = applyWear(object.condition, this.balance.economy)
+    }
     this.releaseObject(sim, action)
     queue.current = null
     this.bus.emit('actionCompleted', { sim, action })

@@ -30,6 +30,14 @@ export type {
 } from './sim/components'
 export { NEED_IDS } from './sim/types'
 export {
+  applyWear,
+  footprintRect,
+  nearestEdge,
+  resaleValue,
+  validatePlacement,
+} from './sim/economy'
+export type { EconomyBalance, PlacementCheck } from './sim/economy'
+export {
   BuildState,
   LEVEL_HEIGHT,
   MAX_FLOOR,
@@ -59,6 +67,7 @@ export type {
   Needs,
   NeedsBalance,
   ObjectDefinition,
+  ObjectSlot,
   PathFinder,
   PathPoint,
   SimBalance,

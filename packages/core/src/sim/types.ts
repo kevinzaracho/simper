@@ -51,6 +51,8 @@ export interface InteractionDefinition {
   advertised: Partial<Record<NeedId, number>>
 }
 
+export type ObjectSlot = 'floor' | 'wall' | 'surface'
+
 export interface ObjectDefinition {
   id: string
   name: string
@@ -58,6 +60,20 @@ export interface ObjectDefinition {
   category: string
   footprint: { w: number; d: number }
   interactions: InteractionDefinition[]
+  /** Where it can be placed. Default 'floor'. */
+  slot?: ObjectSlot
+  /** Counters/tables that host surface items. */
+  providesSurface?: boolean
+  /** Top height of a surface provider — hosted items render at this y. */
+  surfaceHeight?: number
+  /** Rugs etc: sims walk over it, placement ignores collisions with it. */
+  walkable?: boolean
+  /** Renderer mesh key; defaults to the def id (variants share the base mesh). */
+  meshId?: string
+  /** Accent color override for palette-swap variants. */
+  tint?: string
+  /** 1 = budget, 2 = standard, 3 = deluxe. Default 2. */
+  qualityTier?: number
 }
 
 export interface MoodletDefinition {
@@ -91,6 +107,12 @@ export interface AutonomyBalance {
 export interface SimBalance {
   needs: NeedsBalance
   autonomy: AutonomyBalance
+  economy: {
+    startingFunds: number
+    resaleFactorNew: number
+    wearPerUse: number
+    minCondition: number
+  }
   /** Walk speed in meters per sim-minute. */
   walkSpeed: number
   /** Length of the abandon transition when an action is cancelled. */
@@ -136,4 +158,6 @@ export interface SimWorldEvents {
   actionCancelled: { sim: Entity; action: ActionInstance }
   actionFailed: { sim: Entity; action: ActionInstance; reason: string }
   moodletAdded: { sim: Entity; defId: string }
+  objectPurchased: { entity: Entity; defId: string; price: number }
+  objectSold: { defId: string; refund: number }
 }

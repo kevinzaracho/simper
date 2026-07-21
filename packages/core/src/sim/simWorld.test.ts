@@ -29,6 +29,7 @@ const balance: SimBalance = {
     bossedCommandCount: 3,
     bossedWindowMinutes: 20,
   },
+  economy: { startingFunds: 1000, resaleFactorNew: 0.75, wearPerUse: 0.004, minCondition: 0.3 },
   walkSpeed: 10,
   abandonMinutes: 0.8,
   maxQueuedActions: 6,
