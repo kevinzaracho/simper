@@ -1,5 +1,5 @@
 /** Minimal typed pub/sub used for cross-cutting simulation events. */
-export class EventBus<Events extends Record<string, unknown>> {
+export class EventBus<Events> {
   private readonly handlers = new Map<keyof Events, Set<(payload: never) => void>>()
 
   on<K extends keyof Events>(event: K, handler: (payload: Events[K]) => void): () => void {

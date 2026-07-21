@@ -76,6 +76,12 @@ export class World {
   query<A>(a: ComponentType<A>): [Entity, A][]
   query<A, B>(a: ComponentType<A>, b: ComponentType<B>): [Entity, A, B][]
   query<A, B, C>(a: ComponentType<A>, b: ComponentType<B>, c: ComponentType<C>): [Entity, A, B, C][]
+  query<A, B, C, D>(
+    a: ComponentType<A>,
+    b: ComponentType<B>,
+    c: ComponentType<C>,
+    d: ComponentType<D>,
+  ): [Entity, A, B, C, D][]
   query(...types: ComponentType<unknown>[]): [Entity, ...unknown[]][] {
     const first = types[0]
     if (!first) return []
