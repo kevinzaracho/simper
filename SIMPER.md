@@ -145,11 +145,19 @@ Rules:
 Each milestone ends with: `pnpm check` green, Playwright E2E for the new features green,
 screenshot verification reviewed, README/CHANGELOG updated, conventional commit(s).
 
-### M0 — Bootstrap
-- Monorepo scaffolded per layout above; CI script; strict TS; empty ECS ticking headless.
-- R3F canvas rendering a lit ground plane at 60fps; Zustand bridge proven with a debug HUD.
-- Playwright can boot the app, click, and capture a screenshot into `tools/screenshots/out`.
-- ✅ AC: fresh clone → `pnpm i && pnpm dev` works; `pnpm check` green; screenshot script runs.
+### M0 — Bootstrap ✅ DONE (2026-07-21)
+- [x] Monorepo scaffolded per layout above; CI script; strict TS; empty ECS ticking headless.
+- [x] R3F canvas rendering a lit ground plane at 60fps; Zustand bridge proven with a debug HUD.
+- [x] Playwright can boot the app, click, and capture a screenshot into `tools/screenshots/out`.
+- [x] ✅ AC: fresh clone → `pnpm i && pnpm dev` works; `pnpm check` green; screenshot script runs.
+  - Verified: `pnpm check` = 20 turbo tasks + eslint, all green. E2E smoke (boot, canvas
+    visible, tick counter increases, HUD click reveals ECS entity count, screenshot) passed.
+    `pnpm screenshot` captured `m0-bootstrap.png`; visually inspected — pastel palette,
+    soft PCF shadows, HUD legible.
+  - Decisions: TypeScript pinned to 5.x (typescript-eslint rejects TS 7.0 for now).
+    R3F v9 needs a fiber import in `renderer` for its JSX augmentation to load.
+    `shadows="percentage"` (PCF) because three r185 deprecated PCFSoftShadowMap.
+    Versions: React 19.2, three 0.185, R3F 9.6, drei 10.7, Vite 8, Vitest 4, Playwright 1.61.
 
 ### M1 — Engine Core
 - Fixed-timestep loop with pause/x1/x2/x3; in-game clock/calendar; seeded RNG service.
