@@ -1,5 +1,5 @@
 import { useFrame } from '@react-three/fiber'
-import { Moodlets, NEED_IDS, WorldObject } from '@simper/core'
+import { Moodlets, NEED_IDS } from '@simper/core'
 import type { Entity } from '@simper/core'
 import type { MoodletInfo, QueueChip } from '@simper/ui'
 import { useRef } from 'react'
@@ -42,10 +42,31 @@ export function SimDriver() {
       lastBuildVersion.current = runtime.build.version
       useGameStore.setState({ buildSnapshot: runtime.build.snapshot() })
     }
-    const objectsInUse: Record<number, boolean> = {}
-    for (const [entity, object] of simWorld.world.query(WorldObject)) {
-      objectsInUse[entity] = object.inUseBy !== null
-    }
+
+    const objects = simWorld.listObjects()
+    const hosts = objects.filter(({ def }) => def.providesSurface)
+    const placedObjects = objects.map(({ entity, def, data }) => {
+      let y = 0
+      if (def.slot === 'surface') {
+        const host = hosts.find(
+          (h) =>
+            Math.abs(h.data.position.x - data.position.x) < 0.8 &&
+            Math.abs(h.data.position.z - data.position.z) < 0.8,
+        )
+        y = host?.def.surfaceHeight ?? 0.75
+      }
+      return {
+        entity,
+        defId: def.id,
+        meshId: def.meshId ?? def.id,
+        tint: def.tint,
+        x: data.position.x,
+        y,
+        z: data.position.z,
+        rotation: data.rotation,
+        inUse: data.inUseBy !== null,
+      }
+    })
 
     const base = {
       ticks: simWorld.world.tickCount,
@@ -54,7 +75,8 @@ export function SimDriver() {
       season: simWorld.clock.season,
       hourOfDay: simWorld.clock.hourOfDay,
       fps: Math.round(fpsEma.current),
-      objectsInUse,
+      placedObjects,
+      funds: simWorld.funds,
     }
 
     if (player === null) {

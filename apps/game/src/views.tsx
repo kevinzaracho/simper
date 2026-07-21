@@ -42,19 +42,24 @@ export function CharacterView() {
   )
 }
 
-/** All placed lot objects; click opens the interaction menu. */
+/** All placed objects (live from the ECS); click opens interaction or sell menus. */
 export function ObjectsView() {
-  const objectsInUse = useGameStore((s) => s.objectsInUse)
+  const placedObjects = useGameStore((s) => s.placedObjects)
   const openMenu = useGameStore((s) => s.openMenu)
+  const openSellMenu = useGameStore((s) => s.openSellMenu)
   const created = useGameStore((s) => s.created)
-
   const buildMode = useGameStore((s) => s.buildMode)
+  const buyMode = useGameStore((s) => s.buyMode)
 
   const handleClick = (entity: number, defId: string) => (e: ThreeEvent<MouseEvent>) => {
     e.stopPropagation()
     if (!created || buildMode || e.delta > 5) return
+    if (buyMode) {
+      openSellMenu(entity, e.nativeEvent.clientX, e.nativeEvent.clientY)
+      return
+    }
     const def = rt().simWorld.getDefinition(defId)
-    if (!def) return
+    if (!def || def.interactions.length === 0) return
     openMenu({
       objectEntity: entity,
       title: def.name,
@@ -66,16 +71,59 @@ export function ObjectsView() {
 
   return (
     <>
-      {rt().objects.map(({ entity, placement }) => (
+      {placedObjects.map((obj) => (
         <group
-          key={entity}
-          position={[placement.x, 0.1, placement.z]}
-          rotation-y={(placement.rotation * Math.PI) / 2}
-          onClick={handleClick(entity, placement.defId)}
+          key={obj.entity}
+          position={[obj.x, 0.1 + obj.y, obj.z]}
+          rotation-y={(obj.rotation * Math.PI) / 2}
+          onClick={handleClick(obj.entity, obj.defId)}
         >
-          <ObjectMesh defId={placement.defId} inUse={objectsInUse[entity] ?? false} />
+          <ObjectMesh defId={obj.meshId} tint={obj.tint} inUse={obj.inUse} />
         </group>
       ))}
+    </>
+  )
+}
+
+/** Buy-mode ghost: follows the pointer, green/red validity ring, click places. */
+export function BuyController() {
+  const selectedBuyItem = useGameStore((s) => s.selectedBuyItem)
+  const buyGhost = useGameStore((s) => s.buyGhost)
+  const moveBuyGhost = useGameStore((s) => s.moveBuyGhost)
+  const placeBuy = useGameStore((s) => s.placeBuy)
+  const def = selectedBuyItem ? rt().simWorld.getDefinition(selectedBuyItem) : null
+
+  return (
+    <>
+      <mesh
+        rotation-x={-Math.PI / 2}
+        position={[0, 0.04, 0]}
+        onPointerMove={(e) => moveBuyGhost(e.point.x, e.point.z)}
+        onClick={(e) => {
+          if (e.delta > 5) return
+          e.stopPropagation()
+          placeBuy()
+        }}
+      >
+        <planeGeometry args={[60, 60]} />
+        <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+      </mesh>
+      {def && buyGhost && (
+        <group
+          position={[buyGhost.x, 0.1, buyGhost.z]}
+          rotation-y={(buyGhost.rotation * Math.PI) / 2}
+        >
+          <ObjectMesh defId={def.meshId ?? def.id} tint={def.tint} />
+          <mesh position={[0, 0.02, 0]} rotation-x={-Math.PI / 2}>
+            <ringGeometry args={[0.5, 0.75, 24]} />
+            <meshBasicMaterial
+              color={buyGhost.valid ? '#8fd18c' : '#f08a75'}
+              transparent
+              opacity={0.85}
+            />
+          </mesh>
+        </group>
+      )}
     </>
   )
 }

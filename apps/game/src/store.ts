@@ -20,6 +20,33 @@ export interface WallDraft {
   z2: number
 }
 
+export interface PlacedObjectView {
+  entity: number
+  defId: string
+  meshId: string
+  tint: string | undefined
+  x: number
+  y: number
+  z: number
+  rotation: number
+  inUse: boolean
+}
+
+export interface BuyGhost {
+  x: number
+  z: number
+  rotation: number
+  valid: boolean
+}
+
+export interface SellMenuState {
+  entity: number
+  name: string
+  resale: number
+  x: number
+  y: number
+}
+
 /**
  * The only bridge between the simulation world and React. SimDriver pushes
  * snapshots in; UI reads state and dispatches intents back through actions.
@@ -41,7 +68,6 @@ interface GameUiState {
   moodlets: MoodletInfo[]
   queue: QueueChip[]
   playerPose: SimPose
-  objectsInUse: Record<number, boolean>
   menu: MenuState | null
 
   buildMode: boolean
@@ -53,6 +79,14 @@ interface GameUiState {
   floorFinish: string
   buildSnapshot: BuildSnapshot | null
   wallDraft: WallDraft | null
+
+  buyMode: boolean
+  funds: number
+  placedObjects: PlacedObjectView[]
+  selectedBuyItem: string | null
+  buyRotation: number
+  buyGhost: BuyGhost | null
+  sellMenu: SellMenuState | null
 
   setReady: () => void
   createSim: (firstName: string, lastName: string) => void
@@ -72,6 +106,15 @@ interface GameUiState {
   cycleRoof: () => void
   setWallCovering: (id: string) => void
   setFloorFinish: (id: string) => void
+
+  toggleBuyMode: () => void
+  selectBuyItem: (id: string | null) => void
+  rotateBuy: () => void
+  moveBuyGhost: (x: number, z: number) => void
+  placeBuy: () => void
+  openSellMenu: (entity: number, x: number, y: number) => void
+  closeSellMenu: () => void
+  confirmSell: () => void
   setWallDraft: (draft: WallDraft | null) => void
   commitDraft: () => void
   buildClickAt: (x: number, z: number) => void
@@ -107,7 +150,6 @@ export const useGameStore = create<GameUiState>()((set, get) => ({
   moodlets: [],
   queue: [],
   playerPose: 'idle',
-  objectsInUse: {},
   menu: null,
 
   buildMode: false,
@@ -119,6 +161,14 @@ export const useGameStore = create<GameUiState>()((set, get) => ({
   floorFinish: 'wood',
   buildSnapshot: null,
   wallDraft: null,
+
+  buyMode: false,
+  funds: 0,
+  placedObjects: [],
+  selectedBuyItem: null,
+  buyRotation: 0,
+  buyGhost: null,
+  sellMenu: null,
 
   setReady: () => set({ ready: true, buildSnapshot: rt().build.snapshot() }),
   createSim: (firstName, lastName) => {
@@ -235,5 +285,78 @@ export const useGameStore = create<GameUiState>()((set, get) => ({
     const { buildMode, buildTool } = get()
     if (!buildMode || buildTool !== 'delete') return
     if (rt().build.removeStairs(stair.id)) afterBuildEdit(set, get().buildMode)
+  },
+
+  toggleBuyMode: () =>
+    set((s) => ({
+      buyMode: !s.buyMode,
+      buildMode: false,
+      selectedBuyItem: null,
+      buyGhost: null,
+      sellMenu: null,
+      menu: null,
+    })),
+  selectBuyItem: (id) => set({ selectedBuyItem: id, buyGhost: null }),
+  rotateBuy: () => set((s) => ({ buyRotation: (s.buyRotation + 1) % 4 })),
+  moveBuyGhost: (x, z) => {
+    const { selectedBuyItem, buyRotation } = get()
+    if (!selectedBuyItem) return
+    const runtime = rt()
+    const def = runtime.simWorld.getDefinition(selectedBuyItem)
+    if (!def) return
+    let px = Math.round(x * 2) / 2
+    let pz = Math.round(z * 2) / 2
+    let rotation = buyRotation
+    if (def.slot === 'wall') {
+      // wall items snap onto the nearest wall edge
+      const zLine = Math.round(z)
+      const xLine = Math.round(x)
+      if (Math.abs(z - zLine) <= Math.abs(x - xLine)) {
+        px = Math.floor(x) + 0.5
+        pz = zLine
+        rotation = 0
+      } else {
+        px = xLine
+        pz = Math.floor(z) + 0.5
+        rotation = 1
+      }
+    }
+    const valid = runtime.simWorld.checkPlacement(selectedBuyItem, { x: px, z: pz }, rotation).ok
+    set({ buyGhost: { x: px, z: pz, rotation, valid } })
+  },
+  placeBuy: () => {
+    const { selectedBuyItem, buyGhost } = get()
+    if (!selectedBuyItem || !buyGhost || !buyGhost.valid) return
+    const runtime = rt()
+    const result = runtime.simWorld.buyObject(
+      selectedBuyItem,
+      { x: buyGhost.x, z: buyGhost.z },
+      buyGhost.rotation,
+    )
+    if (result.ok) {
+      runtime.scheduleNavRebuild()
+      set({ funds: runtime.simWorld.funds })
+    }
+  },
+  openSellMenu: (entity, x, y) => {
+    const runtime = rt()
+    const data = runtime.simWorld.listObjects().find((o) => o.entity === entity)
+    if (!data) return
+    set({
+      sellMenu: { entity, name: data.def.name, resale: runtime.simWorld.resaleFor(entity), x, y },
+    })
+  },
+  closeSellMenu: () => set({ sellMenu: null }),
+  confirmSell: () => {
+    const { sellMenu } = get()
+    if (!sellMenu) return
+    const runtime = rt()
+    const result = runtime.simWorld.sellObject(sellMenu.entity)
+    if (result.ok) {
+      runtime.scheduleNavRebuild()
+      set({ sellMenu: null, funds: runtime.simWorld.funds })
+    } else {
+      set({ sellMenu: null })
+    }
   },
 }))

@@ -69,6 +69,23 @@ export function isRuntimeLoaded(): boolean {
   return loaded !== null
 }
 
+/** Live nav blockers: floor-slot, non-walkable placed objects. */
+export function liveNavObstacles(simWorld: SimWorld) {
+  return simWorld
+    .listObjects()
+    .filter(({ def }) => (def.slot ?? 'floor') === 'floor' && !def.walkable)
+    .map(({ def, data }) => {
+      const rotated = data.rotation % 2 === 1
+      return {
+        x: data.position.x,
+        z: data.position.z,
+        w: rotated ? def.footprint.d : def.footprint.w,
+        d: rotated ? def.footprint.w : def.footprint.d,
+        h: 1.2,
+      }
+    })
+}
+
 async function buildRuntime(): Promise<AppRuntime> {
   const build = createStarterBuild()
   const nav = await LotNavMesh.create({
@@ -83,6 +100,8 @@ async function buildRuntime(): Promise<AppRuntime> {
     moodlets: MOODLETS,
     seed: WORLD_SEED,
     pathFinder: nav,
+    build,
+    halfExtent: STARTER_LOT.halfExtent,
   })
   const loop = new FixedLoop(simWorld.world)
   const objects = STARTER_LOT.objects.map((placement) => ({
@@ -116,7 +135,7 @@ async function buildRuntime(): Promise<AppRuntime> {
     try {
       await nav.rebuild({
         halfExtent: STARTER_LOT.halfExtent,
-        obstacles: collectNavObstacles(STARTER_LOT, OBJECTS),
+        obstacles: liveNavObstacles(simWorld),
         build: build.snapshot(),
       })
     } finally {
@@ -179,6 +198,7 @@ declare global {
       screenPosAt: (x: number, y: number, z: number) => { x: number; y: number } | null
       queueByDefId: (defId: string, interactionId: string) => boolean
       setNeed: (need: NeedId, value: number) => void
+      setAutonomy: (enabled: boolean) => void
     }
   }
 }
@@ -194,9 +214,27 @@ function project(x: number, y: number, z: number): { x: number; y: number } | nu
   }
 }
 
+declare global {
+  interface Window {
+    __simperEvents?: string[]
+  }
+}
+
 function installDebugApi(runtime: AppRuntime): void {
   if (!import.meta.env.DEV || typeof window === 'undefined') return
   const { simWorld } = runtime
+  const events: string[] = []
+  window.__simperEvents = events
+  const log = (kind: string, detail: string) => {
+    events.push(`${simWorld.world.tickCount}: ${kind} ${detail}`)
+    if (events.length > 200) events.shift()
+  }
+  simWorld.bus.on('actionStarted', ({ action }) => log('started', action.interactionId))
+  simWorld.bus.on('actionCompleted', ({ action }) => log('completed', action.interactionId))
+  simWorld.bus.on('actionFailed', ({ action, reason }) =>
+    log('FAILED', `${action.interactionId} (${reason})`),
+  )
+  simWorld.bus.on('actionCancelled', ({ action }) => log('cancelled', action.interactionId))
   window.__simper = {
     setTimeOfDay: (hour) => {
       const dayStart =
@@ -272,6 +310,9 @@ function installDebugApi(runtime: AppRuntime): void {
       if (runtime.player === null) return
       const needs = simWorld.getNeeds(runtime.player)
       if (needs) needs[need] = value
+    },
+    setAutonomy: (enabled) => {
+      if (runtime.player !== null) simWorld.setAutonomyEnabled(runtime.player, enabled)
     },
   }
 }

@@ -45,6 +45,8 @@ async function zoomOut(page: Page) {
 test('AC: build a 2-floor annex with stairs; the sim walks both floors', async ({ page }) => {
   test.setTimeout(180_000)
   await bootGame(page)
+  // this test drives the sim manually for minutes; autonomy would hijack the queue
+  await page.evaluate(() => window.__simper!.setAutonomy(false))
   await page.waitForTimeout(800)
   await zoomOut(page)
 
@@ -92,23 +94,37 @@ test('AC: build a 2-floor annex with stairs; the sim walks both floors', async (
     .toBeGreaterThan(0)
   await page.getByTestId('speed-3').click()
 
-  // view the upper floor so its slab is visible, then send the sim up there
+  // view the upper floor so its slab is visible, then send the sim up there.
+  // clicks retry: under CI load the camera may still be damping, which makes
+  // freshly projected coordinates stale by the time the click lands.
   await page.getByTestId('floor-up').click()
   await page.waitForTimeout(300)
-  await clickWorld(page, 8.5, 3.06, -2.5)
-  await expect
-    .poll(async () => (await page.evaluate(() => window.__simper!.getPosition()))?.y ?? 0, {
-      timeout: 60_000,
-    })
-    .toBeGreaterThan(2.5)
+  const simY = async () => (await page.evaluate(() => window.__simper!.getPosition()))?.y ?? 0
+  for (let attempt = 0; attempt < 3; attempt++) {
+    await clickWorld(page, 8.5, 3.06, -2.5)
+    try {
+      await expect.poll(simY, { timeout: 15_000 }).toBeGreaterThan(2.5)
+      break
+    } catch {
+      // camera drift under load: re-project and click again
+    }
+  }
+  expect(
+    await simY(),
+    `events: ${JSON.stringify(await page.evaluate(() => window.__simperEvents?.slice(-10)))}`,
+  ).toBeGreaterThan(2.5)
 
   // and back down to the lawn near the front door
-  await clickWorld(page, 0.5, 0.1, 5)
-  await expect
-    .poll(async () => (await page.evaluate(() => window.__simper!.getPosition()))?.y ?? 9, {
-      timeout: 60_000,
-    })
-    .toBeLessThan(0.5)
+  for (let attempt = 0; attempt < 4; attempt++) {
+    await clickWorld(page, 0.5, 0.1, 5)
+    try {
+      await expect.poll(simY, { timeout: 20_000 }).toBeLessThan(0.5)
+      break
+    } catch {
+      // retry
+    }
+  }
+  await expect.poll(simY, { timeout: 5_000 }).toBeLessThan(0.5)
 })
 
 test('cutaway modes cycle and change the render', async ({ page }) => {

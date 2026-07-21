@@ -3,20 +3,22 @@ import { BuildView, CameraRig, LightingEffects, LotScene } from '@simper/rendere
 import {
   ActionQueueBar,
   BuildBar,
+  BuyCatalog,
   CameraToggle,
   CreationScreen,
   DebugHud,
   InteractionMenu,
   NeedsPanel,
+  SellMenu,
   TimeControls,
 } from '@simper/ui'
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { WebGLRenderer } from 'three'
 import { BuildController } from './BuildController'
 import { SimDriver } from './SimDriver'
 import { loadRuntime, rt } from './game'
 import { useGameStore } from './store'
-import { CharacterView, GroundClickCatcher, ObjectsView } from './views'
+import { BuyController, CharacterView, GroundClickCatcher, ObjectsView } from './views'
 
 /** Software GL (headless CI) can't afford the postprocessing chain. */
 function isSoftwareRenderer(gl: WebGLRenderer): boolean {
@@ -111,8 +113,40 @@ function Game() {
   const stairClicked = useGameStore((s) => s.stairClicked)
   const clickGround = useGameStore((s) => s.clickGround)
 
+  const buyMode = useGameStore((s) => s.buyMode)
+  const funds = useGameStore((s) => s.funds)
+  const selectedBuyItem = useGameStore((s) => s.selectedBuyItem)
+  const sellMenu = useGameStore((s) => s.sellMenu)
+  const toggleBuyMode = useGameStore((s) => s.toggleBuyMode)
+  const selectBuyItem = useGameStore((s) => s.selectBuyItem)
+  const rotateBuy = useGameStore((s) => s.rotateBuy)
+  const closeSellMenu = useGameStore((s) => s.closeSellMenu)
+  const confirmSell = useGameStore((s) => s.confirmSell)
+
   const runtime = rt()
   const rotateEnabled = !buildMode || (buildTool !== 'wall' && buildTool !== 'floor')
+
+  const catalogItems = useMemo(
+    () =>
+      runtime.simWorld.listCatalog().map((def) => ({
+        id: def.id,
+        name: def.name,
+        price: def.price,
+        qualityTier: def.qualityTier ?? 2,
+        category: def.category,
+      })),
+    [runtime],
+  )
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!useGameStore.getState().buyMode) return
+      if (e.key === 'r' || e.key === 'R') rotateBuy()
+      if (e.key === 'Escape') selectBuyItem(null)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [rotateBuy, selectBuyItem])
 
   return (
     <div style={{ position: 'fixed', inset: 0 }}>
@@ -141,6 +175,7 @@ function Game() {
           <ObjectsView />
           <GroundClickCatcher />
           {buildMode && <BuildController />}
+          {buyMode && selectedBuyItem && <BuyController />}
           {created && <CharacterView />}
         </LotScene>
         {effectsOn && <LightingEffects />}
@@ -182,6 +217,26 @@ function Game() {
         onToggle={toggleHud}
       />
       <CameraToggle mode={cameraMode} onToggle={toggleCameraMode} />
+      {created && (
+        <BuyCatalog
+          open={buyMode}
+          items={catalogItems}
+          funds={funds}
+          selectedId={selectedBuyItem}
+          onToggle={toggleBuyMode}
+          onSelect={selectBuyItem}
+        />
+      )}
+      {sellMenu && (
+        <SellMenu
+          name={sellMenu.name}
+          resale={sellMenu.resale}
+          x={sellMenu.x}
+          y={sellMenu.y}
+          onSell={confirmSell}
+          onClose={closeSellMenu}
+        />
+      )}
       {menu && (
         <InteractionMenu
           title={menu.title}

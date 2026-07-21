@@ -109,6 +109,19 @@ try {
   await page.waitForTimeout(600)
   await shoot(page, 'm2-overview')
 
+  // ── M4: buy catalog with placement ghost ─────────────────────────────────
+  await page.click('[data-testid="buy-toggle"]')
+  await page.fill('[data-testid="buy-search"]', 'sofa')
+  await page.click('[data-testid="buy-item-sofa-basic-blue"]')
+  {
+    const spot = await page.evaluate(() => window.__simper?.screenPosAt(2, 0.1, 7))
+    if (spot) await page.mouse.move(spot.x, spot.y)
+  }
+  await page.waitForTimeout(400)
+  await shoot(page, 'm4-buy-mode')
+  await page.keyboard.press('Escape')
+  await page.click('[data-testid="buy-toggle"]')
+
   // ── M3: build mode, two floors, roof ──────────────────────────────────────
   const worldClick = async (x, y, z) => {
     const p = await page.evaluate(([a, b, c]) => window.__simper?.screenPosAt(a, b, c), [x, y, z])
