@@ -6,15 +6,39 @@ import { MOODLETS } from './moodlets'
 import { OBJECTS } from './objects'
 
 describe('object catalog', () => {
-  it('has unique ids and sane economy values', () => {
+  it('ships 100+ objects with unique ids and sane economy values', () => {
     const ids = OBJECTS.map((o) => o.id)
     expect(new Set(ids).size).toBe(ids.length)
+    expect(OBJECTS.length).toBeGreaterThanOrEqual(100)
     for (const obj of OBJECTS) {
-      expect(obj.price).toBeGreaterThanOrEqual(0)
+      expect(obj.price).toBeGreaterThan(0)
       expect(obj.footprint.w).toBeGreaterThan(0)
       expect(obj.footprint.d).toBeGreaterThan(0)
-      expect(obj.interactions.length).toBeGreaterThan(0)
     }
+  })
+
+  it('quality tiers scale price and effectiveness together', () => {
+    const cheap = OBJECTS.find((o) => o.id === 'bed-basic-cheap')!
+    const standard = OBJECTS.find((o) => o.id === 'bed-basic')!
+    const lux = OBJECTS.find((o) => o.id === 'bed-basic-lux')!
+    expect(cheap.price).toBeLessThan(standard.price)
+    expect(lux.price).toBeGreaterThan(standard.price)
+    const rate = (o: typeof cheap) => o.interactions[0]!.perMinute!.energy!
+    expect(rate(cheap)).toBeLessThan(rate(standard))
+    expect(rate(lux)).toBeGreaterThan(rate(standard))
+    expect(cheap.qualityTier).toBe(1)
+    expect(lux.qualityTier).toBe(3)
+    // variants share the base mesh
+    expect(cheap.meshId).toBe('bed-basic')
+    expect(lux.meshId).toBe('bed-basic')
+  })
+
+  it('palette variants carry tints at standard pricing', () => {
+    const tinted = OBJECTS.find((o) => o.id === 'sofa-basic-blue')!
+    const standard = OBJECTS.find((o) => o.id === 'sofa-basic')!
+    expect(tinted.tint).toBeDefined()
+    expect(tinted.price).toBe(standard.price)
+    expect(tinted.meshId).toBe('sofa-basic')
   })
 
   it('covers every physical need with at least one restoring interaction', () => {

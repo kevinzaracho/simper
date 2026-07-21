@@ -31,6 +31,13 @@ export const BALANCE: SimBalance = {
     bossedCommandCount: 5,
     bossedWindowMinutes: 20,
   },
+  economy: {
+    // middle-class start: the house is furnished; this is the redecorating buffer
+    startingFunds: 4000,
+    resaleFactorNew: 0.75,
+    wearPerUse: 0.004,
+    minCondition: 0.3,
+  },
   walkSpeed: 7, // meters per sim-minute (~7m per real second at x1)
   abandonMinutes: 0.8,
   maxQueuedActions: 6,
