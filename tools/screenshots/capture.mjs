@@ -8,6 +8,14 @@ const BASE = `http://localhost:${PORT}`
 const repoRoot = fileURLToPath(new URL('../../', import.meta.url))
 const outDir = fileURLToPath(new URL('./out/', import.meta.url))
 
+/** Milestone verification shots. Each sets a time of day before capturing. */
+const SHOTS = [
+  { name: 'm1-morning', hour: 9 },
+  { name: 'm1-noon', hour: 12 },
+  { name: 'm1-dusk', hour: 18.8 },
+  { name: 'm1-night', hour: 23.5 },
+]
+
 async function waitForServer(url, timeoutMs = 30_000) {
   const deadline = Date.now() + timeoutMs
   while (Date.now() < deadline) {
@@ -35,13 +43,22 @@ try {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
   await page.goto(BASE)
   await page.waitForSelector('canvas')
-  // let the first frames render and shadows settle
-  await page.waitForTimeout(1200)
-  await page.click('[data-testid="hud-toggle"]')
-  await page.waitForTimeout(250)
-  await page.screenshot({ path: `${outDir}m0-bootstrap.png` })
+  await page.waitForTimeout(1500)
+  // freeze sim time so each shot is exactly the requested hour
+  await page.evaluate(() => window.__simper?.setSpeed(0))
+  for (const shot of SHOTS) {
+    await page.evaluate((h) => window.__simper?.setTimeOfDay(h), shot.hour)
+    await page.waitForTimeout(600)
+    await page.screenshot({ path: `${outDir}${shot.name}.png` })
+    console.log(`captured ${shot.name}.png`)
+  }
+  // orthographic projection at noon
+  await page.evaluate((h) => window.__simper?.setTimeOfDay(h), 12)
+  await page.click('[data-testid="camera-toggle"]')
+  await page.waitForTimeout(600)
+  await page.screenshot({ path: `${outDir}m1-ortho.png` })
+  console.log('captured m1-ortho.png')
   await browser.close()
-  console.log(`captured ${outDir}m0-bootstrap.png`)
 } finally {
   server.kill()
 }
