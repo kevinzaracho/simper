@@ -30,6 +30,7 @@ export function CharacterView() {
     const pos = runtime.simWorld.world.getComponent(runtime.player, Position)
     if (!pos) return
     g.position.x = damp(g.position.x, pos.x, dt)
+    g.position.y = damp(g.position.y, pos.y + 0.1, dt)
     g.position.z = damp(g.position.z, pos.z, dt)
     g.rotation.y = dampAngle(g.rotation.y, pos.facing, dt)
   })
@@ -47,9 +48,11 @@ export function ObjectsView() {
   const openMenu = useGameStore((s) => s.openMenu)
   const created = useGameStore((s) => s.created)
 
+  const buildMode = useGameStore((s) => s.buildMode)
+
   const handleClick = (entity: number, defId: string) => (e: ThreeEvent<MouseEvent>) => {
     e.stopPropagation()
-    if (!created || e.delta > 5) return
+    if (!created || buildMode || e.delta > 5) return
     const def = rt().simWorld.getDefinition(defId)
     if (!def) return
     openMenu({
@@ -80,6 +83,8 @@ export function ObjectsView() {
 /** Invisible plane that turns ground clicks into go-here commands. */
 export function GroundClickCatcher() {
   const clickGround = useGameStore((s) => s.clickGround)
+  const buildMode = useGameStore((s) => s.buildMode)
+  if (buildMode) return null
   return (
     <mesh
       rotation-x={-Math.PI / 2}

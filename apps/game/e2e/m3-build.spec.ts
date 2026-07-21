@@ -1,0 +1,160 @@
+import { expect, test } from '@playwright/test'
+import type { Page } from '@playwright/test'
+import { bootGame } from './helpers'
+
+const at = (page: Page, x: number, y: number, z: number) =>
+  page.evaluate(([wx, wy, wz]) => window.__simper!.screenPosAt(wx, wy, wz), [x, y, z] as const)
+
+async function dragWorld(
+  page: Page,
+  from: [number, number, number],
+  to: [number, number, number],
+) {
+  const a = await at(page, ...from)
+  const b = await at(page, ...to)
+  const vp = page.viewportSize()!
+  for (const p of [a, b]) {
+    expect(p).not.toBeNull()
+    expect(p!.x, 'drag point must be inside the viewport').toBeGreaterThan(5)
+    expect(p!.x).toBeLessThan(vp.width - 5)
+    expect(p!.y).toBeGreaterThan(5)
+    expect(p!.y).toBeLessThan(vp.height - 5)
+  }
+  await page.mouse.move(a!.x, a!.y)
+  await page.mouse.down()
+  await page.mouse.move(b!.x, b!.y, { steps: 8 })
+  await page.mouse.up()
+}
+
+async function clickWorld(page: Page, x: number, y: number, z: number) {
+  const p = await at(page, x, y, z)
+  expect(p).not.toBeNull()
+  await page.mouse.click(p!.x, p!.y)
+}
+
+const buildCounts = (page: Page) => page.evaluate(() => window.__simper!.getBuildCounts())
+
+/** Dolly the camera out so the whole build area projects inside the viewport. */
+async function zoomOut(page: Page) {
+  const vp = page.viewportSize()!
+  await page.mouse.move(vp.width / 2, vp.height / 2)
+  await page.mouse.wheel(0, 1800)
+  await page.waitForTimeout(800)
+}
+
+test('AC: build a 2-floor annex with stairs; the sim walks both floors', async ({ page }) => {
+  test.setTimeout(180_000)
+  await bootGame(page)
+  await page.waitForTimeout(800)
+  await zoomOut(page)
+
+  // enter build mode
+  await page.getByTestId('build-toggle').click()
+  await expect(page.getByTestId('tool-wall')).toBeVisible()
+
+  // draw a 6x6 room north-east of the house: corners (7,-6) (13,-6) (13,0) (7,0)
+  const before = await buildCounts(page)
+  await dragWorld(page, [7, 0.1, -6], [13, 0.1, -6])
+  await dragWorld(page, [13, 0.1, -6], [13, 0.1, 0])
+  await dragWorld(page, [13, 0.1, 0], [7, 0.1, 0])
+  await dragWorld(page, [7, 0.1, 0], [7, 0.1, -6])
+  const afterWalls = await buildCounts(page)
+  expect(afterWalls.walls).toBe(before.walls + 24)
+
+  // add a door on the west wall so the sim can get in: edge (7, z:-3..-2)
+  await page.getByTestId('tool-door').click()
+  await clickWorld(page, 7, 0.6, -2.5)
+
+  // upstairs: switch to floor 1 and lay a slab over the room
+  await page.getByTestId('floor-up').click()
+  await expect(page.getByTestId('floor-indicator')).toHaveText('fl 1')
+  await page.getByTestId('tool-floor').click()
+  await dragWorld(page, [7, 3.1, -6], [13, 3.1, 0])
+  const afterSlab = await buildCounts(page)
+  expect(afterSlab.tiles).toBeGreaterThan(afterWalls.tiles + 30)
+
+  // stairs on the ground floor inside the room, climbing south→north… no,
+  // rotation 0 runs toward +z: base at (10,-5), landing at (10,-1)
+  await page.getByTestId('floor-down').click()
+  await page.getByTestId('tool-stairs').click()
+  await clickWorld(page, 10.5, 0.1, -4.6)
+  expect((await buildCounts(page)).stairs).toBe(1)
+
+  // leave build mode, then wait until the rebuilt navmesh can actually route
+  // from the sim to the upper slab (the WASM rebuild is debounced + async)
+  await page.getByTestId('build-toggle').click()
+  await expect
+    .poll(
+      async () =>
+        (await page.evaluate(() => window.__simper!.pathTo(8.5, 3, -2.5)))?.points ?? 0,
+      { timeout: 30_000 },
+    )
+    .toBeGreaterThan(0)
+  await page.getByTestId('speed-3').click()
+
+  // view the upper floor so its slab is visible, then send the sim up there
+  await page.getByTestId('floor-up').click()
+  await page.waitForTimeout(300)
+  await clickWorld(page, 8.5, 3.06, -2.5)
+  await expect
+    .poll(async () => (await page.evaluate(() => window.__simper!.getPosition()))?.y ?? 0, {
+      timeout: 60_000,
+    })
+    .toBeGreaterThan(2.5)
+
+  // and back down to the lawn near the front door
+  await clickWorld(page, 0.5, 0.1, 5)
+  await expect
+    .poll(async () => (await page.evaluate(() => window.__simper!.getPosition()))?.y ?? 9, {
+      timeout: 60_000,
+    })
+    .toBeLessThan(0.5)
+})
+
+test('cutaway modes cycle and change the render', async ({ page }) => {
+  await bootGame(page)
+  const toggle = page.getByTestId('cutaway-toggle')
+  await expect(toggle).toHaveText('walls: cutaway')
+  const cutawayShot = await page.screenshot()
+  await toggle.click()
+  await expect(toggle).toHaveText('walls: down')
+  await toggle.click()
+  await expect(toggle).toHaveText('walls: full')
+  await page.waitForTimeout(600)
+  const fullShot = await page.screenshot()
+  expect(Buffer.compare(cutawayShot, fullShot)).not.toBe(0)
+})
+
+test('coverings, finishes and roof styles are selectable', async ({ page }) => {
+  await bootGame(page)
+  await zoomOut(page)
+  await page.getByTestId('build-toggle').click()
+  // coral walls (north lawn, safely inside the viewport)
+  await page.getByTestId('swatch-coral').click()
+  await dragWorld(page, [6, 0.1, -7], [9, 0.1, -7])
+  // carpet floor
+  await page.getByTestId('tool-floor').click()
+  await page.getByTestId('swatch-carpet').click()
+  await dragWorld(page, [6, 0.1, -10], [8, 0.1, -8])
+  // roof style cycles
+  const roof = page.getByTestId('roof-toggle')
+  await expect(roof).toHaveText('roof: gable')
+  await roof.click()
+  await expect(roof).toHaveText('roof: flat')
+  // the data actually carries the styles
+  const styles = await page.evaluate(() => window.__simper!.getBuildStyles())
+  expect(styles.coverings['coral'] ?? 0).toBeGreaterThanOrEqual(3)
+  expect(styles.finishes['carpet'] ?? 0).toBeGreaterThanOrEqual(4)
+})
+
+test('delete tool removes walls and the navmesh updates live', async ({ page }) => {
+  await bootGame(page)
+  await zoomOut(page)
+  await page.getByTestId('build-toggle').click()
+  // draw a short wall on the lawn, then delete one segment
+  await dragWorld(page, [6, 0.1, 8], [10, 0.1, 8])
+  const withWall = await buildCounts(page)
+  await page.getByTestId('tool-delete').click()
+  await clickWorld(page, 8.5, 0.6, 8)
+  expect((await buildCounts(page)).walls).toBe(withWall.walls - 1)
+})

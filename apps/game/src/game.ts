@@ -5,10 +5,11 @@ import {
   OBJECTS,
   STARTER_LOT,
   collectNavObstacles,
+  createStarterBuild,
 } from '@simper/content'
 import type { LotDefinition, LotObjectPlacement } from '@simper/content'
-import { FixedLoop, SimWorld } from '@simper/core'
-import type { Entity, GameSpeed, NeedId, Needs, SimPose } from '@simper/core'
+import { FixedLoop, Position, SimWorld } from '@simper/core'
+import type { BuildState, Entity, GameSpeed, NeedId, Needs, SimPose } from '@simper/core'
 import { LotNavMesh } from '@simper/nav'
 import { scatterPoints } from '@simper/procgen'
 import type { ScatterPoint } from '@simper/procgen'
@@ -27,10 +28,13 @@ export interface AppRuntime {
   loop: FixedLoop
   nav: LotNavMesh
   lot: LotDefinition
+  build: BuildState
   objects: PlacedObject[]
   treePoints: ScatterPoint[]
   player: Entity | null
   startSim(firstName: string, lastName: string): Entity
+  /** Debounced live navmesh rebuild after build-mode edits. */
+  scheduleNavRebuild(): void
 }
 
 export const MOODLET_LABELS = new Map(MOODLETS.map((m) => [m.id, m.label]))
@@ -66,9 +70,11 @@ export function isRuntimeLoaded(): boolean {
 }
 
 async function buildRuntime(): Promise<AppRuntime> {
+  const build = createStarterBuild()
   const nav = await LotNavMesh.create({
     halfExtent: STARTER_LOT.halfExtent,
     obstacles: collectNavObstacles(STARTER_LOT, OBJECTS),
+    build: build.snapshot(),
   })
   const simWorld = new SimWorld({
     calendar: CALENDAR,
@@ -98,11 +104,36 @@ async function buildRuntime(): Promise<AppRuntime> {
     ],
   })
 
+  let rebuildTimer: ReturnType<typeof setTimeout> | null = null
+  let rebuilding = false
+  let rebuildQueued = false
+  const doRebuild = async () => {
+    if (rebuilding) {
+      rebuildQueued = true
+      return
+    }
+    rebuilding = true
+    try {
+      await nav.rebuild({
+        halfExtent: STARTER_LOT.halfExtent,
+        obstacles: collectNavObstacles(STARTER_LOT, OBJECTS),
+        build: build.snapshot(),
+      })
+    } finally {
+      rebuilding = false
+      if (rebuildQueued) {
+        rebuildQueued = false
+        void doRebuild()
+      }
+    }
+  }
+
   const runtime: AppRuntime = {
     simWorld,
     loop,
     nav,
     lot: STARTER_LOT,
+    build,
     objects,
     treePoints,
     player: null,
@@ -113,6 +144,10 @@ async function buildRuntime(): Promise<AppRuntime> {
       )
       runtime.player = player
       return player
+    },
+    scheduleNavRebuild() {
+      if (rebuildTimer) clearTimeout(rebuildTimer)
+      rebuildTimer = setTimeout(() => void doRebuild(), 250)
     },
   }
   installDebugApi(runtime)
@@ -129,10 +164,33 @@ declare global {
       getNeeds: () => Needs | null
       getPose: () => SimPose | null
       getQueue: () => Array<{ id: number; interactionId: string; phase: string }>
+      getPosition: () => { x: number; y: number; z: number } | null
+      getBuildCounts: () => { walls: number; tiles: number; stairs: number }
+      getBuildStyles: () => {
+        coverings: Record<string, number>
+        finishes: Record<string, number>
+      }
+      pathTo: (
+        x: number,
+        y: number,
+        z: number,
+      ) => { snapped: { x: number; y?: number; z: number } | null; points: number; maxY: number } | null
       screenPos: (defId: string) => { x: number; y: number } | null
+      screenPosAt: (x: number, y: number, z: number) => { x: number; y: number } | null
       queueByDefId: (defId: string, interactionId: string) => boolean
       setNeed: (need: NeedId, value: number) => void
     }
+  }
+}
+
+function project(x: number, y: number, z: number): { x: number; y: number } | null {
+  const { cameraHolder } = cameraHolderModule
+  if (!cameraHolder.camera || !cameraHolder.size) return null
+  const v = new Vector3(x, y, z)
+  v.project(cameraHolder.camera)
+  return {
+    x: ((v.x + 1) / 2) * cameraHolder.size.width,
+    y: ((1 - v.y) / 2) * cameraHolder.size.height,
   }
 }
 
@@ -169,17 +227,41 @@ function installDebugApi(runtime: AppRuntime): void {
       }
       return chips
     },
-    screenPos: (defId) => {
-      const { cameraHolder } = cameraHolderModule
-      const placed = runtime.objects.find((o) => o.placement.defId === defId)
-      if (!placed || !cameraHolder.camera || !cameraHolder.size) return null
-      const v = new Vector3(placed.placement.x, 0.6, placed.placement.z)
-      v.project(cameraHolder.camera)
+    getPosition: () => {
+      if (runtime.player === null) return null
+      const pos = runtime.simWorld.world.getComponent(runtime.player, Position)
+      return pos ? { x: pos.x, y: pos.y, z: pos.z } : null
+    },
+    getBuildCounts: () => {
+      const snap = runtime.build.snapshot()
+      return { walls: snap.walls.length, tiles: snap.tiles.length, stairs: snap.stairs.length }
+    },
+    getBuildStyles: () => {
+      const snap = runtime.build.snapshot()
+      const coverings: Record<string, number> = {}
+      const finishes: Record<string, number> = {}
+      for (const w of snap.walls) coverings[w.covering] = (coverings[w.covering] ?? 0) + 1
+      for (const t of snap.tiles) finishes[t.finish] = (finishes[t.finish] ?? 0) + 1
+      return { coverings, finishes }
+    },
+    pathTo: (x, y, z) => {
+      if (runtime.player === null) return null
+      const pos = runtime.simWorld.world.getComponent(runtime.player, Position)
+      if (!pos) return null
+      const snapped = runtime.nav.closestPoint({ x, y, z })
+      const path = snapped ? runtime.nav.findPath(pos, snapped) : null
       return {
-        x: ((v.x + 1) / 2) * cameraHolder.size.width,
-        y: ((1 - v.y) / 2) * cameraHolder.size.height,
+        snapped,
+        points: path?.length ?? 0,
+        maxY: path ? Math.max(...path.map((p) => p.y ?? 0)) : -1,
       }
     },
+    screenPos: (defId) => {
+      const placed = runtime.objects.find((o) => o.placement.defId === defId)
+      if (!placed) return null
+      return project(placed.placement.x, 0.6, placed.placement.z)
+    },
+    screenPosAt: (x, y, z) => project(x, y, z),
     queueByDefId: (defId, interactionId) => {
       if (runtime.player === null) return false
       const placed = runtime.objects.find((o) => o.placement.defId === defId)

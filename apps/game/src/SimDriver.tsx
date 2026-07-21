@@ -25,6 +25,7 @@ function moodletInfos(player: Entity): MoodletInfo[] {
 export function SimDriver() {
   const fpsEma = useRef(60)
   const sinceSync = useRef(0)
+  const lastBuildVersion = useRef(-1)
 
   useFrame((state, delta) => {
     cameraHolder.camera = state.camera
@@ -37,6 +38,10 @@ export function SimDriver() {
     sinceSync.current = 0
 
     const { simWorld, player } = runtime
+    if (runtime.build.version !== lastBuildVersion.current) {
+      lastBuildVersion.current = runtime.build.version
+      useGameStore.setState({ buildSnapshot: runtime.build.snapshot() })
+    }
     const objectsInUse: Record<number, boolean> = {}
     for (const [entity, object] of simWorld.world.query(WorldObject)) {
       objectsInUse[entity] = object.inUseBy !== null

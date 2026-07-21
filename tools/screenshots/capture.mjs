@@ -109,6 +109,76 @@ try {
   await page.waitForTimeout(600)
   await shoot(page, 'm2-overview')
 
+  // ── M3: build mode, two floors, roof ──────────────────────────────────────
+  const worldClick = async (x, y, z) => {
+    const p = await page.evaluate(([a, b, c]) => window.__simper?.screenPosAt(a, b, c), [x, y, z])
+    if (p) await page.mouse.click(p.x, p.y)
+  }
+  const worldDrag = async (x1, z1, x2, z2, y = 0.1) => {
+    const a = await page.evaluate(([q, w, e]) => window.__simper?.screenPosAt(q, w, e), [x1, y, z1])
+    const b = await page.evaluate(([q, w, e]) => window.__simper?.screenPosAt(q, w, e), [x2, y, z2])
+    if (!a || !b) return
+    await page.mouse.move(a.x, a.y)
+    await page.mouse.down()
+    await page.mouse.move(b.x, b.y, { steps: 8 })
+    await page.mouse.up()
+    await page.waitForTimeout(200)
+  }
+
+  await page.mouse.move(720, 450)
+  await page.mouse.wheel(0, 1800)
+  await page.waitForTimeout(900)
+  await page.click('[data-testid="build-toggle"]')
+  await page.waitForTimeout(400)
+  await shoot(page, 'm3-build-mode')
+
+  // annex with an upper floor + stairs (retry steps that miss)
+  const counts = () => page.evaluate(() => window.__simper?.getBuildCounts())
+  const until = async (step, check, tries = 3) => {
+    for (let i = 0; i < tries; i++) {
+      const before = await counts()
+      await step()
+      await page.waitForTimeout(250)
+      if (check(await counts(), before)) return true
+    }
+    console.warn('capture: build step failed after retries')
+    return false
+  }
+  await until(
+    async () => {
+      await worldDrag(7, -6, 13, -6)
+      await worldDrag(13, -6, 13, 0)
+      await worldDrag(13, 0, 7, 0)
+      await worldDrag(7, 0, 7, -6)
+    },
+    (now, before) => now.walls >= before.walls + 20,
+  )
+  await page.click('[data-testid="tool-door"]')
+  await worldClick(7, 0.6, -2.5)
+  await page.click('[data-testid="floor-up"]')
+  await page.click('[data-testid="tool-floor"]')
+  await until(
+    () => worldDrag(7, -6, 13, 0, 3.1),
+    (now, before) => now.tiles > before.tiles + 20,
+  )
+  await page.click('[data-testid="floor-down"]')
+  await page.click('[data-testid="tool-stairs"]')
+  await until(
+    () => worldClick(10.5, 0.1, -4.6),
+    (now) => now.stairs >= 1,
+  )
+  await page.click('[data-testid="floor-up"]')
+  await page.waitForTimeout(500)
+  await shoot(page, 'm3-two-floors')
+
+  // live view with full walls + gable roof
+  await page.click('[data-testid="build-toggle"]')
+  await page.waitForTimeout(2000)
+  await page.click('[data-testid="cutaway-toggle"]') // cutaway → down
+  await page.click('[data-testid="cutaway-toggle"]') // down → full
+  await page.waitForTimeout(600)
+  await shoot(page, 'm3-roof-full')
+
   await browser.close()
 } finally {
   server.kill()

@@ -1,7 +1,8 @@
 import { Canvas } from '@react-three/fiber'
-import { CameraRig, House, LightingEffects, LotScene } from '@simper/renderer'
+import { BuildView, CameraRig, LightingEffects, LotScene } from '@simper/renderer'
 import {
   ActionQueueBar,
+  BuildBar,
   CameraToggle,
   CreationScreen,
   DebugHud,
@@ -11,6 +12,7 @@ import {
 } from '@simper/ui'
 import { useEffect, useState } from 'react'
 import type { WebGLRenderer } from 'three'
+import { BuildController } from './BuildController'
 import { SimDriver } from './SimDriver'
 import { loadRuntime, rt } from './game'
 import { useGameStore } from './store'
@@ -90,7 +92,27 @@ function Game() {
   const cancelAction = useGameStore((s) => s.cancelAction)
   const closeMenu = useGameStore((s) => s.closeMenu)
 
+  const buildMode = useGameStore((s) => s.buildMode)
+  const buildTool = useGameStore((s) => s.buildTool)
+  const activeFloor = useGameStore((s) => s.activeFloor)
+  const cutaway = useGameStore((s) => s.cutaway)
+  const roofStyle = useGameStore((s) => s.roofStyle)
+  const wallCovering = useGameStore((s) => s.wallCovering)
+  const floorFinish = useGameStore((s) => s.floorFinish)
+  const buildSnapshot = useGameStore((s) => s.buildSnapshot)
+  const toggleBuildMode = useGameStore((s) => s.toggleBuildMode)
+  const setBuildTool = useGameStore((s) => s.setBuildTool)
+  const changeFloor = useGameStore((s) => s.changeFloor)
+  const cycleCutaway = useGameStore((s) => s.cycleCutaway)
+  const cycleRoof = useGameStore((s) => s.cycleRoof)
+  const setWallCovering = useGameStore((s) => s.setWallCovering)
+  const setFloorFinish = useGameStore((s) => s.setFloorFinish)
+  const wallClicked = useGameStore((s) => s.wallClicked)
+  const stairClicked = useGameStore((s) => s.stairClicked)
+  const clickGround = useGameStore((s) => s.clickGround)
+
   const runtime = rt()
+  const rotateEnabled = !buildMode || (buildTool !== 'wall' && buildTool !== 'floor')
 
   return (
     <div style={{ position: 'fixed', inset: 0 }}>
@@ -101,15 +123,45 @@ function Game() {
         }}
       >
         <SimDriver />
-        <CameraRig mode={cameraMode} />
+        <CameraRig mode={cameraMode} rotateEnabled={rotateEnabled} />
         <LotScene hourOfDay={hourOfDay} treePoints={runtime.treePoints}>
-          <House house={runtime.lot.house} walls={runtime.lot.walls} />
+          {buildSnapshot && (
+            <BuildView
+              snapshot={buildSnapshot}
+              cutaway={buildMode ? 'cutaway' : cutaway}
+              activeFloor={activeFloor}
+              roof={roofStyle}
+              onWallClick={buildMode ? wallClicked : undefined}
+              onStairClick={buildMode ? stairClicked : undefined}
+              onSlabClick={
+                buildMode ? undefined : (point) => clickGround(point.x, point.z, point.y)
+              }
+            />
+          )}
           <ObjectsView />
           <GroundClickCatcher />
+          {buildMode && <BuildController />}
           {created && <CharacterView />}
         </LotScene>
         {effectsOn && <LightingEffects />}
       </Canvas>
+      <BuildBar
+        buildMode={buildMode}
+        tool={buildTool}
+        activeFloor={activeFloor}
+        maxFloor={1}
+        cutaway={cutaway}
+        roofStyle={roofStyle}
+        wallCovering={wallCovering}
+        floorFinish={floorFinish}
+        onToggleBuild={toggleBuildMode}
+        onSelectTool={setBuildTool}
+        onFloor={changeFloor}
+        onCycleCutaway={cycleCutaway}
+        onCycleRoof={cycleRoof}
+        onWallCovering={setWallCovering}
+        onFloorFinish={setFloorFinish}
+      />
 
       {!created && <CreationScreen onCreate={createSim} />}
 

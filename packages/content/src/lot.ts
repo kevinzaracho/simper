@@ -1,13 +1,5 @@
+import { BuildState } from '@simper/core'
 import type { ObjectDefinition, Vec2 } from '@simper/core'
-
-/** Axis-aligned box used both for nav blocking and wall rendering. */
-export interface WallBox {
-  x: number
-  z: number
-  w: number
-  d: number
-  h: number
-}
 
 export interface LotObjectPlacement {
   defId: string
@@ -17,57 +9,58 @@ export interface LotObjectPlacement {
   rotation: number
 }
 
-export interface HouseDims {
-  width: number
-  depth: number
-  height: number
-  roofHeight: number
-}
-
 export interface LotDefinition {
-  house: HouseDims
-  /** Full-height nav blockers: exterior walls (door gap left open) + partitions. */
-  walls: WallBox[]
   objects: LotObjectPlacement[]
   spawn: Vec2
+  /** Navmesh ground half-extent — kept tight so in-browser generation stays fast. */
   halfExtent: number
 }
 
-const H = 2.7
-const T = 0.18
-const HOUSE: HouseDims = { width: 8, depth: 5.6, height: H, roofHeight: 2 }
-// front door gap: x in [-0.55, 0.55] on the z=+2.8 wall
-const FRONT_SEG = (8 - 1.1) / 2 // 3.45
-
 /**
- * The starter lot: one-bedroom house with an ensuite bathroom in the
- * back-right corner (partition walls with a door gap at z=-0.8, x 1.9..2.8).
+ * The starter home as grid construction: an 8×6-tile house (x −4..4, z −3..3)
+ * with an ensuite bathroom in the back-right corner. Editable in build mode
+ * like anything the player draws themselves.
  */
+export function createStarterBuild(): BuildState {
+  const b = new BuildState()
+  // perimeter
+  b.addWallRun(-4, -3, 4, -3, 0) // back
+  b.addWallRun(-4, 3, 4, 3, 0) // front
+  b.addWallRun(-4, -3, -4, 3, 0) // left
+  b.addWallRun(4, -3, 4, 3, 0) // right
+  b.setOpening({ x: 0, z: 3, dir: 'h', floor: 0 }, 'door')
+  b.setOpening({ x: -3, z: 3, dir: 'h', floor: 0 }, 'window')
+  b.setOpening({ x: 2, z: 3, dir: 'h', floor: 0 }, 'window')
+  b.setOpening({ x: -4, z: 0, dir: 'v', floor: 0 }, 'window')
+  b.setOpening({ x: 4, z: 1, dir: 'v', floor: 0 }, 'window')
+  // bathroom: tiles x 2..4, z −3..−1
+  b.addWallRun(2, -3, 2, -1, 0)
+  b.addWallRun(2, -1, 4, -1, 0)
+  b.setOpening({ x: 3, z: -1, dir: 'h', floor: 0 }, 'door')
+  // interior finishes
+  for (let x = -4; x < 4; x++) {
+    for (let z = -3; z < 3; z++) {
+      const bathroom = x >= 2 && z <= -2
+      b.setTile(0, x, z, bathroom ? 'tile' : 'wood')
+    }
+  }
+  return b
+}
+
 export const STARTER_LOT: LotDefinition = {
-  house: HOUSE,
-  walls: [
-    { x: 0, z: -2.8, w: 8.36, d: T, h: H }, // back
-    { x: -4, z: 0, w: T, d: 5.6, h: H }, // left
-    { x: 4, z: 0, w: T, d: 5.6, h: H }, // right
-    { x: -(0.55 + FRONT_SEG / 2), z: 2.8, w: FRONT_SEG, d: T, h: H }, // front-left
-    { x: 0.55 + FRONT_SEG / 2, z: 2.8, w: FRONT_SEG, d: T, h: H }, // front-right
-    { x: 1.8, z: -1.8, w: 0.12, d: 2.0, h: H }, // bathroom wall (vertical)
-    { x: 3.4, z: -0.8, w: 1.2, d: 0.12, h: H }, // bathroom wall (horizontal, door gap 1.9..2.8)
-  ],
   objects: [
-    { defId: 'bed-basic', x: -3.0, z: -1.7, rotation: 0 },
-    { defId: 'bookcase-basic', x: -3.7, z: 1.0, rotation: 1 },
+    { defId: 'bed-basic', x: -3.1, z: -1.8, rotation: 0 },
+    { defId: 'bookcase-basic', x: -3.65, z: 1.0, rotation: 1 },
     { defId: 'sofa-basic', x: -1.4, z: 0.9, rotation: 0 },
-    { defId: 'tv-basic', x: -1.4, z: 2.45, rotation: 2 },
-    { defId: 'fridge-basic', x: -0.2, z: -2.35, rotation: 0 },
-    { defId: 'stove-basic', x: 0.7, z: -2.35, rotation: 0 },
-    { defId: 'sink-basic', x: 1.4, z: -2.35, rotation: 0 },
-    { defId: 'toilet-basic', x: 2.5, z: -2.35, rotation: 0 },
-    { defId: 'shower-basic', x: 3.5, z: -2.3, rotation: 0 },
-    { defId: 'trash-can', x: 3.6, z: 2.3, rotation: 2 },
+    { defId: 'tv-basic', x: -1.4, z: 2.5, rotation: 2 },
+    { defId: 'fridge-basic', x: -0.2, z: -2.4, rotation: 0 },
+    { defId: 'stove-basic', x: 0.7, z: -2.4, rotation: 0 },
+    { defId: 'sink-basic', x: 1.5, z: -2.4, rotation: 0 },
+    { defId: 'toilet-basic', x: 2.5, z: -2.5, rotation: 0 },
+    { defId: 'shower-basic', x: 3.4, z: -2.4, rotation: 0 },
+    { defId: 'trash-can', x: 3.6, z: 2.4, rotation: 2 },
   ],
-  spawn: { x: 0, z: 5 },
-  // navmesh ground half-extent — kept tight so in-browser generation stays fast
+  spawn: { x: 0.5, z: 5 },
   halfExtent: 30,
 }
 
@@ -79,13 +72,13 @@ export interface NavObstacleBox {
   h: number
 }
 
-/** Walls + object footprints, ready to feed the navmesh builder. */
+/** Placed-object footprints as nav blockers (walls come from the BuildState). */
 export function collectNavObstacles(
   lot: LotDefinition,
   catalog: ObjectDefinition[],
 ): NavObstacleBox[] {
   const defs = new Map(catalog.map((d) => [d.id, d]))
-  const obstacles: NavObstacleBox[] = [...lot.walls]
+  const obstacles: NavObstacleBox[] = []
   for (const placement of lot.objects) {
     const def = defs.get(placement.defId)
     if (!def) continue
