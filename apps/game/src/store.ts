@@ -47,6 +47,22 @@ export interface SellMenuState {
   y: number
 }
 
+export interface SimView {
+  entity: number
+  firstName: string
+  name: string
+  isPlayer: boolean
+  pose: SimPose
+}
+
+export interface SocialMenuState {
+  targetEntity: number
+  title: string
+  options: Array<{ id: string; label: string }>
+  x: number
+  y: number
+}
+
 /**
  * The only bridge between the simulation world and React. SimDriver pushes
  * snapshots in; UI reads state and dispatches intents back through actions.
@@ -88,6 +104,12 @@ interface GameUiState {
   buyGhost: BuyGhost | null
   sellMenu: SellMenuState | null
 
+  sims: SimView[]
+  socialMenu: SocialMenuState | null
+  relPanelOpen: boolean
+  relationships: Array<{ name: string; friendship: number; romance: number }>
+  memories: string[]
+
   setReady: () => void
   createSim: (firstName: string, lastName: string) => void
   toggleHud: () => void
@@ -115,6 +137,11 @@ interface GameUiState {
   openSellMenu: (entity: number, x: number, y: number) => void
   closeSellMenu: () => void
   confirmSell: () => void
+
+  openSocialMenu: (targetEntity: number, x: number, y: number) => void
+  closeSocialMenu: () => void
+  pickSocial: (socialId: string) => void
+  toggleRelPanel: () => void
   setWallDraft: (draft: WallDraft | null) => void
   commitDraft: () => void
   buildClickAt: (x: number, z: number) => void
@@ -169,6 +196,12 @@ export const useGameStore = create<GameUiState>()((set, get) => ({
   buyRotation: 0,
   buyGhost: null,
   sellMenu: null,
+
+  sims: [],
+  socialMenu: null,
+  relPanelOpen: false,
+  relationships: [],
+  memories: [],
 
   setReady: () => set({ ready: true, buildSnapshot: rt().build.snapshot() }),
   createSim: (firstName, lastName) => {
@@ -359,4 +392,31 @@ export const useGameStore = create<GameUiState>()((set, get) => ({
       set({ sellMenu: null })
     }
   },
+
+  openSocialMenu: (targetEntity, x, y) => {
+    const runtime = rt()
+    if (runtime.player === null) return
+    const options = runtime.simWorld
+      .listSocials(runtime.player, targetEntity)
+      .map((s) => ({ id: s.id, label: s.label }))
+    set({
+      socialMenu: {
+        targetEntity,
+        title: runtime.simWorld.simName(targetEntity),
+        options,
+        x,
+        y,
+      },
+      menu: null,
+    })
+  },
+  closeSocialMenu: () => set({ socialMenu: null }),
+  pickSocial: (socialId) => {
+    const { socialMenu } = get()
+    const runtime = rt()
+    if (!socialMenu || runtime.player === null) return
+    runtime.simWorld.queueSocial(runtime.player, socialMenu.targetEntity, socialId)
+    set({ socialMenu: null })
+  },
+  toggleRelPanel: () => set((s) => ({ relPanelOpen: !s.relPanelOpen })),
 }))

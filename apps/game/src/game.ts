@@ -2,7 +2,9 @@ import {
   BALANCE,
   CALENDAR,
   MOODLETS,
+  NPCS,
   OBJECTS,
+  SOCIALS,
   STARTER_LOT,
   collectNavObstacles,
   createStarterBuild,
@@ -38,6 +40,9 @@ export interface AppRuntime {
 }
 
 export const MOODLET_LABELS = new Map(MOODLETS.map((m) => [m.id, m.label]))
+
+/** Distinct outfit colors per starter NPC, keyed by first name. */
+export const NPC_COLORS = new Map(NPCS.map((n) => [n.firstName, n.colors]))
 
 export const NEED_LABELS: Record<NeedId, string> = {
   hunger: 'Hunger',
@@ -98,11 +103,19 @@ async function buildRuntime(): Promise<AppRuntime> {
     balance: BALANCE,
     catalog: OBJECTS,
     moodlets: MOODLETS,
+    socials: SOCIALS,
     seed: WORLD_SEED,
     pathFinder: nav,
     build,
     halfExtent: STARTER_LOT.halfExtent,
   })
+  for (const spec of NPCS) {
+    simWorld.spawnNpc(
+      { firstName: spec.firstName, lastName: spec.lastName },
+      { ...spec.homeSpot },
+      { homeSpot: spec.homeSpot, sleepHour: spec.sleepHour, wakeHour: spec.wakeHour },
+    )
+  }
   const loop = new FixedLoop(simWorld.world)
   const objects = STARTER_LOT.objects.map((placement) => ({
     entity: simWorld.placeObject(
@@ -199,6 +212,10 @@ declare global {
       queueByDefId: (defId: string, interactionId: string) => boolean
       setNeed: (need: NeedId, value: number) => void
       setAutonomy: (enabled: boolean) => void
+      getSims: () => Array<{ name: string; x: number; z: number; dormant: boolean }>
+      moveSim: (firstName: string, x: number, z: number) => boolean
+      getFriendship: (firstName: string) => number
+      queueSocialByName: (firstName: string, socialId: string) => boolean
     }
   }
 }
@@ -313,6 +330,31 @@ function installDebugApi(runtime: AppRuntime): void {
     },
     setAutonomy: (enabled) => {
       if (runtime.player !== null) simWorld.setAutonomyEnabled(runtime.player, enabled)
+    },
+    getSims: () =>
+      simWorld.listSims().map(({ entity, identity, dormant }) => {
+        const pos = simWorld.world.getComponent(entity, Position)
+        return { name: `${identity.firstName} ${identity.lastName}`, x: pos?.x ?? 0, z: pos?.z ?? 0, dormant }
+      }),
+    moveSim: (firstName, x, z) => {
+      const sim = simWorld.listSims().find((s) => s.identity.firstName === firstName)
+      const pos = sim && simWorld.world.getComponent(sim.entity, Position)
+      if (!pos) return false
+      pos.x = x
+      pos.z = z
+      return true
+    },
+    getFriendship: (firstName) => {
+      if (runtime.player === null) return 0
+      const sim = simWorld.listSims().find((s) => s.identity.firstName === firstName)
+      if (!sim) return 0
+      return simWorld.getRelationship(runtime.player, sim.entity).friendship
+    },
+    queueSocialByName: (firstName, socialId) => {
+      if (runtime.player === null) return false
+      const sim = simWorld.listSims().find((s) => s.identity.firstName === firstName)
+      if (!sim) return false
+      return simWorld.queueSocial(runtime.player, sim.entity, socialId)
     },
   }
 }

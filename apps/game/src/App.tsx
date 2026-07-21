@@ -9,6 +9,7 @@ import {
   DebugHud,
   InteractionMenu,
   NeedsPanel,
+  RelationshipPanel,
   SellMenu,
   TimeControls,
 } from '@simper/ui'
@@ -18,7 +19,7 @@ import { BuildController } from './BuildController'
 import { SimDriver } from './SimDriver'
 import { loadRuntime, rt } from './game'
 import { useGameStore } from './store'
-import { BuyController, CharacterView, GroundClickCatcher, ObjectsView } from './views'
+import { BuyController, GroundClickCatcher, ObjectsView, SimsView } from './views'
 
 /** Software GL (headless CI) can't afford the postprocessing chain. */
 function isSoftwareRenderer(gl: WebGLRenderer): boolean {
@@ -113,6 +114,14 @@ function Game() {
   const stairClicked = useGameStore((s) => s.stairClicked)
   const clickGround = useGameStore((s) => s.clickGround)
 
+  const socialMenu = useGameStore((s) => s.socialMenu)
+  const relPanelOpen = useGameStore((s) => s.relPanelOpen)
+  const relationships = useGameStore((s) => s.relationships)
+  const memories = useGameStore((s) => s.memories)
+  const closeSocialMenu = useGameStore((s) => s.closeSocialMenu)
+  const pickSocial = useGameStore((s) => s.pickSocial)
+  const toggleRelPanel = useGameStore((s) => s.toggleRelPanel)
+
   const buyMode = useGameStore((s) => s.buyMode)
   const funds = useGameStore((s) => s.funds)
   const selectedBuyItem = useGameStore((s) => s.selectedBuyItem)
@@ -176,7 +185,7 @@ function Game() {
           <GroundClickCatcher />
           {buildMode && <BuildController />}
           {buyMode && selectedBuyItem && <BuyController />}
-          {created && <CharacterView />}
+          {created && <SimsView />}
         </LotScene>
         {effectsOn && <LightingEffects />}
       </Canvas>
@@ -225,6 +234,24 @@ function Game() {
           selectedId={selectedBuyItem}
           onToggle={toggleBuyMode}
           onSelect={selectBuyItem}
+        />
+      )}
+      {created && (
+        <RelationshipPanel
+          open={relPanelOpen}
+          rows={relationships}
+          memories={memories}
+          onToggle={toggleRelPanel}
+        />
+      )}
+      {socialMenu && (
+        <InteractionMenu
+          title={socialMenu.title}
+          options={socialMenu.options}
+          x={socialMenu.x}
+          y={socialMenu.y}
+          onPick={pickSocial}
+          onClose={closeSocialMenu}
         />
       )}
       {sellMenu && (

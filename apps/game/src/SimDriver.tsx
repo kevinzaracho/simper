@@ -98,6 +98,17 @@ export function SimDriver() {
       queue.push({ id: action.id, label: simWorld.labelFor(action), phase: 'queued' })
     }
 
+    const sims = simWorld
+      .listSims()
+      .filter((s) => !s.dormant)
+      .map(({ entity, identity, isNpc }) => ({
+        entity,
+        firstName: identity.firstName,
+        name: `${identity.firstName} ${identity.lastName}`,
+        isPlayer: !isNpc,
+        pose: simWorld.getPose(entity),
+      }))
+
     useGameStore.setState({
       ...base,
       needs: needsData
@@ -107,6 +118,17 @@ export function SimDriver() {
       moodlets: moodletInfos(player),
       queue,
       playerPose: simWorld.getPose(player),
+      sims,
+      relationships: simWorld.listRelationships(player).map(({ other, data }) => ({
+        name: simWorld.simName(other),
+        friendship: data.friendship,
+        romance: data.romance,
+      })),
+      memories: simWorld
+        .getMemories(player)
+        .slice(-8)
+        .reverse()
+        .map((m) => `${m.text} (day ${m.day})`),
     })
   })
 

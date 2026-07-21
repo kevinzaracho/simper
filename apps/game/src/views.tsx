@@ -4,7 +4,7 @@ import { Position } from '@simper/core'
 import { Character, ObjectMesh } from '@simper/renderer'
 import { useRef } from 'react'
 import type * as THREE from 'three'
-import { rt } from './game'
+import { NPC_COLORS, rt } from './game'
 import { useGameStore } from './store'
 
 const damp = (a: number, b: number, dt: number, speed = 14) =>
@@ -18,16 +18,23 @@ const dampAngle = (a: number, b: number, dt: number) => {
   return a + diff * (1 - Math.exp(-12 * dt))
 }
 
-/** Follows the player entity's ECS position each frame (no React re-renders). */
-export function CharacterView() {
+function SimView({
+  entity,
+  pose,
+  colors,
+  onClick,
+}: {
+  entity: number
+  pose: Parameters<typeof Character>[0]['pose']
+  colors?: Parameters<typeof Character>[0]['colors']
+  onClick?: (e: ThreeEvent<MouseEvent>) => void
+}) {
   const group = useRef<THREE.Group>(null)
-  const pose = useGameStore((s) => s.playerPose)
 
   useFrame((_, dt) => {
-    const runtime = rt()
     const g = group.current
-    if (!g || runtime.player === null) return
-    const pos = runtime.simWorld.world.getComponent(runtime.player, Position)
+    if (!g) return
+    const pos = rt().simWorld.world.getComponent(entity, Position)
     if (!pos) return
     g.position.x = damp(g.position.x, pos.x, dt)
     g.position.y = damp(g.position.y, pos.y + 0.1, dt)
@@ -36,9 +43,39 @@ export function CharacterView() {
   })
 
   return (
-    <group ref={group} position={[rt().lot.spawn.x, 0, rt().lot.spawn.z]}>
-      <Character pose={pose} />
+    <group ref={group} onClick={onClick}>
+      <Character pose={pose} colors={colors} />
     </group>
+  )
+}
+
+/** Every awake sim on the lot: the player plus visiting neighbors. */
+export function SimsView() {
+  const sims = useGameStore((s) => s.sims)
+  const buildMode = useGameStore((s) => s.buildMode)
+  const buyMode = useGameStore((s) => s.buyMode)
+  const openSocialMenu = useGameStore((s) => s.openSocialMenu)
+
+  return (
+    <>
+      {sims.map((sim) => (
+        <SimView
+          key={sim.entity}
+          entity={sim.entity}
+          pose={sim.pose}
+          colors={sim.isPlayer ? undefined : NPC_COLORS.get(sim.firstName)}
+          onClick={
+            sim.isPlayer || buildMode || buyMode
+              ? undefined
+              : (e) => {
+                  e.stopPropagation()
+                  if (e.delta > 5) return
+                  openSocialMenu(sim.entity, e.nativeEvent.clientX, e.nativeEvent.clientY)
+                }
+          }
+        />
+      ))}
+    </>
   )
 }
 

@@ -61,6 +61,23 @@ try {
   await page.waitForSelector('[data-testid="needs-panel"]')
   await page.waitForTimeout(1500)
 
+  // ── M5: a chat with a neighbor ────────────────────────────────────────────
+  await page.evaluate(() => window.__simper?.moveSim('Rita', 2.2, 6))
+  await page.waitForTimeout(400)
+  await page.evaluate(() => window.__simper?.queueSocialByName('Rita', 'chat'))
+  await pollPose(page, 'talking', 20_000)
+  await page.waitForTimeout(1200)
+  await page.click('[data-testid="rel-toggle"]')
+  await page.waitForTimeout(300)
+  await shoot(page, 'm5-chat')
+  await page.click('[data-testid="rel-toggle"]')
+  {
+    // cancel the chat so later shots start clean
+    const chip = page.locator('[data-testid^="action-cancel-"]').first()
+    if (await chip.count()) await chip.click()
+    await page.waitForTimeout(1500)
+  }
+
   // day/night verification set (M1) with the M2 lot
   await setSpeed(page, 0)
   for (const [name, hour] of [

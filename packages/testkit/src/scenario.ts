@@ -2,7 +2,9 @@ import {
   BALANCE,
   CALENDAR,
   MOODLETS,
+  NPCS,
   OBJECTS,
+  SOCIALS,
   STARTER_LOT,
   collectNavObstacles,
   createStarterBuild,
@@ -14,6 +16,7 @@ import { LotNavMesh } from '@simper/nav'
 export interface StarterScenario {
   simWorld: SimWorld
   player: Entity
+  npcs: Entity[]
   nav: LotNavMesh
   build: BuildState
 }
@@ -22,6 +25,8 @@ export interface ScenarioOptions {
   seed?: number
   firstName?: string
   lastName?: string
+  /** Spawn the starter neighborhood (default true). */
+  withNpcs?: boolean
 }
 
 /**
@@ -29,7 +34,7 @@ export interface ScenarioOptions {
  * the front door, real recast navmesh — exactly what the app boots with.
  */
 export async function createStarterScenario(options: ScenarioOptions = {}): Promise<StarterScenario> {
-  const { seed = 20260721, firstName = 'Bella', lastName = 'Prueba' } = options
+  const { seed = 20260721, firstName = 'Bella', lastName = 'Prueba', withNpcs = true } = options
   const build = createStarterBuild()
   const nav = await LotNavMesh.create({
     halfExtent: STARTER_LOT.halfExtent,
@@ -41,14 +46,26 @@ export async function createStarterScenario(options: ScenarioOptions = {}): Prom
     balance: BALANCE,
     catalog: OBJECTS,
     moodlets: MOODLETS,
+    socials: SOCIALS,
     seed,
     pathFinder: nav,
+    build,
+    halfExtent: STARTER_LOT.halfExtent,
   })
   for (const placement of STARTER_LOT.objects) {
     simWorld.placeObject(placement.defId, { x: placement.x, z: placement.z }, placement.rotation)
   }
   const player = simWorld.spawnSim({ firstName, lastName, isPlayer: true }, STARTER_LOT.spawn)
-  return { simWorld, player, nav, build }
+  const npcs = withNpcs
+    ? NPCS.map((spec) =>
+        simWorld.spawnNpc(
+          { firstName: spec.firstName, lastName: spec.lastName },
+          { ...spec.homeSpot },
+          { homeSpot: spec.homeSpot, sleepHour: spec.sleepHour, wakeHour: spec.wakeHour },
+        ),
+      )
+    : []
+  return { simWorld, player, npcs, nav, build }
 }
 
 export function runSimMinutes(simWorld: SimWorld, minutes: number): void {
