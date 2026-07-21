@@ -6,6 +6,27 @@ release anchors.
 
 ## [Unreleased]
 
+### M2 — The Simper Lives
+
+- `@simper/core`: full sim domain — needs with decay, conditional + timed moodlets,
+  mood aggregation, per-sim action queues (moving/performing/abandoning phases,
+  cancel with abandon transition, early-complete/interrupt rules), utility-AI
+  autonomy over advertised interactions, Bossed Around pushback, typed event bus,
+  `SimWorld` facade and a `PathFinder` port.
+- `@simper/nav`: real recast-navigation navmesh (WASM, runs headless in Node and
+  in-browser): door-gap routing, sealed-room detection, click snapping.
+- `@simper/content`: balance numbers, 11 moodlets, 10 functional objects with
+  interactions/advertisements, starter lot (walls, bathroom partition, placements).
+- `@simper/renderer`: procedural articulated character with pose-blended walk/idle/
+  sit/sleep/eat animations, 10 object meshes with state animation (fridge door,
+  stove burners, TV screen, shower water, bed covers), data-driven cutaway house.
+- `@simper/ui`: needs panel with mood + moodlet chips, action queue bar with
+  cancel, interaction menu, character creation screen.
+- App: async boot (navmesh build), creation flow, click-to-move, object menus,
+  camera-projected E2E hooks. 12 Playwright tests incl. the cancel-mid-way AC.
+- `@simper/testkit`: starter scenario + 3-sim-day autonomous survival acceptance
+  test (proves sleeping/eating/hygiene loops on the real navmesh).
+
 ### M1 — Engine Core
 
 - `@simper/core`: `FixedLoop` (fixed 20Hz timestep, pause/x1/x2/x3, interpolation

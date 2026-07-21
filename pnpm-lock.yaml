@@ -47,6 +47,9 @@ importers:
       '@simper/core':
         specifier: workspace:*
         version: link:../../packages/core
+      '@simper/nav':
+        specifier: workspace:*
+        version: link:../../packages/nav
       '@simper/procgen':
         specifier: workspace:*
         version: link:../../packages/procgen

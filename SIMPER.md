@@ -176,16 +176,30 @@ screenshot verification reviewed, README/CHANGELOG updated, conventional commit(
     tested). AO via N8AO + SMAA + subtle grading (@react-three/postprocessing). Speed scales
     accumulated sim-time, never tick size; catch-up capped at 0.25s to avoid death spirals.
 
-### M2 — The Simper Lives
-- Character: rigged low-poly humanoid, walk/idle/sit/sleep/eat animation set, name+surname
+### M2 — The Simper Lives ✅ DONE (2026-07-21)
+- [x] Character: rigged low-poly humanoid, walk/idle/sit/sleep/eat animation set, name+surname
   creation screen (no default name).
-- Navmesh over the lot incl. house interior; click-to-move; action queue UI with cancel
+- [x] Navmesh over the lot incl. house interior; click-to-move; action queue UI with cancel
   (incl. abandon transitions); needs (6 core) with decay, death disabled for now.
-- ~10 functional objects (bed, fridge, stove, sink, toilet, shower, sofa, TV, bookcase, trash).
-- Interactions with proper animations (sleep under covers, open fridge/microwave, etc.).
-- Moodlets v1 + mood in HUD; autonomy v1 (utility AI on advertisements); "bossed around" pushback.
-- ✅ AC: headless test — an unattended sim survives 3 full sim-days autonomously; E2E — queue
+- [x] ~10 functional objects (bed, fridge, stove, sink, toilet, shower, sofa, TV, bookcase, trash).
+- [x] Interactions with proper animations (sleep under covers, open fridge/microwave, etc.).
+- [x] Moodlets v1 + mood in HUD; autonomy v1 (utility AI on advertisements); "bossed around" pushback.
+- [x] ✅ AC: headless test — an unattended sim survives 3 full sim-days autonomously; E2E — queue
   an interaction, cancel mid-way, state stays consistent.
+  - Verified: headless AC runs the real recast navmesh + full content and proves the sim sleeps,
+    eats, showers and toilets itself for 72 sim-hours (needs never flatline, >20 completed
+    actions). 12 E2E tests: creation validation, click-to-move, object menu → queue, the
+    cancel-mid-way AC (restoration stops, pose idle, object released), bossed-around pushback,
+    autonomy takeover, plus all M0/M1 suites. Screenshots (headed, real GPU) inspected:
+    cooking with burners glowing, sleeping under covers with head on pillow at night,
+    interaction menu anchored to the fridge.
+  - Decisions: character is a procedural articulated rig (group joints + per-pose blended
+    animation in useFrame) instead of a skinned GLTF — swap-in point documented for later.
+    Pose blending doubles as the abandon transition. House renders Sims-style cutaway
+    (low walls, no roof) until M3 implements Full/Cutaway/Down. Navmesh ground kept at
+    ±30m so in-browser recast generation stays fast; postprocessing auto-disables on
+    software GL (SwiftShader) so headless E2E stays responsive. E2E clicks are
+    viewport-relative (devices preset had silently shrunk the viewport).
 
 ### M3 — Build Mode
 - Wall drag on grid, per-tile flooring, doors/windows, wall & floor coverings, delete/sell.
