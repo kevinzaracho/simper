@@ -6,6 +6,22 @@ release anchors.
 
 ## [Unreleased]
 
+### M5 — Other People
+
+- `@simper/core`: NPCs (home anchors, sleep/wake schedules, dormant off-lot
+  regeneration), symmetric pair relationships (friendship/romance), data-driven
+  social interactions with approach/chase, passive conversation partners,
+  rng-rolled outcomes, friendship-gated menus, memories of key events
+  (meeting, becoming friends, arguments, sparks), and autonomy that weighs
+  socializing against object advertisements.
+- `@simper/content`: six conversation types and the three starter neighbors
+  (Mona, Gus, Rita) with distinct outfits and schedules.
+- `@simper/renderer`: talking pose with gesticulation and a billboarded speech
+  bubble; per-sim color customization.
+- `@simper/ui`: relationship panel (friendship bars, romance hearts, memories).
+- App: every awake sim renders live from the ECS; clicking a neighbor opens the
+  social menu; E2E covers the full social loop and NPC daily movement.
+
 ### M4 — Buy Mode & Content Pipeline
 
 - `@simper/core`: household funds (Zimbos), buy/sell with placement validation

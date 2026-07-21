@@ -246,11 +246,25 @@ screenshot verification reviewed, README/CHANGELOG updated, conventional commit(
     the ground catcher behind and queued a second go-here that walked the sim back down.
     exactOptionalPropertyTypes dropped repo-wide (3 ecosystem fights, zero bugs caught).
 
-### M5 — Other People
-- NPC sims with homes and daily schedules; social interaction menu; relationship values +
+### M5 — Other People ✅ DONE (2026-07-21)
+- [x] NPC sims with homes and daily schedules; social interaction menu; relationship values +
   panel; conversations (chat, joke, deep talk, flirt, argue…); NPCs visit and wander.
-- Social need integrates; memories of key events.
-- ✅ AC: headless — relationships evolve over a simulated week; E2E — full social loop works.
+- [x] Social need integrates; memories of key events.
+- [x] ✅ AC: headless — relationships evolve over a simulated week; E2E — full social loop works.
+  - Verified: headless week — three neighbors autonomously meet the player and each other
+    (>5 conversations), friendship grows past +5, memories record, social need stays alive.
+    Player-directed test proves chat restores social and both sides remember meeting. E2E:
+    click a neighbor → social menu (gated options hidden at low friendship) → chat chip →
+    friendship > 0 in the relationship panel with the "Met Rita" memory; second E2E proves
+    NPCs move around the lot by day. Screenshot inspected: both sims in talking pose with
+    speech bubbles, distinct NPC outfit colors.
+  - Decisions: NPC homes are off-lot rabbit holes at map edges (needs regenerate while
+    dormant; real houses arrive with M8's town). Relationships are symmetric per-pair and
+    stored world-level; socials are data-driven definitions with rng-rolled outcome ranges
+    and friendship gating (deep talk ≥20, flirt ≥10). Conversations pull an idle/walking
+    target into a passive partner action; busy sims reject socials. Social approach paths
+    stop 0.75m short via segment trimming (a naive waypoint pop stalled 2-point paths —
+    caught by the E2E). Autonomy weighs the nearest available sim against object ads.
 
 ### M6 — Economy & Rabbit-Hole Jobs
 - Zimbos, bills (utilities, streaming, tax), consequences for non-payment; streaming unlocks
