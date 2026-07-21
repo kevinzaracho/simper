@@ -67,7 +67,8 @@ export const STARTER_LOT: LotDefinition = {
     { defId: 'trash-can', x: 3.6, z: 2.3, rotation: 2 },
   ],
   spawn: { x: 0, z: 5 },
-  halfExtent: 40,
+  // navmesh ground half-extent — kept tight so in-browser generation stays fast
+  halfExtent: 30,
 }
 
 export interface NavObstacleBox {

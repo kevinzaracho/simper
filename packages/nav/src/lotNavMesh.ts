@@ -52,12 +52,12 @@ function buildGeometry(desc: NavWorldDesc): { positions: Float32Array; indices: 
 }
 
 const NAV_CONFIG = {
-  cs: 0.1,
+  cs: 0.15,
   ch: 0.2,
   walkableSlopeAngle: 45,
   walkableHeight: 9, // ~1.8m in ch units
   walkableClimb: 1, // can't climb onto furniture/walls
-  walkableRadius: 3, // ~0.3m agent radius in cs units
+  walkableRadius: 2, // ~0.3m agent radius in cs units
 }
 
 /**
