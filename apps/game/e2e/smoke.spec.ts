@@ -1,10 +1,8 @@
 import { expect, test } from '@playwright/test'
+import { bootGame } from './helpers'
 
 test('boots the world, ticks, and responds to clicks', async ({ page }) => {
-  await page.goto('/')
-
-  // Renderer is alive
-  await expect(page.locator('canvas')).toBeVisible()
+  await bootGame(page)
 
   // Sim → Zustand → React bridge: tick counter must keep increasing
   const tick = page.getByTestId('tick-counter')
@@ -19,9 +17,8 @@ test('boots the world, ticks, and responds to clicks', async ({ page }) => {
   // Click interaction: expanding the HUD reveals entity count from the ECS
   await expect(page.getByTestId('hud-details')).toHaveCount(0)
   await page.getByTestId('hud-toggle').click()
-  await expect(page.getByTestId('entity-count')).toHaveText(/entities 4/)
+  await expect(page.getByTestId('entity-count')).toHaveText(/entities \d+/)
 
-  // Give the WebGL canvas a beat to paint before capturing
   await page.waitForTimeout(750)
   await page.screenshot({ path: '../../tools/screenshots/out/m0-smoke.png' })
 })

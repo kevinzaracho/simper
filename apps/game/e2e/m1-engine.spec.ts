@@ -2,6 +2,7 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
 import { PNG } from 'pngjs'
+import { bootGame } from './helpers'
 
 const getTicks = (page: Page) => page.evaluate(() => window.__simper!.getTicks())
 
@@ -23,8 +24,7 @@ function averageLuminance(pngBuffer: Buffer): number {
 }
 
 test.beforeEach(async ({ page }) => {
-  await page.goto('/')
-  await expect(page.locator('canvas')).toBeVisible()
+  await bootGame(page)
 })
 
 test('pause stops the simulation; x3 runs ~3x faster than x1', async ({ page }) => {
