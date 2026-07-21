@@ -3,6 +3,7 @@ import type { CSSProperties } from 'react'
 export interface DebugHudProps {
   ticks: number
   entityCount: number
+  fps: number
   expanded: boolean
   onToggle: () => void
 }
@@ -33,14 +34,19 @@ const buttonStyle: CSSProperties = {
   cursor: 'pointer',
 }
 
-/** Dev overlay proving the sim → Zustand → React bridge. */
-export function DebugHud({ ticks, entityCount, expanded, onToggle }: DebugHudProps) {
+/** Dev overlay proving the sim → Zustand → React bridge, plus the perf readout. */
+export function DebugHud({ ticks, entityCount, fps, expanded, onToggle }: DebugHudProps) {
   return (
     <div style={hudStyle} data-testid="debug-hud">
       <button style={buttonStyle} data-testid="hud-toggle" onClick={onToggle}>
         SIMPER debug {expanded ? '▾' : '▸'}
       </button>
-      <div data-testid="tick-counter">tick {ticks}</div>
+      <div>
+        <span data-testid="tick-counter">tick {ticks}</span>{' '}
+        <span data-testid="fps" style={{ opacity: 0.85 }}>
+          fps {fps}
+        </span>
+      </div>
       {expanded && (
         <div data-testid="hud-details">
           <div data-testid="entity-count">entities {entityCount}</div>
