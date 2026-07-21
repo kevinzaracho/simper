@@ -201,12 +201,26 @@ screenshot verification reviewed, README/CHANGELOG updated, conventional commit(
     software GL (SwiftShader) so headless E2E stays responsive. E2E clicks are
     viewport-relative (devices preset had silently shrunk the viewport).
 
-### M3 — Build Mode
-- Wall drag on grid, per-tile flooring, doors/windows, wall & floor coverings, delete/sell.
-- Multi-floor: stairs, floor switching, roofs (auto + manual simple shapes).
-- Wall cutaway modes; live navmesh rebuild; placement validation everywhere.
-- ✅ AC: E2E builds a 2-floor house with stairs, sim navigates both floors; navmesh updates
+### M3 — Build Mode ✅ DONE (2026-07-21)
+- [x] Wall drag on grid, per-tile flooring, doors/windows, wall & floor coverings, delete/sell.
+- [x] Multi-floor: stairs, floor switching, roofs (auto + manual simple shapes).
+- [x] Wall cutaway modes; live navmesh rebuild; placement validation everywhere.
+- [x] ✅ AC: E2E builds a 2-floor house with stairs, sim navigates both floors; navmesh updates
   proven by test.
+  - Verified: the AC E2E drags out a 6×6 two-storey annex with real mouse gestures (4 wall
+    drags, door toggle, slab rect-fill on floor 1, stairs placement), then the sim climbs to
+    y=3 on the rebuilt navmesh and walks back down. Nav unit tests prove doors pass, windows
+    block, walls block until deleted, sealed slabs are unreachable until stairs exist, and
+    rebuild reroutes live. 36 core tests cover BuildState validation (wall runs, opening
+    toggles, upper-wall support, stairwell cutting, landing creation, overlap rejection).
+    Screenshots inspected: per-building gable roofs, stairwell hole with visible steps.
+  - Decisions: the starter house was migrated to grid BuildState (fully editable like player
+    construction). Stairs = 1×4-tile runs at ~37°; the ramp's nav geometry is widened 0.3m per
+    side and walkableRadius dropped to 1 cell because border rasterization + erosion pinched
+    1-tile stairwell corridors shut (found via headless bisection). Nav rebuilds are deferred
+    while build mode is open (sim is paused; the sync WASM rebuild froze drags) and run
+    debounced on exit. Auto-roofs cluster walls into buildings via union-find (≥8 walls) with
+    gable/flat/none styles. Object sell/move ships with M4's economy.
 
 ### M4 — Buy Mode & Content Pipeline
 - Catalog UI (categories, search, price/quality filters); placement with rotation, wall/surface

@@ -6,6 +6,26 @@ release anchors.
 
 ## [Unreleased]
 
+### M3 — Build Mode
+
+- `@simper/core`: `BuildState` on a 1m tile grid — wall runs, door/window openings,
+  coverings, per-tile floor finishes, multi-floor slabs with support validation,
+  1×4 stairs that cut their own stairwell and create landings; versioned snapshots.
+- `@simper/nav`: multi-floor navmesh from build snapshots (walls with passable
+  door lintels, blocking window sills, upper slabs, stair ramps); y-carrying
+  paths; live `rebuild()`; stairwell corridors kept walkable (widened ramp
+  geometry + 1-cell agent radius after a rasterization-erosion pinch bug).
+- `@simper/renderer`: `BuildView` (walls with door/window framing per cutaway
+  mode, finish-colored floors and slabs, stepped stairs, per-building
+  clustered auto-roofs in gable/flat/none), build grid overlay.
+- `@simper/ui`: `BuildBar` with tools, covering/finish swatches, floor switcher,
+  cutaway cycle and roof style.
+- App: build mode with drag-to-draw walls/floors (axis-locked drafts + previews),
+  click tools for doors/windows/stairs/delete/repaint, paused-sim editing with
+  deferred navmesh rebuild on exit, upper-floor go-here clicks. 4 new E2E tests
+  including the two-storey AC.
+- Starter house is now grid construction — the same systems the player uses.
+
 ### M2 — The Simper Lives
 
 - `@simper/core`: full sim domain — needs with decay, conditional + timed moodlets,
