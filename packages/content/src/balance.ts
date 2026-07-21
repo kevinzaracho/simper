@@ -37,6 +37,15 @@ export const BALANCE: SimBalance = {
     resaleFactorNew: 0.75,
     wearPerUse: 0.004,
     minCondition: 0.3,
+    billing: {
+      periodDays: 7,
+      utilitiesBase: 90,
+      utilitiesPerObject: 3,
+      streamingFee: 55,
+      taxRate: 0.004,
+      cutoffDays: 3,
+      repoDays: 6,
+    },
   },
   walkSpeed: 7, // meters per sim-minute (~7m per real second at x1)
   abandonMinutes: 0.8,

@@ -59,6 +59,7 @@ export const STARTER_LOT: LotDefinition = {
     { defId: 'toilet-basic', x: 2.5, z: -2.5, rotation: 0 },
     { defId: 'shower-basic', x: 3.4, z: -2.4, rotation: 0 },
     { defId: 'trash-can', x: 3.6, z: 2.4, rotation: 2 },
+    { defId: 'mailbox', x: 1.8, z: 5.5, rotation: 2 },
   ],
   spawn: { x: 0.5, z: 5 },
   halfExtent: 30,

@@ -17,4 +17,8 @@ export const MOODLETS: MoodletDefinition[] = [
   { id: 'full-belly', label: 'Full Belly', weight: 10, durationMinutes: 180 },
   { id: 'squeaky-clean', label: 'Squeaky Clean', weight: 8, durationMinutes: 180 },
   { id: 'bossed-around', label: 'Bossed Around', weight: -8, durationMinutes: 45 },
+  { id: 'promoted', label: 'Promoted!', weight: 15, durationMinutes: 480 },
+  { id: 'missed-work', label: 'Missed Work', weight: -8, durationMinutes: 240 },
+  { id: 'brain-rot', label: 'News Brain-rot', weight: -6, durationMinutes: 120 },
+  { id: 'repo-man', label: 'Repossessed!', weight: -12, durationMinutes: 480 },
 ]

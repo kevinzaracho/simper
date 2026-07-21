@@ -230,6 +230,25 @@ function Bookcase() {
   )
 }
 
+function Mailbox() {
+  return (
+    <group>
+      <mesh position={[0, 0.5, 0]} castShadow>
+        <boxGeometry args={[0.07, 1, 0.07]} />
+        <M color={PALETTE.woodWarm} />
+      </mesh>
+      <mesh position={[0, 1.05, 0]} castShadow>
+        <boxGeometry args={[0.3, 0.22, 0.24]} />
+        <M color={PALETTE.softBlue} />
+      </mesh>
+      <mesh position={[0.17, 1.12, 0]} castShadow>
+        <boxGeometry args={[0.03, 0.14, 0.03]} />
+        <M color={PALETTE.coral} />
+      </mesh>
+    </group>
+  )
+}
+
 function TrashCan() {
   return (
     <group>
@@ -681,6 +700,8 @@ export function ObjectMesh({ defId, tint, inUse = false }: ObjectMeshProps) {
       return <Aquarium inUse={inUse} />
     case 'trash-can':
       return <TrashCan />
+    case 'mailbox':
+      return <Mailbox />
     case 'dresser':
       return <Dresser />
     case 'wardrobe':

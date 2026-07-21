@@ -8,6 +8,12 @@ export interface TimeControlsProps {
   timeLabel: string
   day: number
   season: string
+  /** Household funds in Zimbos. */
+  funds?: number
+  /** Outstanding bill; renders a warning chip when > 0. */
+  billPending?: number
+  /** Current job title, when employed. */
+  jobLabel?: string | null
 }
 
 const barStyle: CSSProperties = {
@@ -40,7 +46,16 @@ const speedButton = (active: boolean): CSSProperties => ({
 
 const SPEED_LABELS: Record<SpeedSetting, string> = { 0: '⏸', 1: '▶', 2: '▶▶', 3: '▶▶▶' }
 
-export function TimeControls({ speed, onSpeedChange, timeLabel, day, season }: TimeControlsProps) {
+export function TimeControls({
+  speed,
+  onSpeedChange,
+  timeLabel,
+  day,
+  season,
+  funds,
+  billPending = 0,
+  jobLabel,
+}: TimeControlsProps) {
   return (
     <div style={barStyle} data-testid="time-controls">
       <div>
@@ -51,6 +66,29 @@ export function TimeControls({ speed, onSpeedChange, timeLabel, day, season }: T
           day {day} · {season}
         </span>
       </div>
+      {funds !== undefined && (
+        <span data-testid="funds-bar" style={{ color: '#8fd18c', fontWeight: 700 }}>
+          Ƶ{funds.toLocaleString('en-US')}
+        </span>
+      )}
+      {jobLabel && (
+        <span data-testid="job-label" style={{ opacity: 0.85 }}>
+          💼 {jobLabel}
+        </span>
+      )}
+      {billPending > 0 && (
+        <span
+          data-testid="bill-chip"
+          style={{
+            padding: '3px 8px',
+            borderRadius: 8,
+            background: 'rgba(240,138,117,0.3)',
+            border: '1px solid #f08a75',
+          }}
+        >
+          📬 Ƶ{billPending}
+        </span>
+      )}
       <div style={{ display: 'flex', gap: 6 }}>
         {([0, 1, 2, 3] as const).map((value) => (
           <button
