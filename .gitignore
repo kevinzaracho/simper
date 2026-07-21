@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.turbo/
+coverage/
+test-results/
+playwright-report/
+tools/screenshots/out/
+*.local
+.DS_Store
