@@ -23,6 +23,7 @@
     "@react-three/fiber": "^9.6.1",
     "@react-three/postprocessing": "^3.0.4",
     "react": "^19.2.8",
-    "three": "^0.185.1"
+    "three": "^0.185.1",
+    "@simper/core": "workspace:*"
   }
 }

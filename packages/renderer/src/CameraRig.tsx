@@ -6,7 +6,14 @@ export type CameraMode = 'perspective' | 'orthographic'
  * Sims-style free camera: smooth orbit/pan/zoom with damping, clamped so the
  * player can't go under the ground, plus an orthographic toggle.
  */
-export function CameraRig({ mode }: { mode: CameraMode }) {
+export function CameraRig({
+  mode,
+  rotateEnabled = true,
+}: {
+  mode: CameraMode
+  /** Disabled while build tools own the left-drag gesture. */
+  rotateEnabled?: boolean
+}) {
   return (
     <>
       {mode === 'perspective' ? (
@@ -16,6 +23,7 @@ export function CameraRig({ mode }: { mode: CameraMode }) {
       )}
       <OrbitControls
         makeDefault
+        enableRotate={rotateEnabled}
         enableDamping
         dampingFactor={0.08}
         target={[0, 0.5, 0]}
