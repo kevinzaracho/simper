@@ -1,0 +1,258 @@
+# SIMPER — Master Plan & Standing Orders
+
+> **This document is the single source of truth.** Work through milestones in order.
+> A milestone is DONE only when every acceptance criterion passes, all tests are green,
+> and visual verification (screenshots via browser automation) confirms it.
+> When every milestone is checked off, this file can be deleted. That is the win condition.
+> NEVER mark a criterion done without actually verifying it. NEVER skip ahead leaving
+> a previous milestone broken. If a later change breaks an earlier criterion, fixing it
+> takes priority over new features.
+
+---
+
+## 1. Vision
+
+SIMPER is a fully offline, browser-based life-simulation game inspired by The Sims,
+set in a complete small American-style town. One player-controlled character ("simper")
+lives, works, socializes, builds and shops in a persistent sandbox with deep systems:
+needs, skills, moods, relationships, jobs (some fully playable in-world), weather,
+seasons, economy, vehicles, death and consequences.
+
+Target experience: a person can play for one hour without getting bored.
+Target quality bar: portfolio flagship. Gorgeous low-poly flat-color art with
+modern lighting, buttery 60fps, clean architecture that reads like a Swiss watch.
+
+Non-goals: multiplayer, mobile touch controls, monetization, mod support (v1).
+
+## 2. Tech Stack (fixed, do not substitute)
+
+- **Runtime:** Browser, fully offline after load. No backend, no network calls at runtime.
+- **Build:** Vite + TypeScript (strict mode, no `any` unless justified with a comment).
+- **Rendering:** Three.js via React Three Fiber (R3F) + drei where it genuinely helps.
+- **UI:** React (HUD, panels, catalogs, dialogs). UI never touches Three objects directly.
+- **Simulation:** Custom ECS (or `miniplex`/`bitecs` if a benchmark proves it better).
+  Simulation logic is 100% decoupled from rendering and React. It must run headless.
+- **State bridge:** Zustand stores as the only bridge between sim world and React UI.
+- **Persistence:** IndexedDB (with localStorage fallback for settings), multiple save slots,
+  versioned save schema with migrations.
+- **Pathfinding:** Real navmesh (e.g. recast-navigation-js) with dynamic obstacle updates
+  when furniture/walls change. Agents use local avoidance.
+- **Tests:** Vitest for unit/integration on all sim logic. Playwright for E2E + visual checks.
+- **Tooling:** ESLint + Prettier, strict CI script (`pnpm check` = typecheck + lint + test).
+- **Monorepo:** pnpm workspaces + Turborepo.
+
+## 3. Monorepo Layout
+
+```
+simper/
+  apps/
+    game/            # Vite app: composition root, R3F canvas, React UI
+  packages/
+    core/            # ECS world, components, systems, fixed-timestep loop. ZERO deps on three/react
+    content/         # Data-driven catalogs: objects, recipes, jobs, skills, moodlets (JSON/TS data)
+    renderer/        # R3F components, materials, lighting, camera rigs, animation controllers
+    ui/              # React UI kit: panels, HUD widgets, build/buy tools (pure UI, props in, events out)
+    nav/             # Navmesh building, queries, agent steering
+    save/            # Serialization, schema versioning, migrations, IndexedDB adapter
+    procgen/         # Town generation, terrain, lot layout helpers
+    audio/           # Audio manager wrapping bundled CC0 packs (Kenney audio etc.)
+    testkit/         # Headless world runner, deterministic seed helpers for tests
+  tools/
+    screenshots/     # Playwright scripts that boot the game and capture verification shots
+```
+
+Rules:
+- `core` must never import from `renderer`, `ui`, or anything DOM-related.
+- All game balance numbers (decay rates, prices, salaries) live in `content`, never hardcoded.
+- Every package has its own tests and a README explaining its responsibility.
+
+## 4. Architecture Principles
+
+- **Fixed-timestep simulation** (e.g. 20 ticks/sec game-logic) with interpolated rendering.
+  Game speed x0 (pause), x1, x2, x3 scales sim ticks, never frame rate.
+- **Determinism-friendly:** single seeded RNG service injected into systems. Same seed +
+  same inputs = same world state (enables replay tests).
+- **ECS discipline:** components are pure data. Systems are pure-ish functions over queries.
+  Cross-cutting events go through a typed event bus (e.g. `SimDied`, `ObjectPurchased`).
+- **Data-driven content:** an object like a fridge is a JSON entry: footprint, price,
+  quality tier, advertised needs ("I restore Hunger"), interaction definitions, slot type
+  (floor/wall/counter/surface), depreciation curve. Adding content ≠ writing new systems.
+- **Utility AI for autonomy:** objects advertise need satisfaction; idle sims score
+  advertisements by current needs, personality and distance, pick the best, queue it.
+- **Interaction queue:** every sim has an action queue. Actions are cancelable mid-way;
+  cancellation triggers a short "abandon" animation/transition (drops what it's doing),
+  and world state stays consistent (e.g. half-washed dishes remain dirty).
+- **Performance budget:** 60fps on mid hardware. Low-poly + flat palette; beauty comes from
+  lighting, color grading, soft shadows, AO, fog, post-processing — not geometry density.
+  Use instancing for repeated meshes (trees, props), LODs for the town, frustum culling,
+  and sim-LOD: off-screen/far sims tick needs but skip fine animation & pathfinding detail.
+
+## 5. Art Direction
+
+- Low-poly, flat shading, pastel palette (Sims-adjacent: warm greens, soft blues,
+  coral/salmon accents), slightly saturated but not neon. Define palette tokens in one file.
+- Humanoid characters with full skeletal animation: walk/run cycles, sit, sleep under
+  blankets, open appliances, eat, shower, dance, etc. Build a reusable rig + animation set;
+  procedural/blended animations where cheaper than authored clips.
+- Assets: generated primitives-based low-poly meshes and/or CC0 packs (Kenney, Quaternius)
+  committed under `packages/renderer/assets` with a CREDITS.md. All GLTF, optimized (draco/meshopt).
+- Dynamic day/night lighting, seasonal sun angles, weather particles (rain/snow),
+  wet/snow ground states, interior lights that turn on at dusk.
+- Camera: free perspective orbit/pan/zoom (Sims-style), optional orthographic toggle,
+  wall cutaway modes: Full / Cutaway / Down (configurable, per active floor).
+
+## 6. Systems Overview (full scope)
+
+- **Needs:** Hunger, Energy, Hygiene, Bladder, Fun, Social + **Temperature** (body temp
+  affected by weather, clothing, indoors/heating; extremes are dangerous).
+- **Moodlets:** stacking timed modifiers ("Comfy", "Stinky", "Freezing", "Brain-rot from
+  too much news TV" — yes, excessive news lowers a skill). Mood = weighted sum shown in HUD.
+- **Autonomy & free will:** if idle for a grace period, sim self-manages via utility AI.
+  If the player micromanages nonstop, a "Bossed Around" tension builds (Sims 4-style pushback).
+- **Skills:** cooking, fitness, charisma, handiness, logic, music, etc. Level via use,
+  unlock better interactions/outcomes.
+- **Relationships:** every NPC tracked (friendship/romance axes), social interactions menu,
+  memories of notable events. NPCs live their own scheduled lives (home → work → leisure).
+- **Economy:** currency: **Zimbos (Ƶ)**. Starting funds: middle-class (enough for a modest
+  furnished starter home + small buffer; tune in content). Recurring bills: utilities,
+  streaming subscription (unlocks extra Fun content on TVs), property tax. Miss payments →
+  services cut → repo man. Objects depreciate with use; resale value reflects it.
+- **Jobs:** mixed model. Some are rabbit-hole (disappear into building, paycheck),
+  flagship ones are **fully playable in-world**: Police (patrol streets, respond to calls,
+  chase petty criminals), plus e.g. Doctor/Firefighter/Retail as later playable careers.
+  Career levels, schedules, performance.
+- **Town:** procedurally-assisted hand-tuned map: residential lots, shops, restaurant,
+  supermarket, hospital, police station, fire station, gas station, church + cemetery,
+  park, school, office/industrial zone, a lake and a river (bridges, rowboats). Roads with
+  drivable cars (player car: buy, fuel at gas station; NPC traffic), sidewalks, streetlights.
+- **Weather & calendar:** 4 seasons, year calendar, day/night, rain/snow/heatwaves/fog,
+  temperature simulation, seasonal visuals (foliage, snow cover), clothing categories
+  (everyday/cold/hot) — going out underdressed in winter is a real risk.
+- **Death & consequences:** starvation, freezing, overheating, old age (long-term), etc.
+  Death triggers funeral flow at the church, burial in cemetery, gravestone, NPC mourning.
+  Game over for the played sim → load save or start new sim in same town.
+- **Build mode:** grid walls (drag), floors per-tile, doors/windows slotting into walls,
+  **multiple floors, stairs, roofs**, wall coverings & floor finishes, terrain with gentle
+  elevation on lots, undo via sell/delete + move. Live navmesh rebuild on edits.
+- **Buy mode:** catalog of **300+ objects** across all rooms/categories, quality tiers
+  affecting effectiveness, grid placement, rotation, wall-mounted & surface slots,
+  collision validation, depreciated resale. Content pipeline must make bulk authoring easy
+  (variants generated from base definitions + palette swaps).
+- **Saves:** multiple slots, autosave, versioned migrations, save includes whole town state.
+
+## 7. Milestones
+
+Each milestone ends with: `pnpm check` green, Playwright E2E for the new features green,
+screenshot verification reviewed, README/CHANGELOG updated, conventional commit(s).
+
+### M0 — Bootstrap
+- Monorepo scaffolded per layout above; CI script; strict TS; empty ECS ticking headless.
+- R3F canvas rendering a lit ground plane at 60fps; Zustand bridge proven with a debug HUD.
+- Playwright can boot the app, click, and capture a screenshot into `tools/screenshots/out`.
+- ✅ AC: fresh clone → `pnpm i && pnpm dev` works; `pnpm check` green; screenshot script runs.
+
+### M1 — Engine Core
+- Fixed-timestep loop with pause/x1/x2/x3; in-game clock/calendar; seeded RNG service.
+- Free camera rig (orbit/pan/zoom, smooth), ortho toggle; day/night sun cycle + lighting pass
+  v1 (shadows, AO, fog, color grading); art palette tokens defined.
+- One test lot: terrain patch, procedural low-poly house shell, props via instancing.
+- ✅ AC: perf HUD shows 60fps; time controls verified in E2E; day/night visibly cycles.
+
+### M2 — The Simper Lives
+- Character: rigged low-poly humanoid, walk/idle/sit/sleep/eat animation set, name+surname
+  creation screen (no default name).
+- Navmesh over the lot incl. house interior; click-to-move; action queue UI with cancel
+  (incl. abandon transitions); needs (6 core) with decay, death disabled for now.
+- ~10 functional objects (bed, fridge, stove, sink, toilet, shower, sofa, TV, bookcase, trash).
+- Interactions with proper animations (sleep under covers, open fridge/microwave, etc.).
+- Moodlets v1 + mood in HUD; autonomy v1 (utility AI on advertisements); "bossed around" pushback.
+- ✅ AC: headless test — an unattended sim survives 3 full sim-days autonomously; E2E — queue
+  an interaction, cancel mid-way, state stays consistent.
+
+### M3 — Build Mode
+- Wall drag on grid, per-tile flooring, doors/windows, wall & floor coverings, delete/sell.
+- Multi-floor: stairs, floor switching, roofs (auto + manual simple shapes).
+- Wall cutaway modes; live navmesh rebuild; placement validation everywhere.
+- ✅ AC: E2E builds a 2-floor house with stairs, sim navigates both floors; navmesh updates
+  proven by test.
+
+### M4 — Buy Mode & Content Pipeline
+- Catalog UI (categories, search, price/quality filters); placement with rotation, wall/surface
+  slots, collision; depreciation + resale.
+- Content pipeline for bulk authoring (base object + variants). Ship ≥100 objects here,
+  grow to 300+ across later milestones as rooms/venues demand it.
+- Quality tiers measurably affect outcomes (cheap bed vs great bed).
+- ✅ AC: data-driven proof — adding a new object via JSON alone makes it purchasable,
+  placeable and usable; unit tests on economy math.
+
+### M5 — Other People
+- NPC sims with homes and daily schedules; social interaction menu; relationship values +
+  panel; conversations (chat, joke, deep talk, flirt, argue…); NPCs visit and wander.
+- Social need integrates; memories of key events.
+- ✅ AC: headless — relationships evolve over a simulated week; E2E — full social loop works.
+
+### M6 — Economy & Rabbit-Hole Jobs
+- Zimbos, bills (utilities, streaming, tax), consequences for non-payment; streaming unlocks
+  extra TV content; "too much news" skill-rot moodlet.
+- Rabbit-hole careers with schedules, performance, promotions; carpool/commute.
+- ✅ AC: sim can hold a job and stay financially afloat over 2 sim-weeks headless; bills
+  and cutoffs verified by tests.
+
+### M7 — Weather, Seasons & Temperature
+- Season calendar, seasonal visuals, rain/snow/heat/fog with particles & ground states;
+  body temperature system + clothing categories + heating/AC objects; weather-aware autonomy
+  (sims seek warmth, umbrellas optional flourish).
+- ✅ AC: winter scenario test — underdressed sim outdoors develops hypothermia moodlets;
+  screenshots of all four seasons captured for README.
+
+### M8 — The Town
+- Full map: all venues listed in §6, roads, sidewalks, lake+river with bridges & rowboats;
+  streetlights; town-level LOD/instancing; venues functional (supermarket groceries,
+  restaurant meals, park activities, church services).
+- Cars: player car purchase, fueling at gas station, drive between lots; NPC traffic (simple).
+- ✅ AC: 60fps across the whole town on mid hardware profile; E2E — drive to supermarket,
+  buy groceries, cook at home.
+
+### M9 — Playable Careers
+- Police career fully in-world: shifts at station, patrols, dispatch calls, petty-crime
+  events, chases on foot/car, arrests → performance. Framework generalized so more playable
+  careers (doctor/firefighter) can be added as content+scenario scripts.
+- ✅ AC: full police shift playable end-to-end in E2E with scripted crime event.
+
+### M10 — Death & Consequences
+- Death causes (starvation, temperature extremes, etc.), funeral flow at church, cemetery
+  burial, gravestone, mourning moodlets for related NPCs; load/new-sim flow after game over.
+- Risky flavor interactions (the sim can make questionable lifestyle choices; effects are
+  simulated with moodlets/skill impacts, kept tasteful).
+- ✅ AC: scripted death scenario runs through funeral to gravestone; save/load mid-flow safe.
+
+### M11 — Saves, Audio & Polish
+- Save slots UI, autosave, migrations tested against fixture saves from older schema.
+- Audio manager + bundled CC0 SFX/ambience (UI clicks, footsteps, weather, appliances),
+  volume settings; (optional hook for custom music later).
+- Settings screen (graphics quality presets, camera mode, cutaway prefs, keybinds).
+- Performance hardening pass; loading screen; error boundaries.
+- ✅ AC: save→refresh→load continuity test; audio toggles verified; perf budget re-verified.
+
+### M12 — Ship It
+- Dockerfile + compose (static build served by nginx/caddy), ready for any host/Coolify/VPS;
+  production build optimized (code-split, compressed assets).
+- README (English) with GIFs/screenshots per feature, architecture deep-dive (ECS, navmesh,
+  content pipeline, sim-LOD), local dev guide. MIT license. CHANGELOG complete.
+- ✅ AC: `docker compose up` serves the game; Lighthouse perf sane; README review done.
+
+## 8. Standing Orders for the Agent Loop
+
+1. Always pick the first unchecked criterion, in order. One coherent change-set at a time.
+2. After every change: `pnpm check`. Before closing any milestone: full Playwright suite +
+   fresh screenshots, and actually LOOK at the screenshots to judge visual quality
+   (lighting, palette, glitches). Visual ugliness is a bug.
+3. Test like a player: boot Chrome via Playwright, click, type, drag, wait, screenshot.
+   Never claim something works without having driven it in-browser.
+4. Keep this file updated: check off criteria, append brief decision notes under each
+   milestone (what/why). Keep a CHANGELOG.
+5. Refactor when the code smells — architecture quality is a feature of this project.
+6. Balance numbers live in `content`; tune via headless simulation tests, not vibes.
+7. If blocked by a genuinely ambiguous product decision, make the most Sims-like choice,
+   note it in the decision log, and continue. Do not stall.
+8. Commit style: conventional commits, small and frequent.
