@@ -109,6 +109,8 @@ interface GameUiState {
   relPanelOpen: boolean
   relationships: Array<{ name: string; friendship: number; romance: number }>
   memories: string[]
+  billPending: number
+  jobLabel: string | null
 
   setReady: () => void
   createSim: (firstName: string, lastName: string) => void
@@ -202,6 +204,8 @@ export const useGameStore = create<GameUiState>()((set, get) => ({
   relPanelOpen: false,
   relationships: [],
   memories: [],
+  billPending: 0,
+  jobLabel: null,
 
   setReady: () => set({ ready: true, buildSnapshot: rt().build.snapshot() }),
   createSim: (firstName, lastName) => {

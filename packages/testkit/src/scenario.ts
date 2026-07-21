@@ -1,6 +1,7 @@
 import {
   BALANCE,
   CALENDAR,
+  CAREERS,
   MOODLETS,
   NPCS,
   OBJECTS,
@@ -47,6 +48,8 @@ export async function createStarterScenario(options: ScenarioOptions = {}): Prom
     catalog: OBJECTS,
     moodlets: MOODLETS,
     socials: SOCIALS,
+    careers: CAREERS,
+    carpoolSpot: { x: 0.5, z: 12 },
     seed,
     pathFinder: nav,
     build,

@@ -88,9 +88,13 @@ export function ObjectsView() {
   const buildMode = useGameStore((s) => s.buildMode)
   const buyMode = useGameStore((s) => s.buyMode)
 
+  const selectedBuyItem = useGameStore((s) => s.selectedBuyItem)
+
   const handleClick = (entity: number, defId: string) => (e: ThreeEvent<MouseEvent>) => {
-    e.stopPropagation()
     if (!created || buildMode || e.delta > 5) return
+    // while placing, clicks pass through to the placement plane behind
+    if (buyMode && selectedBuyItem) return
+    e.stopPropagation()
     if (buyMode) {
       openSellMenu(entity, e.nativeEvent.clientX, e.nativeEvent.clientY)
       return

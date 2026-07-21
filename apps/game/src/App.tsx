@@ -124,6 +124,8 @@ function Game() {
 
   const buyMode = useGameStore((s) => s.buyMode)
   const funds = useGameStore((s) => s.funds)
+  const billPending = useGameStore((s) => s.billPending)
+  const jobLabel = useGameStore((s) => s.jobLabel)
   const selectedBuyItem = useGameStore((s) => s.selectedBuyItem)
   const sellMenu = useGameStore((s) => s.sellMenu)
   const toggleBuyMode = useGameStore((s) => s.toggleBuyMode)
@@ -217,6 +219,9 @@ function Game() {
         timeLabel={timeLabel}
         day={day}
         season={season}
+        funds={created ? funds : undefined}
+        billPending={billPending}
+        jobLabel={jobLabel}
       />
       <DebugHud
         ticks={ticks}

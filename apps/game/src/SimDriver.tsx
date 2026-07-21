@@ -98,9 +98,10 @@ export function SimDriver() {
       queue.push({ id: action.id, label: simWorld.labelFor(action), phase: 'queued' })
     }
 
+    const career = simWorld.getCareer(player)
     const sims = simWorld
       .listSims()
-      .filter((s) => !s.dormant)
+      .filter((s) => !s.dormant && !s.atWork)
       .map(({ entity, identity, isNpc }) => ({
         entity,
         firstName: identity.firstName,
@@ -129,6 +130,10 @@ export function SimDriver() {
         .slice(-8)
         .reverse()
         .map((m) => `${m.text} (day ${m.day})`),
+      billPending: simWorld.billing.pending,
+      jobLabel: career
+        ? (career.def.levels[career.data.level]?.title ?? career.def.name)
+        : null,
     })
   })
 

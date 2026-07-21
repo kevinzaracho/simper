@@ -1,6 +1,7 @@
 import {
   BALANCE,
   CALENDAR,
+  CAREERS,
   MOODLETS,
   NPCS,
   OBJECTS,
@@ -104,6 +105,8 @@ async function buildRuntime(): Promise<AppRuntime> {
     catalog: OBJECTS,
     moodlets: MOODLETS,
     socials: SOCIALS,
+    careers: CAREERS,
+    carpoolSpot: { x: 0.5, z: 12 },
     seed: WORLD_SEED,
     pathFinder: nav,
     build,
@@ -216,6 +219,7 @@ declare global {
       moveSim: (firstName: string, x: number, z: number) => boolean
       getFriendship: (firstName: string) => number
       queueSocialByName: (firstName: string, socialId: string) => boolean
+      forceBill: (amount: number) => void
     }
   }
 }
@@ -355,6 +359,11 @@ function installDebugApi(runtime: AppRuntime): void {
       const sim = simWorld.listSims().find((s) => s.identity.firstName === firstName)
       if (!sim) return false
       return simWorld.queueSocial(runtime.player, sim.entity, socialId)
+    },
+    forceBill: (amount) => {
+      simWorld.billing.pending = amount
+      simWorld.billing.issuedDay = simWorld.clock.day
+      simWorld.billing.lastIssueDay = simWorld.clock.day
     },
   }
 }

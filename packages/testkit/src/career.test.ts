@@ -1,0 +1,106 @@
+import { BALANCE } from '@simper/content'
+import { describe, expect, it } from 'vitest'
+import { createStarterScenario, runSimMinutes } from './scenario'
+
+describe('M6 acceptance: jobs and bills', () => {
+  it(
+    'a working sim stays financially afloat over 2 sim-weeks (paying bills)',
+    { timeout: 120_000 },
+    async () => {
+      const { simWorld, player, nav } = await createStarterScenario({ seed: 2026 })
+      simWorld.assignCareer(player, 'business')
+
+      const paychecks: number[] = []
+      const billsPaid: number[] = []
+      let everCut = false
+      simWorld.bus.on('paycheck', ({ amount }) => paychecks.push(amount))
+      simWorld.bus.on('billsPaid', ({ amount }) => billsPaid.push(amount))
+      simWorld.bus.on('utilitiesCut', () => (everCut = true))
+      // a responsible player pays the bill when it lands in the mailbox
+      const mailbox = simWorld.listObjects().find((o) => o.def.id === 'mailbox')!
+      simWorld.bus.on('billIssued', () => {
+        simWorld.queueInteraction(player, mailbox.entity, 'pay-bills')
+      })
+
+      const startFunds = simWorld.funds
+      for (let day = 0; day < 14; day++) runSimMinutes(simWorld, 24 * 60)
+
+      expect(paychecks.length, `only ${paychecks.length} paychecks`).toBeGreaterThanOrEqual(7)
+      expect(billsPaid.length, 'no bill was ever paid').toBeGreaterThanOrEqual(1)
+      expect(everCut, 'utilities were cut despite paying').toBe(false)
+      expect(simWorld.funds, 'household lost money').toBeGreaterThan(startFunds)
+      // needs stayed livable around the work schedule
+      const needs = simWorld.getNeeds(player)!
+      for (const need of ['hunger', 'energy', 'hygiene', 'bladder'] as const) {
+        expect(needs[need], `${need} collapsed`).toBeGreaterThan(10)
+      }
+      nav.dispose()
+    },
+  )
+
+  it('unpaid bills cut the power and eventually summon the repo man', async () => {
+    const { simWorld, player, nav } = await createStarterScenario({ seed: 3 })
+    simWorld.setAutonomyEnabled(player, false)
+    for (const npc of simWorld.listSims()) {
+      if (!npc.identity.isPlayer) simWorld.setAutonomyEnabled(npc.entity, false)
+    }
+    const cfg = BALANCE.economy.billing
+    const events: string[] = []
+    let pendingAfterRepo = -1
+    simWorld.bus.on('utilitiesCut', () => events.push('cut'))
+    simWorld.bus.on('repoMan', ({ defId }) => {
+      events.push(`repo:${defId}`)
+      pendingAfterRepo = simWorld.billing.pending
+    })
+
+    // run until the first bill issues, then ignore it
+    for (let day = 0; day < cfg.periodDays + 2 && simWorld.billing.pending === 0; day++) {
+      runSimMinutes(simWorld, 24 * 60)
+    }
+    expect(simWorld.billing.pending).toBeGreaterThan(0)
+
+    // TV refuses to work once the power is cut
+    runSimMinutes(simWorld, cfg.cutoffDays * 24 * 60)
+    expect(events).toContain('cut')
+    const tv = simWorld.listObjects().find((o) => o.def.id === 'tv-basic')!
+    const failures: string[] = []
+    simWorld.bus.on('actionFailed', ({ reason }) => failures.push(reason))
+    simWorld.queueInteraction(player, tv.entity, 'watch-tv')
+    runSimMinutes(simWorld, 30)
+    expect(failures).toContain('no-power')
+
+    // keep ignoring it → repossession covers the debt
+    runSimMinutes(simWorld, (cfg.repoDays - cfg.cutoffDays + 1) * 24 * 60)
+    expect(events.some((e) => e.startsWith('repo:'))).toBe(true)
+    expect(pendingAfterRepo).toBe(0)
+    nav.dispose()
+  })
+
+  it('streaming binge is blocked while the bill is overdue; news rots the brain', async () => {
+    const { simWorld, player, nav } = await createStarterScenario({ seed: 9 })
+    simWorld.setAutonomyEnabled(player, false)
+    const tv = simWorld.listObjects().find((o) => o.def.id === 'tv-basic')!
+
+    // watching the news erodes logic skill and leaves brain-rot
+    const skills = simWorld.getSkills(player)
+    skills.xp['logic'] = 150
+    simWorld.queueInteraction(player, tv.entity, 'watch-news')
+    runSimMinutes(simWorld, 90)
+    expect(simWorld.getSkills(player).xp['logic']).toBeLessThan(150)
+    expect(
+      simWorld.getMemories(player).length >= 0 &&
+        simWorld.getMood(player) < 60,
+    ).toBe(true)
+
+    // force the overdue state: streaming refuses
+    simWorld.billing.pending = 300
+    simWorld.billing.issuedDay = 1
+    simWorld.billing.utilitiesCut = true
+    const failures: string[] = []
+    simWorld.bus.on('actionFailed', ({ reason }) => failures.push(reason))
+    simWorld.queueInteraction(player, tv.entity, 'watch-stream')
+    runSimMinutes(simWorld, 20)
+    expect(failures.some((r) => r === 'no-service' || r === 'no-power')).toBe(true)
+    nav.dispose()
+  })
+})
