@@ -1,6 +1,8 @@
 /** Bumped whenever the shape of content definitions changes. */
 export const CONTENT_SCHEMA_VERSION = 0
 
+export { CALENDAR } from './calendar'
+
 /** The six core needs (Temperature joins in M7). */
 export type NeedId = 'hunger' | 'energy' | 'hygiene' | 'bladder' | 'fun' | 'social'
 

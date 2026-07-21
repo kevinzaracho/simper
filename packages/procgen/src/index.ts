@@ -1,3 +1,6 @@
+export { scatterPoints } from './scatter'
+export type { Rect, ScatterOptions, ScatterPoint } from './scatter'
+
 export interface LotSpec {
   /** Width in tiles. */
   width: number
