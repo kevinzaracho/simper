@@ -1,9 +1,17 @@
+import { Billboard } from '@react-three/drei'
 import { useFrame } from '@react-three/fiber'
 import { useRef } from 'react'
 import type * as THREE from 'three'
 import { PALETTE } from './palette'
 
-export type CharacterPose = 'idle' | 'walking' | 'standing-use' | 'sitting' | 'lying' | 'eating'
+export type CharacterPose =
+  | 'idle'
+  | 'walking'
+  | 'standing-use'
+  | 'sitting'
+  | 'lying'
+  | 'eating'
+  | 'talking'
 
 export interface CharacterColors {
   skin: string
@@ -44,6 +52,7 @@ const POSES: Record<CharacterPose, PoseTargets> = {
   sitting: { rootRotX: 0, rootY: -0.18, legSwing: 0, legLift: 1.45, armSwing: 0, armRaise: 0.35, eatCycle: false },
   lying: { rootRotX: -Math.PI / 2, rootY: 0.62, legSwing: 0, legLift: 0, armSwing: 0, armRaise: 0.05, eatCycle: false },
   eating: { rootRotX: 0, rootY: 0, legSwing: 0, legLift: 0, armSwing: 0, armRaise: 0.15, eatCycle: true },
+  talking: { rootRotX: 0, rootY: 0, legSwing: 0, legLift: 0, armSwing: 0, armRaise: 0.3, eatCycle: false },
 }
 
 /**
@@ -76,10 +85,11 @@ export function Character({ pose, colors = DEFAULT_COLORS }: CharacterProps) {
     legR.current.rotation.x = damp(legR.current.rotation.x, legTargetB, dt)
 
     const eat = target.eatCycle ? -1.9 + Math.abs(Math.sin(t * 4)) * 0.55 : 0
+    const talk = pose === 'talking' ? Math.sin(t * 5) * 0.25 : 0
     const armTargetL = target.eatCycle
       ? eat
-      : -target.armRaise + target.armSwing * -walkPhase
-    const armTargetR = -target.armRaise + target.armSwing * walkPhase
+      : -target.armRaise + target.armSwing * -walkPhase + talk
+    const armTargetR = -target.armRaise + target.armSwing * walkPhase - talk
     armL.current.rotation.x = damp(armL.current.rotation.x, armTargetL, dt)
     armR.current.rotation.x = damp(armR.current.rotation.x, armTargetR, dt)
 
@@ -90,6 +100,20 @@ export function Character({ pose, colors = DEFAULT_COLORS }: CharacterProps) {
 
   return (
     <group ref={root}>
+      {pose === 'talking' && (
+        <Billboard position={[0.32, 1.72, 0]}>
+          <mesh>
+            <planeGeometry args={[0.42, 0.28]} />
+            <meshBasicMaterial color="#ffffff" transparent opacity={0.92} />
+          </mesh>
+          {[-0.1, 0, 0.1].map((x) => (
+            <mesh key={x} position={[x, 0, 0.01]}>
+              <circleGeometry args={[0.035, 10]} />
+              <meshBasicMaterial color="#2b3140" />
+            </mesh>
+          ))}
+        </Billboard>
+      )}
       <group ref={torso}>
         {/* torso */}
         <mesh position={[0, 0.82, 0]} castShadow>
