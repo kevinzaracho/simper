@@ -314,7 +314,12 @@ export function BuildView({
             receiveShadow
             onClick={
               onSlabClick
-                ? (e) => onSlabClick({ x: e.point.x, y, z: e.point.z }, e)
+                ? (e) => {
+                    // without this the ray continues to the ground catcher and
+                    // queues a second go-here that walks the sim back down
+                    e.stopPropagation()
+                    onSlabClick({ x: e.point.x, y, z: e.point.z }, e)
+                  }
                 : undefined
             }
           >
