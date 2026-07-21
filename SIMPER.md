@@ -222,14 +222,29 @@ screenshot verification reviewed, README/CHANGELOG updated, conventional commit(
     debounced on exit. Auto-roofs cluster walls into buildings via union-find (≥8 walls) with
     gable/flat/none styles. Object sell/move ships with M4's economy.
 
-### M4 — Buy Mode & Content Pipeline
-- Catalog UI (categories, search, price/quality filters); placement with rotation, wall/surface
+### M4 — Buy Mode & Content Pipeline ✅ DONE (2026-07-21)
+- [x] Catalog UI (categories, search, price/quality filters); placement with rotation, wall/surface
   slots, collision; depreciation + resale.
-- Content pipeline for bulk authoring (base object + variants). Ship ≥100 objects here,
+- [x] Content pipeline for bulk authoring (base object + variants). Ship ≥100 objects here,
   grow to 300+ across later milestones as rooms/venues demand it.
-- Quality tiers measurably affect outcomes (cheap bed vs great bed).
-- ✅ AC: data-driven proof — adding a new object via JSON alone makes it purchasable,
+- [x] Quality tiers measurably affect outcomes (cheap bed vs great bed).
+- [x] ✅ AC: data-driven proof — adding a new object via JSON alone makes it purchasable,
   placeable and usable; unit tests on economy math.
+  - Verified: AC test defines a jukebox as a raw JSON string parsed at runtime — it becomes
+    purchasable, placeable and restores fun with zero new code. 104 objects generated from
+    32 base specs (tiers ×3 + palette tints). Economy unit tests cover resale depreciation,
+    wear, funds, and placement validation (object/wall collision, wall-slot needs a wall,
+    surface-slot needs a provider, out-of-bounds). Headless proof: deluxe bed restores
+    energy measurably faster than budget. 3 E2E tests: buy→place→use→cancel→sell with exact
+    Zimbo math (Ƶ4000→3640→3910), search/tier/category filters, red-ghost invalid placement
+    doesn't charge. Screenshot of the catalog inspected.
+  - Decisions: tier scaling cheap ×0.5 price/×0.7 effect, deluxe ×2.4/×1.4 — price-per-effect
+    slightly worsens upward (luxury tax, Sims-like). Objects wear on completed use only;
+    in-use objects can't be sold. Starting funds Ƶ4,000 (house comes furnished). Placed
+    objects render live from the ECS now (buy/sell rebuild the navmesh debounced).
+    Fixed a real event-propagation bug the flaky AC exposed: upper-slab clicks also hit
+    the ground catcher behind and queued a second go-here that walked the sim back down.
+    exactOptionalPropertyTypes dropped repo-wide (3 ecosystem fights, zero bugs caught).
 
 ### M5 — Other People
 - NPC sims with homes and daily schedules; social interaction menu; relationship values +

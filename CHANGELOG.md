@@ -6,6 +6,24 @@ release anchors.
 
 ## [Unreleased]
 
+### M4 — Buy Mode & Content Pipeline
+
+- `@simper/core`: household funds (Zimbos), buy/sell with placement validation
+  (collision vs objects and walls, wall-slot and surface-slot rules, bounds),
+  use-based wear and depreciated resale; SimWorld now owns the BuildState.
+- `@simper/content`: bulk-authoring pipeline — 32 base specs expand into 104
+  catalog objects via quality tiers (budget/standard/deluxe scale price and
+  effectiveness) and palette-swap tints; beds, baths, seating, surfaces,
+  electronics (incl. a wall phone for M5), storage, lighting and decor.
+- `@simper/renderer`: ~20 new procedural object meshes with tint support.
+- `@simper/ui`: buy catalog (search, category chips, tier stars/filters, funds
+  readout), sell menu.
+- App: buy mode with pointer ghost (green/red validity ring, R rotates, Esc
+  cancels), wall-edge snapping, live placed-object rendering from the ECS,
+  nav rebuilds on purchase/sale. 3 E2E tests including exact funds math.
+- Fixed: upper-slab clicks propagated through to the ground catcher, queueing a
+  second go-here that immediately walked sims back downstairs.
+
 ### M3 — Build Mode
 
 - `@simper/core`: `BuildState` on a 1m tile grid — wall runs, door/window openings,
