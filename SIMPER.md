@@ -266,12 +266,27 @@ screenshot verification reviewed, README/CHANGELOG updated, conventional commit(
     stop 0.75m short via segment trimming (a naive waypoint pop stalled 2-point paths —
     caught by the E2E). Autonomy weighs the nearest available sim against object ads.
 
-### M6 — Economy & Rabbit-Hole Jobs
-- Zimbos, bills (utilities, streaming, tax), consequences for non-payment; streaming unlocks
+### M6 — Economy & Rabbit-Hole Jobs ✅ DONE (2026-07-21)
+- [x] Zimbos, bills (utilities, streaming, tax), consequences for non-payment; streaming unlocks
   extra TV content; "too much news" skill-rot moodlet.
-- Rabbit-hole careers with schedules, performance, promotions; carpool/commute.
-- ✅ AC: sim can hold a job and stay financially afloat over 2 sim-weeks headless; bills
+- [x] Rabbit-hole careers with schedules, performance, promotions; carpool/commute.
+- [x] ✅ AC: sim can hold a job and stay financially afloat over 2 sim-weeks headless; bills
   and cutoffs verified by tests.
+  - Verified: headless 2-week AC — a Business-career sim commutes to the carpool point,
+    collects ≥7 paychecks, pays the weekly bill at the mailbox, keeps utilities on, GROWS
+    the household funds and keeps needs livable around the work schedule. Bill-chain test:
+    ignore the bill → utilities cut (TV fails with 'no-power') → repo man seizes the most
+    valuable object and the debt clears. Streaming binge blocks while overdue; watching
+    the news erodes logic xp and stamps News Brain-rot. E2E: buy desk+computer → Find a
+    Job → job title in the HUD; forced bill shows the 📬 chip and paying at the mailbox
+    clears it with funds moving.
+  - Decisions: skills shipped minimal (xp per interaction, level = xp/100; cooking/logic
+    wired) — panels and more skills ride later milestones. Careers: pay = daily × (0.7 +
+    perf/200); perf +3 good mood / −2 bad, promotion at 85. Missing the first 2h of a shift
+    = missed day (−10 perf, moodlet). Needs freeze at the rabbit-hole workplace. Weekly
+    bill = 90 + 3/object + 55 streaming + 0.4% lot value; cutoff at 3 days, repo at 6.
+    Fixed a placement UX bug the E2E caught: while placing, clicks on existing objects
+    were opening the sell menu instead of passing through to the placement plane.
 
 ### M7 — Weather, Seasons & Temperature
 - Season calendar, seasonal visuals, rain/snow/heat/fog with particles & ground states;

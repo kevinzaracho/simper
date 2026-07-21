@@ -6,6 +6,23 @@ release anchors.
 
 ## [Unreleased]
 
+### M6 — Economy & Rabbit-Hole Jobs
+
+- `@simper/core`: weekly billing (utilities + streaming + property tax on lot
+  value) with overdue consequences — power cut blocks electronics, repo man
+  seizes the most valuable object; rabbit-hole careers (carpool commute,
+  off-screen shifts, mood-driven performance, promotions, missed-shift
+  penalties); minimal skills (xp per interaction, including negative rot);
+  `special` interaction hooks (find-job, pay-bills) and service-gated
+  interactions.
+- `@simper/content`: three career tracks × four levels, curbside mailbox,
+  computer job hunting, TV news (logic rot + Brain-rot moodlet) and
+  Streamflix binge channel, billing balance numbers.
+- `@simper/ui`: funds, job title and bill chip in the time bar.
+- App/E2E: job flow through the catalog + computer, mailbox bill paying.
+- Headless AC: two working sim-weeks stay financially afloat; the full
+  unpaid-bill consequence chain is unit-proven.
+
 ### M5 — Other People
 
 - `@simper/core`: NPCs (home anchors, sleep/wake schedules, dormant off-lot
