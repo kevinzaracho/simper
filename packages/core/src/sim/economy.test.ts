@@ -37,6 +37,17 @@ const balance: SimBalance = {
   },
   autonomy: { graceMinutes: 2, minScore: 5, distanceCost: 0.3, bossedCommandCount: 3, bossedWindowMinutes: 20 },
   economy,
+  weather: {
+    seasonBaseTemp: { spring: 15, summer: 27, autumn: 9, winter: -4 },
+    seasonWeather: {
+      spring: { clear: 55, rain: 32, fog: 13 },
+      winter: { clear: 38, snow: 47, fog: 15 },
+    },
+    rollIntervalMinutes: 300,
+    driftPerMinute: 0.02,
+    mildThreshold: 35,
+    severeThreshold: 68,
+  },
   walkSpeed: 10,
   abandonMinutes: 0.8,
   maxQueuedActions: 6,

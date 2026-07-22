@@ -80,8 +80,8 @@ export interface InteractionDefinition {
   advertised: Partial<Record<NeedId, number>>
   /** Skill xp per minute while performing; negative values rot the skill. */
   skillGain?: Record<string, number>
-  /** Hook into hardcoded systems (job hunting, paying bills). */
-  special?: 'find-job' | 'pay-bills'
+  /** Hook into hardcoded systems (job hunting, bills, outfit changes). */
+  special?: 'find-job' | 'pay-bills' | 'outfit-everyday' | 'outfit-cold' | 'outfit-hot'
   /** Blocked unless the household service is active (and powered). */
   requiresService?: 'power' | 'streaming'
 }
@@ -118,6 +118,10 @@ export interface ObjectDefinition {
   surfaceHeight?: number
   /** Rugs etc: sims walk over it, placement ignores collisions with it. */
   walkable?: boolean
+  /** Space heaters: pulls nearby sims' body temperature toward comfy in the cold. */
+  providesWarmth?: boolean
+  /** AC units: same, for heat. */
+  providesCooling?: boolean
   /** Renderer mesh key; defaults to the def id (variants share the base mesh). */
   meshId?: string
   /** Accent color override for palette-swap variants. */
@@ -179,10 +183,40 @@ export interface EconomyBalance {
   billing: BillingBalance
 }
 
+export type WeatherKind = 'clear' | 'rain' | 'snow' | 'heatwave' | 'fog'
+export type OutfitKind = 'everyday' | 'cold' | 'hot'
+
+export interface WeatherState {
+  kind: WeatherKind
+  /** 0..1 particle/effect strength. */
+  intensity: number
+  /** Outdoor air temperature in °C. */
+  airTemp: number
+  /** 0..1 accumulated snow on the ground. */
+  snowCover: number
+  /** 0..1 ground wetness. */
+  wetness: number
+}
+
+export interface WeatherBalance {
+  /** Base air temperature per season name. */
+  seasonBaseTemp: Record<string, number>
+  /** Chance weights per season for each weather kind. */
+  seasonWeather: Record<string, Partial<Record<WeatherKind, number>>>
+  /** Sim-minutes between weather rolls. */
+  rollIntervalMinutes: number
+  /** Body-temperature drift speed (per minute fraction). */
+  driftPerMinute: number
+  /** |bodyTemp| thresholds for the mild and severe temperature moodlets. */
+  mildThreshold: number
+  severeThreshold: number
+}
+
 export interface SimBalance {
   needs: NeedsBalance
   autonomy: AutonomyBalance
   economy: EconomyBalance
+  weather: WeatherBalance
   /** Walk speed in meters per sim-minute. */
   walkSpeed: number
   /** Length of the abandon transition when an action is cancelled. */
@@ -249,4 +283,5 @@ export interface SimWorldEvents {
   careerAssigned: { sim: Entity; careerId: string }
   paycheck: { sim: Entity; amount: number }
   careerPromoted: { sim: Entity; careerId: string; level: number }
+  weatherChanged: { kind: WeatherKind; airTemp: number }
 }

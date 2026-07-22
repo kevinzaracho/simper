@@ -10,6 +10,7 @@ import type { PlacementCheck } from './economy'
 import {
   ActionQueue,
   Autonomy,
+  BodyTemp,
   Career,
   Identity,
   Memories,
@@ -17,6 +18,7 @@ import {
   Movement,
   Npc,
   NeedsC,
+  Outfit,
   Position,
   Skills,
   WorldObject,
@@ -45,7 +47,10 @@ import type {
   SimPose,
   SimWorldEvents,
   SocialInteractionDefinition,
+  OutfitKind,
   Vec2,
+  WeatherKind,
+  WeatherState,
 } from './types'
 
 export const GO_HERE = '__go_here'
@@ -146,6 +151,16 @@ export class SimWorld {
     utilitiesCut: false,
   }
 
+  readonly weather: WeatherState = {
+    kind: 'clear',
+    intensity: 0,
+    airTemp: 18,
+    snowCover: 0,
+    wetness: 0,
+  }
+  private lastWeatherRollMinutes = -Infinity
+  private weatherNoise = 0
+
   constructor(options: SimWorldOptions) {
     this.clock = new SimClock(options.calendar)
     this.rng = new Rng(options.seed)
@@ -171,6 +186,8 @@ export class SimWorld {
     this.world.addSystem({ name: 'npcs', update: () => this.tickNpcs() })
     this.world.addSystem({ name: 'careers', update: () => this.tickCareers() })
     this.world.addSystem({ name: 'billing', update: () => this.tickBilling() })
+    this.world.addSystem({ name: 'weather', update: () => this.tickWeather() })
+    this.world.addSystem({ name: 'body-temp', update: () => this.tickBodyTemp() })
     this.world.addSystem({ name: 'moodlets', update: () => this.tickMoodlets() })
     this.world.addSystem({ name: 'autonomy', update: () => this.tickAutonomy() })
   }
@@ -188,6 +205,8 @@ export class SimWorld {
     this.world.addComponent(e, Autonomy, { enabled: true, idleTicks: 0, playerCommandMinutes: [] })
     this.world.addComponent(e, Memories, { entries: [] })
     this.world.addComponent(e, Skills, { xp: {} })
+    this.world.addComponent(e, BodyTemp, { value: 0 })
+    this.world.addComponent(e, Outfit, { kind: 'everyday' })
     return e
   }
 
@@ -898,6 +917,8 @@ export class SimWorld {
       if (!this.world.getComponent(sim, Career)) this.assignCareer(sim)
     } else if (interaction.special === 'pay-bills') {
       this.payBills()
+    } else if (interaction.special?.startsWith('outfit-')) {
+      this.setOutfit(sim, interaction.special.slice('outfit-'.length) as OutfitKind)
     }
     // objects wear out with use → depreciation
     if (action.objectEntity !== null) {
@@ -1103,6 +1124,154 @@ export class SimWorld {
           this.world.removeComponent(sim, Movement)
         } else if (!queue.current && queue.queue.length === 0) {
           this.queueGoHere(sim, this.carpoolSpot, 'autonomy')
+        }
+      }
+    }
+  }
+
+  // ── Weather & body temperature ───────────────────────────────────────────
+
+  /** Force a weather state (debug/tests/scenarios). */
+  setWeather(kind: WeatherKind, intensity = 0.8): void {
+    this.weather.kind = kind
+    this.weather.intensity = kind === 'clear' ? 0 : intensity
+    this.recomputeAirTemp()
+    this.bus.emit('weatherChanged', { kind, airTemp: this.weather.airTemp })
+  }
+
+  getBodyTemp(sim: Entity): number {
+    return this.world.getComponent(sim, BodyTemp)?.value ?? 0
+  }
+
+  getOutfit(sim: Entity): OutfitKind {
+    return this.world.getComponent(sim, Outfit)?.kind ?? 'everyday'
+  }
+
+  setOutfit(sim: Entity, kind: OutfitKind): void {
+    const outfit = this.world.getComponent(sim, Outfit)
+    if (outfit) outfit.kind = kind
+  }
+
+  /** True when the position is under a roofed room (has a floor tile). */
+  isIndoors(position: Vec2): boolean {
+    return this.build.hasTile(0, Math.floor(position.x), Math.floor(position.z))
+  }
+
+  private recomputeAirTemp(): void {
+    const cfg = this.balance.weather
+    const base = cfg.seasonBaseTemp[this.clock.season] ?? 15
+    const kindShift =
+      this.weather.kind === 'heatwave' ? 10 : this.weather.kind === 'snow' ? -4 : 0
+    // coldest before dawn, warmest mid-afternoon
+    const diurnal = Math.sin(((this.clock.hourOfDay - 9) / 24) * Math.PI * 2) * 4
+    this.weather.airTemp = Math.round((base + kindShift + diurnal + this.weatherNoise) * 10) / 10
+  }
+
+  private tickWeather(): void {
+    const cfg = this.balance.weather
+    const now = this.clock.totalMinutes
+    if (now - this.lastWeatherRollMinutes >= cfg.rollIntervalMinutes) {
+      this.lastWeatherRollMinutes = now
+      const weights = cfg.seasonWeather[this.clock.season] ?? { clear: 1 }
+      const entries = Object.entries(weights) as Array<[WeatherKind, number]>
+      const total = entries.reduce((sum, [, w]) => sum + w, 0)
+      const rng = this.rng.fork(`weather-${Math.floor(now)}`)
+      let roll = rng.float(0, total)
+      let kind: WeatherKind = 'clear'
+      for (const [k, w] of entries) {
+        roll -= w
+        if (roll <= 0) {
+          kind = k
+          break
+        }
+      }
+      this.weatherNoise = rng.float(-3, 3)
+      const changed = kind !== this.weather.kind
+      this.weather.kind = kind
+      this.weather.intensity = kind === 'clear' ? 0 : rng.float(0.4, 1)
+      this.recomputeAirTemp()
+      if (changed) this.bus.emit('weatherChanged', { kind, airTemp: this.weather.airTemp })
+    } else {
+      this.recomputeAirTemp()
+    }
+
+    // ground states
+    const mpt = this.minutesPerTick
+    if (this.weather.kind === 'snow') {
+      this.weather.snowCover = Math.min(1, this.weather.snowCover + (this.weather.intensity * mpt) / 90)
+    } else if (this.weather.airTemp > 2) {
+      this.weather.snowCover = Math.max(0, this.weather.snowCover - mpt / 240)
+    }
+    if (this.weather.kind === 'rain') {
+      this.weather.wetness = Math.min(1, this.weather.wetness + (this.weather.intensity * mpt) / 30)
+    } else {
+      this.weather.wetness = Math.max(0, this.weather.wetness - mpt / 120)
+    }
+  }
+
+  private tickBodyTemp(): void {
+    const cfg = this.balance.weather
+    const air = this.weather.airTemp
+    const warmers = this.listObjects().filter(
+      ({ def }) => def.providesWarmth && !this.billing.utilitiesCut,
+    )
+    const coolers = this.listObjects().filter(
+      ({ def }) => def.providesCooling && !this.billing.utilitiesCut,
+    )
+    for (const [sim, body, pos, outfit] of this.world.query(BodyTemp, Position, Outfit)) {
+      // rabbit holes are climate controlled
+      const atWork = this.world.getComponent(sim, Career)?.atWork ?? false
+      const dormantNpc = this.world.getComponent(sim, Npc)?.dormant ?? false
+      let target = 0
+      if (!atWork && !dormantNpc) {
+        if (air < 16) target = (air - 16) * 5
+        else if (air > 27) target = (air + (this.weather.kind === 'heatwave' ? 2 : 0) - 27) * 6
+        // clothing
+        if (target < 0 && outfit.kind === 'cold') target = Math.min(0, target + 55)
+        if (target < 0 && outfit.kind === 'hot') target -= 10
+        if (target > 0 && outfit.kind === 'hot') target = Math.max(0, target - 45)
+        if (target > 0 && outfit.kind === 'cold') target += 15
+        // shelter
+        if (this.isIndoors(pos)) target *= 0.2
+        // appliances
+        const near = (list: typeof warmers) =>
+          list.some(
+            ({ data }) => Math.hypot(data.position.x - pos.x, data.position.z - pos.z) < 4,
+          )
+        if (target < 0 && near(warmers)) target = 0
+        if (target > 0 && near(coolers)) target = 0
+        target = Math.max(-100, Math.min(100, target))
+      }
+      body.value += (target - body.value) * cfg.driftPerMinute * this.minutesPerTick
+      body.value = Math.max(-100, Math.min(100, body.value))
+
+      this.syncConditionalMoodlet(
+        sim,
+        'chilly',
+        body.value <= -cfg.mildThreshold && body.value > -cfg.severeThreshold,
+      )
+      this.syncConditionalMoodlet(sim, 'freezing', body.value <= -cfg.severeThreshold)
+      this.syncConditionalMoodlet(
+        sim,
+        'sweltering',
+        body.value >= cfg.mildThreshold && body.value < cfg.severeThreshold,
+      )
+      this.syncConditionalMoodlet(sim, 'overheating', body.value >= cfg.severeThreshold)
+
+      // survival instinct: severe temperature outdoors → head inside
+      if (
+        Math.abs(body.value) >= cfg.severeThreshold &&
+        !this.isIndoors(pos) &&
+        !atWork &&
+        !dormantNpc
+      ) {
+        const queue = this.world.getComponent(sim, ActionQueue)
+        const auto = this.world.getComponent(sim, Autonomy)
+        if (queue && auto?.enabled && !queue.current && queue.queue.length === 0) {
+          const tile = this.build.snapshot().tiles.find((t) => t.floor === 0)
+          if (tile) {
+            this.queueGoHere(sim, { x: tile.x + 0.5, z: tile.z + 0.5 }, 'autonomy')
+          }
         }
       }
     }

@@ -1,6 +1,14 @@
 import { defineComponent } from '../ecs'
 import type { Entity } from '../ecs'
-import type { ActionInstance, MemoryEntry, MoodletInstance, Needs, PathPoint, Vec2 } from './types'
+import type {
+  ActionInstance,
+  MemoryEntry,
+  MoodletInstance,
+  Needs,
+  OutfitKind,
+  PathPoint,
+  Vec2,
+} from './types'
 
 export interface PositionData extends Vec2 {
   /** Walk height (floor level); follows nav path y. */
@@ -91,3 +99,15 @@ export interface CareerData {
 
 export const Skills = defineComponent<SkillsData>('Skills')
 export const Career = defineComponent<CareerData>('Career')
+
+export interface BodyTempData {
+  /** -100 (frozen) .. 0 (comfy) .. 100 (overheated). */
+  value: number
+}
+
+export interface OutfitData {
+  kind: OutfitKind
+}
+
+export const BodyTemp = defineComponent<BodyTempData>('BodyTemp')
+export const Outfit = defineComponent<OutfitData>('Outfit')
