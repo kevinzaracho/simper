@@ -109,11 +109,12 @@ export function SimDriver() {
     const sims = simWorld
       .listSims()
       .filter((s) => !s.dormant && !s.atWork && !s.driving)
-      .map(({ entity, identity, isNpc }) => ({
+      .map(({ entity, identity, isNpc, criminal }) => ({
         entity,
         firstName: identity.firstName,
         name: `${identity.firstName} ${identity.lastName}`,
-        isPlayer: !isNpc,
+        isPlayer: !isNpc && identity.isPlayer,
+        criminal,
         pose: simWorld.getPose(entity),
       }))
 
@@ -139,6 +140,22 @@ export function SimDriver() {
         .map((m) => `${m.text} (day ${m.day})`),
       billPending: simWorld.billing.pending,
       groceries: simWorld.groceries,
+      duty: (() => {
+        const duty = simWorld.getDuty(player)
+        if (!duty) return null
+        const task = duty.tasks[duty.taskIndex]
+        const target =
+          task === undefined
+            ? null
+            : task.location === 'crime-scene'
+              ? (duty.crimeScene ?? null)
+              : task.location
+        return {
+          taskLabel: task?.label ?? 'Shift complete',
+          score: duty.score,
+          target: target ? { x: target.x, z: target.z } : null,
+        }
+      })(),
       jobLabel: career
         ? (career.def.levels[career.data.level]?.title ?? career.def.name)
         : null,

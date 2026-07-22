@@ -52,6 +52,7 @@ export interface SimView {
   firstName: string
   name: string
   isPlayer: boolean
+  criminal: boolean
   pose: SimPose
 }
 
@@ -112,6 +113,7 @@ interface GameUiState {
   billPending: number
   jobLabel: string | null
   weather: { kind: string; intensity: number; snowCover: number; wetness: number; airTemp: number }
+  duty: { taskLabel: string; score: number; target: { x: number; z: number } | null } | null
 
   setReady: () => void
   createSim: (firstName: string, lastName: string) => void
@@ -211,6 +213,7 @@ export const useGameStore = create<GameUiState>()((set, get) => ({
   jobLabel: null,
   weather: { kind: 'clear', intensity: 0, snowCover: 0, wetness: 0, airTemp: 18 },
   groceries: 0,
+  duty: null,
 
   setReady: () => set({ ready: true, buildSnapshot: rt().build.snapshot() }),
   createSim: (firstName, lastName) => {
@@ -421,9 +424,14 @@ export const useGameStore = create<GameUiState>()((set, get) => ({
   openSocialMenu: (targetEntity, x, y) => {
     const runtime = rt()
     if (runtime.player === null) return
-    const options = runtime.simWorld
-      .listSocials(runtime.player, targetEntity)
-      .map((s) => ({ id: s.id, label: s.label }))
+    const isCriminal = runtime.simWorld
+      .listSims()
+      .some((s) => s.entity === targetEntity && s.criminal)
+    const options = isCriminal
+      ? [{ id: 'arrest', label: '🚨 Arrest!' }]
+      : runtime.simWorld
+          .listSocials(runtime.player, targetEntity)
+          .map((s) => ({ id: s.id, label: s.label }))
     set({
       socialMenu: {
         targetEntity,

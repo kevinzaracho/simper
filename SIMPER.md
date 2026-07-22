@@ -330,11 +330,25 @@ screenshot verification reviewed, README/CHANGELOG updated, conventional commit(
     ambience on a fixed loop. Groceries: shop +7 units; cooking without stock pays a Ƶ8
     delivery surcharge (Ƶ15 bankrupted the M6 two-week AC — caught by the test).
 
-### M9 — Playable Careers
-- Police career fully in-world: shifts at station, patrols, dispatch calls, petty-crime
+### M9 — Playable Careers ✅ DONE (2026-07-21)
+- [x] Police career fully in-world: shifts at station, patrols, dispatch calls, petty-crime
   events, chases on foot/car, arrests → performance. Framework generalized so more playable
   careers (doctor/firefighter) can be added as content+scenario scripts.
-- ✅ AC: full police shift playable end-to-end in E2E with scripted crime event.
+- [x] ✅ AC: full police shift playable end-to-end in E2E with scripted crime event.
+  - Verified: headless AC plays the whole arc — report in → two patrols → dispatch fires a
+    fleeing Sticky McGee at a random venue → foot chase (repathing pursuit vs a slower
+    suspect) → arrest (despawn, score, memory "Arrested Sticky McGee") → return → clock out
+    with results-based pay and performance. E2E drives the same shift in-browser with the
+    duty HUD (objective + arrest count), pulsing objective beacon, and Cadet job label,
+    ending with funds up and the arrest in memories. Screenshot inspected.
+  - Decisions: the playable-shift framework is generic — CareerDef.playable + a per-career
+    duty script (content closure over town data) + crimeSpots; doctor/firefighter are
+    content additions later. Dispatch auto-fires when the officer reaches standby (and
+    triggerCrime(scene) exists for scripted events). Chases are on foot (criminal at 0.72×
+    speed, pursuit gets 14 repaths); car chases left for a future flourish. The E2E
+    stand-in for player clicks on far objectives is a debug walkTo (the raw click pipeline
+    is covered by earlier suites). Venue doors were nudged 2m off building faces — flush
+    doors sat inside the navmesh erosion band and were unreachable (found by the AC).
 
 ### M10 — Death & Consequences
 - Death causes (starvation, temperature extremes, etc.), funeral flow at church, cemetery

@@ -10,6 +10,8 @@ import {
   TOWN,
   VENUE_DEFS,
   createStarterBuild,
+  crimeSpots,
+  policeDutyScript,
   townNavObstacles,
 } from '@simper/content'
 import type { LotDefinition, LotObjectPlacement } from '@simper/content'
@@ -111,6 +113,8 @@ async function buildRuntime(): Promise<AppRuntime> {
     careers: CAREERS,
     carpoolSpot: { x: 0.5, z: 12 },
     roadRouter: new RoadGraph(TOWN.roadNodes, TOWN.roadEdges),
+    dutyScripts: { 'law-enforcement': policeDutyScript(TOWN) },
+    crimeSpots: crimeSpots(TOWN),
     seed: WORLD_SEED,
     build,
     halfExtent: TOWN.halfExtent,
@@ -292,6 +296,15 @@ declare global {
       setOutfitKind: (kind: 'everyday' | 'cold' | 'hot') => void
       getGroceries: () => number
       getCarFuel: () => number | null
+      assignCareerNow: (careerId: string) => boolean
+      getDutyInfo: () => {
+        taskId: string
+        taskIndex: number
+        score: number
+        target: { x: number; z: number } | null
+      } | null
+      forceCrime: () => boolean
+      walkTo: (x: number, z: number) => boolean
     }
   }
 }
@@ -456,5 +469,31 @@ function installDebugApi(runtime: AppRuntime): void {
     },
     getGroceries: () => simWorld.groceries,
     getCarFuel: () => simWorld.findCar()?.data.fuel ?? null,
+    assignCareerNow: (careerId) =>
+      runtime.player !== null && simWorld.assignCareer(runtime.player, careerId) !== null,
+    getDutyInfo: () => {
+      if (runtime.player === null) return null
+      const duty = simWorld.getDuty(runtime.player)
+      if (!duty) return null
+      const task = duty.tasks[duty.taskIndex]
+      const target =
+        task === undefined
+          ? null
+          : task.location === 'crime-scene'
+            ? (duty.crimeScene ?? null)
+            : task.location
+      return {
+        taskId: task?.id ?? 'done',
+        taskIndex: duty.taskIndex,
+        score: duty.score,
+        target: target ? { x: target.x, z: target.z } : null,
+      }
+    },
+    forceCrime: () => simWorld.triggerCrime() !== null,
+    walkTo: (x, z) => {
+      if (runtime.player === null) return false
+      const snapped = runtime.nav.closestPoint({ x, z })
+      return snapped ? simWorld.queueGoHere(runtime.player, snapped) : false
+    },
   }
 }

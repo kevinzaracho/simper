@@ -6,6 +6,19 @@ release anchors.
 
 ## [Unreleased]
 
+### M9 — Playable Careers
+
+- `@simper/core`: playable-career duty framework — duty scripts with goto /
+  await-crime / arrest tasks, in-world shifts instead of rabbit-holes,
+  criminal spawning with flee behavior, pursuit arrests (score, memories),
+  results-based pay/performance/promotions; `triggerCrime()` for scripted
+  events; per-movement speed factors.
+- `@simper/content`: law-enforcement is playable — police duty script over the
+  town (station, patrol stops, dispatch venues), hidden Arrest! social.
+- `@simper/ui` + renderer: on-duty HUD (objective + arrests) and a pulsing
+  objective beacon; criminals wear getaway black.
+- Headless AC: the full shift arc; E2E plays it in-browser with the duty HUD.
+
 ### M8 — The Town
 
 - `@simper/content`: Simperton — 12 venues (supermarket, diner, gas, church,

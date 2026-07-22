@@ -242,6 +242,21 @@ try {
   await page.waitForTimeout(600)
   await shoot(page, 'm3-roof-full')
 
+  // ── M9: on duty ───────────────────────────────────────────────────────────
+  {
+    const chip = page.locator('[data-testid^="action-cancel-"]').first()
+    if (await chip.count()) await chip.click()
+    await page.waitForTimeout(800)
+  }
+  await page.evaluate(() => window.__simper?.assignCareerNow('law-enforcement'))
+  await page.evaluate(() => window.__simper?.setTimeOfDay(7.995))
+  await setSpeed(page, 1)
+  await page.waitForSelector('[data-testid="duty-panel"]', { timeout: 30_000 })
+  await page.mouse.move(720, 450)
+  await page.mouse.wheel(0, 1400)
+  await page.waitForTimeout(1200)
+  await shoot(page, 'm9-duty')
+
   await browser.close()
 } finally {
   server.kill()

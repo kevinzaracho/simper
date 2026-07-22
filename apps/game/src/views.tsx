@@ -63,7 +63,13 @@ export function SimsView() {
           key={sim.entity}
           entity={sim.entity}
           pose={sim.pose}
-          colors={sim.isPlayer ? undefined : NPC_COLORS.get(sim.firstName)}
+          colors={
+            sim.criminal
+              ? { skin: '#d8a878', shirt: '#3a3f4a', pants: '#23262d', hair: '#1a1c20' }
+              : sim.isPlayer
+                ? undefined
+                : NPC_COLORS.get(sim.firstName)
+          }
           onClick={
             sim.isPlayer || buildMode || buyMode
               ? undefined

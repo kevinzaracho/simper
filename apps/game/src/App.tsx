@@ -1,6 +1,6 @@
 import { Canvas } from '@react-three/fiber'
 import { TOWN } from '@simper/content'
-import { BuildView, CameraRig, LightingEffects, LotScene, TownView } from '@simper/renderer'
+import { Beacon, BuildView, CameraRig, LightingEffects, LotScene, TownView } from '@simper/renderer'
 import {
   ActionQueueBar,
   BuildBar,
@@ -9,6 +9,7 @@ import {
   CreationScreen,
   DebugHud,
   InteractionMenu,
+  DutyPanel,
   NeedsPanel,
   RelationshipPanel,
   SellMenu,
@@ -137,6 +138,7 @@ function Game() {
   const billPending = useGameStore((s) => s.billPending)
   const jobLabel = useGameStore((s) => s.jobLabel)
   const weather = useGameStore((s) => s.weather)
+  const duty = useGameStore((s) => s.duty)
   const selectedBuyItem = useGameStore((s) => s.selectedBuyItem)
   const sellMenu = useGameStore((s) => s.sellMenu)
   const toggleBuyMode = useGameStore((s) => s.toggleBuyMode)
@@ -215,6 +217,7 @@ function Game() {
           )}
           <ObjectsView />
           <GroundClickCatcher />
+          {duty?.target && <Beacon x={duty.target.x} z={duty.target.z} />}
           {buildMode && <BuildController />}
           {buyMode && selectedBuyItem && <BuyController />}
           {created && <SimsView />}
@@ -242,6 +245,7 @@ function Game() {
       {!created && <CreationScreen onCreate={createSim} />}
 
       {created && <NeedsPanel needs={needs} mood={mood} moodlets={moodlets} />}
+      {duty && <DutyPanel taskLabel={duty.taskLabel} score={duty.score} />}
       {created && <ActionQueueBar actions={queue} onCancel={cancelAction} />}
       <TimeControls
         speed={speed}
