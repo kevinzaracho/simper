@@ -408,12 +408,31 @@ screenshot verification reviewed, README/CHANGELOG updated, conventional commit(
     more than R/Esc/drag/wheel yet. Loading screen pulses the SIMPER logo while the
     navmesh WASM boots; a React error boundary offers "Reload the neighborhood".
 
-### M12 — Ship It
-- Dockerfile + compose (static build served by nginx/caddy), ready for any host/Coolify/VPS;
+### M12 — Ship It ✅ DONE (2026-07-21)
+- [x] Dockerfile + compose (static build served by nginx/caddy), ready for any host/Coolify/VPS;
   production build optimized (code-split, compressed assets).
-- README (English) with GIFs/screenshots per feature, architecture deep-dive (ECS, navmesh,
+- [x] README (English) with GIFs/screenshots per feature, architecture deep-dive (ECS, navmesh,
   content pipeline, sim-LOD), local dev guide. MIT license. CHANGELOG complete.
-- ✅ AC: `docker compose up` serves the game; Lighthouse perf sane; README review done.
+- [x] ✅ AC: `docker compose up` serves the game; Lighthouse perf sane; README review done.
+  - Verified: `docker compose up` builds the multi-stage image (node 22 + pnpm →
+    nginx:alpine) and serves on :8930 — driven with a real Chromium from the container:
+    creation screen → name a sim → in-game with the clock ticking. Gzip on
+    (Content-Encoding: gzip) and hashed assets served immutable. Production bundle
+    code-split via rolldown codeSplitting groups: index 168 kB / react 179 kB /
+    recast 760 kB / three 1.2 MB (≈725 kB gzipped total); vite preview boot also
+    smoke-tested. Lighthouse desktop: performance 0.97, FCP/LCP 1.0 s, TBT 30 ms.
+    README rewritten in English (feature tour with 11 committed screenshots under
+    docs/shots/, architecture deep-dive, dev guide), reviewed against the repo; MIT
+    LICENSE added; CHANGELOG stamped 1.0.0.
+  - Decisions: compose maps 8930 (8080 collided with a local Adminer on this machine —
+    generic enough to avoid most dev setups). nginx over caddy: one 20-line conf, no
+    TLS needs for a static offline game. Lighthouse mobile scores 0.34 because the
+    4×-throttled-CPU boot of the recast WASM navmesh dominates TBT — SIMPER is a
+    mouse-driven desktop game, so the desktop preset is the honest budget; a worker
+    boot is the noted future fix. The audio manager moved into @simper/audio while
+    writing the README (the package table made the smell obvious). Screenshots for
+    the README are copies under docs/ because tools/screenshots/out/ is gitignored
+    as a build artifact.
 
 ## 8. Standing Orders for the Agent Loop
 

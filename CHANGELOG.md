@@ -4,7 +4,20 @@ All notable changes to SIMPER are documented here. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); milestones from SIMPER.md act as
 release anchors.
 
-## [Unreleased]
+## [1.0.0] — 2026-07-21
+
+### M12 — Ship It
+
+- Docker: multi-stage build (node 22 + pnpm → nginx:alpine) with gzip and
+  immutable asset caching; `docker compose up` serves on port 8930.
+- Production build code-split into react/three/recast/vendor chunks
+  (~725 kB gzipped total); verified bootable via vite preview and from the
+  container with a real browser.
+- Lighthouse (desktop): performance 0.97, FCP/LCP 1.0 s, TBT 30 ms.
+- README rewritten in English: feature tour with committed screenshots,
+  architecture deep-dive (ECS/SimWorld, two-scale navmesh, sim-LOD, saves,
+  testing philosophy), dev guide. MIT license added.
+- `@simper/audio` now owns the synthesized soundscape (moved out of the app).
 
 ### M11 — Saves, Audio & Polish
 
