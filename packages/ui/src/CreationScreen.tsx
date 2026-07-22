@@ -1,8 +1,20 @@
 import { useState } from 'react'
 import type { CSSProperties } from 'react'
 
+export interface SaveSlotInfo {
+  slotId: string
+  label: string
+  day: number
+  timeLabel: string
+  funds: number
+  simName: string | null
+}
+
 export interface CreationScreenProps {
   onCreate: (firstName: string, lastName: string) => void
+  /** Existing saves shown as a "continue" list under the name form. */
+  slots?: SaveSlotInfo[]
+  onLoadSlot?: (slotId: string) => void
 }
 
 const overlayStyle: CSSProperties = {
@@ -37,7 +49,7 @@ const inputStyle: CSSProperties = {
 }
 
 /** New-sim screen: a simper needs a real name before life can start. */
-export function CreationScreen({ onCreate }: CreationScreenProps) {
+export function CreationScreen({ onCreate, slots = [], onLoadSlot }: CreationScreenProps) {
   const [firstName, setFirstName] = useState('')
   const [lastName, setLastName] = useState('')
   const valid = firstName.trim().length > 0 && lastName.trim().length > 0
@@ -86,6 +98,41 @@ export function CreationScreen({ onCreate }: CreationScreenProps) {
         >
           Start Living
         </button>
+        {slots.length > 0 && onLoadSlot && (
+          <div style={{ marginTop: 18 }}>
+            <div style={{ fontSize: 12, opacity: 0.65, marginBottom: 8 }}>or continue a life</div>
+            {slots.map((slot) => (
+              <button
+                key={slot.slotId}
+                type="button"
+                data-testid={`load-slot-${slot.slotId}`}
+                onClick={() => onLoadSlot(slot.slotId)}
+                style={{
+                  width: '100%',
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  gap: 8,
+                  padding: '9px 12px',
+                  marginBottom: 6,
+                  borderRadius: 10,
+                  border: '2px solid #cfd6de',
+                  background: '#fff',
+                  fontFamily: 'inherit',
+                  fontSize: 12,
+                  cursor: 'pointer',
+                  color: '#2b3140',
+                }}
+              >
+                <span style={{ fontWeight: 700 }}>
+                  {slot.simName ?? slot.label}
+                </span>
+                <span style={{ opacity: 0.7 }}>
+                  day {slot.day} {slot.timeLabel} · Ƶ{slot.funds.toLocaleString('en-US')}
+                </span>
+              </button>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   )
