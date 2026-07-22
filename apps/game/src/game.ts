@@ -24,7 +24,7 @@ import type { SlotRecord } from '@simper/save'
 import { scatterPoints } from '@simper/procgen'
 import type { ScatterPoint } from '@simper/procgen'
 import { Vector3 } from 'three'
-import { audio } from './audio'
+import { audio } from '@simper/audio'
 import * as cameraHolderModule from './cameraHolder'
 
 const WORLD_SEED = 20260721

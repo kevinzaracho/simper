@@ -33,3 +33,6 @@ export class AudioManager {
     return bus === 'master' ? master : master * this.getVolume(bus)
   }
 }
+
+export { audio } from './synth'
+export type { AudioSettings } from './synth'

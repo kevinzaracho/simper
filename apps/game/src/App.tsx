@@ -20,7 +20,7 @@ import {
 } from '@simper/ui'
 import { useEffect, useMemo, useState } from 'react'
 import type { WebGLRenderer } from 'three'
-import { audio } from './audio'
+import { audio } from '@simper/audio'
 import { BuildController } from './BuildController'
 import { SimDriver } from './SimDriver'
 import { loadRuntime, rt } from './game'

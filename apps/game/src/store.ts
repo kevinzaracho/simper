@@ -5,7 +5,7 @@ import { deleteSlot, listSlots, readSlot, writeSlot } from '@simper/save'
 import type { SlotMeta } from '@simper/save'
 import type { BuildTool, GraphicsPreset, MoodletInfo, NeedInfo, QueueChip } from '@simper/ui'
 import { create } from 'zustand'
-import { audio } from './audio'
+import { audio } from '@simper/audio'
 import { rt } from './game'
 
 const GRAPHICS_KEY = 'simper-graphics'
