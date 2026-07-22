@@ -1,4 +1,4 @@
-import type { InteractionDefinition, ObjectDefinition, Vec2 } from '@simper/core'
+import type { DutyTaskDef, InteractionDefinition, ObjectDefinition, Vec2 } from '@simper/core'
 
 /**
  * Simperton: a small American-style town around the player's lot (origin).
@@ -216,6 +216,33 @@ export const VENUE_DEFS: ObjectDefinition[] = [
   },
 ]
 
+/** Where dispatch calls can break out. */
+export function crimeSpots(town: TownDefinition): Vec2[] {
+  return town.venues
+    .filter((v) => ['supermarket', 'shop', 'gas', 'restaurant'].includes(v.kind))
+    .map((v) => ({ ...v.door }))
+}
+
+/** The police duty shift: report in, patrol, dispatch, chase, return. */
+export function policeDutyScript(town: TownDefinition) {
+  const station = town.venues.find((v) => v.kind === 'police')
+  const stationDoor = station?.door ?? { x: 0, z: 0 }
+  return (rng: { pick<T>(items: readonly T[]): T }): DutyTaskDef[] => {
+    const patrolStops = town.roadNodes.filter((n) => Math.abs(n.x) < 90 && Math.abs(n.z) < 70)
+    const a = rng.pick(patrolStops)
+    const b = rng.pick(patrolStops)
+    return [
+      { id: 'report-in', label: 'Report to the station', location: { ...stationDoor }, kind: 'goto' },
+      { id: 'patrol-1', label: 'Patrol the streets', location: { ...a }, kind: 'goto' },
+      { id: 'patrol-2', label: 'Continue the patrol', location: { ...b }, kind: 'goto' },
+      { id: 'await', label: 'Await dispatch', location: { ...stationDoor }, kind: 'await-crime' },
+      { id: 'respond', label: 'Respond to the scene!', location: 'crime-scene', kind: 'goto' },
+      { id: 'arrest', label: 'Chase down the suspect!', location: 'crime-scene', kind: 'arrest' },
+      { id: 'return', label: 'Return to the station', location: { ...stationDoor }, kind: 'goto' },
+    ]
+  }
+}
+
 export interface TownNavObstacle {
   x: number
   z: number
@@ -281,11 +308,11 @@ export const TOWN: TownDefinition = {
     { id: 'venue-gas', kind: 'gas', label: 'Pump & Go', x: 30, z: -36, w: 10, d: 8, door: { x: 30, z: -29.5 }, color: '#f5d98f' },
     { id: 'venue-church', kind: 'church', label: 'Chapel', x: -62, z: 24, w: 10, d: 14, door: { x: -62, z: 17.5 }, color: '#f2efe8', tall: true },
     { id: 'venue-park', kind: 'park', label: 'Park', x: 24, z: 34, w: 26, d: 22, door: { x: 24, z: 23.5 }, color: '#8fd18c' },
-    { id: 'venue-hospital', kind: 'hospital', label: 'Clinic', x: -96, z: -14, w: 16, d: 12, door: { x: -89, z: -14 }, color: '#f4f2ec', tall: true },
-    { id: 'venue-police', kind: 'police', label: 'Police', x: -96, z: 26, w: 14, d: 10, door: { x: -89, z: 26 }, color: '#7d92b8', tall: false },
-    { id: 'venue-fire', kind: 'fire', label: 'Fire Dept.', x: -96, z: 44, w: 14, d: 10, door: { x: -89, z: 44 }, color: '#e8836f' },
-    { id: 'venue-school', kind: 'school', label: 'School', x: -44, z: -60, w: 22, d: 14, door: { x: -44, z: -52 }, color: '#d9a45f', tall: true },
-    { id: 'venue-office', kind: 'office', label: 'Offices', x: 20, z: -60, w: 18, d: 16, door: { x: 20, z: -51 }, color: '#9aa6b8', tall: true },
+    { id: 'venue-hospital', kind: 'hospital', label: 'Clinic', x: -96, z: -14, w: 16, d: 12, door: { x: -86.5, z: -14 }, color: '#f4f2ec', tall: true },
+    { id: 'venue-police', kind: 'police', label: 'Police', x: -96, z: 26, w: 14, d: 10, door: { x: -86.5, z: 26 }, color: '#7d92b8', tall: false },
+    { id: 'venue-fire', kind: 'fire', label: 'Fire Dept.', x: -96, z: 44, w: 14, d: 10, door: { x: -86.5, z: 44 }, color: '#e8836f' },
+    { id: 'venue-school', kind: 'school', label: 'School', x: -44, z: -60, w: 22, d: 14, door: { x: -44, z: -50.5 }, color: '#d9a45f', tall: true },
+    { id: 'venue-office', kind: 'office', label: 'Offices', x: 20, z: -60, w: 18, d: 16, door: { x: 20, z: -49.5 }, color: '#9aa6b8', tall: true },
     { id: 'venue-shop', kind: 'shop', label: 'Shops', x: 8, z: -36, w: 12, d: 8, door: { x: 8, z: -29.5 }, color: '#b9a7d8' },
     { id: 'venue-cemetery', kind: 'cemetery', label: 'Cemetery', x: -62, z: 44, w: 14, d: 12, door: { x: -62, z: 37 }, color: '#8a9584' },
   ],

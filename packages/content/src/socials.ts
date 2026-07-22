@@ -47,6 +47,15 @@ export const SOCIALS: SocialInteractionDefinition[] = [
     friendshipDelta: [-12, -4],
     socialPerMinute: 0.8,
   },
+  {
+    // the pursuit-and-cuff maneuver; only offered on fleeing criminals
+    id: 'arrest',
+    label: 'Arrest!',
+    durationMinutes: 8,
+    friendshipDelta: [0, 0],
+    socialPerMinute: 0,
+    hidden: true,
+  },
 ]
 
 export interface NpcSpawnSpec {

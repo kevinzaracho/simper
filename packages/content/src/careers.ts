@@ -37,6 +37,7 @@ export const CAREERS: CareerDef[] = [
     startHour: 8,
     endHour: 16,
     workDays: [0, 1, 2, 4, 5],
+    playable: true,
     levels: [
       { title: 'Cadet', dailyPay: 190 },
       { title: 'Patrol Officer', dailyPay: 260 },

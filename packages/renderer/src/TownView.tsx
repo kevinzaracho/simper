@@ -305,6 +305,29 @@ function AmbientCar({ color, refObj }: { color: string; refObj: React.Ref<THREE.
   )
 }
 
+/** Pulsing objective marker (duty targets, dispatch scenes). */
+export function Beacon({ x, z, color = '#f08a75' }: { x: number; z: number; color?: string }) {
+  const ring = useRef<THREE.Mesh>(null)
+  useFrame((state) => {
+    const m = ring.current
+    if (!m) return
+    const pulse = 1 + Math.sin(state.clock.elapsedTime * 4) * 0.25
+    m.scale.setScalar(pulse)
+  })
+  return (
+    <group position={[x, 0.05, z]}>
+      <mesh ref={ring} rotation-x={-Math.PI / 2}>
+        <ringGeometry args={[1.4, 2, 28]} />
+        <meshBasicMaterial color={color} transparent opacity={0.85} />
+      </mesh>
+      <mesh position={[0, 4, 0]}>
+        <coneGeometry args={[0.55, 1.4, 4]} />
+        <meshBasicMaterial color={color} />
+      </mesh>
+    </group>
+  )
+}
+
 export interface TownViewProps {
   town: TownLike
   /** Streetlights come on at dusk. */
