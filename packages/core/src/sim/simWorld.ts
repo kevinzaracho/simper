@@ -12,6 +12,7 @@ import {
   Autonomy,
   BodyTemp,
   Career,
+  CarTrip,
   Identity,
   Memories,
   Moodlets,
@@ -43,6 +44,7 @@ import type {
   ObjectDefinition,
   PathFinder,
   RelationshipData,
+  RoadRouter,
   SimBalance,
   SimPose,
   SimWorldEvents,
@@ -113,6 +115,8 @@ export interface SimWorldOptions {
   careers?: CareerDef[]
   /** Where working sims catch their ride (lot edge). */
   carpoolSpot?: Vec2
+  /** Car routing over the town's roads. */
+  roadRouter?: RoadRouter
   seed: number
   pathFinder?: PathFinder
   /** Construction state; a fresh empty grid when omitted. */
@@ -151,6 +155,10 @@ export class SimWorld {
     utilitiesCut: false,
   }
 
+  /** Pantry stock; cooking consumes it (delivery surcharge when empty). */
+  groceries = 4
+  roadRouter: RoadRouter | null
+
   readonly weather: WeatherState = {
     kind: 'clear',
     intensity: 0,
@@ -178,6 +186,7 @@ export class SimWorld {
     for (const def of options.socials ?? []) this.socialDefs.set(def.id, def)
     for (const def of options.careers ?? []) this.careerDefs.set(def.id, def)
     this.carpoolSpot = options.carpoolSpot ?? { x: 0.5, z: 12 }
+    this.roadRouter = options.roadRouter ?? null
 
     this.world.addSystem(createClockSystem(this.clock))
     this.world.addSystem({ name: 'needs-decay', update: () => this.tickNeedsDecay() })
@@ -188,6 +197,7 @@ export class SimWorld {
     this.world.addSystem({ name: 'billing', update: () => this.tickBilling() })
     this.world.addSystem({ name: 'weather', update: () => this.tickWeather() })
     this.world.addSystem({ name: 'body-temp', update: () => this.tickBodyTemp() })
+    this.world.addSystem({ name: 'cars', update: () => this.tickCars() })
     this.world.addSystem({ name: 'moodlets', update: () => this.tickMoodlets() })
     this.world.addSystem({ name: 'autonomy', update: () => this.tickAutonomy() })
   }
@@ -226,16 +236,19 @@ export class SimWorld {
     isNpc: boolean
     dormant: boolean
     atWork: boolean
+    driving: boolean
   }> {
     const out = []
     for (const [entity, identity] of this.world.query(Identity)) {
       const npc = this.world.getComponent(entity, Npc)
+      const current = this.world.getComponent(entity, ActionQueue)?.current
       out.push({
         entity,
         identity,
         isNpc: npc !== undefined,
         dormant: npc?.dormant ?? false,
         atWork: this.world.getComponent(entity, Career)?.atWork ?? false,
+        driving: current?.driveStage === 'driving',
       })
     }
     return out
@@ -256,8 +269,17 @@ export class SimWorld {
       rotation,
       inUseBy: null,
       condition: 1,
+      ...(def.category === 'vehicles' ? { fuel: 100, heading: 0 } : {}),
     })
     return e
+  }
+
+  /** The household car, if any. */
+  findCar(): { entity: Entity; data: WorldObjectData } | null {
+    for (const { entity, def, data } of this.listObjects()) {
+      if (def.category === 'vehicles') return { entity, data }
+    }
+    return null
   }
 
   getDefinition(defId: string): ObjectDefinition | undefined {
@@ -329,6 +351,7 @@ export class SimWorld {
     objectEntity: Entity,
     interactionId: string,
     source: ActionSource = 'player',
+    options: { drive?: boolean } = {},
   ): boolean {
     const queue = this.world.getComponent(sim, ActionQueue)
     const object = this.world.getComponent(objectEntity, WorldObject)
@@ -337,6 +360,8 @@ export class SimWorld {
     const interaction = def?.interactions.find((i) => i.id === interactionId)
     if (!interaction) return false
     if (queue.queue.length >= this.balance.maxQueuedActions) return false
+    if (interaction.cost !== undefined && this.funds < interaction.cost) return false
+    const car = options.drive ? this.findCar() : null
     queue.queue.push({
       id: queue.nextActionId++,
       interactionId,
@@ -346,6 +371,9 @@ export class SimWorld {
       totalTicks: 0,
       cancelRequested: false,
       source,
+      ...(car && (car.data.fuel ?? 0) > 2
+        ? { driveStage: 'to-car' as const, carEntity: car.entity }
+        : {}),
     })
     if (source === 'player') this.trackPlayerCommand(sim)
     return true
@@ -807,6 +835,24 @@ export class SimWorld {
     }
     const offset = rotateOffset(interaction.standOffset, object.rotation)
     const target = { x: object.position.x + offset.x, z: object.position.z + offset.z }
+
+    // driving trips start by walking to the car
+    if (action.driveStage === 'to-car' && action.carEntity !== undefined) {
+      const car = this.world.getComponent(action.carEntity, WorldObject)
+      if (car && this.roadRouter) {
+        const toCar = this.pathFinder.findPath(pos, car.position)
+        if (toCar) {
+          this.world.addComponent(sim, Movement, { path: stopShort(toCar, 0.5), nextIndex: 0 })
+          queue.current = action
+          this.bus.emit('actionStarted', { sim, action })
+          return
+        }
+      }
+      // no car/route after all — fall back to walking
+      delete action.driveStage
+      delete action.carEntity
+    }
+
     const path = this.pathFinder.findPath(pos, target)
     if (!path) {
       this.bus.emit('actionFailed', { sim, action, reason: 'no-path' })
@@ -820,8 +866,41 @@ export class SimWorld {
   private tickMovingPhase(sim: Entity, queue: ActionQueueData, action: ActionInstance): void {
     if (action.cancelRequested) {
       this.world.removeComponent(sim, Movement)
+      if (action.carEntity !== undefined) {
+        this.world.removeComponent(action.carEntity, CarTrip)
+      }
       this.toAbandoning(sim, queue, action)
       return
+    }
+    // drive stages: reached the car → road trip → walk to the door
+    if (action.driveStage === 'driving') return // the car system moves us
+    if (action.driveStage === 'to-car' && !this.world.hasComponent(sim, Movement)) {
+      const car =
+        action.carEntity !== undefined
+          ? this.world.getComponent(action.carEntity, WorldObject)
+          : undefined
+      const object =
+        action.objectEntity !== null
+          ? this.world.getComponent(action.objectEntity, WorldObject)
+          : undefined
+      if (!car || !object || !this.roadRouter || action.carEntity === undefined) {
+        delete action.driveStage
+        delete action.carEntity
+      } else {
+        const route = this.roadRouter.route(car.position, object.position)
+        if (!route) {
+          delete action.driveStage
+          delete action.carEntity
+        } else {
+          action.driveStage = 'driving'
+          this.world.addComponent(action.carEntity, CarTrip, {
+            path: route,
+            nextIndex: 0,
+            rider: sim,
+          })
+          return
+        }
+      }
     }
     if (this.world.hasComponent(sim, Movement)) return
     if (action.interactionId === GO_HERE) {
@@ -913,6 +992,28 @@ export class SimWorld {
       }
     }
     if (interaction.grantsMoodlet) this.addTimedMoodlet(sim, interaction.grantsMoodlet)
+    if (interaction.cost !== undefined) {
+      this.funds = Math.max(0, this.funds - interaction.cost)
+    }
+    if (interaction.consumesGrocery) {
+      if (this.groceries > 0) this.groceries--
+      else {
+        this.funds = Math.max(0, this.funds - (this.balance.economy.groceryDeliveryCost ?? 10))
+      }
+    }
+    if (interaction.special === 'shop-groceries') {
+      this.groceries += 7
+    } else if (interaction.special === 'refuel') {
+      const car = this.findCar()
+      if (car) {
+        const missing = 100 - (car.data.fuel ?? 100)
+        const price = Math.round(missing * 0.5)
+        if (this.funds >= price) {
+          this.funds -= price
+          car.data.fuel = 100
+        }
+      }
+    }
     if (interaction.special === 'find-job') {
       if (!this.world.getComponent(sim, Career)) this.assignCareer(sim)
     } else if (interaction.special === 'pay-bills') {
@@ -1131,10 +1232,11 @@ export class SimWorld {
 
   // ── Weather & body temperature ───────────────────────────────────────────
 
-  /** Force a weather state (debug/tests/scenarios). */
+  /** Force a weather state (debug/tests/scenarios); holds for a full roll interval. */
   setWeather(kind: WeatherKind, intensity = 0.8): void {
     this.weather.kind = kind
     this.weather.intensity = kind === 'clear' ? 0 : intensity
+    this.lastWeatherRollMinutes = this.clock.totalMinutes
     this.recomputeAirTemp()
     this.bus.emit('weatherChanged', { kind, airTemp: this.weather.airTemp })
   }
@@ -1273,6 +1375,62 @@ export class SimWorld {
             this.queueGoHere(sim, { x: tile.x + 0.5, z: tile.z + 0.5 }, 'autonomy')
           }
         }
+      }
+    }
+  }
+
+  private tickCars(): void {
+    const speed = 220 * this.minutesPerTick // meters per tick while driving
+    for (const [carEntity, trip, car] of this.world.query(CarTrip, WorldObject)) {
+      const riderQueue = this.world.getComponent(trip.rider, ActionQueue)
+      const action = riderQueue?.current
+      if (!action || action.carEntity !== carEntity || action.driveStage !== 'driving') {
+        this.world.removeComponent(carEntity, CarTrip)
+        continue
+      }
+      let remaining = speed
+      while (remaining > 0) {
+        const target = trip.path[trip.nextIndex]
+        if (!target) break
+        const dx = target.x - car.position.x
+        const dz = target.z - car.position.z
+        const dist = Math.hypot(dx, dz)
+        if (dist <= remaining) {
+          car.position.x = target.x
+          car.position.z = target.z
+          trip.nextIndex++
+          remaining -= dist
+        } else {
+          car.position.x += (dx / dist) * remaining
+          car.position.z += (dz / dist) * remaining
+          car.heading = Math.atan2(dx, dz)
+          remaining = 0
+        }
+      }
+      car.fuel = Math.max(0, (car.fuel ?? 100) - (speed - remaining) * 0.02)
+      // rider glides with the car
+      const riderPos = this.world.getComponent(trip.rider, Position)
+      if (riderPos) {
+        riderPos.x = car.position.x
+        riderPos.z = car.position.z
+        riderPos.facing = car.heading ?? 0
+      }
+      if (trip.nextIndex >= trip.path.length) {
+        this.world.removeComponent(carEntity, CarTrip)
+        // walk the last stretch to the venue door
+        action.driveStage = 'to-door'
+        const object =
+          action.objectEntity !== null
+            ? this.world.getComponent(action.objectEntity, WorldObject)
+            : undefined
+        if (object && riderPos) {
+          const path = this.pathFinder.findPath(riderPos, object.position)
+          if (path) {
+            this.world.addComponent(trip.rider, Movement, { path, nextIndex: 0 })
+          }
+        }
+        delete action.driveStage // normal arrival flow takes over
+        delete action.carEntity
       }
     }
   }

@@ -80,8 +80,19 @@ export interface InteractionDefinition {
   advertised: Partial<Record<NeedId, number>>
   /** Skill xp per minute while performing; negative values rot the skill. */
   skillGain?: Record<string, number>
-  /** Hook into hardcoded systems (job hunting, bills, outfit changes). */
-  special?: 'find-job' | 'pay-bills' | 'outfit-everyday' | 'outfit-cold' | 'outfit-hot'
+  /** Hook into hardcoded systems (job hunting, bills, outfits, town services). */
+  special?:
+    | 'find-job'
+    | 'pay-bills'
+    | 'outfit-everyday'
+    | 'outfit-cold'
+    | 'outfit-hot'
+    | 'shop-groceries'
+    | 'refuel'
+  /** Zimbos charged on completion; queueing fails without the funds. */
+  cost?: number
+  /** Cooking eats from the pantry (falls back to paid delivery when empty). */
+  consumesGrocery?: boolean
   /** Blocked unless the household service is active (and powered). */
   requiresService?: 'power' | 'streaming'
 }
@@ -180,6 +191,8 @@ export interface EconomyBalance {
   wearPerUse: number
   /** Condition never drops below this floor. */
   minCondition: number
+  /** Cooking without pantry stock pays this per meal (default 10). */
+  groceryDeliveryCost?: number
   billing: BillingBalance
 }
 
@@ -245,6 +258,10 @@ export interface ActionInstance {
   returnSpot?: Vec2
   /** Times a social action re-pathed after its target moved. */
   repaths?: number
+  /** Set when the sim takes the car: current leg of the trip. */
+  driveStage?: 'to-car' | 'driving' | 'to-door'
+  /** The vehicle entity used for this trip. */
+  carEntity?: Entity
 }
 
 export interface MoodletInstance {
@@ -258,6 +275,11 @@ export interface MoodletInstance {
 /** Interface the nav package implements; core stays dependency-free. */
 export interface PathFinder {
   findPath(from: PathPoint, to: PathPoint): PathPoint[] | null
+}
+
+/** Routes along the town's road graph (cars). */
+export interface RoadRouter {
+  route(from: Vec2, to: Vec2): Vec2[] | null
 }
 
 export interface SimWorldEvents {

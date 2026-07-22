@@ -68,6 +68,17 @@ export interface WorldObjectData {
   inUseBy: Entity | null
   /** 1 = new; wears with use, drives resale value. */
   condition: number
+  /** Vehicles only: 0..100. */
+  fuel?: number
+  /** Facing for smooth car rendering (radians). */
+  heading?: number
+}
+
+export interface CarTripData {
+  path: Vec2[]
+  nextIndex: number
+  /** The sim riding along. */
+  rider: Entity
 }
 
 export const Position = defineComponent<PositionData>('Position')
@@ -111,3 +122,4 @@ export interface OutfitData {
 
 export const BodyTemp = defineComponent<BodyTempData>('BodyTemp')
 export const Outfit = defineComponent<OutfitData>('Outfit')
+export const CarTrip = defineComponent<CarTripData>('CarTrip')

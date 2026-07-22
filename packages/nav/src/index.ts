@@ -1,5 +1,6 @@
 export { LotNavMesh, initNav } from './lotNavMesh'
-export type { NavBox, NavWorldDesc } from './lotNavMesh'
+export type { NavBox, NavConfigOverrides, NavWorldDesc } from './lotNavMesh'
+export { CompositeNav, RoadGraph } from './town'
 
 export interface GridPoint {
   x: number

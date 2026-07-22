@@ -140,6 +140,11 @@ function buildGeometry(desc: NavWorldDesc): { positions: Float32Array; indices: 
   return { positions: new Float32Array(geo.positions), indices: new Uint32Array(geo.indices) }
 }
 
+export interface NavConfigOverrides {
+  /** Voxel size; bigger = faster generation, coarser mesh (town scale). */
+  cs?: number
+}
+
 const NAV_CONFIG = {
   cs: 0.15,
   ch: 0.2,
@@ -166,21 +171,26 @@ export class LotNavMesh implements PathFinder {
     this.query = new NavMeshQuery(navMesh)
   }
 
-  static async create(desc: NavWorldDesc): Promise<LotNavMesh> {
+  private config = NAV_CONFIG
+
+  static async create(desc: NavWorldDesc, overrides: NavConfigOverrides = {}): Promise<LotNavMesh> {
     await initNav()
+    const config = { ...NAV_CONFIG, ...overrides }
     const { positions, indices } = buildGeometry(desc)
-    const result = generateSoloNavMesh(positions, indices, NAV_CONFIG)
+    const result = generateSoloNavMesh(positions, indices, config)
     if (!result.success || !result.navMesh) {
       throw new Error('navmesh generation failed')
     }
-    return new LotNavMesh(result.navMesh)
+    const mesh = new LotNavMesh(result.navMesh)
+    mesh.config = config
+    return mesh
   }
 
   /** Swap in a freshly generated mesh (live rebuild on build-mode edits). */
   async rebuild(desc: NavWorldDesc): Promise<void> {
     await initNav()
     const { positions, indices } = buildGeometry(desc)
-    const result = generateSoloNavMesh(positions, indices, NAV_CONFIG)
+    const result = generateSoloNavMesh(positions, indices, this.config)
     if (!result.success || !result.navMesh) throw new Error('navmesh rebuild failed')
     this.dispose()
     this.navMesh = result.navMesh
