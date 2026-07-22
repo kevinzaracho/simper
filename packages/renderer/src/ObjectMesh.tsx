@@ -288,6 +288,37 @@ function Mailbox() {
   )
 }
 
+function Gravestone() {
+  return (
+    <group>
+      <mesh position={[0, 0.05, 0.1]} receiveShadow>
+        <boxGeometry args={[0.66, 0.1, 0.46]} />
+        <M color="#8d9481" />
+      </mesh>
+      <mesh position={[0, 0.42, -0.08]} castShadow>
+        <boxGeometry args={[0.5, 0.68, 0.12]} />
+        <M color="#aab0a4" />
+      </mesh>
+      <mesh position={[0, 0.76, -0.08]} rotation={[Math.PI / 2, 0, 0]} castShadow>
+        <cylinderGeometry args={[0.25, 0.25, 0.12, 16]} />
+        <M color="#aab0a4" />
+      </mesh>
+      <mesh position={[0, 0.5, -0.01]}>
+        <boxGeometry args={[0.34, 0.3, 0.015]} />
+        <M color="#8d9481" />
+      </mesh>
+      <mesh position={[0.16, 0.14, 0.2]} castShadow>
+        <sphereGeometry args={[0.055, 8, 8]} />
+        <M color="#d46a8e" />
+      </mesh>
+      <mesh position={[-0.14, 0.13, 0.18]} castShadow>
+        <sphereGeometry args={[0.045, 8, 8]} />
+        <M color="#e0c161" />
+      </mesh>
+    </group>
+  )
+}
+
 function TrashCan() {
   return (
     <group>
@@ -741,6 +772,8 @@ export function ObjectMesh({ defId, tint, inUse = false }: ObjectMeshProps) {
       return <TrashCan />
     case 'mailbox':
       return <Mailbox />
+    case 'gravestone':
+      return <Gravestone />
     case 'car-hatchback':
       return <Car accent={tint ?? PALETTE.softBlue} />
     case 'venue-supermarket':
