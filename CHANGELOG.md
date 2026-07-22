@@ -6,6 +6,24 @@ release anchors.
 
 ## [Unreleased]
 
+### M11 — Saves, Audio & Polish
+
+- `@simper/save`: IndexedDB slot store (three manual slots + autosave) with
+  lightweight meta rows for menus; v0 fixture save committed and exercised by
+  a migration test; unknown schemas refuse to load.
+- App: save/load through the UI with a "continue a life" list on the creation
+  screen; nightly 03:00 autosave; loading a save rebuilds both navmeshes.
+- Audio: fully synthesized WebAudio soundscape (UI blips, cash register,
+  footsteps, rain/wind ambience beds) — no bundled assets, offline-pure;
+  master/sfx/ambience volumes persisted.
+- `@simper/ui`: SaveMenu and SettingsPanel (graphics presets low/medium/high,
+  camera + cutaway, volume sliders, keybind reference); polished loading
+  screen; React error boundary with reload.
+- Graphics presets map to shadows/dpr/postprocessing; perf re-verified headed
+  at ~60 fps on lot and town views.
+- E2E: save→refresh→load continuity, autosave continue flow, audio unlock/
+  volume persistence/ambience swap, live preset switch.
+
 ### M10 — Death & Consequences
 
 - `@simper/core`: mortality system (starvation 36 h, freezing/overheating 4 h at

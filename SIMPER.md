@@ -380,13 +380,33 @@ screenshot verification reviewed, README/CHANGELOG updated, conventional commit(
     tests have a real chain to exercise. Cemetery decor headstones got the same rounded
     silhouette as real graves after the funeral screenshot made them read as grey boxes.
 
-### M11 — Saves, Audio & Polish
-- Save slots UI, autosave, migrations tested against fixture saves from older schema.
-- Audio manager + bundled CC0 SFX/ambience (UI clicks, footsteps, weather, appliances),
+### M11 — Saves, Audio & Polish ✅ DONE (2026-07-21)
+- [x] Save slots UI, autosave, migrations tested against fixture saves from older schema.
+- [x] Audio manager + bundled CC0 SFX/ambience (UI clicks, footsteps, weather, appliances),
   volume settings; (optional hook for custom music later).
-- Settings screen (graphics quality presets, camera mode, cutaway prefs, keybinds).
-- Performance hardening pass; loading screen; error boundaries.
-- ✅ AC: save→refresh→load continuity test; audio toggles verified; perf budget re-verified.
+- [x] Settings screen (graphics quality presets, camera mode, cutaway prefs, keybinds).
+- [x] Performance hardening pass; loading screen; error boundaries.
+- [x] ✅ AC: save→refresh→load continuity test; audio toggles verified; perf budget re-verified.
+  - Verified: E2E saves to slot 1 through the real UI, hard-refreshes, loads from the
+    "or continue a life" list on the creation screen — clock (10:00), pending bill (Ƶ777)
+    and sim name all survive, and time keeps flowing after load. Nightly autosave (03:00)
+    lands and is offered as a continue option after refresh. A committed v0 fixture save
+    (generated from a real day-2 world) migrates v0→v1 and loads headlessly; unknown
+    schemas refuse with a clear error. Audio E2E: unlock on first gesture, master slider
+    → 0.3 reflected in the engine and persisted across refresh, rain ⇄ clear swaps the
+    ambience bed. Graphics presets switch live (canvas remount) and persist. Perf
+    re-verified headed: ~60 fps on lot and town views (run sequentially — two headed
+    GPU contexts in parallel starve each other). Screenshots of both panels inspected.
+  - Decisions: SFX are synthesized with WebAudio (oscillator blips, filtered noise for
+    footsteps/cash/rain/wind) instead of bundling CC0 files — zero assets, fully
+    offline, and the "custom music later" hook stays open. IndexedDB store keyed by
+    slot with a meta row (name/day/time/funds) so menus never deserialize worlds.
+    Three manual slots + autosave; save/settings panels are mutually exclusive after a
+    screenshot showed them overlapping. Graphics presets: low = no shadows dpr 1,
+    medium = shadows dpr≤1.5, high = shadows + postprocessing (still auto-disabled on
+    software GL). Keybinds are displayed, not rebindable — nothing in the game needs
+    more than R/Esc/drag/wheel yet. Loading screen pulses the SIMPER logo while the
+    navmesh WASM boots; a React error boundary offers "Reload the neighborhood".
 
 ### M12 — Ship It
 - Dockerfile + compose (static build served by nginx/caddy), ready for any host/Coolify/VPS;
