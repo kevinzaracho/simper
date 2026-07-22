@@ -40,7 +40,7 @@ describe('M6 acceptance: jobs and bills', () => {
   )
 
   it('unpaid bills cut the power and eventually summon the repo man', async () => {
-    const { simWorld, player, nav } = await createStarterScenario({ seed: 3 })
+    const { simWorld, player, nav } = await createStarterScenario({ seed: 3, deathEnabled: false })
     simWorld.setAutonomyEnabled(player, false)
     for (const npc of simWorld.listSims()) {
       if (!npc.identity.isPlayer) simWorld.setAutonomyEnabled(npc.entity, false)

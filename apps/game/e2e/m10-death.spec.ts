@@ -1,0 +1,79 @@
+import { expect, test } from '@playwright/test'
+import { bootGame } from './helpers'
+
+test('AC: an NPC death schedules a funeral and raises a gravestone in the cemetery', async ({
+  page,
+}) => {
+  test.setTimeout(120_000)
+  await bootGame(page)
+  await page.evaluate(() => window.__simper!.setAutonomy(false))
+
+  // befriend nobody — Rita still gets a funeral; the town handles its dead
+  expect(
+    await page.evaluate(() => window.__simper!.killSimByName('Rita', 'starvation')),
+  ).toBe(true)
+  expect(await page.evaluate(() => window.__simper!.getFuneralStages())).toEqual(['scheduled'])
+
+  // fast-forward through the next day's 10:00 service and 11:30 burial
+  await page.evaluate(() => window.__simper!.runMinutes(30 * 60))
+  await expect
+    .poll(async () => page.evaluate(() => window.__simper!.getFuneralStages()))
+    .toEqual(['done'])
+  const graves = await page.evaluate(() => window.__simper!.getGraves())
+  expect(graves).toHaveLength(1)
+  expect(graves[0]!.inscription).toBe('R.I.P. Rita Charla')
+
+  // see it like a player: aim the camera at the cemetery plot and check it's on screen
+  expect(
+    await page.evaluate(
+      ([x, z]) => window.__simper!.focusCamera(x, z, 7),
+      [graves[0]!.x, graves[0]!.z] as const,
+    ),
+  ).toBe(true)
+  await page.waitForTimeout(600)
+  const spot = await page.evaluate(
+    ([x, z]) => window.__simper!.screenPosAt(x, 0.5, z),
+    [graves[0]!.x, graves[0]!.z] as const,
+  )
+  expect(spot).not.toBeNull()
+  expect(spot!.x).toBeGreaterThan(0)
+  expect(spot!.x).toBeLessThan(1440)
+  await page.screenshot({ path: 'test-results/m10-gravestone.png' })
+})
+
+test('AC: player death shows game over; a new sim moves into the same town', async ({ page }) => {
+  test.setTimeout(120_000)
+  await bootGame(page, 'Mortis', 'Prueba')
+  await page.evaluate(() => window.__simper!.setAutonomy(false))
+
+  // leave a trace in the world so we can prove persistence across sims
+  const fundsBefore = Number(
+    ((await page.getByTestId('funds-bar').textContent()) ?? '').replace(/\D+/g, ''),
+  )
+  expect(fundsBefore).toBeGreaterThan(0)
+
+  expect(
+    await page.evaluate(() => window.__simper!.killSimByName('@player', 'freezing')),
+  ).toBe(true)
+
+  // the overlay appears with the sim's name and a way forward
+  await expect(page.getByTestId('game-over')).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByTestId('game-over')).toContainText('Mortis Prueba has died')
+  await page.getByTestId('new-sim-button').click()
+
+  // back to creation — same town, same world, new household member
+  await expect(page.getByTestId('creation-screen')).toBeVisible()
+  await page.getByTestId('first-name-input').fill('Nueva')
+  await page.getByTestId('last-name-input').fill('Vida')
+  await page.getByTestId('create-sim-button').click()
+  await expect(page.getByTestId('needs-panel')).toBeVisible()
+  await expect(page.getByTestId('game-over')).toHaveCount(0)
+
+  // the dead sim's funeral is still on the town calendar — the world persisted
+  const stages = await page.evaluate(() => window.__simper!.getFuneralStages())
+  expect(stages).toContain('scheduled')
+  await page.evaluate(() => window.__simper!.runMinutes(30 * 60))
+  await expect
+    .poll(async () => page.evaluate(() => window.__simper!.getGraves()))
+    .toHaveLength(1)
+})

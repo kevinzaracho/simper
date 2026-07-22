@@ -15,7 +15,8 @@
   "dependencies": {
     "@simper/core": "workspace:*",
     "@simper/content": "workspace:*",
-    "@simper/nav": "workspace:*"
+    "@simper/nav": "workspace:*",
+    "@simper/save": "workspace:*"
   },
   "devDependencies": {
     "typescript": "^5.9.3",

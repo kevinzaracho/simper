@@ -28,6 +28,8 @@ export interface ScenarioOptions {
   lastName?: string
   /** Spawn the starter neighborhood (default true). */
   withNpcs?: boolean
+  /** Sims can die (default true); billing-style harnesses turn it off. */
+  deathEnabled?: boolean
 }
 
 /**
@@ -35,7 +37,13 @@ export interface ScenarioOptions {
  * the front door, real recast navmesh — exactly what the app boots with.
  */
 export async function createStarterScenario(options: ScenarioOptions = {}): Promise<StarterScenario> {
-  const { seed = 20260721, firstName = 'Bella', lastName = 'Prueba', withNpcs = true } = options
+  const {
+    seed = 20260721,
+    firstName = 'Bella',
+    lastName = 'Prueba',
+    withNpcs = true,
+    deathEnabled = true,
+  } = options
   const build = createStarterBuild()
   const nav = await LotNavMesh.create({
     halfExtent: STARTER_LOT.halfExtent,
@@ -50,7 +58,17 @@ export async function createStarterScenario(options: ScenarioOptions = {}): Prom
     socials: SOCIALS,
     careers: CAREERS,
     carpoolSpot: { x: 0.5, z: 12 },
+    // a synthetic chapel corner on the lawn keeps funerals testable lot-side
+    funeralSpots: {
+      church: { x: 6, z: 8 },
+      plots: [
+        { x: 10, z: 8 },
+        { x: 11.5, z: 8 },
+        { x: 13, z: 8 },
+      ],
+    },
     seed,
+    deathEnabled,
     pathFinder: nav,
     build,
     halfExtent: STARTER_LOT.halfExtent,

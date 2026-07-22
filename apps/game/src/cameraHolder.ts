@@ -8,4 +8,5 @@ import type * as THREE from 'three'
 export const cameraHolder: {
   camera: THREE.Camera | null
   size: { width: number; height: number } | null
-} = { camera: null, size: null }
+  controls: { target: THREE.Vector3; update: () => void } | null
+} = { camera: null, size: null, controls: null }

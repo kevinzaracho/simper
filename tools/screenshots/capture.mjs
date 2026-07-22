@@ -257,6 +257,17 @@ try {
   await page.waitForTimeout(1200)
   await shoot(page, 'm9-duty')
 
+  // ── M10: the cemetery after a funeral ─────────────────────────────────────
+  await setSpeed(page, 0)
+  await page.evaluate(() => window.__simper?.killSimByName('Rita', 'starvation'))
+  await page.evaluate(() => window.__simper?.runMinutes(30 * 60))
+  await page.evaluate(() => {
+    const grave = window.__simper?.getGraves()[0]
+    if (grave) window.__simper?.focusCamera(grave.x, grave.z, 9)
+  })
+  await page.waitForTimeout(800)
+  await shoot(page, 'm10-cemetery')
+
   await browser.close()
 } finally {
   server.kill()

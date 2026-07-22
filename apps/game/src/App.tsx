@@ -8,6 +8,7 @@ import {
   CameraToggle,
   CreationScreen,
   DebugHud,
+  GameOverOverlay,
   InteractionMenu,
   DutyPanel,
   NeedsPanel,
@@ -125,6 +126,8 @@ function Game() {
   const stairClicked = useGameStore((s) => s.stairClicked)
   const clickGround = useGameStore((s) => s.clickGround)
 
+  const gameOver = useGameStore((s) => s.gameOver)
+  const startNewSim = useGameStore((s) => s.startNewSim)
   const socialMenu = useGameStore((s) => s.socialMenu)
   const relPanelOpen = useGameStore((s) => s.relPanelOpen)
   const relationships = useGameStore((s) => s.relationships)
@@ -243,6 +246,14 @@ function Game() {
       />
 
       {!created && <CreationScreen onCreate={createSim} />}
+      {gameOver && (
+        <GameOverOverlay
+          name={gameOver.name}
+          cause={gameOver.cause}
+          day={gameOver.day}
+          onNewSim={startNewSim}
+        />
+      )}
 
       {created && <NeedsPanel needs={needs} mood={mood} moodlets={moodlets} />}
       {duty && <DutyPanel taskLabel={duty.taskLabel} score={duty.score} />}

@@ -114,9 +114,11 @@ interface GameUiState {
   jobLabel: string | null
   weather: { kind: string; intensity: number; snowCover: number; wetness: number; airTemp: number }
   duty: { taskLabel: string; score: number; target: { x: number; z: number } | null } | null
+  gameOver: { name: string; cause: string; day: number } | null
 
   setReady: () => void
   createSim: (firstName: string, lastName: string) => void
+  startNewSim: () => void
   toggleHud: () => void
   setSpeed: (speed: GameSpeed) => void
   toggleCameraMode: () => void
@@ -211,6 +213,7 @@ export const useGameStore = create<GameUiState>()((set, get) => ({
   memories: [],
   billPending: 0,
   jobLabel: null,
+  gameOver: null,
   weather: { kind: 'clear', intensity: 0, snowCover: 0, wetness: 0, airTemp: 18 },
   groceries: 0,
   duty: null,
@@ -219,6 +222,23 @@ export const useGameStore = create<GameUiState>()((set, get) => ({
   createSim: (firstName, lastName) => {
     rt().startSim(firstName, lastName)
     set({ created: true })
+  },
+  // The town persists — only the household starts over with a fresh sim.
+  startNewSim: () => {
+    const runtime = rt()
+    runtime.player = null
+    runtime.simWorld.clearGameOver()
+    set({
+      gameOver: null,
+      created: false,
+      needs: [],
+      queue: [],
+      moodlets: [],
+      menu: null,
+      socialMenu: null,
+      duty: null,
+      jobLabel: null,
+    })
   },
   toggleHud: () => set((s) => ({ hudExpanded: !s.hudExpanded })),
   setSpeed: (speed) => {

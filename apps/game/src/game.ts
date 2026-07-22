@@ -11,6 +11,7 @@ import {
   VENUE_DEFS,
   createStarterBuild,
   crimeSpots,
+  funeralSpots,
   policeDutyScript,
   townNavObstacles,
 } from '@simper/content'
@@ -115,6 +116,7 @@ async function buildRuntime(): Promise<AppRuntime> {
     roadRouter: new RoadGraph(TOWN.roadNodes, TOWN.roadEdges),
     dutyScripts: { 'law-enforcement': policeDutyScript(TOWN) },
     crimeSpots: crimeSpots(TOWN),
+    funeralSpots: funeralSpots(TOWN),
     seed: WORLD_SEED,
     build,
     halfExtent: TOWN.halfExtent,
@@ -305,6 +307,12 @@ declare global {
       } | null
       forceCrime: () => boolean
       walkTo: (x: number, z: number) => boolean
+      killSimByName: (firstName: string, cause: 'starvation' | 'freezing' | 'overheating') => boolean
+      getGraves: () => Array<{ x: number; z: number; inscription: string | null }>
+      getGameOver: () => { name: string; cause: string; day: number } | null
+      getFuneralStages: () => string[]
+      runMinutes: (minutes: number) => void
+      focusCamera: (x: number, z: number, distance?: number) => boolean
     }
   }
 }
@@ -494,6 +502,39 @@ function installDebugApi(runtime: AppRuntime): void {
       if (runtime.player === null) return false
       const snapped = runtime.nav.closestPoint({ x, z })
       return snapped ? simWorld.queueGoHere(runtime.player, snapped) : false
+    },
+    killSimByName: (firstName, cause) => {
+      const target =
+        firstName === '@player' && runtime.player !== null
+          ? runtime.player
+          : simWorld.listSims().find((s) => s.identity.firstName === firstName)?.entity
+      if (target === undefined) return false
+      simWorld.killSim(target, cause)
+      return true
+    },
+    getGraves: () =>
+      simWorld
+        .listObjects()
+        .filter(({ def }) => def.id === 'gravestone')
+        .map(({ data }) => ({
+          x: data.position.x,
+          z: data.position.z,
+          inscription: data.inscription ?? null,
+        })),
+    getGameOver: () => (simWorld.gameOver ? { ...simWorld.gameOver } : null),
+    getFuneralStages: () => simWorld.funerals.map((f) => f.stage),
+    runMinutes: (minutes) => {
+      const dt = CALENDAR.simMinutesPerTick
+      const ticks = Math.min(Math.round(minutes / dt), (3 * 24 * 60) / dt)
+      for (let i = 0; i < ticks; i++) simWorld.world.tick(dt)
+    },
+    focusCamera: (x, z, distance = 10) => {
+      const { camera, controls } = cameraHolderModule.cameraHolder
+      if (!camera || !controls) return false
+      controls.target.set(x, 0.5, z)
+      camera.position.set(x + distance, distance * 0.85, z + distance)
+      controls.update()
+      return true
     },
   }
 }

@@ -30,6 +30,7 @@ export function SimDriver() {
   useFrame((state, delta) => {
     cameraHolder.camera = state.camera
     cameraHolder.size = { width: state.size.width, height: state.size.height }
+    cameraHolder.controls = state.controls as typeof cameraHolder.controls
     const runtime = rt()
     runtime.loop.advance(delta)
     if (delta > 0) fpsEma.current = fpsEma.current * 0.92 + (1 / delta) * 0.08
@@ -86,8 +87,11 @@ export function SimDriver() {
       },
     }
 
-    if (player === null) {
-      useGameStore.setState(base)
+    const over = simWorld.gameOver
+    const gameOver = over ? { name: over.name, cause: over.cause, day: over.day } : null
+    // A dead player still owns the runtime slot until the overlay resets it.
+    if (player === null || !simWorld.world.isAlive(player)) {
+      useGameStore.setState({ ...base, gameOver })
       return
     }
 
