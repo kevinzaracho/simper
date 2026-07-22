@@ -1,0 +1,6 @@
+services:
+  simper:
+    build: .
+    ports:
+      - '8930:80'
+    restart: unless-stopped
