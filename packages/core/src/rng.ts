@@ -21,6 +21,15 @@ export class Rng {
     this.state = seed >>> 0
   }
 
+  /** For save files. */
+  getState(): number {
+    return this.state
+  }
+
+  setState(state: number): void {
+    this.state = state >>> 0
+  }
+
   /** Uniform float in [0, 1). */
   next(): number {
     let t = (this.state += 0x6d2b79f5)

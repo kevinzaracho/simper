@@ -75,6 +75,8 @@ export interface WorldObjectData {
   fuel?: number
   /** Facing for smooth car rendering (radians). */
   heading?: number
+  /** Gravestones carry the departed's name. */
+  inscription?: string
 }
 
 export interface CarTripData {
@@ -134,3 +136,12 @@ export interface CriminalData {
 
 export const Duty = defineComponent<DutyState>('Duty')
 export const Criminal = defineComponent<CriminalData>('Criminal')
+
+export interface MortalityData {
+  /** Sim-minutes spent at the fatal edge of each risk. */
+  starvingMinutes: number
+  freezingMinutes: number
+  overheatingMinutes: number
+}
+
+export const Mortality = defineComponent<MortalityData>('Mortality')

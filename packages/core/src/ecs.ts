@@ -12,8 +12,13 @@ export interface ComponentType<T> {
 
 let nextComponentTypeId = 0
 
+/** Name → type, so saves can be rehydrated by component name. */
+export const componentRegistry = new Map<string, ComponentType<unknown>>()
+
 export function defineComponent<T>(name: string): ComponentType<T> {
-  return { id: nextComponentTypeId++, name }
+  const type = { id: nextComponentTypeId++, name }
+  componentRegistry.set(name, type as ComponentType<unknown>)
+  return type
 }
 
 export interface System {
@@ -114,4 +119,38 @@ export class World {
     for (const system of this.systems) system.update(this, dt)
     this.ticks++
   }
+
+  /** Snapshot every entity and component (values must be plain data). */
+  serialize(): WorldSnapshot {
+    const idToName = new Map<number, string>()
+    for (const [name, type] of componentRegistry) idToName.set(type.id, name)
+    const stores: Record<string, Array<[Entity, unknown]>> = {}
+    for (const [typeId, store] of this.stores) {
+      const name = idToName.get(typeId)
+      if (!name || store.size === 0) continue
+      stores[name] = [...store.entries()]
+    }
+    return { nextEntity: this.nextEntity, ticks: this.ticks, alive: [...this.alive], stores }
+  }
+
+  /** Replace all entities/components with a snapshot's contents. */
+  hydrate(snapshot: WorldSnapshot): void {
+    this.alive.clear()
+    this.stores.clear()
+    this.nextEntity = snapshot.nextEntity
+    this.ticks = snapshot.ticks
+    for (const e of snapshot.alive) this.alive.add(e)
+    for (const [name, entries] of Object.entries(snapshot.stores)) {
+      const type = componentRegistry.get(name)
+      if (!type) continue
+      this.stores.set(type.id, new Map(entries))
+    }
+  }
+}
+
+export interface WorldSnapshot {
+  nextEntity: number
+  ticks: number
+  alive: Entity[]
+  stores: Record<string, Array<[Entity, unknown]>>
 }

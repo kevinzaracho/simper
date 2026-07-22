@@ -241,4 +241,20 @@ export class BuildState {
       stairs: this.stairList.map((s) => ({ ...s })),
     }
   }
+
+  /** Replace the whole construction state (loading saves). */
+  restore(snapshot: BuildSnapshot): void {
+    this.wallMap.clear()
+    this.tileMap.clear()
+    this.stairList.length = 0
+    for (const wall of snapshot.walls) {
+      this.wallMap.set(edgeKey(wall.edge), { ...wall, edge: { ...wall.edge } })
+    }
+    for (const tile of snapshot.tiles) {
+      this.tileMap.set(tileKey(tile.floor, tile.x, tile.z), { ...tile })
+    }
+    for (const stair of snapshot.stairs) this.stairList.push({ ...stair })
+    this.nextStairId = Math.max(0, ...snapshot.stairs.map((s) => s.id)) + 1
+    this.version = snapshot.version + 1
+  }
 }

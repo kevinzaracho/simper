@@ -1,7 +1,8 @@
 import { SimClock, createClockSystem } from '../clock'
 import type { CalendarConfig } from '../clock'
 import { World } from '../ecs'
-import type { Entity } from '../ecs'
+import type { Entity, WorldSnapshot } from '../ecs'
+import type { BuildSnapshot } from './build'
 import { EventBus } from '../events'
 import { Rng } from '../rng'
 import { BuildState } from './build'
@@ -18,6 +19,7 @@ import {
   Identity,
   Memories,
   Moodlets,
+  Mortality,
   Movement,
   Npc,
   NeedsC,
@@ -39,8 +41,11 @@ import type {
   ActionInstance,
   ActionSource,
   CareerDef,
+  DeathCause,
   DutyState,
   DutyTaskDef,
+  FuneralState,
+  GameOverState,
   InteractionDefinition,
   MemoryEntry,
   MoodletDefinition,
@@ -125,6 +130,10 @@ export interface SimWorldOptions {
   dutyScripts?: Record<string, (rng: Rng) => DutyTaskDef[]>
   /** Where scripted crimes can break out (venue doors). */
   crimeSpots?: Vec2[]
+  /** Death is real by default; scenarios can turn it off. */
+  deathEnabled?: boolean
+  /** Where funerals happen and graves go. */
+  funeralSpots?: { church: Vec2; plots: Vec2[] }
   seed: number
   pathFinder?: PathFinder
   /** Construction state; a fresh empty grid when omitted. */
@@ -168,6 +177,11 @@ export class SimWorld {
   roadRouter: RoadRouter | null
   private readonly dutyScripts: Record<string, (rng: Rng) => DutyTaskDef[]>
   private readonly crimeSpots: Vec2[]
+  readonly deathEnabled: boolean
+  private readonly funeralSpots: { church: Vec2; plots: Vec2[] } | null
+  readonly funerals: FuneralState[] = []
+  gameOver: GameOverState | null = null
+  private gravesPlaced = 0
 
   readonly weather: WeatherState = {
     kind: 'clear',
@@ -199,6 +213,8 @@ export class SimWorld {
     this.roadRouter = options.roadRouter ?? null
     this.dutyScripts = options.dutyScripts ?? {}
     this.crimeSpots = options.crimeSpots ?? []
+    this.deathEnabled = options.deathEnabled ?? true
+    this.funeralSpots = options.funeralSpots ?? null
 
     this.world.addSystem(createClockSystem(this.clock))
     this.world.addSystem({ name: 'needs-decay', update: () => this.tickNeedsDecay() })
@@ -211,8 +227,52 @@ export class SimWorld {
     this.world.addSystem({ name: 'body-temp', update: () => this.tickBodyTemp() })
     this.world.addSystem({ name: 'cars', update: () => this.tickCars() })
     this.world.addSystem({ name: 'duty', update: () => this.tickDuty() })
+    this.world.addSystem({ name: 'mortality', update: () => this.tickMortality() })
+    this.world.addSystem({ name: 'funerals', update: () => this.tickFunerals() })
     this.world.addSystem({ name: 'moodlets', update: () => this.tickMoodlets() })
     this.world.addSystem({ name: 'autonomy', update: () => this.tickAutonomy() })
+  }
+
+  // ── Persistence ──────────────────────────────────────────────────────────
+
+  /** Everything needed to resurrect this world (plain JSON data). */
+  serialize(): SimWorldSave {
+    return {
+      world: this.world.serialize(),
+      clockMinutes: this.clock.totalMinutes,
+      funds: this.funds,
+      groceries: this.groceries,
+      billing: { ...this.billing },
+      weather: { ...this.weather },
+      lastWeatherRollMinutes: this.lastWeatherRollMinutes,
+      weatherNoise: this.weatherNoise,
+      relationships: [...this.relationships.entries()],
+      funerals: this.funerals.map((f) => ({ ...f, mourners: [...f.mourners] })),
+      gameOver: this.gameOver ? { ...this.gameOver } : null,
+      gravesPlaced: this.gravesPlaced,
+      rngState: this.rng.getState(),
+      build: this.build.snapshot(),
+    }
+  }
+
+  /** Load a save into this (freshly constructed with the same options) world. */
+  restore(save: SimWorldSave): void {
+    this.world.hydrate(save.world)
+    this.clock.totalMinutes = save.clockMinutes
+    this.funds = save.funds
+    this.groceries = save.groceries
+    Object.assign(this.billing, save.billing)
+    Object.assign(this.weather, save.weather)
+    this.lastWeatherRollMinutes = save.lastWeatherRollMinutes
+    this.weatherNoise = save.weatherNoise
+    this.relationships.clear()
+    for (const [key, value] of save.relationships) this.relationships.set(key, { ...value })
+    this.funerals.length = 0
+    for (const funeral of save.funerals) this.funerals.push({ ...funeral, mourners: [...funeral.mourners] })
+    this.gameOver = save.gameOver ? { ...save.gameOver } : null
+    this.gravesPlaced = save.gravesPlaced
+    this.rng.setState(save.rngState)
+    this.build.restore(save.build)
   }
 
   // ── Setup ────────────────────────────────────────────────────────────────
@@ -230,6 +290,11 @@ export class SimWorld {
     this.world.addComponent(e, Skills, { xp: {} })
     this.world.addComponent(e, BodyTemp, { value: 0 })
     this.world.addComponent(e, Outfit, { kind: 'everyday' })
+    this.world.addComponent(e, Mortality, {
+      starvingMinutes: 0,
+      freezingMinutes: 0,
+      overheatingMinutes: 0,
+    })
     return e
   }
 
@@ -1588,6 +1653,113 @@ export class SimWorld {
     }
   }
 
+  // ── Mortality & funerals ─────────────────────────────────────────────────
+
+  /** Kill a sim outright (scripted scenarios, tests). */
+  killSim(sim: Entity, cause: DeathCause): void {
+    this.die(sim, cause)
+  }
+
+  private die(sim: Entity, cause: DeathCause): void {
+    if (!this.world.isAlive(sim)) return
+    const identity = this.world.getComponent(sim, Identity)
+    const name = this.simName(sim)
+    const wasPlayer = identity?.isPlayer ?? false
+    // free anything they were using and dissolve any conversation
+    const queue = this.world.getComponent(sim, ActionQueue)
+    if (queue?.current) {
+      this.releaseObject(sim, queue.current)
+      if (queue.current.targetSim !== undefined) this.releasePartner(sim, queue.current.targetSim)
+    }
+    // mourners: anyone who knew them
+    const mourners: Entity[] = []
+    for (const { other, data } of this.listRelationships(sim)) {
+      if (Math.abs(data.friendship) > 10 && this.world.isAlive(other)) {
+        mourners.push(other)
+        this.addTimedMoodlet(other, 'mourning')
+        this.remember(other, 'loss', `Lost ${name}`)
+      }
+    }
+    this.funerals.push({
+      name,
+      cause,
+      serviceDay: this.clock.day + 1,
+      stage: 'scheduled',
+      mourners,
+    })
+    this.world.destroyEntity(sim)
+    if (wasPlayer) {
+      this.gameOver = { name, cause, day: this.clock.day }
+    }
+    this.bus.emit('simDied', { sim, name, cause, wasPlayer })
+  }
+
+  /** Acknowledge the game-over so a new sim can move into the same town. */
+  clearGameOver(): void {
+    this.gameOver = null
+  }
+
+  private tickMortality(): void {
+    if (!this.deathEnabled) return
+    const mpt = this.minutesPerTick
+    for (const [sim, mortality, needs, body] of this.world.query(
+      Mortality,
+      NeedsC,
+      BodyTemp,
+    )) {
+      mortality.starvingMinutes = needs.hunger <= 0.5 ? mortality.starvingMinutes + mpt : 0
+      mortality.freezingMinutes = body.value <= -95 ? mortality.freezingMinutes + mpt : 0
+      mortality.overheatingMinutes = body.value >= 95 ? mortality.overheatingMinutes + mpt : 0
+      if (mortality.starvingMinutes >= 36 * 60) this.die(sim, 'starvation')
+      else if (mortality.freezingMinutes >= 4 * 60) this.die(sim, 'freezing')
+      else if (mortality.overheatingMinutes >= 4 * 60) this.die(sim, 'overheating')
+    }
+  }
+
+  private tickFunerals(): void {
+    if (!this.funeralSpots) {
+      // no church in this world — skip straight to the burial
+      for (const funeral of this.funerals) {
+        if (funeral.stage !== 'done') this.bury(funeral)
+      }
+      return
+    }
+    const day = this.clock.day
+    const hour = this.clock.hourOfDay
+    for (const funeral of this.funerals) {
+      if (funeral.stage === 'scheduled' && day >= funeral.serviceDay && hour >= 10) {
+        funeral.stage = 'service'
+        for (const mourner of funeral.mourners) {
+          if (!this.world.isAlive(mourner)) continue
+          const queue = this.world.getComponent(mourner, ActionQueue)
+          if (queue) {
+            queue.current = null
+            queue.queue.length = 0
+            this.world.removeComponent(mourner, Movement)
+          }
+          this.queueGoHere(mourner, this.funeralSpots.church, 'autonomy')
+        }
+      } else if (
+        funeral.stage === 'service' &&
+        (hour >= 11.5 || day > funeral.serviceDay)
+      ) {
+        this.bury(funeral)
+      }
+    }
+  }
+
+  private bury(funeral: FuneralState): void {
+    funeral.stage = 'done'
+    if (!this.catalog.has('gravestone')) return
+    const plots = this.funeralSpots?.plots ?? [{ x: 0, z: 0 }]
+    const plot = plots[this.gravesPlaced % plots.length] ?? { x: 0, z: 0 }
+    this.gravesPlaced++
+    const grave = this.placeObject('gravestone', plot)
+    const data = this.world.getComponent(grave, WorldObject)
+    if (data) data.inscription = `R.I.P. ${funeral.name}`
+    this.bus.emit('funeralHeld', { name: funeral.name, grave })
+  }
+
   // ── Moodlets ─────────────────────────────────────────────────────────────
 
   addTimedMoodlet(sim: Entity, defId: string): void {
@@ -1725,6 +1897,23 @@ export class SimWorld {
       }
     }
   }
+}
+
+export interface SimWorldSave {
+  world: WorldSnapshot
+  clockMinutes: number
+  funds: number
+  groceries: number
+  billing: { pending: number; issuedDay: number | null; lastIssueDay: number; utilitiesCut: boolean }
+  weather: WeatherState
+  lastWeatherRollMinutes: number
+  weatherNoise: number
+  relationships: Array<[string, RelationshipData]>
+  funerals: FuneralState[]
+  gameOver: GameOverState | null
+  gravesPlaced: number
+  rngState: number
+  build: BuildSnapshot
 }
 
 export type { WorldObjectData }

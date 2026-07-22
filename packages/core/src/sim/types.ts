@@ -336,4 +336,23 @@ export interface SimWorldEvents {
   crimeReported: { scene: Vec2; criminal: Entity }
   arrestMade: { sim: Entity; criminal: Entity }
   dutyCompleted: { sim: Entity; score: number; pay: number }
+  simDied: { sim: Entity; name: string; cause: DeathCause; wasPlayer: boolean }
+  funeralHeld: { name: string; grave: Entity }
+}
+
+export type DeathCause = 'starvation' | 'freezing' | 'overheating'
+
+export interface FuneralState {
+  name: string
+  cause: DeathCause
+  /** Day the service happens (the day after death). */
+  serviceDay: number
+  stage: 'scheduled' | 'service' | 'done'
+  mourners: Entity[]
+}
+
+export interface GameOverState {
+  name: string
+  cause: DeathCause
+  day: number
 }

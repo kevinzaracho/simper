@@ -1,5 +1,5 @@
-export { World, defineComponent } from './ecs'
-export type { Entity, ComponentType, System } from './ecs'
+export { World, componentRegistry, defineComponent } from './ecs'
+export type { ComponentType, Entity, System, WorldSnapshot } from './ecs'
 export { SIM_DT, TICKS_PER_SECOND } from './time'
 export { FixedLoop } from './loop'
 export type { GameSpeed } from './loop'
@@ -8,7 +8,7 @@ export type { CalendarConfig } from './clock'
 export { Rng } from './rng'
 export { EventBus } from './events'
 export { GO_HERE, SOCIAL_PARTNER, SimWorld, rotateOffset } from './sim/simWorld'
-export type { SimWorldOptions } from './sim/simWorld'
+export type { SimWorldOptions, SimWorldSave } from './sim/simWorld'
 export {
   ActionQueue,
   Autonomy,
@@ -80,8 +80,11 @@ export type {
   Needs,
   CareerDef,
   CareerLevelDef,
+  DeathCause,
   DutyState,
   DutyTaskDef,
+  FuneralState,
+  GameOverState,
   MemoryEntry,
   NeedsBalance,
   ObjectDefinition,
