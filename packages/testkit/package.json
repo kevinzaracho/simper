@@ -13,12 +13,13 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@simper/core": "workspace:*",
     "@simper/content": "workspace:*",
+    "@simper/core": "workspace:*",
     "@simper/nav": "workspace:*",
     "@simper/save": "workspace:*"
   },
   "devDependencies": {
+    "@types/node": "^26.1.1",
     "typescript": "^5.9.3",
     "vitest": "^4.1.10"
   }

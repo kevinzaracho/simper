@@ -69,6 +69,9 @@ export function decodeSave(text: string): SaveEnvelope {
   return parsed as SaveEnvelope
 }
 
+export { deleteSlot, listSlots, readSlot, writeSlot } from './slots'
+export type { SlotMeta, SlotRecord } from './slots'
+
 export function decodeGameSave(text: string): GameSave {
   const parsed = decodeSave(text) as unknown as GameSave
   if (typeof parsed.sim !== 'object' || parsed.sim === null) {
