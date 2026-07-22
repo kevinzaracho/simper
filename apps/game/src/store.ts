@@ -8,7 +8,7 @@ import { rt } from './game'
 export interface MenuState {
   objectEntity: number
   title: string
-  options: Array<{ id: string; label: string }>
+  options: Array<{ id: string; label: string; drive?: boolean }>
   x: number
   y: number
 }
@@ -119,8 +119,10 @@ interface GameUiState {
   setSpeed: (speed: GameSpeed) => void
   toggleCameraMode: () => void
   openMenu: (menu: MenuState) => void
+  openVenueMenu: (venueId: string, x: number, y: number) => void
   closeMenu: () => void
   pickInteraction: (interactionId: string) => void
+  groceries: number
   cancelAction: (id: number) => void
   clickGround: (x: number, z: number, y?: number) => void
 
@@ -208,6 +210,7 @@ export const useGameStore = create<GameUiState>()((set, get) => ({
   billPending: 0,
   jobLabel: null,
   weather: { kind: 'clear', intensity: 0, snowCover: 0, wetness: 0, airTemp: 18 },
+  groceries: 0,
 
   setReady: () => set({ ready: true, buildSnapshot: rt().build.snapshot() }),
   createSim: (firstName, lastName) => {
@@ -227,8 +230,24 @@ export const useGameStore = create<GameUiState>()((set, get) => ({
     const { menu } = get()
     const runtime = rt()
     if (!menu || runtime.player === null) return
-    runtime.simWorld.queueInteraction(runtime.player, menu.objectEntity, interactionId)
+    const option = menu.options.find((o) => o.id === interactionId)
+    runtime.simWorld.queueInteraction(runtime.player, menu.objectEntity, interactionId.replace(/^drive:/, ''), 'player', {
+      drive: option?.drive ?? false,
+    })
     set({ menu: null })
+  },
+  openVenueMenu: (venueId, x, y) => {
+    const runtime = rt()
+    if (runtime.player === null) return
+    const entity = runtime.venueEntities.get(venueId)
+    const def = runtime.simWorld.getDefinition(venueId)
+    if (entity === undefined || !def) return
+    const hasCar = runtime.simWorld.findCar() !== null
+    const options = def.interactions.flatMap((i) => {
+      const walk = { id: i.id, label: i.label }
+      return hasCar ? [walk, { id: `drive:${i.id}`, label: `🚗 Drive: ${i.label}`, drive: true }] : [walk]
+    })
+    set({ menu: { objectEntity: entity, title: def.name, options, x, y }, socialMenu: null })
   },
   cancelAction: (id) => {
     const runtime = rt()

@@ -108,7 +108,7 @@ export function SimDriver() {
     const career = simWorld.getCareer(player)
     const sims = simWorld
       .listSims()
-      .filter((s) => !s.dormant && !s.atWork)
+      .filter((s) => !s.dormant && !s.atWork && !s.driving)
       .map(({ entity, identity, isNpc }) => ({
         entity,
         firstName: identity.firstName,
@@ -138,6 +138,7 @@ export function SimDriver() {
         .reverse()
         .map((m) => `${m.text} (day ${m.day})`),
       billPending: simWorld.billing.pending,
+      groceries: simWorld.groceries,
       jobLabel: career
         ? (career.def.levels[career.data.level]?.title ?? career.def.name)
         : null,

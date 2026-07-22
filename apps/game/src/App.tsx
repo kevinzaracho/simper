@@ -1,5 +1,6 @@
 import { Canvas } from '@react-three/fiber'
-import { BuildView, CameraRig, LightingEffects, LotScene } from '@simper/renderer'
+import { TOWN } from '@simper/content'
+import { BuildView, CameraRig, LightingEffects, LotScene, TownView } from '@simper/renderer'
 import {
   ActionQueueBar,
   BuildBar,
@@ -102,6 +103,7 @@ function Game() {
   const pickInteraction = useGameStore((s) => s.pickInteraction)
   const cancelAction = useGameStore((s) => s.cancelAction)
   const closeMenu = useGameStore((s) => s.closeMenu)
+  const openVenueMenu = useGameStore((s) => s.openVenueMenu)
 
   const buildMode = useGameStore((s) => s.buildMode)
   const buildTool = useGameStore((s) => s.buildTool)
@@ -183,7 +185,21 @@ function Game() {
           treePoints={runtime.treePoints}
           season={season}
           weather={weather as Parameters<typeof LotScene>[0]['weather']}
+          terrainSize={340}
         >
+          <TownView
+            town={TOWN}
+            hourOfDay={hourOfDay}
+            onVenueClick={
+              created && !buildMode && !buyMode
+                ? (venue, e) => {
+                    e.stopPropagation()
+                    if (e.delta > 5) return
+                    openVenueMenu(venue.id, e.nativeEvent.clientX, e.nativeEvent.clientY)
+                  }
+                : undefined
+            }
+          />
           {buildSnapshot && (
             <BuildView
               snapshot={buildSnapshot}

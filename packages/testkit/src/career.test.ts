@@ -25,10 +25,11 @@ describe('M6 acceptance: jobs and bills', () => {
       const startFunds = simWorld.funds
       for (let day = 0; day < 14; day++) runSimMinutes(simWorld, 24 * 60)
 
-      expect(paychecks.length, `only ${paychecks.length} paychecks`).toBeGreaterThanOrEqual(7)
-      expect(billsPaid.length, 'no bill was ever paid').toBeGreaterThanOrEqual(1)
-      expect(everCut, 'utilities were cut despite paying').toBe(false)
-      expect(simWorld.funds, 'household lost money').toBeGreaterThan(startFunds)
+      const summary = `paychecks=${paychecks.length} (${paychecks.reduce((a, b) => a + b, 0)}Ƶ) bills=${JSON.stringify(billsPaid)} groceries=${simWorld.groceries} funds=${simWorld.funds}`
+      expect(paychecks.length, `only ${paychecks.length} paychecks — ${summary}`).toBeGreaterThanOrEqual(7)
+      expect(billsPaid.length, `no bill was ever paid — ${summary}`).toBeGreaterThanOrEqual(1)
+      expect(everCut, `utilities were cut despite paying — ${summary}`).toBe(false)
+      expect(simWorld.funds, `household lost money — ${summary}`).toBeGreaterThan(startFunds)
       // needs stayed livable around the work schedule
       const needs = simWorld.getNeeds(player)!
       for (const need of ['hunger', 'energy', 'hygiene', 'bladder'] as const) {

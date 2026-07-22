@@ -7,13 +7,15 @@ import {
   OBJECTS,
   SOCIALS,
   STARTER_LOT,
-  collectNavObstacles,
+  TOWN,
+  VENUE_DEFS,
   createStarterBuild,
+  townNavObstacles,
 } from '@simper/content'
 import type { LotDefinition, LotObjectPlacement } from '@simper/content'
 import { FixedLoop, Position, SimWorld } from '@simper/core'
 import type { BuildState, Entity, GameSpeed, NeedId, Needs, SimPose } from '@simper/core'
-import { LotNavMesh } from '@simper/nav'
+import { CompositeNav, LotNavMesh, RoadGraph } from '@simper/nav'
 import { scatterPoints } from '@simper/procgen'
 import type { ScatterPoint } from '@simper/procgen'
 import { Vector3 } from 'three'
@@ -29,11 +31,13 @@ export interface PlacedObject {
 export interface AppRuntime {
   simWorld: SimWorld
   loop: FixedLoop
-  nav: LotNavMesh
+  nav: CompositeNav
   lot: LotDefinition
   build: BuildState
   objects: PlacedObject[]
   treePoints: ScatterPoint[]
+  /** Venue anchor entities by venue id. */
+  venueEntities: Map<string, Entity>
   player: Entity | null
   startSim(firstName: string, lastName: string): Entity
   /** Debounced live navmesh rebuild after build-mode edits. */
@@ -75,11 +79,15 @@ export function isRuntimeLoaded(): boolean {
   return loaded !== null
 }
 
-/** Live nav blockers: floor-slot, non-walkable placed objects. */
+/** Live nav blockers: floor-slot, non-walkable placed objects (vehicles park
+ * on roads and must stay reachable, so they don't block). */
 export function liveNavObstacles(simWorld: SimWorld) {
   return simWorld
     .listObjects()
-    .filter(({ def }) => (def.slot ?? 'floor') === 'floor' && !def.walkable)
+    .filter(
+      ({ def }) =>
+        (def.slot ?? 'floor') === 'floor' && !def.walkable && def.category !== 'vehicles',
+    )
     .map(({ def, data }) => {
       const rotated = data.rotation % 2 === 1
       return {
@@ -94,31 +102,51 @@ export function liveNavObstacles(simWorld: SimWorld) {
 
 async function buildRuntime(): Promise<AppRuntime> {
   const build = createStarterBuild()
-  const nav = await LotNavMesh.create({
-    halfExtent: STARTER_LOT.halfExtent,
-    obstacles: collectNavObstacles(STARTER_LOT, OBJECTS),
-    build: build.snapshot(),
-  })
   const simWorld = new SimWorld({
     calendar: CALENDAR,
     balance: BALANCE,
-    catalog: OBJECTS,
+    catalog: [...OBJECTS, ...VENUE_DEFS],
     moodlets: MOODLETS,
     socials: SOCIALS,
     careers: CAREERS,
     carpoolSpot: { x: 0.5, z: 12 },
+    roadRouter: new RoadGraph(TOWN.roadNodes, TOWN.roadEdges),
     seed: WORLD_SEED,
-    pathFinder: nav,
     build,
-    halfExtent: STARTER_LOT.halfExtent,
+    halfExtent: TOWN.halfExtent,
   })
-  for (const spec of NPCS) {
+  const venueEntities = new Map<string, Entity>()
+  for (const venue of TOWN.venues) {
+    if (simWorld.getDefinition(venue.id)) {
+      venueEntities.set(venue.id, simWorld.placeObject(venue.id, { ...venue.door }))
+    }
+  }
+  for (const [i, spec] of NPCS.entries()) {
+    const home = TOWN.npcHomes[i]?.door ?? spec.homeSpot
     simWorld.spawnNpc(
       { firstName: spec.firstName, lastName: spec.lastName },
-      { ...spec.homeSpot },
-      { homeSpot: spec.homeSpot, sleepHour: spec.sleepHour, wakeHour: spec.wakeHour },
+      { ...home },
+      { homeSpot: home, sleepHour: spec.sleepHour, wakeHour: spec.wakeHour },
     )
   }
+
+  const homeNav = await LotNavMesh.create({
+    halfExtent: STARTER_LOT.halfExtent,
+    obstacles: liveNavObstacles(simWorld).filter(
+      (o) => Math.abs(o.x) < STARTER_LOT.halfExtent && Math.abs(o.z) < STARTER_LOT.halfExtent,
+    ),
+    build: build.snapshot(),
+  })
+  const townMesh = await LotNavMesh.create(
+    {
+      halfExtent: TOWN.halfExtent,
+      obstacles: [...townNavObstacles(TOWN), ...liveNavObstacles(simWorld)],
+      build: build.snapshot(),
+    },
+    { cs: 0.35 },
+  )
+  const nav = new CompositeNav(homeNav, townMesh, 28, { x: 0.5, z: 12 })
+  simWorld.pathFinder = nav
   const loop = new FixedLoop(simWorld.world)
   const objects = STARTER_LOT.objects.map((placement) => ({
     entity: simWorld.placeObject(
@@ -128,16 +156,46 @@ async function buildRuntime(): Promise<AppRuntime> {
     ),
     placement,
   }))
-  const treePoints = scatterPoints({
-    seed: WORLD_SEED,
-    count: 42,
-    halfExtent: 40,
-    minDistance: 2.4,
-    exclusions: [
-      { x: -5.5, z: -4.5, w: 11, d: 9 }, // house pad
-      { x: -1.5, z: 2.5, w: 3, d: 9 }, // front path
-    ],
-  })
+  const townExclusions = [
+    { x: -5.5, z: -4.5, w: 11, d: 9 }, // house pad
+    { x: -1.5, z: 2.5, w: 3, d: 9 }, // front path
+    ...TOWN.venues.map((v) => ({ x: v.x - v.w / 2 - 2, z: v.z - v.d / 2 - 2, w: v.w + 4, d: v.d + 4 })),
+    ...TOWN.npcHomes.map((h) => ({ x: h.x - 5, z: h.z - 4.5, w: 10, d: 9 })),
+    ...TOWN.roads.map((r) => ({
+      x: Math.min(r.x1, r.x2) - r.width,
+      z: Math.min(r.z1, r.z2) - r.width,
+      w: Math.abs(r.x2 - r.x1) + r.width * 2,
+      d: Math.abs(r.z2 - r.z1) + r.width * 2,
+    })),
+    {
+      x: TOWN.river.x - TOWN.river.width,
+      z: TOWN.river.z1,
+      w: TOWN.river.width * 2,
+      d: TOWN.river.z2 - TOWN.river.z1,
+    },
+    {
+      x: TOWN.lake.x - TOWN.lake.radius - 2,
+      z: TOWN.lake.z - TOWN.lake.radius - 2,
+      w: TOWN.lake.radius * 2 + 4,
+      d: TOWN.lake.radius * 2 + 4,
+    },
+  ]
+  const treePoints = [
+    ...scatterPoints({
+      seed: WORLD_SEED,
+      count: 42,
+      halfExtent: 40,
+      minDistance: 2.4,
+      exclusions: townExclusions,
+    }),
+    ...scatterPoints({
+      seed: WORLD_SEED + 1,
+      count: 110,
+      halfExtent: 125,
+      minDistance: 7,
+      exclusions: [...townExclusions, { x: -45, z: -45, w: 90, d: 90 }],
+    }),
+  ]
 
   let rebuildTimer: ReturnType<typeof setTimeout> | null = null
   let rebuilding = false
@@ -149,9 +207,16 @@ async function buildRuntime(): Promise<AppRuntime> {
     }
     rebuilding = true
     try {
-      await nav.rebuild({
+      await homeNav.rebuild({
         halfExtent: STARTER_LOT.halfExtent,
-        obstacles: liveNavObstacles(simWorld),
+        obstacles: liveNavObstacles(simWorld).filter(
+          (o) => Math.abs(o.x) < STARTER_LOT.halfExtent && Math.abs(o.z) < STARTER_LOT.halfExtent,
+        ),
+        build: build.snapshot(),
+      })
+      await townMesh.rebuild({
+        halfExtent: TOWN.halfExtent,
+        obstacles: [...townNavObstacles(TOWN), ...liveNavObstacles(simWorld)],
         build: build.snapshot(),
       })
     } finally {
@@ -171,6 +236,7 @@ async function buildRuntime(): Promise<AppRuntime> {
     build,
     objects,
     treePoints,
+    venueEntities,
     player: null,
     startSim(firstName, lastName) {
       const player = simWorld.spawnSim(
@@ -224,6 +290,8 @@ declare global {
       setWeatherKind: (kind: 'clear' | 'rain' | 'snow' | 'heatwave' | 'fog') => void
       getBodyTemp: () => number
       setOutfitKind: (kind: 'everyday' | 'cold' | 'hot') => void
+      getGroceries: () => number
+      getCarFuel: () => number | null
     }
   }
 }
@@ -386,5 +454,7 @@ function installDebugApi(runtime: AppRuntime): void {
     setOutfitKind: (kind) => {
       if (runtime.player !== null) simWorld.setOutfit(runtime.player, kind)
     },
+    getGroceries: () => simWorld.groceries,
+    getCarFuel: () => simWorld.findCar()?.data.fuel ?? null,
   }
 }

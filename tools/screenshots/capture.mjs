@@ -126,6 +126,19 @@ try {
   await page.waitForTimeout(600)
   await shoot(page, 'm2-overview')
 
+  // ── M8: Simperton overview ────────────────────────────────────────────────
+  await page.mouse.move(720, 450)
+  await page.mouse.wheel(0, 2600)
+  await page.waitForTimeout(1200)
+  await setTod(page, 10)
+  await page.waitForTimeout(400)
+  await shoot(page, 'm8-town')
+  await setTod(page, 21)
+  await page.waitForTimeout(600)
+  await shoot(page, 'm8-town-night')
+  await page.mouse.wheel(0, -2600)
+  await page.waitForTimeout(1200)
+
   // ── M7: the four seasons ──────────────────────────────────────────────────
   await setTod(page, 11)
   for (const [season, kind] of [
