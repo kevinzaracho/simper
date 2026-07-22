@@ -6,6 +6,29 @@ release anchors.
 
 ## [Unreleased]
 
+### M10 — Death & Consequences
+
+- `@simper/core`: mortality system (starvation 36 h, freezing/overheating 4 h at
+  extreme body temp), `killSim`/death events, funerals (next-day church service,
+  cemetery burial, inscribed gravestones), mourning moodlets + loss memories for
+  friends, game-over state when the played sim dies, `clearGameOver()`; full
+  world serialization — ECS snapshot by component name (`componentRegistry`),
+  `SimWorld.serialize()/restore()` covering clock, funds, groceries, billing,
+  weather, relationships, funerals, graves, RNG state and build snapshot.
+- `@simper/save`: real game saves — `captureSave`/`applySave` wrapping
+  `SimWorldSave` with the player entity, schema v1 with a stepwise migration
+  chain.
+- `@simper/content`: gravestone object (Pay Respects), mourning/food-coma/
+  brain-rot moodlets, risky lifestyle interactions (Midnight Feast, Doomscroll
+  All Night), `funeralSpots(town)` — church door + 12 cemetery plots.
+- `@simper/ui` + app: game-over overlay ("Move a new sim into town" — the town
+  persists, the household restarts), gravestone mesh, cemetery decor headstones
+  reshaped; debug hooks for death/funerals/camera focus and a synchronous
+  `runMinutes` fast-forward for E2E.
+- Headless ACs: death→funeral→gravestone; save/load mid-funeral safe; real
+  starvation death raises game over; risky choices leave moodlets/skill marks.
+  E2E: NPC funeral with the grave on camera; player death → new sim, same town.
+
 ### M9 — Playable Careers
 
 - `@simper/core`: playable-career duty framework — duty scripts with goto /

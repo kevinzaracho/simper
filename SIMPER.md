@@ -350,12 +350,35 @@ screenshot verification reviewed, README/CHANGELOG updated, conventional commit(
     is covered by earlier suites). Venue doors were nudged 2m off building faces — flush
     doors sat inside the navmesh erosion band and were unreachable (found by the AC).
 
-### M10 — Death & Consequences
-- Death causes (starvation, temperature extremes, etc.), funeral flow at church, cemetery
+### M10 — Death & Consequences ✅ DONE (2026-07-21)
+- [x] Death causes (starvation, temperature extremes, etc.), funeral flow at church, cemetery
   burial, gravestone, mourning moodlets for related NPCs; load/new-sim flow after game over.
-- Risky flavor interactions (the sim can make questionable lifestyle choices; effects are
+- [x] Risky flavor interactions (the sim can make questionable lifestyle choices; effects are
   simulated with moodlets/skill impacts, kept tasteful).
-- ✅ AC: scripted death scenario runs through funeral to gravestone; save/load mid-flow safe.
+- [x] ✅ AC: scripted death scenario runs through funeral to gravestone; save/load mid-flow safe.
+  - Verified: headless AC kills Rita → friends get "mourning" (-20, 2 days) + "Lost Rita
+    Charla" memory → next-day 10:00 church service → 11:30 burial places a gravestone
+    inscribed "R.I.P. Rita Charla" in a cemetery plot. Mid-flow save/load AC: serialize
+    between death and burial (full SimWorldSave: ECS snapshot by component name, clock,
+    funds, billing, weather, relationships, funerals, RNG state, build), restore into a
+    fresh world, funds/groceries identical, burial still completes. Real starvation runs
+    36 h of hunger≤0.5 and raises gameOver for the player. E2E: NPC funeral → camera
+    focused on the grave (screenshot inspected — headstone with rounded cap, epitaph
+    plate, flowers); player death → game-over overlay → "Move a new sim into town" →
+    creation screen → new sim lives in the same world with Rita's funeral still pending.
+    Risky choices: midnight-feast grants food-coma; doomscroll grants brain-rot and
+    erodes logic skill (headless test).
+  - Decisions: thresholds are content-ish but live in the mortality system for now
+    (starvation 36 h, freezing/overheating 4 h at |bodyTemp|≥95) — moving them into
+    balance.ts is a M11 refactor candidate if tuning is ever needed. Funerals are
+    same-town affairs: service day+1 at 10:00, mourners walk to the church door, burial
+    at 11:30 into the next free of 12 cemetery plots (round-robin). The town persists
+    after game over — the Sims-like choice is that the household restarts, not the world;
+    a new sim moves into the same lot with the old sim's grave down the street. Billing
+    harness sets deathEnabled:false (a starving test dummy shouldn't die mid-assert).
+    Save schema starts at v1 with a v0→v1 migration stub so the M11 fixture-migration
+    tests have a real chain to exercise. Cemetery decor headstones got the same rounded
+    silhouette as real graves after the funeral screenshot made them read as grey boxes.
 
 ### M11 — Saves, Audio & Polish
 - Save slots UI, autosave, migrations tested against fixture saves from older schema.
