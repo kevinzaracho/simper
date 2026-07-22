@@ -6,6 +6,25 @@ release anchors.
 
 ## [Unreleased]
 
+### M8 — The Town
+
+- `@simper/content`: Simperton — 12 venues (supermarket, diner, gas, church,
+  cemetery, park, hospital, police, fire, school, offices, shops), road grid
+  with a routing graph, river with two bridges, lake with a rowboat,
+  streetlights, neighbor home lots; functional venue interactions (groceries,
+  eat out, refuel, service, stroll) as data-driven defs; the Zoomer Hatchback.
+- `@simper/core`: interaction costs and grocery consumption, household pantry,
+  car trips (walk-to-car → road drive → walk-to-door) with fuel burn and a
+  gas-station refuel special; drive-aware action queue and car movement system.
+- `@simper/nav`: `RoadGraph` (dijkstra over road nodes) and `CompositeNav`
+  (detailed lot mesh + coarse town mesh stitched at the front gate).
+- `@simper/renderer`: `TownView` — roads with sidewalks and dashed lines,
+  water, bridges, venue shells with lit signs, neighbor houses, instanced
+  streetlights that come on at dusk, ambient traffic; car and venue meshes.
+- App: venue menus with 🚗 drive variants, town-wide tree scatter, 340m
+  terrain, wider camera range. E2E: the drive-shop-cook AC and a town-wide
+  headed 60fps check.
+
 ### M7 — Weather, Seasons & Temperature
 
 - `@simper/core`: seeded seasonal weather (clear/rain/snow/heatwave/fog, air

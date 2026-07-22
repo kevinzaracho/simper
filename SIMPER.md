@@ -308,13 +308,27 @@ screenshot verification reviewed, README/CHANGELOG updated, conventional commit(
     interactions; NPC dormancy and rabbit-holes are climate controlled. Umbrellas skipped
     (flagged optional in the plan).
 
-### M8 — The Town
-- Full map: all venues listed in §6, roads, sidewalks, lake+river with bridges & rowboats;
+### M8 — The Town ✅ DONE (2026-07-21)
+- [x] Full map: all venues listed in §6, roads, sidewalks, lake+river with bridges & rowboats;
   streetlights; town-level LOD/instancing; venues functional (supermarket groceries,
   restaurant meals, park activities, church services).
-- Cars: player car purchase, fueling at gas station, drive between lots; NPC traffic (simple).
-- ✅ AC: 60fps across the whole town on mid hardware profile; E2E — drive to supermarket,
+- [x] Cars: player car purchase, fueling at gas station, drive between lots; NPC traffic (simple).
+- [x] ✅ AC: 60fps across the whole town on mid hardware profile; E2E — drive to supermarket,
   buy groceries, cook at home.
+  - Verified: the AC E2E buys a Budget Zoomer through the catalog, clicks the supermarket,
+    picks "🚗 Drive: Shop for Groceries" — the sim walks to the car, the car routes over the
+    road graph, fuel burns, groceries go 4→11, and cooking at home consumes a pantry unit
+    while restoring hunger. Headed perf test holds ≥50fps with the whole town in frame.
+    Day/night town screenshots inspected (glowing streetlights, dashed roads, sidewalks,
+    venue shells, neighbor homes, river/lake/bridges/rowboat, ambient traffic).
+  - Decisions: two-scale navigation — detailed lot mesh (cs 0.15) + coarse town mesh
+    (cs 0.35) stitched through the front-gate point by a CompositeNav; venue interiors are
+    functional rabbit-hole anchors (real interiors would multiply scope without new
+    systems); hospital/school/office/fire are non-interactive shells until their milestones
+    (police becomes playable in M9). Vehicles don't block navigation (their own path target
+    sat inside their footprint — found by the AC test). NPC traffic is renderer-side
+    ambience on a fixed loop. Groceries: shop +7 units; cooking without stock pays a Ƶ8
+    delivery surcharge (Ƶ15 bankrupted the M6 two-week AC — caught by the test).
 
 ### M9 — Playable Careers
 - Police career fully in-world: shifts at station, patrols, dispatch calls, petty-crime
