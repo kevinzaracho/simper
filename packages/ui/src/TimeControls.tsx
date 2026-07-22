@@ -14,6 +14,8 @@ export interface TimeControlsProps {
   billPending?: number
   /** Current job title, when employed. */
   jobLabel?: string | null
+  /** Weather readout, e.g. '❄ -6°'. */
+  weatherLabel?: string
 }
 
 const barStyle: CSSProperties = {
@@ -55,6 +57,7 @@ export function TimeControls({
   funds,
   billPending = 0,
   jobLabel,
+  weatherLabel,
 }: TimeControlsProps) {
   return (
     <div style={barStyle} data-testid="time-controls">
@@ -66,6 +69,11 @@ export function TimeControls({
           day {day} · {season}
         </span>
       </div>
+      {weatherLabel && (
+        <span data-testid="weather-badge" style={{ opacity: 0.9 }}>
+          {weatherLabel}
+        </span>
+      )}
       {funds !== undefined && (
         <span data-testid="funds-bar" style={{ color: '#8fd18c', fontWeight: 700 }}>
           Ƶ{funds.toLocaleString('en-US')}

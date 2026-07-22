@@ -47,6 +47,19 @@ export const BALANCE: SimBalance = {
       repoDays: 6,
     },
   },
+  weather: {
+    seasonBaseTemp: { spring: 15, summer: 27, autumn: 9, winter: -4 },
+    seasonWeather: {
+      spring: { clear: 55, rain: 32, fog: 13 },
+      summer: { clear: 62, heatwave: 26, rain: 12 },
+      autumn: { clear: 42, rain: 36, fog: 22 },
+      winter: { clear: 38, snow: 47, fog: 15 },
+    },
+    rollIntervalMinutes: 300,
+    driftPerMinute: 0.02,
+    mildThreshold: 35,
+    severeThreshold: 68,
+  },
   walkSpeed: 7, // meters per sim-minute (~7m per real second at x1)
   abandonMinutes: 0.8,
   maxQueuedActions: 6,

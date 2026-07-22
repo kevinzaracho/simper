@@ -21,4 +21,8 @@ export const MOODLETS: MoodletDefinition[] = [
   { id: 'missed-work', label: 'Missed Work', weight: -8, durationMinutes: 240 },
   { id: 'brain-rot', label: 'News Brain-rot', weight: -6, durationMinutes: 120 },
   { id: 'repo-man', label: 'Repossessed!', weight: -12, durationMinutes: 480 },
+  { id: 'chilly', label: 'Chilly', weight: -8 },
+  { id: 'freezing', label: 'Freezing', weight: -25 },
+  { id: 'sweltering', label: 'Sweltering', weight: -8 },
+  { id: 'overheating', label: 'Overheating', weight: -22 },
 ]

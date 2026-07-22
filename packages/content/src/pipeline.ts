@@ -39,6 +39,8 @@ export interface BaseObjectSpec {
   providesSurface?: boolean
   surfaceHeight?: number
   walkable?: boolean
+  providesWarmth?: boolean
+  providesCooling?: boolean
   meshId?: string
   /** Tiers to generate; defaults to all three. */
   tiers?: TierKey[]
@@ -77,6 +79,8 @@ export function expandBase(base: BaseObjectSpec): ObjectDefinition[] {
     providesSurface: base.providesSurface,
     surfaceHeight: base.surfaceHeight,
     walkable: base.walkable,
+    providesWarmth: base.providesWarmth,
+    providesCooling: base.providesCooling,
     meshId,
   }
   for (const key of base.tiers ?? (['cheap', 'standard', 'lux'] as TierKey[])) {
