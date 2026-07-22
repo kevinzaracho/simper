@@ -1,6 +1,8 @@
 import { useFrame } from '@react-three/fiber'
 import { Moodlets, NEED_IDS } from '@simper/core'
 import type { Entity } from '@simper/core'
+import { writeSlot } from '@simper/save'
+import { audio } from './audio'
 import type { MoodletInfo, QueueChip } from '@simper/ui'
 import { useRef } from 'react'
 import { cameraHolder } from './cameraHolder'
@@ -26,6 +28,7 @@ export function SimDriver() {
   const fpsEma = useRef(60)
   const sinceSync = useRef(0)
   const lastBuildVersion = useRef(-1)
+  const lastAutosaveDay = useRef(0)
 
   useFrame((state, delta) => {
     cameraHolder.camera = state.camera
@@ -107,6 +110,18 @@ export function SimDriver() {
     }
     for (const action of queueData?.queue ?? []) {
       queue.push({ id: action.id, label: simWorld.labelFor(action), phase: 'queued' })
+    }
+
+    // synthesized soundscape follows the sim
+    audio.setAmbience(simWorld.weather.kind, simWorld.weather.intensity)
+    if (simWorld.getPose(player) === 'walking') audio.footstep()
+
+    // nightly autosave at the quiet 03:00 hour, once per sim-day
+    if (simWorld.clock.hourOfDay >= 3 && simWorld.clock.day > lastAutosaveDay.current) {
+      lastAutosaveDay.current = simWorld.clock.day
+      void writeSlot(runtime.captureSlot('autosave', 'Autosave')).then(() =>
+        useGameStore.getState().refreshSlots(),
+      )
     }
 
     const career = simWorld.getCareer(player)

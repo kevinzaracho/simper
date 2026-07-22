@@ -13,11 +13,14 @@ import {
   DutyPanel,
   NeedsPanel,
   RelationshipPanel,
+  SaveMenu,
   SellMenu,
+  SettingsPanel,
   TimeControls,
 } from '@simper/ui'
 import { useEffect, useMemo, useState } from 'react'
 import type { WebGLRenderer } from 'three'
+import { audio } from './audio'
 import { BuildController } from './BuildController'
 import { SimDriver } from './SimDriver'
 import { loadRuntime, rt } from './game'
@@ -66,14 +69,22 @@ export function App() {
           position: 'fixed',
           inset: 0,
           display: 'flex',
+          flexDirection: 'column',
+          gap: 14,
           alignItems: 'center',
           justifyContent: 'center',
-          background: '#1b2440',
+          background: 'linear-gradient(160deg, #1b2440, #2b3140)',
           color: '#f4f2ec',
           fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
         }}
       >
-        building the neighborhood…
+        <style>{'@keyframes simper-pulse { 0%,100% { opacity: 0.4 } 50% { opacity: 1 } }'}</style>
+        <div style={{ fontSize: 40, fontWeight: 700, color: '#f08a75', letterSpacing: 4 }}>
+          SIMPER
+        </div>
+        <div style={{ fontSize: 13, animation: 'simper-pulse 1.4s ease-in-out infinite' }}>
+          building the neighborhood…
+        </div>
       </div>
     )
   }
@@ -128,6 +139,19 @@ function Game() {
 
   const gameOver = useGameStore((s) => s.gameOver)
   const startNewSim = useGameStore((s) => s.startNewSim)
+  const settingsOpen = useGameStore((s) => s.settingsOpen)
+  const graphics = useGameStore((s) => s.graphics)
+  const volumes = useGameStore((s) => s.volumes)
+  const toggleSettings = useGameStore((s) => s.toggleSettings)
+  const setGraphics = useGameStore((s) => s.setGraphics)
+  const setVolume = useGameStore((s) => s.setVolume)
+  const saveMenuOpen = useGameStore((s) => s.saveMenuOpen)
+  const slots = useGameStore((s) => s.slots)
+  const toggleSaveMenu = useGameStore((s) => s.toggleSaveMenu)
+  const refreshSlots = useGameStore((s) => s.refreshSlots)
+  const saveGame = useGameStore((s) => s.saveGame)
+  const loadGame = useGameStore((s) => s.loadGame)
+  const deleteSave = useGameStore((s) => s.deleteSave)
   const socialMenu = useGameStore((s) => s.socialMenu)
   const relPanelOpen = useGameStore((s) => s.relPanelOpen)
   const relationships = useGameStore((s) => s.relationships)
@@ -166,6 +190,16 @@ function Game() {
   )
 
   useEffect(() => {
+    void refreshSlots()
+  }, [refreshSlots])
+
+  useEffect(() => {
+    const unlock = () => audio.unlock()
+    window.addEventListener('pointerdown', unlock, { once: true })
+    return () => window.removeEventListener('pointerdown', unlock)
+  }, [])
+
+  useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!useGameStore.getState().buyMode) return
       if (e.key === 'r' || e.key === 'R') rotateBuy()
@@ -178,7 +212,9 @@ function Game() {
   return (
     <div style={{ position: 'fixed', inset: 0 }}>
       <Canvas
-        shadows="percentage"
+        key={graphics}
+        shadows={graphics === 'low' ? false : 'percentage'}
+        dpr={graphics === 'low' ? 1 : graphics === 'medium' ? [1, 1.5] : undefined}
         onCreated={({ gl }) => {
           if (isSoftwareRenderer(gl)) setEffectsOn(false)
         }}
@@ -225,7 +261,7 @@ function Game() {
           {buyMode && selectedBuyItem && <BuyController />}
           {created && <SimsView />}
         </LotScene>
-        {effectsOn && <LightingEffects />}
+        {effectsOn && graphics === 'high' && <LightingEffects />}
       </Canvas>
       <BuildBar
         buildMode={buildMode}
@@ -245,7 +281,35 @@ function Game() {
         onFloorFinish={setFloorFinish}
       />
 
-      {!created && <CreationScreen onCreate={createSim} />}
+      {!created && (
+        <CreationScreen
+          onCreate={createSim}
+          slots={slots}
+          onLoadSlot={(slotId) => void loadGame(slotId)}
+        />
+      )}
+      <SettingsPanel
+        open={settingsOpen}
+        graphics={graphics}
+        volumes={volumes}
+        cameraMode={cameraMode}
+        cutaway={cutaway}
+        onToggle={toggleSettings}
+        onGraphics={setGraphics}
+        onVolume={setVolume}
+        onCameraToggle={toggleCameraMode}
+        onCycleCutaway={cycleCutaway}
+      />
+      {created && (
+        <SaveMenu
+          open={saveMenuOpen}
+          slots={slots}
+          onToggle={toggleSaveMenu}
+          onSave={(slotId) => void saveGame(slotId)}
+          onLoad={(slotId) => void loadGame(slotId)}
+          onDelete={(slotId) => void deleteSave(slotId)}
+        />
+      )}
       {gameOver && (
         <GameOverOverlay
           name={gameOver.name}

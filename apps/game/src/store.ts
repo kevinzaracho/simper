@@ -1,9 +1,20 @@
 import type { BuildSnapshot, GameSpeed, SimPose, StairData, WallData } from '@simper/core'
 import { MAX_FLOOR } from '@simper/core'
 import type { CameraMode, CutawayMode, RoofStyle } from '@simper/renderer'
-import type { BuildTool, MoodletInfo, NeedInfo, QueueChip } from '@simper/ui'
+import { deleteSlot, listSlots, readSlot, writeSlot } from '@simper/save'
+import type { SlotMeta } from '@simper/save'
+import type { BuildTool, GraphicsPreset, MoodletInfo, NeedInfo, QueueChip } from '@simper/ui'
 import { create } from 'zustand'
+import { audio } from './audio'
 import { rt } from './game'
+
+const GRAPHICS_KEY = 'simper-graphics'
+
+function loadGraphics(): GraphicsPreset {
+  if (typeof localStorage === 'undefined') return 'high'
+  const raw = localStorage.getItem(GRAPHICS_KEY)
+  return raw === 'low' || raw === 'medium' || raw === 'high' ? raw : 'high'
+}
 
 export interface MenuState {
   objectEntity: number
@@ -115,10 +126,23 @@ interface GameUiState {
   weather: { kind: string; intensity: number; snowCover: number; wetness: number; airTemp: number }
   duty: { taskLabel: string; score: number; target: { x: number; z: number } | null } | null
   gameOver: { name: string; cause: string; day: number } | null
+  saveMenuOpen: boolean
+  slots: SlotMeta[]
+  settingsOpen: boolean
+  graphics: GraphicsPreset
+  volumes: { master: number; sfx: number; ambience: number }
 
   setReady: () => void
+  toggleSettings: () => void
+  setGraphics: (preset: GraphicsPreset) => void
+  setVolume: (channel: 'master' | 'sfx' | 'ambience', value: number) => void
   createSim: (firstName: string, lastName: string) => void
   startNewSim: () => void
+  toggleSaveMenu: () => void
+  refreshSlots: () => Promise<void>
+  saveGame: (slotId: string) => Promise<void>
+  loadGame: (slotId: string) => Promise<boolean>
+  deleteSave: (slotId: string) => Promise<void>
   toggleHud: () => void
   setSpeed: (speed: GameSpeed) => void
   toggleCameraMode: () => void
@@ -214,6 +238,11 @@ export const useGameStore = create<GameUiState>()((set, get) => ({
   billPending: 0,
   jobLabel: null,
   gameOver: null,
+  saveMenuOpen: false,
+  slots: [],
+  settingsOpen: false,
+  graphics: loadGraphics(),
+  volumes: audio.settings,
   weather: { kind: 'clear', intensity: 0, snowCover: 0, wetness: 0, airTemp: 18 },
   groceries: 0,
   duty: null,
@@ -240,6 +269,47 @@ export const useGameStore = create<GameUiState>()((set, get) => ({
       jobLabel: null,
     })
   },
+  toggleSettings: () => set((s) => ({ settingsOpen: !s.settingsOpen, saveMenuOpen: false })),
+  setGraphics: (preset) => {
+    try {
+      localStorage.setItem(GRAPHICS_KEY, preset)
+    } catch {
+      /* private mode */
+    }
+    set({ graphics: preset })
+  },
+  setVolume: (channel, value) => {
+    audio.setVolume(channel, value)
+    set({ volumes: audio.settings })
+  },
+  toggleSaveMenu: () => set((s) => ({ saveMenuOpen: !s.saveMenuOpen, settingsOpen: false })),
+  refreshSlots: async () => {
+    set({ slots: await listSlots() })
+  },
+  saveGame: async (slotId) => {
+    await writeSlot(rt().captureSlot(slotId))
+    set({ slots: await listSlots() })
+  },
+  loadGame: async (slotId) => {
+    const record = await readSlot(slotId)
+    if (!record) return false
+    const runtime = rt()
+    runtime.applySlot(record)
+    set({
+      created: runtime.player !== null,
+      gameOver: null,
+      saveMenuOpen: false,
+      menu: null,
+      socialMenu: null,
+      sellMenu: null,
+      buildSnapshot: runtime.build.snapshot(),
+    })
+    return true
+  },
+  deleteSave: async (slotId) => {
+    await deleteSlot(slotId)
+    set({ slots: await listSlots() })
+  },
   toggleHud: () => set((s) => ({ hudExpanded: !s.hudExpanded })),
   setSpeed: (speed) => {
     rt().loop.speed = speed
@@ -257,6 +327,7 @@ export const useGameStore = create<GameUiState>()((set, get) => ({
     runtime.simWorld.queueInteraction(runtime.player, menu.objectEntity, interactionId.replace(/^drive:/, ''), 'player', {
       drive: option?.drive ?? false,
     })
+    audio.uiClick()
     set({ menu: null })
   },
   openVenueMenu: (venueId, x, y) => {
@@ -416,6 +487,7 @@ export const useGameStore = create<GameUiState>()((set, get) => ({
     )
     if (result.ok) {
       runtime.scheduleNavRebuild()
+      audio.cash()
       set({ funds: runtime.simWorld.funds })
     }
   },
@@ -435,6 +507,7 @@ export const useGameStore = create<GameUiState>()((set, get) => ({
     const result = runtime.simWorld.sellObject(sellMenu.entity)
     if (result.ok) {
       runtime.scheduleNavRebuild()
+      audio.cash()
       set({ sellMenu: null, funds: runtime.simWorld.funds })
     } else {
       set({ sellMenu: null })
@@ -469,6 +542,7 @@ export const useGameStore = create<GameUiState>()((set, get) => ({
     const runtime = rt()
     if (!socialMenu || runtime.player === null) return
     runtime.simWorld.queueSocial(runtime.player, socialMenu.targetEntity, socialId)
+    audio.uiClick()
     set({ socialMenu: null })
   },
   toggleRelPanel: () => set((s) => ({ relPanelOpen: !s.relPanelOpen })),

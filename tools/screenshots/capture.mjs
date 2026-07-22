@@ -268,6 +268,15 @@ try {
   await page.waitForTimeout(800)
   await shoot(page, 'm10-cemetery')
 
+  // ── M11: save slots, then settings ────────────────────────────────────────
+  await page.click('[data-testid="save-toggle"]')
+  await page.click('[data-testid="save-to-slot-1"]')
+  await page.waitForTimeout(400)
+  await shoot(page, 'm11-saves')
+  await page.click('[data-testid="settings-toggle"]')
+  await page.waitForTimeout(400)
+  await shoot(page, 'm11-settings')
+
   await browser.close()
 } finally {
   server.kill()

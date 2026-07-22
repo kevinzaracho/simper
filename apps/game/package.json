@@ -23,7 +23,8 @@
     "react-dom": "^19.2.8",
     "three": "^0.185.1",
     "zustand": "^5.0.14",
-    "@simper/nav": "workspace:*"
+    "@simper/nav": "workspace:*",
+    "@simper/save": "workspace:*"
   },
   "devDependencies": {
     "@playwright/test": "^1.61.1",

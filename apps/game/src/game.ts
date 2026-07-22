@@ -19,9 +19,12 @@ import type { LotDefinition, LotObjectPlacement } from '@simper/content'
 import { FixedLoop, Position, SimWorld } from '@simper/core'
 import type { BuildState, Entity, GameSpeed, NeedId, Needs, SimPose } from '@simper/core'
 import { CompositeNav, LotNavMesh, RoadGraph } from '@simper/nav'
+import { applySave, captureSave } from '@simper/save'
+import type { SlotRecord } from '@simper/save'
 import { scatterPoints } from '@simper/procgen'
 import type { ScatterPoint } from '@simper/procgen'
 import { Vector3 } from 'three'
+import { audio } from './audio'
 import * as cameraHolderModule from './cameraHolder'
 
 const WORLD_SEED = 20260721
@@ -43,6 +46,8 @@ export interface AppRuntime {
   venueEntities: Map<string, Entity>
   player: Entity | null
   startSim(firstName: string, lastName: string): Entity
+  captureSlot(slotId: string, label?: string): SlotRecord
+  applySlot(record: SlotRecord): void
   /** Debounced live navmesh rebuild after build-mode edits. */
   scheduleNavRebuild(): void
 }
@@ -256,6 +261,31 @@ async function buildRuntime(): Promise<AppRuntime> {
       if (rebuildTimer) clearTimeout(rebuildTimer)
       rebuildTimer = setTimeout(() => void doRebuild(), 250)
     },
+    captureSlot(slotId, label) {
+      const playerSim =
+        runtime.player !== null
+          ? simWorld.listSims().find((s) => s.entity === runtime.player)
+          : undefined
+      return {
+        meta: {
+          slotId,
+          label: label ?? slotId,
+          savedAtWallClock: Date.now(),
+          day: simWorld.clock.day,
+          timeLabel: simWorld.clock.timeLabel,
+          funds: simWorld.funds,
+          simName: playerSim
+            ? `${playerSim.identity.firstName} ${playerSim.identity.lastName}`
+            : null,
+        },
+        save: captureSave(simWorld, runtime.player),
+      }
+    },
+    applySlot(record) {
+      runtime.player = applySave(simWorld, record.save)
+      // walls may have moved between save and now — both navmeshes must follow
+      runtime.scheduleNavRebuild()
+    },
   }
   installDebugApi(runtime)
   return runtime
@@ -313,6 +343,11 @@ declare global {
       getFuneralStages: () => string[]
       runMinutes: (minutes: number) => void
       focusCamera: (x: number, z: number, distance?: number) => boolean
+      getAudioState: () => {
+        unlocked: boolean
+        ambienceKind: string
+        volumes: { master: number; sfx: number; ambience: number }
+      }
     }
   }
 }
@@ -528,6 +563,7 @@ function installDebugApi(runtime: AppRuntime): void {
       const ticks = Math.min(Math.round(minutes / dt), (3 * 24 * 60) / dt)
       for (let i = 0; i < ticks; i++) simWorld.world.tick(dt)
     },
+    getAudioState: () => audio.state(),
     focusCamera: (x, z, distance = 10) => {
       const { camera, controls } = cameraHolderModule.cameraHolder
       if (!camera || !controls) return false
