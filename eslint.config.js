@@ -40,5 +40,51 @@ export default tseslint.config(
       '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_' }],
     },
   },
+  {
+    // Dependency direction: headless packages never import UI/rendering tech.
+    // If this rule fires, move the code — do not silence the rule.
+    files: [
+      'packages/core/**/*.ts',
+      'packages/content/**/*.ts',
+      'packages/nav/**/*.ts',
+      'packages/save/**/*.ts',
+      'packages/procgen/**/*.ts',
+      'packages/testkit/**/*.ts',
+    ],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [
+            { name: 'react', message: 'headless packages must stay React-free' },
+            { name: 'react-dom', message: 'headless packages must stay React-free' },
+            { name: 'three', message: 'headless packages must stay three-free' },
+            { name: 'zustand', message: 'the store bridge lives in apps/game only' },
+            { name: '@simper/renderer', message: 'dependency direction violation' },
+            { name: '@simper/ui', message: 'dependency direction violation' },
+          ],
+          patterns: [
+            { group: ['@react-three/*'], message: 'headless packages must stay R3F-free' },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    // The UI package is presentational: no store, no sim, no three.
+    files: ['packages/ui/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [
+            { name: 'zustand', message: 'UI takes props/callbacks, never the store' },
+            { name: 'three', message: 'UI is DOM-only' },
+            { name: '@simper/core', message: 'UI must not depend on the simulation' },
+          ],
+        },
+      ],
+    },
+  },
   prettier,
 )
