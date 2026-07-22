@@ -40,7 +40,7 @@ export function Terrain({
         <meshStandardMaterial color={grass} roughness={1} />
       </mesh>
       {weather && weather.snowCover > 0.02 && (
-        <mesh position={[0, 0.02, 0]} rotation-x={-Math.PI / 2} receiveShadow>
+        <mesh position={[0, 0.008, 0]} rotation-x={-Math.PI / 2} receiveShadow>
           <planeGeometry args={[size, size]} />
           <meshStandardMaterial
             color="#f4f7fa"
@@ -174,6 +174,7 @@ export interface LotSceneProps {
   treePoints: TreePoint[]
   season?: string
   weather?: WeatherView
+  terrainSize?: number
   children?: ReactNode
 }
 
@@ -181,7 +182,14 @@ export interface LotSceneProps {
  * The lot stage: terrain, trees, seasonal weather, day/night lighting + fog.
  * House, objects and characters are composed in as children by the app.
  */
-export function LotScene({ hourOfDay, treePoints, season = 'spring', weather, children }: LotSceneProps) {
+export function LotScene({
+  hourOfDay,
+  treePoints,
+  season = 'spring',
+  weather,
+  terrainSize = 90,
+  children,
+}: LotSceneProps) {
   const sun = computeSunState(hourOfDay)
   let sky = sun.skyColor
   let fogColor = sun.fogColor
@@ -224,14 +232,14 @@ export function LotScene({ hourOfDay, treePoints, season = 'spring', weather, ch
         castShadow
         shadow-mapSize-width={2048}
         shadow-mapSize-height={2048}
-        shadow-camera-left={-45}
-        shadow-camera-right={45}
-        shadow-camera-top={45}
-        shadow-camera-bottom={-45}
-        shadow-camera-far={120}
+        shadow-camera-left={-80}
+        shadow-camera-right={80}
+        shadow-camera-top={80}
+        shadow-camera-bottom={-80}
+        shadow-camera-far={160}
         shadow-bias={-0.0004}
       />
-      <Terrain season={season} weather={weather} />
+      <Terrain size={terrainSize} season={season} weather={weather} />
       <Trees points={treePoints} season={season} />
       {weather && <WeatherParticles weather={weather} />}
       {children}

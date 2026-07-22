@@ -16,3 +16,5 @@ export type { LotDefinition, LotObjectPlacement, NavObstacleBox } from './lot'
 
 /** The full purchasable catalog (grows massively in M4). */
 export { OBJECTS as objectCatalog } from './objects'
+export { TOWN, VENUE_DEFS, townNavObstacles } from './town'
+export type { RoadSegment, TownDefinition, TownNavObstacle, VenueKind, VenueSpec } from './town'

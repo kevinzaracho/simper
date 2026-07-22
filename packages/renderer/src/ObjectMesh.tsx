@@ -230,6 +230,45 @@ function Bookcase() {
   )
 }
 
+function Car({ accent }: { accent: string }) {
+  return (
+    <group>
+      <mesh position={[0, 0.5, 0]} castShadow>
+        <boxGeometry args={[1.8, 0.7, 4]} />
+        <M color={accent} />
+      </mesh>
+      <mesh position={[0, 1.05, -0.3]} castShadow>
+        <boxGeometry args={[1.6, 0.6, 2.1]} />
+        <meshStandardMaterial color="#bcdcec" roughness={0.3} />
+      </mesh>
+      {[-0.8, 0.8].map((x) =>
+        [-1.3, 1.3].map((z) => (
+          <mesh key={`${x}${z}`} position={[x, 0.32, z]} rotation-z={Math.PI / 2}>
+            <cylinderGeometry args={[0.32, 0.32, 0.25, 10]} />
+            <M color="#2b3140" />
+          </mesh>
+        )),
+      )}
+    </group>
+  )
+}
+
+/** Small signpost marking a venue's door interaction spot. */
+function VenueAnchor() {
+  return (
+    <group>
+      <mesh position={[0, 0.6, 0]} castShadow>
+        <cylinderGeometry args={[0.05, 0.05, 1.2, 6]} />
+        <M color={PALETTE.woodWarm} />
+      </mesh>
+      <mesh position={[0, 1.2, 0]} castShadow>
+        <boxGeometry args={[0.7, 0.4, 0.06]} />
+        <M color={PALETTE.sunshine} />
+      </mesh>
+    </group>
+  )
+}
+
 function Mailbox() {
   return (
     <group>
@@ -702,6 +741,14 @@ export function ObjectMesh({ defId, tint, inUse = false }: ObjectMeshProps) {
       return <TrashCan />
     case 'mailbox':
       return <Mailbox />
+    case 'car-hatchback':
+      return <Car accent={tint ?? PALETTE.softBlue} />
+    case 'venue-supermarket':
+    case 'venue-restaurant':
+    case 'venue-gas':
+    case 'venue-church':
+    case 'venue-park':
+      return <VenueAnchor />
     case 'dresser':
       return <Dresser />
     case 'wardrobe':

@@ -29,7 +29,7 @@ export function CameraRig({
         target={[0, 0.5, 0]}
         maxPolarAngle={Math.PI / 2.08}
         minDistance={5}
-        maxDistance={90}
+        maxDistance={260}
       />
     </>
   )

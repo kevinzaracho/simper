@@ -37,6 +37,7 @@ export const BALANCE: SimBalance = {
     resaleFactorNew: 0.75,
     wearPerUse: 0.004,
     minCondition: 0.3,
+    groceryDeliveryCost: 8,
     billing: {
       periodDays: 7,
       utilitiesBase: 90,

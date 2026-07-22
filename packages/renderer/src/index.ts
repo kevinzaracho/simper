@@ -11,6 +11,8 @@ export type { CharacterColors, CharacterPose, CharacterProps } from './Character
 export { ObjectMesh } from './ObjectMesh'
 export type { ObjectMeshProps } from './ObjectMesh'
 export { LightingEffects } from './Effects'
+export { TownView } from './TownView'
+export type { TownLike, TownRoad, TownVenue, TownViewProps } from './TownView'
 export { computeSunState } from './sun'
 export type { SunState } from './sun'
 export { hexToRgb, lerpHex, luminance, rgbToHex } from './color'
