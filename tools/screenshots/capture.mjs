@@ -126,6 +126,26 @@ try {
   await page.waitForTimeout(600)
   await shoot(page, 'm2-overview')
 
+  // ── M7: the four seasons ──────────────────────────────────────────────────
+  await setTod(page, 11)
+  for (const [season, kind] of [
+    ['spring', 'rain'],
+    ['summer', 'clear'],
+    ['autumn', 'fog'],
+    ['winter', 'snow'],
+  ]) {
+    await page.evaluate(([s, k]) => {
+      window.__simper?.setSeason(s)
+      window.__simper?.setWeatherKind(k)
+    }, [season, kind])
+    await page.waitForTimeout(1200)
+    await shoot(page, `m7-${season}`)
+  }
+  await page.evaluate(() => {
+    window.__simper?.setSeason('spring')
+    window.__simper?.setWeatherKind('clear')
+  })
+
   // ── M4: buy catalog with placement ghost ─────────────────────────────────
   await page.click('[data-testid="buy-toggle"]')
   await page.fill('[data-testid="buy-search"]', 'sofa')

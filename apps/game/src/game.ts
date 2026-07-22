@@ -220,6 +220,10 @@ declare global {
       getFriendship: (firstName: string) => number
       queueSocialByName: (firstName: string, socialId: string) => boolean
       forceBill: (amount: number) => void
+      setSeason: (season: string) => void
+      setWeatherKind: (kind: 'clear' | 'rain' | 'snow' | 'heatwave' | 'fog') => void
+      getBodyTemp: () => number
+      setOutfitKind: (kind: 'everyday' | 'cold' | 'hot') => void
     }
   }
 }
@@ -364,6 +368,23 @@ function installDebugApi(runtime: AppRuntime): void {
       simWorld.billing.pending = amount
       simWorld.billing.issuedDay = simWorld.clock.day
       simWorld.billing.lastIssueDay = simWorld.clock.day
+    },
+    setSeason: (season) => {
+      const index = CALENDAR.seasons.indexOf(season)
+      if (index < 0) return
+      const hour = simWorld.clock.hourOfDay
+      simWorld.clock.totalMinutes =
+        index * CALENDAR.daysPerSeason * CALENDAR.minutesPerDay + hour * 60
+    },
+    setWeatherKind: (kind) => {
+      simWorld.setWeather(kind, 0.85)
+      // debug shortcut: show the matching ground state immediately
+      simWorld.weather.snowCover = kind === 'snow' ? 0.75 : 0
+      simWorld.weather.wetness = kind === 'rain' ? 0.7 : 0
+    },
+    getBodyTemp: () => (runtime.player !== null ? simWorld.getBodyTemp(runtime.player) : 0),
+    setOutfitKind: (kind) => {
+      if (runtime.player !== null) simWorld.setOutfit(runtime.player, kind)
     },
   }
 }

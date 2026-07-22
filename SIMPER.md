@@ -288,12 +288,25 @@ screenshot verification reviewed, README/CHANGELOG updated, conventional commit(
     Fixed a placement UX bug the E2E caught: while placing, clicks on existing objects
     were opening the sell menu instead of passing through to the placement plane.
 
-### M7 — Weather, Seasons & Temperature
-- Season calendar, seasonal visuals, rain/snow/heat/fog with particles & ground states;
+### M7 — Weather, Seasons & Temperature ✅ DONE (2026-07-21)
+- [x] Season calendar, seasonal visuals, rain/snow/heat/fog with particles & ground states;
   body temperature system + clothing categories + heating/AC objects; weather-aware autonomy
   (sims seek warmth, umbrellas optional flourish).
-- ✅ AC: winter scenario test — underdressed sim outdoors develops hypothermia moodlets;
+- [x] ✅ AC: winter scenario test — underdressed sim outdoors develops hypothermia moodlets;
   screenshots of all four seasons captured for README.
+  - Verified: headless winter AC — underdressed outdoor sim drops past −68 body temp and
+    gets the Freezing moodlet; winterwear caps the damage at Chilly; indoor sims barely
+    feel it; autonomy flees severe cold into the house; weather rolls stay within each
+    season's palette deterministically. E2E: blizzard badge/visual change + hypothermia at
+    x3 + recovery after bundling up; the four seasons visibly restyle the lot. Screenshots
+    of spring rain, clear summer, autumn fog and snowy winter inspected (snow ground state,
+    falling particles, seasonal canopies, weather badge with °C).
+  - Decisions: body temperature is an abstract −100..+100 meter drifting toward a target
+    from air °C, outfit (cold +55 / hot −45 shields), shelter (×0.2 indoors = has floor
+    tile) and heater/AC pull-to-comfy within 4m (only while powered). Weather rerolls every
+    5 sim-hours from seeded per-roll forks. Outfits switch at the dresser via special
+    interactions; NPC dormancy and rabbit-holes are climate controlled. Umbrellas skipped
+    (flagged optional in the plan).
 
 ### M8 — The Town
 - Full map: all venues listed in §6, roads, sidewalks, lake+river with bridges & rowboats;

@@ -111,6 +111,7 @@ interface GameUiState {
   memories: string[]
   billPending: number
   jobLabel: string | null
+  weather: { kind: string; intensity: number; snowCover: number; wetness: number; airTemp: number }
 
   setReady: () => void
   createSim: (firstName: string, lastName: string) => void
@@ -206,6 +207,7 @@ export const useGameStore = create<GameUiState>()((set, get) => ({
   memories: [],
   billPending: 0,
   jobLabel: null,
+  weather: { kind: 'clear', intensity: 0, snowCover: 0, wetness: 0, airTemp: 18 },
 
   setReady: () => set({ ready: true, buildSnapshot: rt().build.snapshot() }),
   createSim: (firstName, lastName) => {

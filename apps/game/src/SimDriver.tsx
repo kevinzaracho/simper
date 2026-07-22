@@ -77,6 +77,13 @@ export function SimDriver() {
       fps: Math.round(fpsEma.current),
       placedObjects,
       funds: simWorld.funds,
+      weather: {
+        kind: simWorld.weather.kind,
+        intensity: simWorld.weather.intensity,
+        snowCover: simWorld.weather.snowCover,
+        wetness: simWorld.weather.wetness,
+        airTemp: simWorld.weather.airTemp,
+      },
     }
 
     if (player === null) {

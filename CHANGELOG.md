@@ -6,6 +6,19 @@ release anchors.
 
 ## [Unreleased]
 
+### M7 — Weather, Seasons & Temperature
+
+- `@simper/core`: seeded seasonal weather (clear/rain/snow/heatwave/fog, air
+  temperature with diurnal curve, snow cover and wetness ground states), body
+  temperature per sim (outfits, shelter, heaters/AC), hypothermia/heat moodlets
+  and a survival instinct that sends sims indoors.
+- `@simper/content`: weather balance, temperature moodlets, dresser outfit
+  changes, Toastmaster space heater and Chillbox AC.
+- `@simper/renderer`: seasonal grass/canopy palettes, snow overlay and wet
+  ground, rain/snow particles, fog/rain/snow/heatwave sky+light grading.
+- `@simper/ui`: weather badge (icon + °C) in the time bar.
+- Headless AC (4 tests) + 2 E2E tests; four-season screenshot set for the README.
+
 ### M6 — Economy & Rabbit-Hole Jobs
 
 - `@simper/core`: weekly billing (utilities + streaming + property tax on lot

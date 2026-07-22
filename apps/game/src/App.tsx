@@ -21,6 +21,14 @@ import { loadRuntime, rt } from './game'
 import { useGameStore } from './store'
 import { BuyController, GroundClickCatcher, ObjectsView, SimsView } from './views'
 
+const WEATHER_ICONS: Record<string, string> = {
+  clear: '☀',
+  rain: '🌧',
+  snow: '❄',
+  fog: '🌫',
+  heatwave: '🔥',
+}
+
 /** Software GL (headless CI) can't afford the postprocessing chain. */
 function isSoftwareRenderer(gl: WebGLRenderer): boolean {
   try {
@@ -126,6 +134,7 @@ function Game() {
   const funds = useGameStore((s) => s.funds)
   const billPending = useGameStore((s) => s.billPending)
   const jobLabel = useGameStore((s) => s.jobLabel)
+  const weather = useGameStore((s) => s.weather)
   const selectedBuyItem = useGameStore((s) => s.selectedBuyItem)
   const sellMenu = useGameStore((s) => s.sellMenu)
   const toggleBuyMode = useGameStore((s) => s.toggleBuyMode)
@@ -169,7 +178,12 @@ function Game() {
       >
         <SimDriver />
         <CameraRig mode={cameraMode} rotateEnabled={rotateEnabled} />
-        <LotScene hourOfDay={hourOfDay} treePoints={runtime.treePoints}>
+        <LotScene
+          hourOfDay={hourOfDay}
+          treePoints={runtime.treePoints}
+          season={season}
+          weather={weather as Parameters<typeof LotScene>[0]['weather']}
+        >
           {buildSnapshot && (
             <BuildView
               snapshot={buildSnapshot}
@@ -222,6 +236,7 @@ function Game() {
         funds={created ? funds : undefined}
         billPending={billPending}
         jobLabel={jobLabel}
+        weatherLabel={`${WEATHER_ICONS[weather.kind] ?? '☀'} ${Math.round(weather.airTemp)}°`}
       />
       <DebugHud
         ticks={ticks}
