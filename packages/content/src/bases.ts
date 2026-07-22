@@ -78,6 +78,17 @@ export const BASES: BaseObjectSpec[] = [
         standOffset: { x: 0, z: 0.85 },
         advertised: { hunger: 30 },
       }),
+      act({
+        // questionable lifestyle choice #1
+        id: 'midnight-feast',
+        label: 'Midnight Feast',
+        durationMinutes: 20,
+        onComplete: { hunger: 60, fun: 8, hygiene: -8 },
+        grantsMoodlet: 'food-coma',
+        pose: 'eating',
+        standOffset: { x: 0, z: 0.85 },
+        advertised: {},
+      }),
     ],
   },
   {
@@ -389,6 +400,18 @@ export const BASES: BaseObjectSpec[] = [
         standOffset: { x: 0, z: 0.8 },
         advertised: {},
       }),
+      act({
+        // questionable lifestyle choice #2
+        id: 'doomscroll',
+        label: 'Doomscroll All Night',
+        durationMinutes: 120,
+        perMinute: { fun: 0.9, energy: -0.25 },
+        requiresService: 'power',
+        skillGain: { logic: -0.4 },
+        grantsMoodlet: 'brain-rot',
+        standOffset: { x: 0, z: 0.8 },
+        advertised: {},
+      }),
     ],
   },
   {
@@ -508,6 +531,24 @@ export const BASES: BaseObjectSpec[] = [
         durationMinutes: 5,
         special: 'pay-bills',
         standOffset: { x: 0, z: 0.6 },
+        advertised: {},
+      }),
+    ],
+  },
+  {
+    id: 'gravestone',
+    name: 'Eternal Rest Headstone',
+    price: 250,
+    category: 'memorial',
+    footprint: { w: 0.7, d: 0.3 },
+    tiers: ['standard'],
+    interactions: [
+      act({
+        id: 'pay-respects',
+        label: 'Pay Respects',
+        durationMinutes: 10,
+        perMinute: { social: 0.5 },
+        standOffset: { x: 0, z: 0.7 },
         advertised: {},
       }),
     ],

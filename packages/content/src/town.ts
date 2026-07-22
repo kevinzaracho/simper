@@ -216,6 +216,20 @@ export const VENUE_DEFS: ObjectDefinition[] = [
   },
 ]
 
+/** Church door + cemetery grave plots for the funeral flow. */
+export function funeralSpots(town: TownDefinition): { church: Vec2; plots: Vec2[] } {
+  const church = town.venues.find((v) => v.kind === 'church')
+  const cemetery = town.venues.find((v) => v.kind === 'cemetery')
+  const base = cemetery ?? { x: 0, z: 0, w: 10, d: 10 }
+  const plots: Vec2[] = []
+  for (let row = 0; row < 3; row++) {
+    for (let col = 0; col < 4; col++) {
+      plots.push({ x: base.x - 4.5 + col * 3, z: base.z - 3 + row * 3 })
+    }
+  }
+  return { church: church?.door ?? { x: 0, z: 0 }, plots }
+}
+
 /** Where dispatch calls can break out. */
 export function crimeSpots(town: TownDefinition): Vec2[] {
   return town.venues
