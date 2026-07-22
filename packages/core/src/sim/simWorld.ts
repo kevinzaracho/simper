@@ -13,6 +13,8 @@ import {
   BodyTemp,
   Career,
   CarTrip,
+  Criminal,
+  Duty,
   Identity,
   Memories,
   Moodlets,
@@ -37,6 +39,8 @@ import type {
   ActionInstance,
   ActionSource,
   CareerDef,
+  DutyState,
+  DutyTaskDef,
   InteractionDefinition,
   MemoryEntry,
   MoodletDefinition,
@@ -117,6 +121,10 @@ export interface SimWorldOptions {
   carpoolSpot?: Vec2
   /** Car routing over the town's roads. */
   roadRouter?: RoadRouter
+  /** Duty-shift scripts for playable careers, by career id. */
+  dutyScripts?: Record<string, (rng: Rng) => DutyTaskDef[]>
+  /** Where scripted crimes can break out (venue doors). */
+  crimeSpots?: Vec2[]
   seed: number
   pathFinder?: PathFinder
   /** Construction state; a fresh empty grid when omitted. */
@@ -158,6 +166,8 @@ export class SimWorld {
   /** Pantry stock; cooking consumes it (delivery surcharge when empty). */
   groceries = 4
   roadRouter: RoadRouter | null
+  private readonly dutyScripts: Record<string, (rng: Rng) => DutyTaskDef[]>
+  private readonly crimeSpots: Vec2[]
 
   readonly weather: WeatherState = {
     kind: 'clear',
@@ -187,6 +197,8 @@ export class SimWorld {
     for (const def of options.careers ?? []) this.careerDefs.set(def.id, def)
     this.carpoolSpot = options.carpoolSpot ?? { x: 0.5, z: 12 }
     this.roadRouter = options.roadRouter ?? null
+    this.dutyScripts = options.dutyScripts ?? {}
+    this.crimeSpots = options.crimeSpots ?? []
 
     this.world.addSystem(createClockSystem(this.clock))
     this.world.addSystem({ name: 'needs-decay', update: () => this.tickNeedsDecay() })
@@ -198,6 +210,7 @@ export class SimWorld {
     this.world.addSystem({ name: 'weather', update: () => this.tickWeather() })
     this.world.addSystem({ name: 'body-temp', update: () => this.tickBodyTemp() })
     this.world.addSystem({ name: 'cars', update: () => this.tickCars() })
+    this.world.addSystem({ name: 'duty', update: () => this.tickDuty() })
     this.world.addSystem({ name: 'moodlets', update: () => this.tickMoodlets() })
     this.world.addSystem({ name: 'autonomy', update: () => this.tickAutonomy() })
   }
@@ -237,6 +250,7 @@ export class SimWorld {
     dormant: boolean
     atWork: boolean
     driving: boolean
+    criminal: boolean
   }> {
     const out = []
     for (const [entity, identity] of this.world.query(Identity)) {
@@ -249,6 +263,7 @@ export class SimWorld {
         dormant: npc?.dormant ?? false,
         atWork: this.world.getComponent(entity, Career)?.atWork ?? false,
         driving: current?.driveStage === 'driving',
+        criminal: this.world.hasComponent(entity, Criminal),
       })
     }
     return out
@@ -446,7 +461,7 @@ export class SimWorld {
   listSocials(sim: Entity, target: Entity): SocialInteractionDefinition[] {
     const rel = this.getRelationship(sim, target)
     return [...this.socialDefs.values()].filter(
-      (s) => rel.friendship >= (s.minFriendship ?? -100),
+      (s) => !s.hidden && rel.friendship >= (s.minFriendship ?? -100),
     )
   }
 
@@ -530,8 +545,10 @@ export class SimWorld {
     const dist = Math.hypot(targetPos.x - pos.x, targetPos.z - pos.z)
     if (dist > 2.5) {
       // target wandered off — chase a couple of times, then give up
+      // (arrests are proper pursuits and get far more patience)
+      const maxRepaths = action.interactionId === 'arrest' ? 14 : 3
       action.repaths = (action.repaths ?? 0) + 1
-      if (action.repaths > 3) {
+      if (action.repaths > maxRepaths) {
         queue.current = null
         this.bus.emit('actionFailed', { sim, action, reason: 'target-moved' })
         return
@@ -638,6 +655,14 @@ export class SimWorld {
       friendshipDelta,
       romanceDelta,
     })
+    // the long arm of the law: arresting a criminal closes the case
+    if (action.interactionId === 'arrest' && this.world.getComponent(target, Criminal)) {
+      const duty = this.world.getComponent(sim, Duty)
+      if (duty) duty.score++
+      this.remember(sim, 'career', `Arrested ${targetName}`)
+      this.world.destroyEntity(target)
+      this.bus.emit('arrestMade', { sim, criminal: target })
+    }
     this.bus.emit('actionCompleted', { sim, action })
   }
 
@@ -743,9 +768,9 @@ export class SimWorld {
   }
 
   private tickMovement(): void {
-    const step = this.balance.walkSpeed * this.minutesPerTick
+    const baseStep = this.balance.walkSpeed * this.minutesPerTick
     for (const [e, pos, movement] of this.world.query(Position, Movement)) {
-      let remaining = step
+      let remaining = baseStep * (movement.speedFactor ?? 1)
       while (remaining > 0) {
         const target = movement.path[movement.nextIndex]
         if (!target) break
@@ -1207,6 +1232,20 @@ export class SimWorld {
       }
 
       if (!workday || career.lastWorkedDay === day) continue
+      // playable careers start an in-world duty shift instead of rabbit-holing
+      if (def.playable && this.dutyScripts[career.careerId]) {
+        if (hour >= def.startHour && hour < def.endHour) {
+          career.lastWorkedDay = day
+          const tasks = this.dutyScripts[career.careerId]!(this.rng.fork(`duty-${day}`))
+          this.world.addComponent(sim, Duty, {
+            tasks,
+            taskIndex: 0,
+            score: 0,
+          })
+          this.bus.emit('dutyStarted', { sim })
+        }
+        continue
+      }
       if (hour >= def.startHour && hour < def.endHour) {
         if (hour >= def.startHour + 2) {
           // slept through the shift
@@ -1435,6 +1474,120 @@ export class SimWorld {
     }
   }
 
+  // ── Playable duty shifts ─────────────────────────────────────────────────
+
+  getDuty(sim: Entity): DutyState | undefined {
+    return this.world.getComponent(sim, Duty)
+  }
+
+  /** Spawn a fleeing petty criminal and dispatch every on-duty officer. */
+  triggerCrime(scene?: Vec2): Entity | null {
+    const spot =
+      scene ?? (this.crimeSpots.length > 0 ? this.rng.fork('crime').pick(this.crimeSpots) : null)
+    if (!spot) return null
+    const criminal = this.spawnSim(
+      { firstName: 'Sticky', lastName: 'McGee', isPlayer: false },
+      { ...spot },
+    )
+    this.world.addComponent(criminal, Criminal, { speedFactor: 0.72 })
+    this.setAutonomyEnabled(criminal, false)
+    for (const [sim, duty] of this.world.query(Duty)) {
+      duty.crimeScene = { ...spot }
+      duty.criminal = criminal
+      void sim
+    }
+    this.bus.emit('crimeReported', { scene: { ...spot }, criminal })
+    return criminal
+  }
+
+  private tickDuty(): void {
+    for (const [sim, duty, pos, career] of this.world.query(Duty, Position, Career)) {
+      const def = this.careerDefs.get(career.careerId)
+      const level = def?.levels[Math.min(career.level, (def?.levels.length ?? 1) - 1)]
+      if (!def || !level) continue
+
+      // criminals keep fleeing while at large
+      if (duty.criminal !== undefined && this.world.isAlive(duty.criminal)) {
+        const criminalPos = this.world.getComponent(duty.criminal, Position)
+        if (criminalPos && !this.world.hasComponent(duty.criminal, Movement)) {
+          const flee = this.rng.fork(`flee-${Math.floor(this.clock.totalMinutes)}`)
+          for (let attempt = 0; attempt < 4; attempt++) {
+            const target = {
+              x: criminalPos.x + flee.float(-45, 45),
+              z: criminalPos.z + flee.float(-45, 45),
+            }
+            const path = this.pathFinder.findPath(criminalPos, target)
+            if (path) {
+              this.world.addComponent(duty.criminal, Movement, {
+                path,
+                nextIndex: 0,
+                speedFactor: 0.72,
+              })
+              break
+            }
+          }
+        }
+      }
+
+      const endShift = (completed: boolean) => {
+        const pay = Math.round(level.dailyPay * (0.7 + duty.score * 0.25 + (completed ? 0.1 : 0)))
+        this.funds += pay
+        career.performance = Math.max(
+          0,
+          Math.min(100, career.performance + (duty.score > 0 ? 6 : completed ? 2 : -4)),
+        )
+        if (career.performance >= 85 && career.level + 1 < def.levels.length) {
+          career.level++
+          career.performance = 55
+          this.addTimedMoodlet(sim, 'promoted')
+          this.bus.emit('careerPromoted', { sim, careerId: career.careerId, level: career.level })
+        }
+        // an unarrested criminal slips away when the shift ends
+        if (duty.criminal !== undefined && this.world.isAlive(duty.criminal)) {
+          this.world.destroyEntity(duty.criminal)
+        }
+        this.world.removeComponent(sim, Duty)
+        this.remember(sim, 'career', `Finished a shift (${duty.score} arrest${duty.score === 1 ? '' : 's'})`)
+        this.bus.emit('dutyCompleted', { sim, score: duty.score, pay })
+        this.bus.emit('paycheck', { sim, amount: pay })
+      }
+
+      if (this.clock.hourOfDay >= def.endHour) {
+        endShift(false)
+        continue
+      }
+
+      const task = duty.tasks[duty.taskIndex]
+      if (!task) {
+        endShift(true)
+        continue
+      }
+
+      const advance = () => {
+        duty.taskIndex++
+        this.bus.emit('dutyTaskAdvanced', { sim, taskId: task.id, taskIndex: duty.taskIndex })
+      }
+
+      if (task.kind === 'await-crime') {
+        // dispatch fires as soon as the officer is on standby
+        if (!duty.crimeScene) {
+          if (this.crimeSpots.length > 0) this.triggerCrime()
+          else advance() // no town, no crime — skip
+        }
+        if (duty.crimeScene) advance()
+        continue
+      }
+      if (task.kind === 'arrest') {
+        if (duty.criminal === undefined || !this.world.isAlive(duty.criminal)) advance()
+        continue
+      }
+      // goto
+      const target = task.location === 'crime-scene' ? duty.crimeScene : task.location
+      if (!target) continue
+      if (Math.hypot(target.x - pos.x, target.z - pos.z) < 3) advance()
+    }
+  }
+
   // ── Moodlets ─────────────────────────────────────────────────────────────
 
   addTimedMoodlet(sim: Entity, defId: string): void {
@@ -1516,6 +1669,8 @@ export class SimWorld {
       Position,
     )) {
       if (!auto.enabled) continue
+      // on-duty officers and fleeing criminals answer to other systems
+      if (this.world.hasComponent(sim, Duty) || this.world.hasComponent(sim, Criminal)) continue
       if (queue.current || queue.queue.length > 0) {
         auto.idleTicks = 0
         continue

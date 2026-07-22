@@ -39,6 +39,8 @@ export interface SocialInteractionDefinition {
   socialPerMinute: number
   /** Friendship required before this shows up (e.g. deep talk, flirt). */
   minFriendship?: number
+  /** Hidden from normal social menus (special-purpose, e.g. arrests). */
+  hidden?: boolean
 }
 
 export interface RelationshipData {
@@ -110,6 +112,29 @@ export interface CareerDef {
   endHour: number
   /** Days of the week that are workdays (0 = first day of the week). */
   workDays: number[]
+  /** Playable careers run in-world duty shifts instead of rabbit-holing. */
+  playable?: boolean
+}
+
+/** One step of an in-world duty shift (playable careers). */
+export interface DutyTaskDef {
+  id: string
+  label: string
+  /** Where to go; 'crime-scene' resolves when a crime event fires. */
+  location: Vec2 | 'crime-scene'
+  /** 'goto' completes on arrival; 'await-crime' waits for the dispatch;
+   * 'arrest' completes when the criminal is caught. */
+  kind: 'goto' | 'await-crime' | 'arrest'
+}
+
+export interface DutyState {
+  tasks: DutyTaskDef[]
+  taskIndex: number
+  /** Arrests etc. made this shift. */
+  score: number
+  /** Set once the dispatch fires. */
+  crimeScene?: Vec2
+  criminal?: Entity
 }
 
 export type ObjectSlot = 'floor' | 'wall' | 'surface'
@@ -306,4 +331,9 @@ export interface SimWorldEvents {
   paycheck: { sim: Entity; amount: number }
   careerPromoted: { sim: Entity; careerId: string; level: number }
   weatherChanged: { kind: WeatherKind; airTemp: number }
+  dutyStarted: { sim: Entity }
+  dutyTaskAdvanced: { sim: Entity; taskId: string; taskIndex: number }
+  crimeReported: { scene: Vec2; criminal: Entity }
+  arrestMade: { sim: Entity; criminal: Entity }
+  dutyCompleted: { sim: Entity; score: number; pay: number }
 }

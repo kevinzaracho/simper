@@ -2,6 +2,7 @@ import { defineComponent } from '../ecs'
 import type { Entity } from '../ecs'
 import type {
   ActionInstance,
+  DutyState,
   MemoryEntry,
   MoodletInstance,
   Needs,
@@ -20,6 +21,8 @@ export interface PositionData extends Vec2 {
 export interface MovementData {
   path: PathPoint[]
   nextIndex: number
+  /** Per-trip walk-speed multiplier (fleeing criminals move slower). */
+  speedFactor?: number
 }
 
 export interface IdentityData {
@@ -123,3 +126,11 @@ export interface OutfitData {
 export const BodyTemp = defineComponent<BodyTempData>('BodyTemp')
 export const Outfit = defineComponent<OutfitData>('Outfit')
 export const CarTrip = defineComponent<CarTripData>('CarTrip')
+
+export interface CriminalData {
+  /** Slower than the law so chases can end. */
+  speedFactor: number
+}
+
+export const Duty = defineComponent<DutyState>('Duty')
+export const Criminal = defineComponent<CriminalData>('Criminal')
