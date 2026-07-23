@@ -20,7 +20,7 @@ Monorepo (pnpm workspaces + Turborepo, TypeScript strict everywhere):
 
 Commands:
 
-- `pnpm dev` — dev server (localhost:5173)
+- `pnpm dev` — dev server (localhost:5488)
 - `pnpm check` — typecheck + unit tests + lint, all packages (run after every change)
 - `cd apps/game && npx playwright test` — E2E suite (`e2e/m*.spec.ts`)
 - `pnpm screenshot` — headed montage → `tools/screenshots/out/` (LOOK at the PNGs)

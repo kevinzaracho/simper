@@ -1,6 +1,10 @@
 # HANDOFF — to the next session
 
-Updated: 2026-07-22.
+Updated: 2026-07-23.
+
+Latest change: the dev server is pinned to port 5488 (`server.port` in
+`apps/game/vite.config.ts`); Playwright (5199) and the screenshot tool keep
+their own ports.
 
 **Where the project stands.** SIMPER v1.0.0 is *finished* per its plan: all
 13 milestones in SIMPER.md are checked off with verification notes. The game

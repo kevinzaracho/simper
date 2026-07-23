@@ -3,6 +3,9 @@ import { defineConfig } from 'vitest/config'
 
 export default defineConfig({
   plugins: [react()],
+  server: {
+    port: 5488,
+  },
   resolve: {
     dedupe: ['react', 'react-dom', 'three', '@react-three/fiber'],
   },

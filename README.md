@@ -121,7 +121,7 @@ only bridge between simulation and React.
 ```bash
 pnpm install
 pnpm check                      # typecheck + unit tests + lint, all packages
-pnpm --filter @simper/game dev  # http://localhost:5173
+pnpm --filter @simper/game dev  # http://localhost:5488
 cd apps/game && npx playwright test   # e2e suite (needs playwright browsers)
 pnpm screenshot                 # headed screenshot montage → tools/screenshots/out
 ```
