@@ -128,6 +128,9 @@ function Game() {
   const pickInteraction = useGameStore((s) => s.pickInteraction)
   const cancelAction = useGameStore((s) => s.cancelAction)
   const closeMenu = useGameStore((s) => s.closeMenu)
+  const groundMenu = useGameStore((s) => s.groundMenu)
+  const closeGroundMenu = useGameStore((s) => s.closeGroundMenu)
+  const pickGroundOption = useGameStore((s) => s.pickGroundOption)
   const openVenueMenu = useGameStore((s) => s.openVenueMenu)
 
   const buildMode = useGameStore((s) => s.buildMode)
@@ -277,7 +280,16 @@ function Game() {
               onWallClick={buildMode ? wallClicked : undefined}
               onStairClick={buildMode ? stairClicked : undefined}
               onSlabClick={
-                buildMode ? undefined : (point) => clickGround(point.x, point.z, point.y)
+                buildMode
+                  ? undefined
+                  : (point, e) =>
+                      clickGround(
+                        point.x,
+                        point.z,
+                        point.y,
+                        e.nativeEvent.clientX,
+                        e.nativeEvent.clientY,
+                      )
               }
             />
           )}
@@ -293,7 +305,13 @@ function Game() {
               onClick={(e) => {
                 if (e.delta > 5) return
                 e.stopPropagation()
-                clickGround(duty.target!.x, duty.target!.z)
+                clickGround(
+                  duty.target!.x,
+                  duty.target!.z,
+                  0,
+                  e.nativeEvent.clientX,
+                  e.nativeEvent.clientY,
+                )
               }}
             />
           )}
@@ -435,6 +453,19 @@ function Game() {
           y={menu.y}
           onPick={pickInteraction}
           onClose={closeMenu}
+        />
+      )}
+      {groundMenu && (
+        <InteractionMenu
+          title="Spot"
+          options={[
+            { id: 'go-here', label: '🚶 Go here' },
+            { id: 'look-here', label: '🎥 Look here' },
+          ]}
+          x={groundMenu.screenX}
+          y={groundMenu.screenY}
+          onPick={pickGroundOption}
+          onClose={closeGroundMenu}
         />
       )}
     </div>

@@ -273,8 +273,13 @@ export interface ActionInstance {
   objectEntity: Entity | null
   /** Set for social interactions: the sim being talked to. */
   targetSim?: Entity
-  /** Only set for '__go_here'. */
-  destination?: Vec2
+  /**
+   * Only set for '__go_here'. A PathPoint, not a Vec2: the walk height decides
+   * which floor the sim routes to, and dropping it sends upper-storey orders
+   * back to the ground floor. (It was already being carried at runtime — the
+   * declared type just never said so.)
+   */
+  destination?: PathPoint
   phase: ActionPhase
   remainingTicks: number
   totalTicks: number

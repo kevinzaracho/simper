@@ -230,7 +230,7 @@ export function GroundClickCatcher() {
       position={[0, 0.03, 0]}
       onClick={(e) => {
         if (e.delta > 5) return
-        clickGround(e.point.x, e.point.z)
+        clickGround(e.point.x, e.point.z, 0, e.nativeEvent.clientX, e.nativeEvent.clientY)
       }}
       onPointerMove={(e) => {
         const { x, z } = e.point

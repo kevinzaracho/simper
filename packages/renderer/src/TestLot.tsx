@@ -70,55 +70,131 @@ export function Terrain({
   )
 }
 
-/** Falling rain/snow around the lot center; cheap animated Points. */
+/** Half-extent the particles are generated in; the group scales from here. */
+const PARTICLE_SPREAD = 35
+
+/** Deterministic drop scatter — render must stay pure, so no Math.random. */
+function seedDrops(count: number): Float32Array {
+  let state = 1337
+  const rand = () => {
+    state = (state * 1664525 + 1013904223) >>> 0
+    return state / 0xffffffff
+  }
+  const arr = new Float32Array(count * 3)
+  for (let i = 0; i < count; i++) {
+    arr[i * 3] = (rand() - 0.5) * PARTICLE_SPREAD * 2
+    arr[i * 3 + 1] = rand() * 18
+    arr[i * 3 + 2] = (rand() - 0.5) * PARTICLE_SPREAD * 2
+  }
+  return arr
+}
+
+/**
+ * Falling rain/snow, kept centred on whatever the camera is looking at.
+ *
+ * This used to be a fixed box at the world origin — i.e. only ever over the
+ * player's own lot. Anywhere else in the ~±130 m town it rained audibly but
+ * invisibly, and the only way to "fix" it was to reload, because loading resets
+ * the camera to its default spot staring at the origin. Frustum culling is off
+ * for the same reason: the bounding sphere is computed once and then the
+ * positions are mutated every frame, so a stale sphere could cull the cloud.
+ */
 export function WeatherParticles({ weather }: { weather: WeatherView }) {
   const ref = useRef<THREE.Points>(null)
-  const count = 500
-  const positions = useMemo(() => {
-    // deterministic scatter (render must stay pure — no Math.random here)
-    let state = 1337
-    const rand = () => {
-      state = (state * 1664525 + 1013904223) >>> 0
-      return state / 0xffffffff
-    }
-    const arr = new Float32Array(count * 3)
-    for (let i = 0; i < count; i++) {
-      arr[i * 3] = (rand() - 0.5) * 70
-      arr[i * 3 + 1] = rand() * 18
-      arr[i * 3 + 2] = (rand() - 0.5) * 70
-    }
-    return arr
-  }, [])
+  const streaks = useRef<THREE.LineSegments>(null)
+  const group = useRef<THREE.Group>(null)
+  const count = 900
+  const positions = useMemo(() => seedDrops(count), [count])
+  /** Two vertices per drop: rain is drawn as falling streaks, not dots. */
+  const streakPositions = useMemo(() => new Float32Array(count * 6), [count])
+  /** Live drop state, owned by the frame loop — both geometries read from it. */
+  const dropsRef = useRef<Float32Array | null>(null)
 
-  useFrame((_, dt) => {
-    const points = ref.current
-    if (!points) return
-    const speed = weather.kind === 'snow' ? 2.2 : 16
-    const attr = points.geometry.getAttribute('position') as THREE.BufferAttribute
+  const forward = useRef(new THREE.Vector3())
+
+  useFrame((state, dt) => {
+    const g = group.current
+    const rain = weather.kind === 'rain'
+    const target = rain ? streaks.current : ref.current
+    if (!target || !g) return
+    let drops = dropsRef.current
+    if (!drops) {
+      drops = seedDrops(count)
+      dropsRef.current = drops
+    }
+
+    // Where the camera's view ray meets the ground: the centre of what the
+    // player is actually looking at, which is where weather has to happen.
+    const camera = state.camera
+    camera.getWorldDirection(forward.current)
+    const dy = forward.current.y
+    let cx = camera.position.x
+    let cz = camera.position.z
+    let reach = 40
+    if (dy < -1e-3) {
+      const t = -camera.position.y / dy
+      cx = camera.position.x + forward.current.x * t
+      cz = camera.position.z + forward.current.z * t
+      reach = Math.abs(t)
+    }
+    g.position.set(cx, 0, cz)
+    // widen the volume as the view pulls back so the shower still fills frame
+    g.scale.setScalar(THREE.MathUtils.clamp(reach * 0.022, 1, 2.8))
+
+    const speed = rain ? 16 : 2.2
+    // streak length grows with the group scale, so zoomed-out rain still reads
+    const streak = 0.9
+    const attr = target.geometry.getAttribute('position') as THREE.BufferAttribute
     const arr = attr.array as Float32Array
     for (let i = 0; i < count; i++) {
-      let y = (arr[i * 3 + 1] ?? 0) - speed * dt
+      let y = (drops[i * 3 + 1] ?? 0) - speed * dt
       if (y < 0) y += 18
-      arr[i * 3 + 1] = y
+      drops[i * 3 + 1] = y
+      const x = drops[i * 3] ?? 0
+      const z = drops[i * 3 + 2] ?? 0
+      if (rain) {
+        arr[i * 6] = x
+        arr[i * 6 + 1] = y + streak
+        arr[i * 6 + 2] = z
+        arr[i * 6 + 3] = x
+        arr[i * 6 + 4] = y
+        arr[i * 6 + 5] = z
+      } else {
+        arr[i * 3] = x
+        arr[i * 3 + 1] = y
+        arr[i * 3 + 2] = z
+      }
     }
     attr.needsUpdate = true
   })
 
   if (weather.kind !== 'rain' && weather.kind !== 'snow') return null
-  const visible = Math.floor(count * weather.intensity)
+  // always show a real shower once it's raining at all; intensity scales it
+  const visible = Math.max(60, Math.floor(count * weather.intensity))
   return (
-    <points ref={ref}>
-      <bufferGeometry>
-        <bufferAttribute attach="attributes-position" args={[positions, 3]} count={visible} />
-      </bufferGeometry>
-      <pointsMaterial
-        color={weather.kind === 'snow' ? '#ffffff' : '#9fc4e8'}
-        size={weather.kind === 'snow' ? 0.14 : 0.07}
-        transparent
-        opacity={weather.kind === 'snow' ? 0.95 : 0.7}
-        sizeAttenuation
-      />
-    </points>
+    <group ref={group}>
+      {weather.kind === 'rain' ? (
+        // Streaks, not dots. A 0.07 m point is roughly two pixels at normal
+        // camera distance — present in the buffer, invisible on screen.
+        <lineSegments ref={streaks} frustumCulled={false}>
+          <bufferGeometry>
+            <bufferAttribute
+              attach="attributes-position"
+              args={[streakPositions, 3]}
+              count={visible * 2}
+            />
+          </bufferGeometry>
+          <lineBasicMaterial color="#cfe2f5" transparent opacity={0.55} />
+        </lineSegments>
+      ) : (
+        <points ref={ref} frustumCulled={false}>
+          <bufferGeometry>
+            <bufferAttribute attach="attributes-position" args={[positions, 3]} count={visible} />
+          </bufferGeometry>
+          <pointsMaterial color="#ffffff" size={0.16} transparent opacity={0.95} sizeAttenuation />
+        </points>
+      )}
+    </group>
   )
 }
 

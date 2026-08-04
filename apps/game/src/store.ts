@@ -75,6 +75,16 @@ export interface SimView {
   pose: SimPose
 }
 
+export interface GroundMenuState {
+  /** Snapped, already-verified-reachable world point. */
+  x: number
+  y: number
+  z: number
+  /** Screen anchor for the popup. */
+  screenX: number
+  screenY: number
+}
+
 export interface SocialMenuState {
   targetEntity: number
   title: string
@@ -177,7 +187,15 @@ interface GameUiState {
   pickInteraction: (interactionId: string) => void
   groceries: number
   cancelAction: (id: number) => void
-  clickGround: (x: number, z: number, y?: number) => void
+  /**
+   * A ground click no longer walks the sim outright — it opens a small menu,
+   * so moving is confirmed like every other action instead of being the one
+   * command that fires on a stray click.
+   */
+  clickGround: (x: number, z: number, y?: number, screenX?: number, screenY?: number) => void
+  groundMenu: GroundMenuState | null
+  closeGroundMenu: () => void
+  pickGroundOption: (optionId: string) => void
 
   toggleBuildMode: () => void
   setBuildTool: (tool: BuildTool) => void
@@ -294,6 +312,7 @@ export const useGameStore = create<GameUiState>()((set, get) => ({
   sellMenu: null,
 
   sims: [],
+  groundMenu: null,
   socialMenu: null,
   relPanelOpen: false,
   relationships: [],
@@ -327,6 +346,7 @@ export const useGameStore = create<GameUiState>()((set, get) => ({
       queue: [],
       moodlets: [],
       menu: null,
+      groundMenu: null,
       socialMenu: null,
       duty: null,
       jobLabel: null,
@@ -363,6 +383,7 @@ export const useGameStore = create<GameUiState>()((set, get) => ({
       gameOver: null,
       saveMenuOpen: false,
       menu: null,
+      groundMenu: null,
       socialMenu: null,
       sellMenu: null,
       buildSnapshot: runtime.build.snapshot(),
@@ -457,17 +478,35 @@ export const useGameStore = create<GameUiState>()((set, get) => ({
     if (runtime.player === null) return
     runtime.simWorld.cancelAction(runtime.player, id)
   },
-  clickGround: (x, z, y = 0) => {
+  clickGround: (x, z, y = 0, screenX = 0, screenY = 0) => {
     const runtime = rt()
-    if (get().menu) {
-      set({ menu: null })
+    // any open popup: this click is "dismiss", not "open another"
+    if (get().menu || get().groundMenu || get().socialMenu || get().sellMenu) {
+      set({ menu: null, groundMenu: null, socialMenu: null, sellMenu: null })
       return
     }
     if (get().buildMode || runtime.player === null) return
     // out-of-bounds clicks are refused outright rather than snapped halfway
     // across town — the cursor already told the player this spot was off-limits
     const snapped = reachablePoint(x, z, y)
-    if (snapped) runtime.simWorld.queueGoHere(runtime.player, snapped)
+    if (!snapped) return
+    set({
+      groundMenu: { x: snapped.x, y: snapped.y ?? y, z: snapped.z, screenX, screenY },
+    })
+  },
+  closeGroundMenu: () => set({ groundMenu: null }),
+  pickGroundOption: (optionId) => {
+    const target = get().groundMenu
+    const runtime = rt()
+    if (!target) return
+    if (optionId === 'go-here' && runtime.player !== null) {
+      runtime.simWorld.queueGoHere(runtime.player, { x: target.x, y: target.y, z: target.z })
+      audio.uiClick()
+    } else if (optionId === 'look-here') {
+      set({ cameraCommand: { seq: ++cameraSeq, kind: 'center', x: target.x, z: target.z } })
+      audio.uiClick()
+    }
+    set({ groundMenu: null })
   },
 
   toggleBuildMode: () => {
@@ -475,7 +514,13 @@ export const useGameStore = create<GameUiState>()((set, get) => ({
     const entering = !get().buildMode
     rt().loop.speed = entering ? 0 : 1
     if (!entering) rt().scheduleNavRebuild() // apply all build edits to routing
-    set({ buildMode: entering, wallDraft: null, menu: null, speed: entering ? 0 : 1 })
+    set({
+      buildMode: entering,
+      wallDraft: null,
+      menu: null,
+      groundMenu: null,
+      speed: entering ? 0 : 1,
+    })
   },
   setBuildTool: (tool) => set({ buildTool: tool, wallDraft: null }),
   changeFloor: (delta) =>
@@ -560,6 +605,7 @@ export const useGameStore = create<GameUiState>()((set, get) => ({
       buyGhost: null,
       sellMenu: null,
       menu: null,
+      groundMenu: null,
     })),
   selectBuyItem: (id) => set({ selectedBuyItem: id, buyGhost: null }),
   rotateBuy: () => set((s) => ({ buyRotation: (s.buyRotation + 1) % 4 })),

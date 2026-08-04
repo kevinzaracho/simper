@@ -24,7 +24,10 @@ test('click-to-move queues a go-here action that completes', async ({ page }) =>
   // pause first so the queued chip is stably visible, like lining up orders
   await page.getByTestId('speed-0').click()
   const vp = page.viewportSize()!
+  // moving is confirmed through the ground popup, like every other action
   await page.mouse.click(vp.width / 2, vp.height * 0.84)
+  await expect(page.getByTestId('interaction-go-here')).toBeVisible({ timeout: 10_000 })
+  await page.getByTestId('interaction-go-here').click()
   await expect(page.getByTestId('action-queue')).toBeVisible({ timeout: 10_000 })
   await expect(page.getByTestId('action-queue')).toContainText('Go here')
   // unpause fast: the sim walks there and the queue empties
@@ -88,6 +91,8 @@ test('rapid micromanagement triggers the Bossed Around pushback', async ({ page 
   const vp = page.viewportSize()!
   for (let i = 0; i < 8; i++) {
     await page.mouse.click(vp.width / 2 - 120 + i * 30, vp.height * 0.84)
+    const goHere = page.getByTestId('interaction-go-here')
+    if ((await goHere.count()) > 0) await goHere.click()
     await page.waitForTimeout(200)
   }
   await expect(page.getByTestId('moodlet-bossed-around')).toBeVisible({ timeout: 10_000 })

@@ -52,6 +52,7 @@ import type {
   Needs,
   ObjectDefinition,
   PathFinder,
+  PathPoint,
   RelationshipData,
   RoadRouter,
   SimBalance,
@@ -467,7 +468,7 @@ export class SimWorld {
     return true
   }
 
-  queueGoHere(sim: Entity, destination: Vec2, source: ActionSource = 'player'): boolean {
+  queueGoHere(sim: Entity, destination: PathPoint, source: ActionSource = 'player'): boolean {
     const queue = this.world.getComponent(sim, ActionQueue)
     if (!queue || queue.queue.length >= this.balance.maxQueuedActions) return false
     queue.queue.push({

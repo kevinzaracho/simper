@@ -11,6 +11,9 @@ import { useGameStore } from './store'
 
 const SYNC_INTERVAL = 0.15
 
+/** Sim-minutes between rolling autosaves (4 sim-hours ≈ 4 real minutes at x1). */
+const AUTOSAVE_EVERY = 240
+
 function moodletInfos(player: Entity): MoodletInfo[] {
   const moodlets = rt().simWorld.world.getComponent(player, Moodlets)
   return (moodlets?.active ?? []).map((m) => ({
@@ -28,7 +31,8 @@ export function SimDriver() {
   const fpsEma = useRef(60)
   const sinceSync = useRef(0)
   const lastBuildVersion = useRef(-1)
-  const lastAutosaveDay = useRef(0)
+  /** -1 = never saved this session, so the first sync always lays one down. */
+  const lastAutosaveMinutes = useRef(-1)
 
   useFrame((state, delta) => {
     cameraHolder.camera = state.camera
@@ -120,9 +124,15 @@ export function SimDriver() {
     audio.setAmbience(simWorld.weather.kind, simWorld.weather.intensity)
     if (simWorld.getPose(player) === 'walking') audio.footstep()
 
-    // nightly autosave at the quiet 03:00 hour, once per sim-day
-    if (simWorld.clock.hourOfDay >= 3 && simWorld.clock.day > lastAutosaveDay.current) {
-      lastAutosaveDay.current = simWorld.clock.day
+    // Rolling autosave. It used to fire once per sim-day at 03:00, which meant
+    // a new game's only autosave was taken at second zero and then went stale
+    // for the next ~19 sim-hours — technically present, useless to come back to.
+    const minutes = simWorld.clock.totalMinutes
+    if (
+      lastAutosaveMinutes.current < 0 ||
+      minutes - lastAutosaveMinutes.current >= AUTOSAVE_EVERY
+    ) {
+      lastAutosaveMinutes.current = minutes
       void writeSlot(runtime.captureSlot('autosave', 'Autosave')).then(() =>
         useGameStore.getState().refreshSlots(),
       )

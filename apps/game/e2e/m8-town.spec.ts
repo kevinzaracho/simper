@@ -26,8 +26,10 @@ async function clickForMenu(page: Page, x: number, y: number, z: number, expectT
         break // wrong menu — close and retry
       }
     }
-    // close any stray menu via its backdrop (empty upper canvas, no HUD there)
-    await page.mouse.click(500, 120)
+    // Close any stray menu through its own backdrop. Clicking bare canvas is
+    // no longer safe: ground clicks open the go-here popup themselves.
+    const backdrop = page.getByTestId('menu-backdrop')
+    if ((await backdrop.count()) > 0) await backdrop.click({ position: { x: 4, y: 4 } })
     await page.waitForTimeout(300)
   }
   throw new Error(`menu for ${expectText} never opened`)
