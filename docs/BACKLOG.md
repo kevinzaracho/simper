@@ -14,25 +14,25 @@ walk speed, mood halo, visible rain, confirmed movement, rolling autosave,
 household ownership + guest invitations, the smooth day/night and weather
 cycle, personal space, wall z-fighting, the shifted front door, interior
 lighting, English/Spanish i18n, simultaneous actions (sit + watch TV), and
-activity sound effects.
+activity sound effects, and three new careers (medicine, fire service,
+education) staffing the hospital, fire station and school.
 
 Open, in the agreed order:
 
 -1. **Missing sound effects.** The shower is silent, and so is most of the
-   catalogue. `@simper/audio` synthesizes everything — no asset files — so each
-   one is a new synth voice keyed off `actionStarted`.
-0. **Real simulated cars.** Delete `TrafficCars` in `TownView.tsx`: it is two
-   boxes interpolating a hard-coded rectangle off the render clock, with no sim
-   inside, no ECS entity, no road graph and no save presence. Replace with sims
-   who actually drive, park at the kerb or in a marked car park (a real
-   parking-space object), and obey the road graph. Widen roads if needed.
+catalogue. `@simper/audio` synthesizes everything — no asset files — so each
+one is a new synth voice keyed off `actionStarted`. 0. **Real simulated cars.** Delete `TrafficCars` in `TownView.tsx`: it is two
+boxes interpolating a hard-coded rectangle off the render clock, with no sim
+inside, no ECS entity, no road graph and no save presence. Replace with sims
+who actually drive, park at the kerb or in a marked car park (a real
+parking-space object), and obey the road graph. Widen roads if needed.
+
 1. **NPC daily lives and town institutions.** School, hospital, fire station;
    NPCs with homes, jobs and routines. NPC homes are currently empty shells —
    this is the root cause behind several complaints, including why the whole
    town used to invade the player's house.
 2. **Emergencies.** Accidents and fires; NPC responders (paramedics, fire
    crews) who actually attend. Police chases exist on foot only.
-3. **More playable careers** (see P2 below — the framework is pure content).
 4. **Interiors for every building**, navigable and interactive, with the wall
    cutaway toggle applying town-wide rather than to the player's lot only.
    Going to work or shopping should mean entering and doing something, not

@@ -45,4 +45,48 @@ export const CAREERS: CareerDef[] = [
       { title: 'Chief', dailyPay: 500 },
     ],
   },
+  // The town already had a hospital, a fire station and a school standing
+  // empty — buildings nobody worked in. These put sims inside them.
+  {
+    id: 'medicine',
+    name: 'Medicine',
+    // hospitals run early and long; the pay ladder is the steepest in town
+    startHour: 7,
+    endHour: 16,
+    workDays: [0, 1, 2, 3, 5],
+    levels: [
+      { title: 'Orderly', dailyPay: 200 },
+      { title: 'Nurse', dailyPay: 300 },
+      { title: 'Resident', dailyPay: 420 },
+      { title: 'Surgeon', dailyPay: 620 },
+    ],
+  },
+  {
+    id: 'fire-service',
+    name: 'Fire Service',
+    // long shifts, fewer of them — three on, four off
+    startHour: 8,
+    endHour: 20,
+    workDays: [1, 3, 5],
+    levels: [
+      { title: 'Probationer', dailyPay: 240 },
+      { title: 'Firefighter', dailyPay: 340 },
+      { title: 'Lieutenant', dailyPay: 450 },
+      { title: 'Fire Chief', dailyPay: 580 },
+    ],
+  },
+  {
+    id: 'education',
+    name: 'Education',
+    // school hours: the shortest day and the lightest pay, but every weekday
+    startHour: 8,
+    endHour: 15,
+    workDays: [0, 1, 2, 3, 4],
+    levels: [
+      { title: 'Teaching Assistant', dailyPay: 150 },
+      { title: 'Teacher', dailyPay: 250 },
+      { title: 'Head of Year', dailyPay: 340 },
+      { title: 'Headteacher', dailyPay: 470 },
+    ],
+  },
 ]

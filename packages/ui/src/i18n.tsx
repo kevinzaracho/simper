@@ -264,6 +264,21 @@ const ES: Record<string, string> = {
   'Patrol Officer': 'Oficial de patrulla',
   'Sous Chef': 'Sous chef',
   'Vice President': 'Vicepresidente',
+  Medicine: 'Medicina',
+  'Fire Service': 'Bomberos',
+  Education: 'Educación',
+  Orderly: 'Camillero',
+  Nurse: 'Enfermero',
+  Resident: 'Residente',
+  Surgeon: 'Cirujano',
+  Probationer: 'Aspirante',
+  Firefighter: 'Bombero',
+  Lieutenant: 'Teniente',
+  'Fire Chief': 'Jefe de bomberos',
+  'Teaching Assistant': 'Auxiliar docente',
+  Teacher: 'Maestro',
+  'Head of Year': 'Jefe de ciclo',
+  Headteacher: 'Director',
 }
 
 const DICTIONARIES: Record<Locale, Record<string, string>> = { en: {}, es: ES }
