@@ -57,7 +57,26 @@ consecutive runs green afterwards. **If this test starts flaking again, it is
 the same margin — measure the elapsed sim-minutes from `cook-meal` starting to
 hunger recovering, do not just widen the assertion.**
 
-### Open: two cars park 2.28 m apart
+### Closed: two cars parked 2.28 m apart
+
+Green since E6 — the whole testkit passes, parking included. It was never one
+bug. Three separate ones stacked, all fixed and all worth keeping:
+
+1. `npcParkingSpots` handed neighbouring houses on a narrow frontage spots two
+   metres apart. It slides along the kerb now, and `townPlan.test.ts` holds
+   every pair over 3.5 m.
+2. `freeParkingNear` searched four rings (14 m) — plenty for a town with two
+   cars, filled instantly by eighteen households driving to the same handful of
+   buildings. Ten rings now.
+3. Its "car park is full" fallback returned the requested spot **unchecked**.
+   It returns the roomiest candidate it found.
+
+And the test itself was measuring cars mid-journey: a car halfway through a
+trip passes within a couple of metres of every parked car on the street, which
+is driving, not parking. It filters on `CarTrip` now. Kept here as the record
+of what the failure actually was.
+
+### The old note, for reference
 
 `traffic.test.ts > never parks two cars in the same space`, seed 15,
 `home-1` and `home-7`. The distance is byte-identical across every attempt,
