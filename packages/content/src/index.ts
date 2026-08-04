@@ -27,7 +27,8 @@ export {
   lotById,
 } from './townPlan'
 export type { LotKind, LotTier, PlannedLot, PlannedStreet } from './townPlan'
-export { TOWN, VENUE_DEFS, townNavObstacles } from './town'
+export { TOWN, townNavObstacles } from './town'
+export { VENUE_DEFS } from './venues'
 export type {
   RoadSegment,
   TownDefinition,

@@ -1,5 +1,6 @@
 import '@react-three/fiber'
 import { PALETTE } from './palette'
+import { VENUE_SIGNS } from './VenueSigns'
 
 export interface ObjectMeshProps {
   /** Mesh key (def.meshId — variants share the base mesh). */
@@ -727,6 +728,11 @@ function Rug({ accent }: { accent: string }) {
 
 /** Renders the right procedural mesh for a catalog mesh id. */
 export function ObjectMesh({ defId, tint, inUse = false }: ObjectMeshProps) {
+  // Venue anchors are keyed `sign-<trade>` so each place is identified by its
+  // own sign rather than by a blank board they all shared.
+  const sign = VENUE_SIGNS[defId]
+  if (sign) return sign()
+
   switch (defId) {
     case 'bed-basic':
       return <Bed inUse={inUse} />
@@ -783,9 +789,6 @@ export function ObjectMesh({ defId, tint, inUse = false }: ObjectMeshProps) {
     case 'car-hatchback':
       return <Car accent={tint ?? PALETTE.softBlue} />
     case 'venue-supermarket':
-    case 'venue-restaurant':
-    case 'venue-gas':
-    case 'venue-church':
     case 'venue-park':
       return <VenueAnchor />
     case 'dresser':
