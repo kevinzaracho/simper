@@ -37,8 +37,33 @@ with no identity, no daily life, and animation that is only raised arms.
       `Student`, since every system that wants one wants the other.
       **Costs frames: 52 sims took the town view from ~55 fps to 33.** E11 owns
       the fix (the obvious one is not ticking sims nobody can see).
-- [ ] **E5 · Routines** — shifts, school hours, siesta, sleeping in one's own
-      bed.
+- [~] **E5 · Routines** — the school day works and is tested (children walk to
+      class between 08:00 and 13:00, adults do not). On the branch, **not on
+      main**: one test is red, see below. Siesta and sleeping in one's own bed
+      are still to do.
+
+### Open: two cars park 2.28 m apart
+
+`traffic.test.ts > never parks two cars in the same space`, seed 15,
+`home-1` and `home-7`. The distance is byte-identical across every attempt,
+which says the collision is deterministic and not a race.
+
+Three things were fixed on the way past and none of them was the cause — keep
+them, they are all real:
+
+1. `npcParkingSpots` handed neighbouring houses on a narrow frontage spots two
+   metres apart. It now slides along the kerb, and `townPlan.test.ts` holds
+   every pair over 3.5 m.
+2. `freeParkingNear` searched four rings (14 m). Eighteen households driving to
+   a handful of buildings filled them; it searches ten now.
+3. Its "car park is full" fallback returned the requested spot **unchecked**.
+   It now returns the roomiest candidate it found.
+
+So the two cars are put there by something else. Next place to look: whatever
+moves a car when a trip *starts* (the owner walking to it, or it being brought
+to the owner) — that path does not appear to go through `freeParkingNear` at
+all. Reproduce with
+`npx vitest run src/traffic.test.ts -t "never parks"`.
 - [ ] **E6 · Action chains** — cook → plate → carry → sit → eat, progressively.
 - [ ] **E7 · Volunteer firefighters** as a second role over a day job.
 - [ ] **E8 · Animation** — articulated limbs, sixteen clips, held props.

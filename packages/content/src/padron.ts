@@ -77,14 +77,16 @@ const POSTS: Array<{ careerId?: string; occupation: string; count: number }> = [
   { careerId: 'law-enforcement', occupation: 'Constable', count: 2 },
   { careerId: 'culinary', occupation: 'Cook', count: 2 },
   { careerId: 'business', occupation: 'Village Clerk', count: 2 },
-  { careerId: 'fire-service', occupation: 'Fire Chief', count: 1 },
+  // A brigade of one is a person with a hose. Two is the smallest crew that
+  // can work a scene in parallel, which is what a village actually musters.
+  { careerId: 'fire-service', occupation: 'Firefighter', count: 2 },
+  { careerId: 'medicine', occupation: 'Nurse', count: 1 },
   { occupation: 'Shopkeeper', count: 2 },
   { occupation: 'Dairyman', count: 3 },
   { occupation: 'Sawyer', count: 3 },
   { occupation: 'Brickmaker', count: 3 },
-  { occupation: 'Farmhand', count: 6 },
+  { occupation: 'Farmhand', count: 5 },
   { occupation: 'Mechanic', count: 1 },
-  { occupation: 'Grocer', count: 1 },
 ]
 
 /** One entry per post to be filled, expanded from the counts above. */

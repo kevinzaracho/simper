@@ -47,6 +47,23 @@ const streetRects = STREETS.map((s) =>
     : { tag: s.name, x1: s.from, x2: s.to, z1: s.z! - s.w / 2, z2: s.z! + s.w / 2 },
 )
 
+describe('parking', () => {
+  it('never hands two houses the same space', async () => {
+    const { TOWN, npcParkingSpots } = await import('./town')
+    const spots = npcParkingSpots(TOWN)
+    for (let i = 0; i < spots.length; i++) {
+      for (let j = i + 1; j < spots.length; j++) {
+        const a = spots[i]!
+        const b = spots[j]!
+        expect(
+          Math.hypot(a.x - b.x, a.z - b.z),
+          `${TOWN.npcHomes[i]!.id} and ${TOWN.npcHomes[j]!.id} park inside each other`,
+        ).toBeGreaterThan(3.5)
+      }
+    }
+  })
+})
+
 describe('the town plan', () => {
   it('places a village worth of lots', () => {
     expect(LOTS.length).toBeGreaterThan(30)

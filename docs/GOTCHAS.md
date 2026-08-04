@@ -1,5 +1,22 @@
 # GOTCHAS
 
+## Turbo's cache will tell you the suite is green when it is not
+
+`pnpm check` reported 20/20 immediately after the roster grew from ten
+residents to fifty-one. The testkit tests had not run — they were served from
+cache — and thirteen of them were broken. This has now happened twice on this
+project. **When a change could plausibly break a package, run that package's
+tests directly** (`cd packages/testkit && npx vitest run`) before believing the
+summary.
+
+## A test that names a resident is a test with a shelf life
+
+The roll is dealt from the plan, so which house a job lands in changes whenever
+the map does. `NPCS.findIndex(n => n.firstName === 'Yaya')` broke the moment
+the village got its own padrón. Select by the property the test actually cares
+about — a career, a role, the longest commute — and derive names from
+`simWorld.simName()`.
+
 ## Nothing about a building is written by hand any more
 
 Positions, rotations, doors, parking and now furniture are derived from

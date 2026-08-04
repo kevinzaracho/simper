@@ -79,14 +79,25 @@ export async function createStarterScenario(
     simWorld.placeObject(placement.defId, { x: placement.x, z: placement.z }, placement.rotation)
   }
   const player = simWorld.spawnSim({ firstName, lastName, isPlayer: true }, STARTER_LOT.spawn)
+  // Neighbours stand on the lot, not at their village addresses.
+  //
+  // This scenario is the player's lot and nothing else: its navmesh reaches
+  // about thirty metres. Once the roll moved to real houses, spawning at
+  // `homeSpot` put fifty-one sims outside the mesh, where they could not take
+  // a step — a sim-week produced no conversations at all, and the cause was
+  // not the social system. The town scenario is where addresses mean anything.
+  const edge = STARTER_LOT.halfExtent - 4
   const npcs = withNpcs
-    ? NPCS.map((spec) =>
-        simWorld.spawnNpc(
+    ? NPCS.map((spec, i) => {
+        const angle = (i / NPCS.length) * Math.PI * 2
+        const spot = { x: Math.cos(angle) * edge * 0.7, z: Math.sin(angle) * edge * 0.7 }
+        return simWorld.spawnNpc(
           { firstName: spec.firstName, lastName: spec.lastName },
-          { ...spec.homeSpot },
-          { homeSpot: spec.homeSpot, sleepHour: spec.sleepHour, wakeHour: spec.wakeHour },
-        ),
-      )
+          { ...spot },
+          { homeSpot: spot, sleepHour: spec.sleepHour, wakeHour: spec.wakeHour },
+          { age: spec.age, role: spec.role, household: spec.household },
+        )
+      })
     : []
   return { simWorld, player, npcs, nav, build }
 }

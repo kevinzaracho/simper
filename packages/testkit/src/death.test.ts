@@ -13,28 +13,30 @@ describe('M10 acceptance: death, funerals and gravestones', () => {
     simWorld.bus.on('simDied', ({ name }) => events.push(`died:${name}`))
     simWorld.bus.on('funeralHeld', ({ name }) => events.push(`funeral:${name}`))
 
+    const ritaName = simWorld.simName(rita)
     simWorld.killSim(rita, 'starvation')
-    expect(events).toContain('died:Rita Charla')
+    expect(events).toContain(`died:${ritaName}`)
     expect(simWorld.world.isAlive(rita)).toBe(false)
     // the friend mourns and remembers
     const moodlets = simWorld.world.getComponent(player, Moodlets)!.active.map((m) => m.defId)
     expect(moodlets).toContain('mourning')
-    expect(simWorld.getMemories(player).some((m) => m.text === 'Lost Rita Charla')).toBe(true)
+    expect(simWorld.getMemories(player).some((m) => m.text === `Lost ${ritaName}`)).toBe(true)
 
     // run through the next day's service (10:00 → burial by 11:30)
     runSimMinutes(simWorld, 30 * 60)
-    expect(events).toContain('funeral:Rita Charla')
+    expect(events).toContain(`funeral:${ritaName}`)
     const grave = simWorld
       .listObjects()
-      .find(({ def, data }) => def.id === 'gravestone' && data.inscription?.includes('Rita'))
+      .find(({ def, data }) => def.id === 'gravestone' && data.inscription?.includes(ritaName))
     expect(grave, 'no gravestone raised').toBeDefined()
-    expect(grave!.data.inscription).toBe('R.I.P. Rita Charla')
+    expect(grave!.data.inscription).toBe(`R.I.P. ${ritaName}`)
     nav.dispose()
   })
 
   it('save/load mid-funeral-flow is safe: the burial completes after loading', async () => {
     const first = await createStarterScenario({ seed: 67 })
     const gus = first.npcs[1]!
+    const gusName = first.simWorld.simName(gus)
     first.simWorld.getRelationship(first.player, gus).friendship = 30
     first.simWorld.killSim(gus, 'freezing')
     // save while the funeral is merely scheduled
@@ -53,7 +55,7 @@ describe('M10 acceptance: death, funerals and gravestones', () => {
     runSimMinutes(second.simWorld, 30 * 60)
     const grave = second.simWorld
       .listObjects()
-      .find(({ def, data }) => def.id === 'gravestone' && data.inscription?.includes('Gus'))
+      .find(({ def, data }) => def.id === 'gravestone' && data.inscription?.includes(gusName))
     expect(grave, 'no gravestone after load').toBeDefined()
     second.nav.dispose()
   })

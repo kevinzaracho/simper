@@ -184,14 +184,35 @@ export const VENUE_DEFS: ObjectDefinition[] = [
  * the house rather than authored, so moving a house moves its car with it.
  */
 export function npcParkingSpots(town: TownDefinition): Vec2[] {
+  /** Two cars closer than this are parked inside each other. */
+  const SPACE = 4
+  const taken: Vec2[] = []
   return town.npcHomes.map((home) => {
     const dx = home.door.x - home.x
     const dz = home.door.z - home.z
     const length = Math.hypot(dx, dz) || 1
-    return {
-      x: home.door.x + (dx / length) * 3,
-      z: home.door.z + (dz / length) * 3,
+    // out from the door towards the street, then along the kerb until clear
+    const out = { x: dx / length, z: dz / length }
+    const along = { x: -out.z, z: out.x }
+    for (let step = 0; step <= 8; step++) {
+      for (const side of step === 0 ? [1] : [1, -1]) {
+        const slide = side * step * (SPACE / 2)
+        const spot = {
+          x: home.door.x + out.x * 3 + along.x * slide,
+          z: home.door.z + out.z * 3 + along.z * slide,
+        }
+        if (taken.every((o) => Math.hypot(o.x - spot.x, o.z - spot.z) >= SPACE)) {
+          taken.push(spot)
+          return spot
+        }
+      }
     }
+    // Neighbouring houses on a narrow frontage used to be handed spots two
+    // metres apart, and the pair simply overlapped. Sliding along the kerb
+    // fixes every real case; this is the shrug if a frontage is truly full.
+    const spot = { x: home.door.x + out.x * 3, z: home.door.z + out.z * 3 }
+    taken.push(spot)
+    return spot
   })
 }
 

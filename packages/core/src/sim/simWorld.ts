@@ -136,6 +136,22 @@ export interface SimWorldOptions {
   /** Where working sims catch their ride (lot edge). */
   carpoolSpot?: Vec2
   /**
+   * Where the village's children spend their morning.
+   *
+   * A child has no career, so nothing sent them anywhere: they stood in the
+   * house from dawn to dusk and the school stood empty. Given this, anyone
+   * whose `Resident.role` is `student` walks to the door and attends.
+   */
+  school?: {
+    /** Object def id of the school's door anchor. */
+    venueId: string
+    /** The interaction to perform once there. */
+    interactionId: string
+    door: Vec2
+    startHour: number
+    endHour: number
+  }
+  /**
    * Where each workplace is, by the id careers reference.
    *
    * Passed in rather than derived: core has no idea a town exists, and the
@@ -186,6 +202,9 @@ export class SimWorld {
   private readonly relationships = new Map<string, RelationshipData>()
   private readonly carpoolSpot: Vec2
   private readonly workplaces: Record<string, Vec2>
+  private readonly school: SimWorldOptions['school']
+  /** Looked up once — the school's door anchor never moves. */
+  private schoolAnchor: Entity | null = null
   private readonly minutesPerTick: number
 
   /** Household billing: one bill at a time, consequences when it goes stale. */
@@ -237,6 +256,7 @@ export class SimWorld {
     for (const def of options.careers ?? []) this.careerDefs.set(def.id, def)
     this.carpoolSpot = options.carpoolSpot ?? { x: 0.5, z: 12 }
     this.workplaces = options.workplaces ?? {}
+    this.school = options.school
     this.roadRouter = options.roadRouter ?? null
     this.dutyScripts = options.dutyScripts ?? {}
     this.crimeSpots = options.crimeSpots ?? []
@@ -975,6 +995,31 @@ export class SimWorld {
         if (!night && rested) npc.dormant = false
         continue
       }
+      // School, before errands: a child with nothing scheduled stayed in the
+      // house all day, which is exactly what an empty school looks like from
+      // the outside. Class beats a snack; night and a shift still beat class.
+      const resident = this.world.getComponent(e, Resident)
+      if (
+        !night &&
+        resident?.role === 'student' &&
+        this.school &&
+        hour >= this.school.startHour &&
+        hour < this.school.endHour
+      ) {
+        if (!queue.current && queue.queue.length === 0) {
+          // The door anchor takes one child at a time. The rest walk to the
+          // school and stay there rather than standing at home all morning,
+          // which is what happened when a refused interaction queued nothing.
+          const desk = this.schoolEntity()
+          const attending =
+            desk !== null && this.queueInteraction(e, desk, this.school.interactionId, 'autonomy')
+          if (!attending) {
+            const distance = Math.hypot(this.school.door.x - pos.x, this.school.door.z - pos.z)
+            if (distance > 6) this.queueGoHere(e, this.school.door, 'autonomy')
+          }
+        }
+        continue
+      }
       // daytime errand home: hungry, bursting or filthy, and not at work
       if (!night && NEED_IDS.some((need) => needs[need] < SimWorld.NPC_ERRAND_NEED)) {
         const distHome = Math.hypot(npc.homeSpot.x - pos.x, npc.homeSpot.z - pos.z)
@@ -1000,6 +1045,21 @@ export class SimWorld {
         }
       }
     }
+  }
+
+  /** The school's door anchor, once it has been placed. */
+  private schoolEntity(): Entity | null {
+    if (!this.school) return null
+    if (this.schoolAnchor !== null && this.world.getComponent(this.schoolAnchor, WorldObject)) {
+      return this.schoolAnchor
+    }
+    for (const [entity, object] of this.world.query(WorldObject)) {
+      if (object.defId === this.school.venueId) {
+        this.schoolAnchor = entity
+        return entity
+      }
+    }
+    return null
   }
 
   getNeeds(sim: Entity): Needs | undefined {
@@ -2086,7 +2146,12 @@ export class SimWorld {
       )
 
     if (clear(at)) return { x: at.x, z: at.z }
-    for (let ring = 1; ring <= 4; ring++) {
+    let roomiest = { spot: { x: at.x, z: at.z }, gap: 0 }
+    // Ten rings, not four. Four reached fourteen metres, which was plenty when
+    // the town had two cars; a village where eighteen households all drive to
+    // the same handful of buildings filled every ring and fell through to the
+    // fallback below — that is, parked one car inside another.
+    for (let ring = 1; ring <= 10; ring++) {
       const reach = SimWorld.PARKING_SPACE * ring
       for (const [dx, dz] of [
         [1, 0],
@@ -2100,10 +2165,14 @@ export class SimWorld {
       ]) {
         const spot = { x: at.x + dx! * reach, z: at.z + dz! * reach }
         if (clear(spot)) return spot
+        const gap = Math.min(...taken.map((o) => Math.hypot(o.x - spot.x, o.z - spot.z)))
+        if (gap > roomiest.gap) roomiest = { spot, gap }
       }
     }
-    // a full car park is not worth stalling the simulation over
-    return { x: at.x, z: at.z }
+    // Nowhere is properly clear. Take the roomiest spot found rather than the
+    // one asked for: the old shrug returned `at` unchecked, which is how two
+    // cars came to be parked two metres apart on a street with room for both.
+    return roomiest.spot
   }
 
   private tickCars(): void {

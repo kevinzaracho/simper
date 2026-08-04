@@ -71,6 +71,14 @@ export async function createTownScenario(
     careers: CAREERS,
     carpoolSpot: { x: 0.5, z: 12 },
     workplaces: Object.fromEntries(TOWN.venues.map((v) => [v.id, { ...v.door }])),
+    // the same school day the app runs, so a scenario can assert on it
+    school: {
+      venueId: 'venue-school',
+      interactionId: 'attend-class',
+      door: { ...(TOWN.venues.find((v) => v.id === 'venue-school')?.door ?? { x: 0, z: 0 }) },
+      startHour: 8,
+      endHour: 13,
+    },
     roadRouter: new RoadGraph(TOWN.roadNodes, TOWN.roadEdges),
     dutyScripts: { 'law-enforcement': policeDutyScript(TOWN) },
     crimeSpots: crimeSpots(TOWN),
@@ -127,6 +135,11 @@ export async function createTownScenario(
       },
       { ...home },
       { homeSpot: home, sleepHour: spec.sleepHour, wakeHour: spec.wakeHour },
+      {
+        age: spec.age,
+        role: spec.role,
+        household: TOWN.npcHomes[spec.homeIndex]?.id ?? `home-${spec.homeIndex}`,
+      },
     )
     if (withCareers && spec.careerId) simWorld.assignCareer(sim, spec.careerId)
     return sim

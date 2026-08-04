@@ -123,6 +123,14 @@ async function buildRuntime(): Promise<AppRuntime> {
     carpoolSpot: { x: 0.5, z: 12 },
     // each career reports to its own building instead of one shared kerb
     workplaces: Object.fromEntries(TOWN.venues.map((v) => [v.id, { ...v.door }])),
+    // the children's day, so the school is a place with a class in it
+    school: {
+      venueId: 'venue-school',
+      interactionId: 'attend-class',
+      door: { ...(TOWN.venues.find((v) => v.id === 'venue-school')?.door ?? { x: 0, z: 0 }) },
+      startHour: 8,
+      endHour: 13,
+    },
     roadRouter: new RoadGraph(TOWN.roadNodes, TOWN.roadEdges),
     dutyScripts: { 'law-enforcement': policeDutyScript(TOWN) },
     crimeSpots: crimeSpots(TOWN),

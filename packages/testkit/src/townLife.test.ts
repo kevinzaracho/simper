@@ -51,7 +51,7 @@ describe('daily life in Simperton', () => {
         .filter((id): id is string => id !== undefined),
     )
     // the three buildings that used to be scenery
-    expect(staffed).toContain('venue-hospital')
+    expect(staffed).toContain('venue-clinic')
     expect(staffed).toContain('venue-school')
     expect(staffed).toContain('venue-fire')
     expect(staffed).toContain('venue-police')
@@ -79,7 +79,7 @@ describe('daily life in Simperton', () => {
     const town = await createTownScenario({ seed: 8 })
     const { simWorld } = town
     // Yaya has no job, so nothing else can explain where she goes
-    const yaya = town.npcs[NPCS.findIndex((n) => n.firstName === 'Yaya')]!
+    const yaya = town.npcs[NPCS.findIndex((n) => n.role === 'retired')]!
     expect(simWorld.getCareer(yaya), `${nameOf(9)} should be unemployed`).toBeNull()
 
     // park her on the player's doorstep and starve her

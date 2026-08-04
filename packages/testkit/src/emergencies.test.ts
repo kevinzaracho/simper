@@ -78,7 +78,7 @@ describe('emergencies', () => {
     const town = await createTownScenario({ seed: 23 })
     const { simWorld } = town
     // Yaya has no job, so she is out on the street to be hurt
-    const victim = town.npcs[NPCS.findIndex((n) => n.firstName === 'Yaya')]!
+    const victim = town.npcs[NPCS.findIndex((n) => n.role === 'retired')]!
     const before = { ...simWorld.world.getComponent(victim, Position)! }
 
     simWorld.startEmergency('injury', undefined, victim)
@@ -113,7 +113,9 @@ describe('emergencies', () => {
     town.dispose()
   })
 
-  it('rolls incidents on its own over a few days', async () => {
+  // Several sim-days with fifty-two residents on a village-sized navmesh: the
+  // work is real, and the default window was written for a town of ten.
+  it('rolls incidents on its own over a few days', { timeout: 420_000 }, async () => {
     const town = await createTownScenario({ seed: 25 })
     const { simWorld } = town
     const started: string[] = []
