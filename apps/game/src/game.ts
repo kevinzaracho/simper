@@ -139,11 +139,6 @@ async function buildRuntime(): Promise<AppRuntime> {
       venueEntities.set(venue.id, simWorld.placeObject(venue.id, { ...venue.door }, 0, null))
     }
   }
-  // furnish the town's buildings: walking into an empty shell is barely
-  // better than standing outside it. Public property — anyone may use them.
-  for (const item of venueFurniture(TOWN)) {
-    simWorld.placeObject(item.defId, { x: item.x, z: item.z }, item.rotation, null)
-  }
   // one car per household, parked outside its own front door. Ten neighbours
   // sharing a single hatchback is what the old world-wide `findCar` meant.
   const parking = npcParkingSpots(TOWN)
@@ -174,6 +169,14 @@ async function buildRuntime(): Promise<AppRuntime> {
     ),
     build: build.snapshot(),
   })
+  // Furnish the town's buildings *after* the home mesh is built. The home mesh
+  // takes live obstacles within ±30 m of the origin, which reaches far enough
+  // to swallow the diner's stove — furniture from a building 30 m away has no
+  // business blocking the player's lawn. The town mesh below does want it:
+  // that is what makes an interior furnished as well as walkable.
+  for (const item of venueFurniture(TOWN)) {
+    simWorld.placeObject(item.defId, { x: item.x, z: item.z }, item.rotation, null)
+  }
   const townMesh = await LotNavMesh.create(
     {
       halfExtent: TOWN.halfExtent,
@@ -540,9 +543,14 @@ function installDebugApi(runtime: AppRuntime): void {
     moveSim: (firstName, x, z) => {
       const sim = simWorld.listSims().find((s) => s.identity.firstName === firstName)
       const pos = sim && simWorld.world.getComponent(sim.entity, Position)
-      if (!pos) return false
+      if (!sim || !pos) return false
       pos.x = x
       pos.z = z
+      // Put them on the map, not just at these coordinates. Residents keep
+      // their own hours now, so a sim who is asleep behind their own front
+      // door or inside their workplace is not rendered — teleporting one and
+      // leaving them invisible makes this a debug tool that lies.
+      simWorld.wake(sim.entity)
       return true
     },
     getFriendship: (firstName) => {

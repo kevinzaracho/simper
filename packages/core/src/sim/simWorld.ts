@@ -2196,6 +2196,21 @@ export class SimWorld {
   private lastInjuryMinutes = -Infinity
 
   /** Every incident currently running, for the HUD and for tests. */
+  /**
+   * Bring a sim out of wherever they are tucked away.
+   *
+   * A dormant resident is behind their own front door and one at work is
+   * inside their workplace; neither is drawn, and neither can be clicked.
+   * Anything that places a sim somewhere deliberately has to put them back on
+   * stage as well, or it is a tool that lies about what it did.
+   */
+  wake(sim: Entity): void {
+    const npc = this.world.getComponent(sim, Npc)
+    if (npc) npc.dormant = false
+    const career = this.world.getComponent(sim, Career)
+    if (career) career.atWork = false
+  }
+
   listEmergencies(): Array<{ entity: Entity; data: EmergencyData }> {
     const out: Array<{ entity: Entity; data: EmergencyData }> = []
     for (const [entity, data] of this.world.query(Emergency)) out.push({ entity, data })

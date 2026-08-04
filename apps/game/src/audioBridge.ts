@@ -43,12 +43,22 @@ export function connectAudio(
     return Math.hypot(there.x - here.x, there.z - here.z) <= EARSHOT
   }
 
+  /**
+   * Sim-to-sim actions borrow ids from the object catalogue — the wall
+   * phone's interaction is also called `chat` — so a face-to-face
+   * conversation would open with a phone ringing out. Cues are for things
+   * you do to objects.
+   */
+  const isSocial = (action: { targetSim?: number }) => action.targetSim !== undefined
+
   const offPerforming = simWorld.bus.on('actionPerforming', ({ sim, action }) => {
+    if (isSocial(action)) return
     const cue = cuesFor(action.interactionId)?.start
     if (cue && audible(sim)) audio.play(cue)
   })
 
   const offCompleted = simWorld.bus.on('actionCompleted', ({ sim, action }) => {
+    if (isSocial(action)) return
     const cue = cuesFor(action.interactionId)?.end
     if (cue && audible(sim)) audio.play(cue)
   })

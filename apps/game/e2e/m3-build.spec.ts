@@ -28,6 +28,20 @@ async function clickWorld(page: Page, x: number, y: number, z: number) {
   await page.mouse.click(p!.x, p!.y)
 }
 
+/**
+ * Order the sim to a spot on the ground.
+ *
+ * A ground click opens a small menu rather than walking outright — moving is
+ * confirmed like every other action instead of being the one command that
+ * fires on a stray click — so the order is not given until "Go here" is
+ * picked.
+ */
+async function walkWorld(page: Page, x: number, y: number, z: number) {
+  await clickWorld(page, x, y, z)
+  const goHere = page.getByTestId('interaction-go-here')
+  if ((await goHere.count()) > 0) await goHere.click()
+}
+
 const buildCounts = (page: Page) => page.evaluate(() => window.__simper!.getBuildCounts())
 
 /** Dolly the camera out so the whole build area projects inside the viewport. */
@@ -96,7 +110,7 @@ test('AC: build a 2-floor annex with stairs; the sim walks both floors', async (
   await page.waitForTimeout(300)
   const simY = async () => (await page.evaluate(() => window.__simper!.getPosition()))?.y ?? 0
   for (let attempt = 0; attempt < 3; attempt++) {
-    await clickWorld(page, 8.5, 3.06, -2.5)
+    await walkWorld(page, 8.5, 3.06, -2.5)
     try {
       await expect.poll(simY, { timeout: 15_000 }).toBeGreaterThan(2.5)
       break
@@ -111,7 +125,7 @@ test('AC: build a 2-floor annex with stairs; the sim walks both floors', async (
 
   // and back down to the lawn near the front door
   for (let attempt = 0; attempt < 4; attempt++) {
-    await clickWorld(page, 0.5, 0.1, 5)
+    await walkWorld(page, 0.5, 0.1, 5)
     try {
       await expect.poll(simY, { timeout: 20_000 }).toBeLessThan(0.5)
       break
@@ -137,6 +151,10 @@ test('cutaway modes cycle and change the render', async ({ page }) => {
 })
 
 test('coverings, finishes and roof styles are selectable', async ({ page }) => {
+  // Two wall drags and a floor drag, each of which re-runs the navmesh, on a
+  // town whose mesh got a lot denser when buildings became hollow shells.
+  // The work is the same as it ever was; it no longer fits in a minute.
+  test.setTimeout(150_000)
   await bootGame(page)
   await zoomOut(page)
   await page.getByTestId('build-toggle').click()

@@ -86,17 +86,46 @@ test('AC: queue an interaction, cancel mid-way, state stays consistent', async (
 })
 
 test('rapid micromanagement triggers the Bossed Around pushback', async ({ page }) => {
+  // Every ground click and every hover over it runs a real path query, and the
+  // town navmesh got a lot denser when buildings became hollow shells rather
+  // than solid blocks — four wall slabs each instead of one box. Eight orders'
+  // worth of those no longer fits in the default minute.
+  test.setTimeout(150_000)
   await bootGame(page)
   await page.waitForTimeout(1_000)
   await page.getByTestId('speed-0').click()
   // keep barking orders until the sim has had enough (needs 5 within the window)
   const vp = page.viewportSize()!
-  for (let i = 0; i < 8; i++) {
-    await page.mouse.click(vp.width / 2 - 120 + i * 30, vp.height * 0.84)
-    const goHere = page.getByTestId('interaction-go-here')
-    if ((await goHere.count()) > 0) await goHere.click()
-    await page.waitForTimeout(200)
+  const menu = page.getByTestId('interaction-menu')
+  const goHere = page.getByTestId('interaction-go-here')
+  /**
+   * One order, given the way a ground click actually works now.
+   *
+   * The popup covers the screen with a dismissal backdrop while it is open, so
+   * a click aimed at the ground while a previous menu is still up is eaten by
+   * that backdrop instead — no new menu, and if the timing is unlucky the
+   * button is unmounting under the click and it never lands at all. Wait for
+   * the menu to be up before picking from it, and for it to be gone before
+   * aiming again.
+   */
+  const orderWalk = async (x: number, y: number) => {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      await page.mouse.click(x, y)
+      if ((await menu.count()) > 0) break
+      await page.waitForTimeout(120)
+    }
+    if ((await goHere.count()) === 0) return false
+    await goHere.click()
+    await expect(menu).toHaveCount(0)
+    return true
   }
+
+  let given = 0
+  for (let i = 0; i < 8 && given < 6; i++) {
+    if (await orderWalk(vp.width / 2 - 120 + i * 30, vp.height * 0.84)) given++
+    await page.waitForTimeout(120)
+  }
+  expect(given, 'not enough orders got through to annoy anybody').toBeGreaterThanOrEqual(5)
   await expect(page.getByTestId('moodlet-bossed-around')).toBeVisible({ timeout: 10_000 })
   const mood = Number(await page.getByTestId('mood-value').textContent())
   expect(mood).toBeLessThan(60)

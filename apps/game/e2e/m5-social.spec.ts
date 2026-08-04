@@ -12,7 +12,11 @@ test('AC: the full social loop — meet, chat, relationship and memories update'
   await bootGame(page)
   await page.evaluate(() => window.__simper!.setAutonomy(false))
 
-  // bring Rita over for a chat
+  // Midday first: residents keep their own hours now, and Rita sleeps until
+  // nine. Teleporting her onto the lawn at 08:00 just starts her walking
+  // home again, and the click lands on the grass she has left.
+  await page.evaluate(() => window.__simper!.setTimeOfDay(12))
+  await page.waitForTimeout(300)
   expect(await page.evaluate(() => window.__simper!.moveSim('Rita', 3, 6))).toBe(true)
   await page.waitForTimeout(600)
 
