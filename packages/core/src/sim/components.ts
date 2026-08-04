@@ -100,6 +100,14 @@ export interface WorldObjectData {
   fuel?: number
   /** Facing for smooth car rendering (radians). */
   heading?: number
+  /**
+   * Where a vehicle was last left standing.
+   *
+   * A car used to finish a trip wherever the road route happened to end and
+   * be treated as though it had never moved. Recording the spot is what makes
+   * "it is parked outside the clinic" a fact the rest of the game can see.
+   */
+  parkedAt?: Vec2
   /** Gravestones carry the departed's name. */
   inscription?: string
   /**

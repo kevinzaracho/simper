@@ -12,6 +12,7 @@ import {
   createStarterBuild,
   crimeSpots,
   funeralSpots,
+  npcParkingSpots,
   policeDutyScript,
   townNavObstacles,
 } from '@simper/content'
@@ -134,6 +135,13 @@ async function buildRuntime(): Promise<AppRuntime> {
       // venues are public: any sim may walk up and use them
       venueEntities.set(venue.id, simWorld.placeObject(venue.id, { ...venue.door }, 0, null))
     }
+  }
+  // one car per household, parked outside its own front door. Ten neighbours
+  // sharing a single hatchback is what the old world-wide `findCar` meant.
+  const parking = npcParkingSpots(TOWN)
+  for (const [i] of TOWN.npcHomes.entries()) {
+    const spot = parking[i]
+    if (spot) simWorld.placeObject('car-hatchback', { ...spot }, 0, `home-${i}`)
   }
   for (const spec of NPCS) {
     const home = TOWN.npcHomes[spec.homeIndex]?.door ?? spec.homeSpot
@@ -354,6 +362,13 @@ declare global {
       setOutfitKind: (kind: 'everyday' | 'cold' | 'hot') => void
       getGroceries: () => number
       getCarFuel: () => number | null
+      getObjects: () => Array<{
+        defId: string
+        x: number
+        z: number
+        household: string | null
+        parked: boolean
+      }>
       assignCareerNow: (careerId: string) => boolean
       getDutyInfo: () => {
         taskId: string
@@ -551,6 +566,14 @@ function installDebugApi(runtime: AppRuntime): void {
     },
     getGroceries: () => simWorld.groceries,
     getCarFuel: () => simWorld.findCar()?.data.fuel ?? null,
+    getObjects: () =>
+      simWorld.listObjects().map(({ def, data }) => ({
+        defId: def.id,
+        x: data.position.x,
+        z: data.position.z,
+        household: data.household ?? null,
+        parked: data.parkedAt !== undefined,
+      })),
     assignCareerNow: (careerId) =>
       runtime.player !== null && simWorld.assignCareer(runtime.player, careerId) !== null,
     getDutyInfo: () => {

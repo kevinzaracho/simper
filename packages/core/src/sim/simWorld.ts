@@ -453,9 +453,43 @@ export class SimWorld {
   }
 
   /** The household car, if any. */
+  /** The player household's car — the one the drive menu offers. */
   findCar(): { entity: Entity; data: WorldObjectData } | null {
+    return this.carFor(null)
+  }
+
+  /**
+   * A car this sim is entitled to drive.
+   *
+   * Every vehicle in the world used to answer to the first sim who asked, so
+   * ten neighbours would all pile into the same hatchback. A car belongs to
+   * its household, like every other piece of furniture.
+   */
+  /**
+   * The sim's car, if driving to `destination` actually makes sense: they own
+   * one, it has fuel, nobody else is out in it, and the trip is long enough
+   * that walking would be silly.
+   */
+  private driveableCar(
+    sim: Entity,
+    destination: Vec2,
+  ): { entity: Entity; data: WorldObjectData } | null {
+    if (!this.roadRouter) return null
+    const pos = this.world.getComponent(sim, Position)
+    if (!pos) return null
+    const trip = Math.hypot(destination.x - pos.x, destination.z - pos.z)
+    if (trip < SimWorld.DRIVE_WORTH_IT) return null
+    const car = this.carFor(sim)
+    if (!car || (car.data.fuel ?? 0) <= 2) return null
+    if (this.world.hasComponent(car.entity, CarTrip)) return null
+    return car
+  }
+
+  carFor(sim: Entity | null): { entity: Entity; data: WorldObjectData } | null {
+    const household = sim === null ? PLAYER_HOUSEHOLD : this.householdOf(sim)
     for (const { entity, def, data } of this.listObjects()) {
-      if (def.category === 'vehicles') return { entity, data }
+      if (def.category !== 'vehicles') continue
+      if (data.household === household) return { entity, data }
     }
     return null
   }
@@ -569,9 +603,23 @@ export class SimWorld {
     return true
   }
 
-  queueGoHere(sim: Entity, destination: PathPoint, source: ActionSource = 'player'): boolean {
+  /**
+   * A trip at least this long is worth getting the car out for.
+   *
+   * Roughly the far side of town. Short enough that a walk to the corner shop
+   * stays a walk, long enough that the commute to the clinic does not.
+   */
+  private static readonly DRIVE_WORTH_IT = 45
+
+  queueGoHere(
+    sim: Entity,
+    destination: PathPoint,
+    source: ActionSource = 'player',
+    options: { drive?: boolean } = {},
+  ): boolean {
     const queue = this.world.getComponent(sim, ActionQueue)
     if (!queue || queue.queue.length >= this.balance.maxQueuedActions) return false
+    const car = options.drive ? this.driveableCar(sim, destination) : null
     queue.queue.push({
       id: queue.nextActionId++,
       interactionId: GO_HERE,
@@ -582,6 +630,7 @@ export class SimWorld {
       totalTicks: 0,
       cancelRequested: false,
       source,
+      ...(car ? { driveStage: 'to-car' as const, carEntity: car.entity } : {}),
     })
     if (source === 'player') this.trackPlayerCommand(sim)
     return true
@@ -1059,6 +1108,36 @@ export class SimWorld {
     }
   }
 
+  /**
+   * Send the sim walking to their car, if this trip is being driven.
+   *
+   * Shared by the object and go-here paths: a commute has no object at the far
+   * end, and driving to work is the whole reason there is traffic at all.
+   * Returns false — and forgets the car — when there is no route after all, so
+   * the caller simply walks.
+   */
+  private startWalkToCar(
+    sim: Entity,
+    queue: ActionQueueData,
+    action: ActionInstance,
+    pos: PositionData,
+  ): boolean {
+    if (action.driveStage !== 'to-car' || action.carEntity === undefined) return false
+    const car = this.world.getComponent(action.carEntity, WorldObject)
+    if (car && this.roadRouter) {
+      const toCar = this.pathFinder.findPath(pos, car.position)
+      if (toCar) {
+        this.world.addComponent(sim, Movement, { path: stopShort(toCar, 0.5), nextIndex: 0 })
+        queue.current = action
+        this.bus.emit('actionStarted', { sim, action })
+        return true
+      }
+    }
+    delete action.driveStage
+    delete action.carEntity
+    return false
+  }
+
   private startAction(sim: Entity, queue: ActionQueueData, action: ActionInstance): void {
     const pos = this.world.getComponent(sim, Position)
     if (!pos) return
@@ -1067,6 +1146,8 @@ export class SimWorld {
       return
     }
     if (action.interactionId === GO_HERE) {
+      // a long trip can be driven, same as one aimed at an object
+      if (this.startWalkToCar(sim, queue, action, pos)) return
       const path = action.destination && this.pathFinder.findPath(pos, action.destination)
       if (!path) {
         this.bus.emit('actionFailed', { sim, action, reason: 'no-path' })
@@ -1092,21 +1173,7 @@ export class SimWorld {
     const target = { x: object.position.x + offset.x, z: object.position.z + offset.z }
 
     // driving trips start by walking to the car
-    if (action.driveStage === 'to-car' && action.carEntity !== undefined) {
-      const car = this.world.getComponent(action.carEntity, WorldObject)
-      if (car && this.roadRouter) {
-        const toCar = this.pathFinder.findPath(pos, car.position)
-        if (toCar) {
-          this.world.addComponent(sim, Movement, { path: stopShort(toCar, 0.5), nextIndex: 0 })
-          queue.current = action
-          this.bus.emit('actionStarted', { sim, action })
-          return
-        }
-      }
-      // no car/route after all — fall back to walking
-      delete action.driveStage
-      delete action.carEntity
-    }
+    if (this.startWalkToCar(sim, queue, action, pos)) return
 
     const path = this.pathFinder.findPath(pos, target)
     if (!path) {
@@ -1196,15 +1263,17 @@ export class SimWorld {
         action.carEntity !== undefined
           ? this.world.getComponent(action.carEntity, WorldObject)
           : undefined
-      const object =
+      // where the trip is aimed: an object's spot, or a bare destination for
+      // a commute, which has no object at the far end
+      const destination =
         action.objectEntity !== null
-          ? this.world.getComponent(action.objectEntity, WorldObject)
-          : undefined
-      if (!car || !object || !this.roadRouter || action.carEntity === undefined) {
+          ? this.world.getComponent(action.objectEntity, WorldObject)?.position
+          : action.destination
+      if (!car || !destination || !this.roadRouter || action.carEntity === undefined) {
         delete action.driveStage
         delete action.carEntity
       } else {
-        const route = this.roadRouter.route(car.position, object.position)
+        const route = this.roadRouter.route(car.position, destination)
         if (!route) {
           delete action.driveStage
           delete action.carEntity
@@ -1794,7 +1863,9 @@ export class SimWorld {
           // a shift gets you out of bed: an NPC resting at home wakes for it
           const npc = this.world.getComponent(sim, Npc)
           if (npc) npc.dormant = false
-          this.queueGoHere(sim, workplace, 'autonomy')
+          // and if work is across town, they take the car — this is where
+          // the traffic on the roads comes from
+          this.queueGoHere(sim, workplace, 'autonomy', { drive: true })
         }
       }
     }
@@ -1967,6 +2038,51 @@ export class SimWorld {
     }
   }
 
+  /** Two cars closer than this are parked on top of each other. */
+  private static readonly PARKING_SPACE = 3.4
+
+  /**
+   * The nearest free space to where a car pulled up.
+   *
+   * Both nurses drive to the clinic and the road route ends at the same node,
+   * so without this their cars occupy the same square metre — one car visible,
+   * one hidden inside it. Candidates fan out along the kerb first, then away
+   * from it, and the original spot is the answer whenever it is clear.
+   */
+  private freeParkingNear(at: Vec2, self: Entity): Vec2 {
+    const taken: Vec2[] = []
+    for (const [entity, data] of this.world.query(WorldObject)) {
+      if (entity === self) continue
+      if (this.catalog.get(data.defId)?.category !== 'vehicles') continue
+      taken.push(data.position)
+    }
+    const clear = (spot: Vec2) =>
+      taken.every(
+        (other) =>
+          Math.hypot(other.x - spot.x, other.z - spot.z) >= SimWorld.PARKING_SPACE,
+      )
+
+    if (clear(at)) return { x: at.x, z: at.z }
+    for (let ring = 1; ring <= 4; ring++) {
+      const reach = SimWorld.PARKING_SPACE * ring
+      for (const [dx, dz] of [
+        [1, 0],
+        [-1, 0],
+        [0, 1],
+        [0, -1],
+        [0.7, 0.7],
+        [-0.7, 0.7],
+        [0.7, -0.7],
+        [-0.7, -0.7],
+      ]) {
+        const spot = { x: at.x + dx! * reach, z: at.z + dz! * reach }
+        if (clear(spot)) return spot
+      }
+    }
+    // a full car park is not worth stalling the simulation over
+    return { x: at.x, z: at.z }
+  }
+
   private tickCars(): void {
     const speed = 220 * this.minutesPerTick // meters per tick while driving
     for (const [carEntity, trip, car] of this.world.query(CarTrip, WorldObject)) {
@@ -2005,14 +2121,20 @@ export class SimWorld {
       }
       if (trip.nextIndex >= trip.path.length) {
         this.world.removeComponent(carEntity, CarTrip)
-        // walk the last stretch to the venue door
+        // pull over: the car is left where the road ran out, nose to the kerb,
+        // and stays there until its owner drives it somewhere else
+        const spot = this.freeParkingNear(car.position, carEntity)
+        car.position.x = spot.x
+        car.position.z = spot.z
+        car.parkedAt = { ...spot }
+        // walk the last stretch to the door
         action.driveStage = 'to-door'
-        const object =
+        const destination =
           action.objectEntity !== null
-            ? this.world.getComponent(action.objectEntity, WorldObject)
-            : undefined
-        if (object && riderPos) {
-          const path = this.pathFinder.findPath(riderPos, object.position)
+            ? this.world.getComponent(action.objectEntity, WorldObject)?.position
+            : action.destination
+        if (destination && riderPos) {
+          const path = this.pathFinder.findPath(riderPos, destination)
           if (path) {
             this.world.addComponent(trip.rider, Movement, { path, nextIndex: 0 })
           }

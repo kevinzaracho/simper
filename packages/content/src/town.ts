@@ -216,6 +216,25 @@ export const VENUE_DEFS: ObjectDefinition[] = [
   },
 ]
 
+/**
+ * Where each household parks, one space per house.
+ *
+ * Just past the front door, on the street side — the direction the door faces,
+ * pushed out far enough to sit off the path rather than on it. Derived from
+ * the house rather than authored, so moving a house moves its car with it.
+ */
+export function npcParkingSpots(town: TownDefinition): Vec2[] {
+  return town.npcHomes.map((home) => {
+    const dx = home.door.x - home.x
+    const dz = home.door.z - home.z
+    const length = Math.hypot(dx, dz) || 1
+    return {
+      x: home.door.x + (dx / length) * 3,
+      z: home.door.z + (dz / length) * 3,
+    }
+  })
+}
+
 /** Church door + cemetery grave plots for the funeral flow. */
 export function funeralSpots(town: TownDefinition): { church: Vec2; plots: Vec2[] } {
   const church = town.venues.find((v) => v.kind === 'church')
