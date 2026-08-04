@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useT } from './i18n'
 import type { CSSProperties } from 'react'
 
 export interface SaveSlotInfo {
@@ -50,6 +51,7 @@ const inputStyle: CSSProperties = {
 
 /** New-sim screen: a simper needs a real name before life can start. */
 export function CreationScreen({ onCreate, slots = [], onLoadSlot }: CreationScreenProps) {
+  const t = useT()
   const [firstName, setFirstName] = useState('')
   const [lastName, setLastName] = useState('')
   const valid = firstName.trim().length > 0 && lastName.trim().length > 0
@@ -61,12 +63,12 @@ export function CreationScreen({ onCreate, slots = [], onLoadSlot }: CreationScr
           SIMPER
         </div>
         <div style={{ marginBottom: 18, fontSize: 13, opacity: 0.75 }}>
-          Who is moving into the little house?
+          {t('Who is moving into the little house?')}
         </div>
         <input
           style={inputStyle}
           data-testid="first-name-input"
-          placeholder="First name"
+          placeholder={t('First name')}
           value={firstName}
           maxLength={24}
           onChange={(e) => setFirstName(e.target.value)}
@@ -74,7 +76,7 @@ export function CreationScreen({ onCreate, slots = [], onLoadSlot }: CreationScr
         <input
           style={inputStyle}
           data-testid="last-name-input"
-          placeholder="Last name"
+          placeholder={t('Last name')}
           value={lastName}
           maxLength={24}
           onChange={(e) => setLastName(e.target.value)}
@@ -96,11 +98,13 @@ export function CreationScreen({ onCreate, slots = [], onLoadSlot }: CreationScr
             color: valid ? '#2b3140' : '#8a929c',
           }}
         >
-          Start Living
+          {t('Start Living')}
         </button>
         {slots.length > 0 && onLoadSlot && (
           <div style={{ marginTop: 18 }}>
-            <div style={{ fontSize: 12, opacity: 0.65, marginBottom: 8 }}>or continue a life</div>
+            <div style={{ fontSize: 12, opacity: 0.65, marginBottom: 8 }}>
+              {t('or continue a life')}
+            </div>
             {slots.map((slot) => (
               <button
                 key={slot.slotId}
@@ -125,7 +129,7 @@ export function CreationScreen({ onCreate, slots = [], onLoadSlot }: CreationScr
               >
                 <span style={{ fontWeight: 700 }}>{slot.simName ?? slot.label}</span>
                 <span style={{ opacity: 0.7 }}>
-                  day {slot.day} {slot.timeLabel} · Ƶ{slot.funds.toLocaleString('en-US')}
+                  {t('day')} {slot.day} {slot.timeLabel} · Ƶ{slot.funds.toLocaleString('en-US')}
                 </span>
               </button>
             ))}

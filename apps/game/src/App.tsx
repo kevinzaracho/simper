@@ -16,6 +16,7 @@ import {
   CameraBar,
   CameraToggle,
   cursorFor,
+  I18nProvider,
   CreationScreen,
   DebugHud,
   GameOverOverlay,
@@ -164,6 +165,8 @@ function Game() {
   const startNewSim = useGameStore((s) => s.startNewSim)
   const settingsOpen = useGameStore((s) => s.settingsOpen)
   const graphics = useGameStore((s) => s.graphics)
+  const locale = useGameStore((s) => s.locale)
+  const setLocale = useGameStore((s) => s.setLocale)
   const volumes = useGameStore((s) => s.volumes)
   const toggleSettings = useGameStore((s) => s.toggleSettings)
   const setGraphics = useGameStore((s) => s.setGraphics)
@@ -236,247 +239,251 @@ function Game() {
   }, [rotateBuy, selectBuyItem])
 
   return (
-    <div style={{ position: 'fixed', inset: 0, cursor: cursorFor(activeCursor) }}>
-      <Canvas
-        key={graphics}
-        shadows={graphics === 'low' ? false : 'percentage'}
-        dpr={graphics === 'low' ? 1 : graphics === 'medium' ? [1, 1.5] : undefined}
-        onCreated={({ gl }) => {
-          if (isSoftwareRenderer(gl)) setEffectsOn(false)
-        }}
-      >
-        <SimDriver />
-        <CameraRig
-          mode={cameraMode}
-          rotateEnabled={rotateEnabled}
-          follow={cameraFollow ? playerPos : null}
-          command={cameraCommand}
-          onZoomChange={reportCameraZoom}
-          // the creation screen owns the keyboard while the player types a name
-          keyboardEnabled={created}
-        />
-        <LotScene
-          hourOfDay={hourOfDay}
-          treePoints={runtime.treePoints}
-          season={season}
-          weather={weather as Parameters<typeof LotScene>[0]['weather']}
-          terrainSize={340}
+    <I18nProvider locale={locale}>
+      <div style={{ position: 'fixed', inset: 0, cursor: cursorFor(activeCursor) }}>
+        <Canvas
+          key={graphics}
+          shadows={graphics === 'low' ? false : 'percentage'}
+          dpr={graphics === 'low' ? 1 : graphics === 'medium' ? [1, 1.5] : undefined}
+          onCreated={({ gl }) => {
+            if (isSoftwareRenderer(gl)) setEffectsOn(false)
+          }}
         >
-          <TownView
-            town={TOWN}
-            hourOfDay={hourOfDay}
-            occupant={playerPos}
-            onVenuePointerOver={
-              created && !buildMode && !buyMode ? () => setCursor('action') : undefined
-            }
-            onVenueClick={
-              created && !buildMode && !buyMode
-                ? (venue, e) => {
-                    e.stopPropagation()
-                    if (e.delta > 5) return
-                    openVenueMenu(venue.id, e.nativeEvent.clientX, e.nativeEvent.clientY)
-                  }
-                : undefined
-            }
+          <SimDriver />
+          <CameraRig
+            mode={cameraMode}
+            rotateEnabled={rotateEnabled}
+            follow={cameraFollow ? playerPos : null}
+            command={cameraCommand}
+            onZoomChange={reportCameraZoom}
+            // the creation screen owns the keyboard while the player types a name
+            keyboardEnabled={created}
           />
-          {buildSnapshot && (
-            <BuildView
-              snapshot={buildSnapshot}
-              cutaway={buildMode ? 'cutaway' : cutaway}
-              activeFloor={activeFloor}
-              roof={roofStyle}
-              onWallClick={buildMode ? wallClicked : undefined}
-              onStairClick={buildMode ? stairClicked : undefined}
-              onSlabClick={
-                buildMode
-                  ? undefined
-                  : (point, e) =>
-                      clickGround(
-                        point.x,
-                        point.z,
-                        point.y,
-                        e.nativeEvent.clientX,
-                        e.nativeEvent.clientY,
-                      )
+          <LotScene
+            hourOfDay={hourOfDay}
+            treePoints={runtime.treePoints}
+            season={season}
+            weather={weather as Parameters<typeof LotScene>[0]['weather']}
+            terrainSize={340}
+          >
+            <TownView
+              town={TOWN}
+              hourOfDay={hourOfDay}
+              occupant={playerPos}
+              onVenuePointerOver={
+                created && !buildMode && !buyMode ? () => setCursor('action') : undefined
+              }
+              onVenueClick={
+                created && !buildMode && !buyMode
+                  ? (venue, e) => {
+                      e.stopPropagation()
+                      if (e.delta > 5) return
+                      openVenueMenu(venue.id, e.nativeEvent.clientX, e.nativeEvent.clientY)
+                    }
+                  : undefined
               }
             />
-          )}
-          {buildSnapshot && <InteriorLights snapshot={buildSnapshot} hourOfDay={hourOfDay} />}
-          <ObjectsView />
-          <GroundClickCatcher />
-          {duty?.target && (
-            <Beacon
-              x={duty.target.x}
-              z={duty.target.z}
-              // the objective marker is itself a walk-here target, so a shift
-              // never stalls because the destination was awkward to click
-              onPointerOver={() => setCursor('walk')}
-              onClick={(e) => {
-                if (e.delta > 5) return
-                e.stopPropagation()
-                clickGround(
-                  duty.target!.x,
-                  duty.target!.z,
-                  0,
-                  e.nativeEvent.clientX,
-                  e.nativeEvent.clientY,
-                )
-              }}
-            />
-          )}
-          {buildMode && <BuildController />}
-          {buyMode && selectedBuyItem && <BuyController />}
-          {created && <SimsView />}
-        </LotScene>
-        {effectsOn && graphics === 'high' && <LightingEffects />}
-      </Canvas>
-      <BuildBar
-        buildMode={buildMode}
-        tool={buildTool}
-        activeFloor={activeFloor}
-        maxFloor={1}
-        cutaway={cutaway}
-        roofStyle={roofStyle}
-        wallCovering={wallCovering}
-        floorFinish={floorFinish}
-        onToggleBuild={toggleBuildMode}
-        onSelectTool={setBuildTool}
-        onFloor={changeFloor}
-        onCycleCutaway={cycleCutaway}
-        onCycleRoof={cycleRoof}
-        onWallCovering={setWallCovering}
-        onFloorFinish={setFloorFinish}
-      />
+            {buildSnapshot && (
+              <BuildView
+                snapshot={buildSnapshot}
+                cutaway={buildMode ? 'cutaway' : cutaway}
+                activeFloor={activeFloor}
+                roof={roofStyle}
+                onWallClick={buildMode ? wallClicked : undefined}
+                onStairClick={buildMode ? stairClicked : undefined}
+                onSlabClick={
+                  buildMode
+                    ? undefined
+                    : (point, e) =>
+                        clickGround(
+                          point.x,
+                          point.z,
+                          point.y,
+                          e.nativeEvent.clientX,
+                          e.nativeEvent.clientY,
+                        )
+                }
+              />
+            )}
+            {buildSnapshot && <InteriorLights snapshot={buildSnapshot} hourOfDay={hourOfDay} />}
+            <ObjectsView />
+            <GroundClickCatcher />
+            {duty?.target && (
+              <Beacon
+                x={duty.target.x}
+                z={duty.target.z}
+                // the objective marker is itself a walk-here target, so a shift
+                // never stalls because the destination was awkward to click
+                onPointerOver={() => setCursor('walk')}
+                onClick={(e) => {
+                  if (e.delta > 5) return
+                  e.stopPropagation()
+                  clickGround(
+                    duty.target!.x,
+                    duty.target!.z,
+                    0,
+                    e.nativeEvent.clientX,
+                    e.nativeEvent.clientY,
+                  )
+                }}
+              />
+            )}
+            {buildMode && <BuildController />}
+            {buyMode && selectedBuyItem && <BuyController />}
+            {created && <SimsView />}
+          </LotScene>
+          {effectsOn && graphics === 'high' && <LightingEffects />}
+        </Canvas>
+        <BuildBar
+          buildMode={buildMode}
+          tool={buildTool}
+          activeFloor={activeFloor}
+          maxFloor={1}
+          cutaway={cutaway}
+          roofStyle={roofStyle}
+          wallCovering={wallCovering}
+          floorFinish={floorFinish}
+          onToggleBuild={toggleBuildMode}
+          onSelectTool={setBuildTool}
+          onFloor={changeFloor}
+          onCycleCutaway={cycleCutaway}
+          onCycleRoof={cycleRoof}
+          onWallCovering={setWallCovering}
+          onFloorFinish={setFloorFinish}
+        />
 
-      {!created && (
-        <CreationScreen
-          onCreate={createSim}
-          slots={slots}
-          onLoadSlot={(slotId) => void loadGame(slotId)}
+        {!created && (
+          <CreationScreen
+            onCreate={createSim}
+            slots={slots}
+            onLoadSlot={(slotId) => void loadGame(slotId)}
+          />
+        )}
+        <SettingsPanel
+          open={settingsOpen}
+          graphics={graphics}
+          volumes={volumes}
+          cameraMode={cameraMode}
+          cutaway={cutaway}
+          locale={locale}
+          onLocale={setLocale}
+          onToggle={toggleSettings}
+          onGraphics={setGraphics}
+          onVolume={setVolume}
+          onCameraToggle={toggleCameraMode}
+          onCycleCutaway={cycleCutaway}
         />
-      )}
-      <SettingsPanel
-        open={settingsOpen}
-        graphics={graphics}
-        volumes={volumes}
-        cameraMode={cameraMode}
-        cutaway={cutaway}
-        onToggle={toggleSettings}
-        onGraphics={setGraphics}
-        onVolume={setVolume}
-        onCameraToggle={toggleCameraMode}
-        onCycleCutaway={cycleCutaway}
-      />
-      {created && (
-        <SaveMenu
-          open={saveMenuOpen}
-          slots={slots}
-          onToggle={toggleSaveMenu}
-          onSave={(slotId) => void saveGame(slotId)}
-          onLoad={(slotId) => void loadGame(slotId)}
-          onDelete={(slotId) => void deleteSave(slotId)}
-        />
-      )}
-      {gameOver && (
-        <GameOverOverlay
-          name={gameOver.name}
-          cause={gameOver.cause}
-          day={gameOver.day}
-          onNewSim={startNewSim}
-        />
-      )}
+        {created && (
+          <SaveMenu
+            open={saveMenuOpen}
+            slots={slots}
+            onToggle={toggleSaveMenu}
+            onSave={(slotId) => void saveGame(slotId)}
+            onLoad={(slotId) => void loadGame(slotId)}
+            onDelete={(slotId) => void deleteSave(slotId)}
+          />
+        )}
+        {gameOver && (
+          <GameOverOverlay
+            name={gameOver.name}
+            cause={gameOver.cause}
+            day={gameOver.day}
+            onNewSim={startNewSim}
+          />
+        )}
 
-      {created && <NeedsPanel needs={needs} mood={mood} moodlets={moodlets} />}
-      {duty && <DutyPanel taskLabel={duty.taskLabel} score={duty.score} />}
-      {created && <ActionQueueBar actions={queue} onCancel={cancelAction} />}
-      <TimeControls
-        speed={speed}
-        onSpeedChange={setSpeed}
-        timeLabel={timeLabel}
-        day={day}
-        season={season}
-        funds={created ? funds : undefined}
-        billPending={billPending}
-        jobLabel={jobLabel}
-        weatherLabel={`${WEATHER_ICONS[weather.kind] ?? '☀'} ${Math.round(weather.airTemp)}°`}
-      />
-      <DebugHud
-        ticks={ticks}
-        entityCount={runtime.simWorld.world.entityCount}
-        fps={fps}
-        expanded={hudExpanded}
-        onToggle={toggleHud}
-      />
-      <CameraToggle mode={cameraMode} onToggle={toggleCameraMode} />
-      <CameraBar
-        zoom={cameraZoom}
-        onZoom={setCameraZoom}
-        onCenter={centerOnPlayer}
-        follow={cameraFollow}
-        onToggleFollow={toggleCameraFollow}
-        disabled={!created || playerPos === null}
-      />
-      {created && (
-        <BuyCatalog
-          open={buyMode}
-          items={catalogItems}
-          funds={funds}
-          selectedId={selectedBuyItem}
-          onToggle={toggleBuyMode}
-          onSelect={selectBuyItem}
+        {created && <NeedsPanel needs={needs} mood={mood} moodlets={moodlets} />}
+        {duty && <DutyPanel taskLabel={duty.taskLabel} score={duty.score} />}
+        {created && <ActionQueueBar actions={queue} onCancel={cancelAction} />}
+        <TimeControls
+          speed={speed}
+          onSpeedChange={setSpeed}
+          timeLabel={timeLabel}
+          day={day}
+          season={season}
+          funds={created ? funds : undefined}
+          billPending={billPending}
+          jobLabel={jobLabel}
+          weatherLabel={`${WEATHER_ICONS[weather.kind] ?? '☀'} ${Math.round(weather.airTemp)}°`}
         />
-      )}
-      {created && (
-        <RelationshipPanel
-          open={relPanelOpen}
-          rows={relationships}
-          memories={memories}
-          onToggle={toggleRelPanel}
+        <DebugHud
+          ticks={ticks}
+          entityCount={runtime.simWorld.world.entityCount}
+          fps={fps}
+          expanded={hudExpanded}
+          onToggle={toggleHud}
         />
-      )}
-      {socialMenu && (
-        <InteractionMenu
-          title={socialMenu.title}
-          options={socialMenu.options}
-          x={socialMenu.x}
-          y={socialMenu.y}
-          onPick={pickSocial}
-          onClose={closeSocialMenu}
+        <CameraToggle mode={cameraMode} onToggle={toggleCameraMode} />
+        <CameraBar
+          zoom={cameraZoom}
+          onZoom={setCameraZoom}
+          onCenter={centerOnPlayer}
+          follow={cameraFollow}
+          onToggleFollow={toggleCameraFollow}
+          disabled={!created || playerPos === null}
         />
-      )}
-      {sellMenu && (
-        <SellMenu
-          name={sellMenu.name}
-          resale={sellMenu.resale}
-          x={sellMenu.x}
-          y={sellMenu.y}
-          onSell={confirmSell}
-          onClose={closeSellMenu}
-        />
-      )}
-      {menu && (
-        <InteractionMenu
-          title={menu.title}
-          options={menu.options}
-          x={menu.x}
-          y={menu.y}
-          onPick={pickInteraction}
-          onClose={closeMenu}
-        />
-      )}
-      {groundMenu && (
-        <InteractionMenu
-          title="Spot"
-          options={[
-            { id: 'go-here', label: '🚶 Go here' },
-            { id: 'look-here', label: '🎥 Look here' },
-          ]}
-          x={groundMenu.screenX}
-          y={groundMenu.screenY}
-          onPick={pickGroundOption}
-          onClose={closeGroundMenu}
-        />
-      )}
-    </div>
+        {created && (
+          <BuyCatalog
+            open={buyMode}
+            items={catalogItems}
+            funds={funds}
+            selectedId={selectedBuyItem}
+            onToggle={toggleBuyMode}
+            onSelect={selectBuyItem}
+          />
+        )}
+        {created && (
+          <RelationshipPanel
+            open={relPanelOpen}
+            rows={relationships}
+            memories={memories}
+            onToggle={toggleRelPanel}
+          />
+        )}
+        {socialMenu && (
+          <InteractionMenu
+            title={socialMenu.title}
+            options={socialMenu.options}
+            x={socialMenu.x}
+            y={socialMenu.y}
+            onPick={pickSocial}
+            onClose={closeSocialMenu}
+          />
+        )}
+        {sellMenu && (
+          <SellMenu
+            name={sellMenu.name}
+            resale={sellMenu.resale}
+            x={sellMenu.x}
+            y={sellMenu.y}
+            onSell={confirmSell}
+            onClose={closeSellMenu}
+          />
+        )}
+        {menu && (
+          <InteractionMenu
+            title={menu.title}
+            options={menu.options}
+            x={menu.x}
+            y={menu.y}
+            onPick={pickInteraction}
+            onClose={closeMenu}
+          />
+        )}
+        {groundMenu && (
+          <InteractionMenu
+            title="Spot"
+            options={[
+              { id: 'go-here', label: '🚶 Go here' },
+              { id: 'look-here', label: '🎥 Look here' },
+            ]}
+            x={groundMenu.screenX}
+            y={groundMenu.screenY}
+            onPick={pickGroundOption}
+            onClose={closeGroundMenu}
+          />
+        )}
+      </div>
+    </I18nProvider>
   )
 }

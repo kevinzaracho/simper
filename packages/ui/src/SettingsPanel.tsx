@@ -1,4 +1,6 @@
 import type { CSSProperties } from 'react'
+import { LOCALES, useT } from './i18n'
+import type { Locale } from './i18n'
 
 export type GraphicsPreset = 'low' | 'medium' | 'high'
 
@@ -8,6 +10,8 @@ export interface SettingsPanelProps {
   volumes: { master: number; sfx: number; ambience: number }
   cameraMode: string
   cutaway: string
+  locale: Locale
+  onLocale: (locale: Locale) => void
   onToggle: () => void
   onGraphics: (preset: GraphicsPreset) => void
   onVolume: (channel: 'master' | 'sfx' | 'ambience', value: number) => void
@@ -67,20 +71,49 @@ export function SettingsPanel({
   volumes,
   cameraMode,
   cutaway,
+  locale,
+  onLocale,
   onToggle,
   onGraphics,
   onVolume,
   onCameraToggle,
   onCycleCutaway,
 }: SettingsPanelProps) {
+  const t = useT()
   return (
     <>
       <button type="button" style={buttonStyle} data-testid="settings-toggle" onClick={onToggle}>
-        ⚙ settings
+        ⚙ {t('settings')}
       </button>
       {open && (
         <div style={panelStyle} data-testid="settings-panel">
-          <div style={{ ...sectionTitle, marginTop: 0 }}>graphics</div>
+          <div style={{ ...sectionTitle, marginTop: 0 }}>{t('Language')}</div>
+          <div style={{ display: 'flex', gap: 6 }}>
+            {LOCALES.map((option) => (
+              <button
+                key={option.id}
+                type="button"
+                data-testid={`locale-${option.id}`}
+                onClick={() => onLocale(option.id)}
+                style={{
+                  flex: 1,
+                  padding: '7px 0',
+                  borderRadius: 8,
+                  border: 'none',
+                  fontFamily: 'inherit',
+                  fontSize: 12,
+                  cursor: 'pointer',
+                  background: locale === option.id ? '#f08a75' : 'rgba(255,255,255,0.1)',
+                  color: locale === option.id ? '#2b3140' : '#f4f2ec',
+                  fontWeight: locale === option.id ? 700 : 400,
+                }}
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
+
+          <div style={sectionTitle}>{t('Graphics')}</div>
           <div style={{ display: 'flex', gap: 6 }}>
             {(['low', 'medium', 'high'] as const).map((preset) => (
               <button
@@ -101,18 +134,18 @@ export function SettingsPanel({
                   fontWeight: graphics === preset ? 700 : 400,
                 }}
               >
-                {preset}
+                {t(preset)}
               </button>
             ))}
           </div>
 
-          <div style={sectionTitle}>audio</div>
+          <div style={sectionTitle}>{t('Volume')}</div>
           {(['master', 'sfx', 'ambience'] as const).map((channel) => (
             <label
               key={channel}
               style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}
             >
-              <span style={{ width: 70 }}>{channel}</span>
+              <span style={{ width: 70 }}>{t(channel)}</span>
               <input
                 type="range"
                 min={0}
@@ -128,7 +161,9 @@ export function SettingsPanel({
             </label>
           ))}
 
-          <div style={sectionTitle}>camera & walls</div>
+          <div style={sectionTitle}>
+            {t('Camera')} &amp; {t('Walls')}
+          </div>
           <div style={{ display: 'flex', gap: 6 }}>
             <button
               type="button"
@@ -146,7 +181,7 @@ export function SettingsPanel({
                 color: '#f4f2ec',
               }}
             >
-              camera: {cameraMode === 'perspective' ? 'persp' : 'ortho'}
+              {t('Camera')}: {cameraMode === 'perspective' ? t('persp') : t('ortho')}
             </button>
             <button
               type="button"
@@ -164,7 +199,7 @@ export function SettingsPanel({
                 color: '#f4f2ec',
               }}
             >
-              walls: {cutaway}
+              {t('Walls')}: {t(cutaway)}
             </button>
           </div>
 

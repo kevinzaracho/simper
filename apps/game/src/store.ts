@@ -7,6 +7,7 @@ import type { SlotMeta } from '@simper/save'
 import type {
   BuildTool,
   CursorKind,
+  Locale,
   GraphicsPreset,
   MoodletInfo,
   NeedInfo,
@@ -17,6 +18,12 @@ import { audio } from '@simper/audio'
 import { rt } from './game'
 
 const GRAPHICS_KEY = 'simper-graphics'
+const LOCALE_KEY = 'simper-locale'
+
+function loadLocale(): Locale {
+  if (typeof localStorage === 'undefined') return 'en'
+  return localStorage.getItem(LOCALE_KEY) === 'es' ? 'es' : 'en'
+}
 
 function loadGraphics(): GraphicsPreset {
   if (typeof localStorage === 'undefined') return 'high'
@@ -156,11 +163,13 @@ interface GameUiState {
   slots: SlotMeta[]
   settingsOpen: boolean
   graphics: GraphicsPreset
+  locale: Locale
   volumes: { master: number; sfx: number; ambience: number }
 
   setReady: () => void
   toggleSettings: () => void
   setGraphics: (preset: GraphicsPreset) => void
+  setLocale: (locale: Locale) => void
   setVolume: (channel: 'master' | 'sfx' | 'ambience', value: number) => void
   createSim: (firstName: string, lastName: string) => void
   startNewSim: () => void
@@ -324,6 +333,7 @@ export const useGameStore = create<GameUiState>()((set, get) => ({
   slots: [],
   settingsOpen: false,
   graphics: loadGraphics(),
+  locale: loadLocale(),
   volumes: audio.settings,
   weather: { kind: 'clear', intensity: 0, snowCover: 0, wetness: 0, airTemp: 18 },
   groceries: 0,
@@ -360,6 +370,14 @@ export const useGameStore = create<GameUiState>()((set, get) => ({
       /* private mode */
     }
     set({ graphics: preset })
+  },
+  setLocale: (locale) => {
+    try {
+      localStorage.setItem(LOCALE_KEY, locale)
+    } catch {
+      /* private mode */
+    }
+    set({ locale })
   },
   setVolume: (channel, value) => {
     audio.setVolume(channel, value)

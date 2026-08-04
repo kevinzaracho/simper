@@ -1,4 +1,5 @@
 import type { CSSProperties } from 'react'
+import { useT } from './i18n'
 
 export interface NeedInfo {
   id: string
@@ -37,6 +38,7 @@ const barColor = (value: number) => (value > 50 ? '#8fd18c' : value > 25 ? '#f5d
 const moodEmoji = (mood: number) => (mood > 70 ? '😊' : mood > 45 ? '🙂' : mood > 25 ? '😐' : '😞')
 
 export function NeedsPanel({ needs, mood, moodlets }: NeedsPanelProps) {
+  const t = useT()
   return (
     <div style={panelStyle} data-testid="needs-panel">
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
@@ -50,7 +52,7 @@ export function NeedsPanel({ needs, mood, moodlets }: NeedsPanelProps) {
       {needs.map((need) => (
         <div key={need.id} style={{ marginBottom: 5 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 2 }}>
-            <span>{need.label}</span>
+            <span>{t(need.label)}</span>
             <span data-testid={`need-${need.id}`}>{Math.round(need.value)}</span>
           </div>
           <div style={{ height: 6, borderRadius: 3, background: 'rgba(244,242,236,0.15)' }}>
@@ -72,7 +74,7 @@ export function NeedsPanel({ needs, mood, moodlets }: NeedsPanelProps) {
             <span
               key={m.id}
               data-testid={`moodlet-${m.id}`}
-              title={`${m.label} (${m.weight > 0 ? '+' : ''}${m.weight})`}
+              title={`${t(m.label)} (${m.weight > 0 ? '+' : ''}${m.weight})`}
               style={{
                 padding: '2px 7px',
                 borderRadius: 8,
@@ -81,7 +83,7 @@ export function NeedsPanel({ needs, mood, moodlets }: NeedsPanelProps) {
                 border: `1px solid ${m.weight >= 0 ? '#8fd18c' : '#f08a75'}`,
               }}
             >
-              {m.label}
+              {t(m.label)}
             </span>
           ))}
         </div>

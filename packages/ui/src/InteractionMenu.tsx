@@ -1,4 +1,5 @@
 import type { CSSProperties } from 'react'
+import { useT } from './i18n'
 
 export interface InteractionOption {
   id: string
@@ -31,6 +32,7 @@ const menuStyle = (x: number, y: number): CSSProperties => ({
 
 /** Object interaction popup (Sims pie menu, list edition). */
 export function InteractionMenu({ title, options, x, y, onPick, onClose }: InteractionMenuProps) {
+  const t = useT()
   return (
     <>
       <div
@@ -39,7 +41,7 @@ export function InteractionMenu({ title, options, x, y, onPick, onClose }: Inter
         style={{ position: 'fixed', inset: 0, zIndex: 19 }}
       />
       <div style={menuStyle(x, y)} data-testid="interaction-menu">
-        <div style={{ fontWeight: 700, padding: '4px 8px 8px', color: '#f5d98f' }}>{title}</div>
+        <div style={{ fontWeight: 700, padding: '4px 8px 8px', color: '#f5d98f' }}>{t(title)}</div>
         {options.map((option) => (
           <button
             key={option.id}
@@ -60,7 +62,7 @@ export function InteractionMenu({ title, options, x, y, onPick, onClose }: Inter
               fontSize: 13,
             }}
           >
-            {option.label}
+            {t(option.label)}
           </button>
         ))}
       </div>

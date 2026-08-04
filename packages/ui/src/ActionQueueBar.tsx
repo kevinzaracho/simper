@@ -1,4 +1,5 @@
 import type { CSSProperties } from 'react'
+import { useT } from './i18n'
 
 export type QueueChipPhase = 'queued' | 'moving' | 'performing' | 'abandoning'
 
@@ -33,6 +34,7 @@ const PHASE_ICON: Record<QueueChipPhase, string> = {
 
 /** Sims-style action queue: current + queued actions, click ✕ to cancel. */
 export function ActionQueueBar({ actions, onCancel }: ActionQueueBarProps) {
+  const t = useT()
   if (actions.length === 0) return null
   return (
     <div style={barStyle} data-testid="action-queue">
@@ -54,7 +56,7 @@ export function ActionQueueBar({ actions, onCancel }: ActionQueueBarProps) {
           }}
         >
           <span>{PHASE_ICON[action.phase]}</span>
-          <span>{action.label}</span>
+          <span>{t(action.label)}</span>
           {action.phase !== 'abandoning' && (
             <button
               data-testid={`action-cancel-${action.id}`}

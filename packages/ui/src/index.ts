@@ -1,3 +1,5 @@
+export { I18nProvider, LOCALES, translate, useT } from './i18n'
+export type { Locale, Translator } from './i18n'
 export { DebugHud } from './DebugHud'
 export type { DebugHudProps } from './DebugHud'
 export { CameraToggle, TimeControls } from './TimeControls'

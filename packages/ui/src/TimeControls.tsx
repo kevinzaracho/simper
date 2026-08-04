@@ -1,4 +1,5 @@
 import type { CSSProperties } from 'react'
+import { useT } from './i18n'
 
 export type SpeedSetting = 0 | 1 | 2 | 3
 
@@ -59,6 +60,7 @@ export function TimeControls({
   jobLabel,
   weatherLabel,
 }: TimeControlsProps) {
+  const t = useT()
   return (
     <div style={barStyle} data-testid="time-controls">
       <div>
@@ -66,7 +68,7 @@ export function TimeControls({
           {timeLabel}
         </span>{' '}
         <span data-testid="clock-day" style={{ opacity: 0.8 }}>
-          day {day} · {season}
+          {t('day')} {day} · {t(season)}
         </span>
       </div>
       {weatherLabel && (
@@ -81,7 +83,7 @@ export function TimeControls({
       )}
       {jobLabel && (
         <span data-testid="job-label" style={{ opacity: 0.85 }}>
-          💼 {jobLabel}
+          💼 {t(jobLabel)}
         </span>
       )}
       {billPending > 0 && (
@@ -134,9 +136,10 @@ const cameraStyle: CSSProperties = {
 }
 
 export function CameraToggle({ mode, onToggle }: CameraToggleProps) {
+  const t = useT()
   return (
     <button style={cameraStyle} data-testid="camera-toggle" onClick={onToggle}>
-      cam: {mode === 'perspective' ? 'persp' : 'ortho'}
+      {t('cam')}: {mode === 'perspective' ? t('persp') : t('ortho')}
     </button>
   )
 }

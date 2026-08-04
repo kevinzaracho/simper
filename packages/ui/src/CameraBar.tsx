@@ -1,4 +1,5 @@
 import type { CSSProperties } from 'react'
+import { useT } from './i18n'
 
 export interface CameraBarProps {
   /** Zoom fraction, 0 = furthest out, 1 = closest in. */
@@ -79,13 +80,14 @@ export function CameraBar({
   onToggleFollow,
   disabled = false,
 }: CameraBarProps) {
+  const t = useT()
   return (
     <div style={barStyle} data-testid="camera-bar">
       <button
         style={iconButton()}
         data-testid="zoom-in"
-        title="Zoom in"
-        aria-label="Zoom in"
+        title={t('Zoom in')}
+        aria-label={t('Zoom in')}
         onClick={() => onZoom(clamp01(zoom + STEP))}
       >
         +
@@ -99,7 +101,7 @@ export function CameraBar({
           value={zoom}
           style={sliderStyle}
           data-testid="zoom-slider"
-          aria-label="Camera zoom"
+          aria-label={t('Camera zoom')}
           onChange={(e) => onZoom(clamp01(Number(e.target.value)))}
           // hand the keyboard straight back to the game: a focused range input
           // would otherwise eat the arrow keys and sit between W/A/S/D and the
@@ -111,8 +113,8 @@ export function CameraBar({
       <button
         style={iconButton()}
         data-testid="zoom-out"
-        title="Zoom out"
-        aria-label="Zoom out"
+        title={t('Zoom out')}
+        aria-label={t('Zoom out')}
         onClick={() => onZoom(clamp01(zoom - STEP))}
       >
         −
@@ -123,8 +125,8 @@ export function CameraBar({
       <button
         style={iconButton()}
         data-testid="camera-center"
-        title="Centre on your sim"
-        aria-label="Centre on your sim"
+        title={t('Centre on your sim')}
+        aria-label={t('Centre on your sim')}
         disabled={disabled}
         onClick={onCenter}
       >
@@ -133,8 +135,8 @@ export function CameraBar({
       <button
         style={iconButton(follow)}
         data-testid="camera-follow"
-        title={follow ? 'Camera is following your sim' : 'Lock camera to your sim'}
-        aria-label="Follow your sim"
+        title={follow ? t('Camera is following your sim') : t('Lock camera to your sim')}
+        aria-label={t('Follow your sim')}
         aria-pressed={follow}
         disabled={disabled}
         onClick={onToggleFollow}
