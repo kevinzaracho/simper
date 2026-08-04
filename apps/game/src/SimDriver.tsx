@@ -3,6 +3,7 @@ import { Moodlets, NEED_IDS, Position } from '@simper/core'
 import type { Entity } from '@simper/core'
 import { writeSlot } from '@simper/save'
 import { audio } from '@simper/audio'
+import type { ActivityKind } from '@simper/audio'
 import type { MoodletInfo, QueueChip } from '@simper/ui'
 import { useRef } from 'react'
 import { cameraHolder } from './cameraHolder'
@@ -13,6 +14,41 @@ const SYNC_INTERVAL = 0.15
 
 /** Sim-minutes between rolling autosaves (4 sim-hours ≈ 4 real minutes at x1). */
 const AUTOSAVE_EVERY = 240
+
+/**
+ * Which looping sound an interaction makes. Most of the catalogue was silent —
+ * the shower ran without a sound — so anything sustained gets a voice here.
+ */
+const ACTIVITY_SOUNDS: Record<string, ActivityKind> = {
+  'take-shower': 'water',
+  'bubble-bath': 'water',
+  'wash-hands': 'water',
+  'cook-meal': 'sizzle',
+  'heat-snack': 'sizzle',
+  'watch-tv': 'tv',
+  'watch-news': 'tv',
+  binge: 'tv',
+  'listen-music': 'music',
+  'play-games': 'typing',
+  'play-console': 'typing',
+  doomscroll: 'typing',
+  'find-job': 'typing',
+  'pay-bills': 'typing',
+  sleep: 'snore',
+}
+
+/** The sound for whatever the sim is doing, current action or companion. */
+function activityFor(
+  queue:
+    | { current: { interactionId: string } | null; companion?: { interactionId: string } | null }
+    | undefined,
+): ActivityKind | null {
+  if (!queue) return null
+  const fromCurrent = queue.current ? ACTIVITY_SOUNDS[queue.current.interactionId] : undefined
+  const fromCompanion = queue.companion ? ACTIVITY_SOUNDS[queue.companion.interactionId] : undefined
+  // the ambient companion wins: the TV is what you hear, not the sofa
+  return fromCompanion ?? fromCurrent ?? null
+}
 
 function moodletInfos(player: Entity): MoodletInfo[] {
   const moodlets = rt().simWorld.world.getComponent(player, Moodlets)
@@ -131,6 +167,11 @@ export function SimDriver() {
 
     // synthesized soundscape follows the sim
     audio.setAmbience(simWorld.weather.kind, simWorld.weather.intensity)
+    audio.setActivity(
+      queueData?.current?.phase === 'performing' || queueData?.companion
+        ? activityFor(queueData)
+        : null,
+    )
     if (simWorld.getPose(player) === 'walking') audio.footstep()
 
     // Rolling autosave. It used to fire once per sim-day at 03:00, which meant

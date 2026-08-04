@@ -34,6 +34,29 @@ function clamp01(v: number): number {
   return Math.min(1, Math.max(0, v))
 }
 
+/** Sustained sounds a sim's current activity can make. */
+export type ActivityKind = 'water' | 'sizzle' | 'tv' | 'music' | 'typing' | 'snore'
+
+interface ActivityVoice {
+  filter: BiquadFilterType
+  frequency: number
+  q: number
+  gain: number
+}
+
+/** All voices are filtered noise — cheap, and still no asset files anywhere. */
+const ACTIVITY_VOICES: Record<ActivityKind, ActivityVoice> = {
+  // shower, bath, taps: bright hiss
+  water: { filter: 'bandpass', frequency: 2200, q: 0.5, gain: 0.1 },
+  // pan on the hob: low crackle
+  sizzle: { filter: 'bandpass', frequency: 900, q: 0.35, gain: 0.075 },
+  // muffled voices through a speaker
+  tv: { filter: 'bandpass', frequency: 620, q: 1.6, gain: 0.055 },
+  music: { filter: 'lowpass', frequency: 480, q: 1, gain: 0.05 },
+  typing: { filter: 'highpass', frequency: 2600, q: 0.7, gain: 0.045 },
+  snore: { filter: 'lowpass', frequency: 200, q: 0.8, gain: 0.05 },
+}
+
 class AudioManager {
   private ctx: AudioContext | null = null
   private masterGain: GainNode | null = null
@@ -43,6 +66,8 @@ class AudioManager {
   private ambienceFilter: BiquadFilterNode | null = null
   private ambienceKind: string = 'clear'
   private lastFootstep = 0
+  private activityKind: ActivityKind | null = null
+  private activitySource: AudioBufferSourceNode | null = null
   settings: AudioSettings = loadSettings()
 
   /** Browsers demand a user gesture before audio — call from input handlers. */
@@ -141,11 +166,68 @@ class AudioManager {
     this.ambienceFilter = filter
   }
 
+  /**
+   * Looping sound for whatever the player's sim is busy with.
+   *
+   * Most of the catalogue used to be silent — the shower ran, the stove cooked
+   * and the TV played with nothing coming out of the speakers, which is what
+   * made the world feel dead. One voice at a time, swapped when the activity
+   * changes and stopped when it ends; `null` means silence.
+   */
+  setActivity(kind: ActivityKind | null): void {
+    if (kind === this.activityKind) return
+    this.activityKind = kind
+    this.activitySource?.stop()
+    this.activitySource = null
+    if (!this.ctx || !this.sfxGain || kind === null) return
+
+    const voice = ACTIVITY_VOICES[kind]
+    const source = this.ctx.createBufferSource()
+    source.buffer = this.noiseBuffer(2)
+    source.loop = true
+    const filter = this.ctx.createBiquadFilter()
+    filter.type = voice.filter
+    filter.frequency.value = voice.frequency
+    filter.Q.value = voice.q
+    const env = this.ctx.createGain()
+    // ease in: a loop that snaps on at full volume reads as a glitch
+    env.gain.setValueAtTime(0.0001, this.ctx.currentTime)
+    env.gain.exponentialRampToValueAtTime(voice.gain, this.ctx.currentTime + 0.25)
+    source.connect(filter)
+    filter.connect(env)
+    env.connect(this.sfxGain)
+    source.start()
+    this.activitySource = source
+  }
+
+  /** Toilet flush: a descending gurgle under a burst of water. */
+  flush(): void {
+    this.noiseBurst(0.7, 900, 0.16)
+    this.blip(420, 130, 0.6, 0.05, 'sawtooth')
+  }
+
+  /** Fridge/wardrobe door: a soft thunk with a little suction. */
+  doorThunk(): void {
+    this.noiseBurst(0.12, 240, 0.14)
+    this.blip(180, 90, 0.14, 0.06, 'sine')
+  }
+
+  /** Plate on a table / snack served. */
+  clink(): void {
+    this.blip(1750, 2100, 0.07, 0.07, 'triangle')
+  }
+
   /** Debug/E2E introspection. */
-  state(): { unlocked: boolean; ambienceKind: string; volumes: AudioSettings } {
+  state(): {
+    unlocked: boolean
+    ambienceKind: string
+    activityKind: ActivityKind | null
+    volumes: AudioSettings
+  } {
     return {
       unlocked: this.unlocked,
       ambienceKind: this.ambienceKind,
+      activityKind: this.activityKind,
       volumes: { ...this.settings },
     }
   }

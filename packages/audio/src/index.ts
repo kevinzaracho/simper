@@ -35,4 +35,4 @@ export class AudioManager {
 }
 
 export { audio } from './synth'
-export type { AudioSettings } from './synth'
+export type { ActivityKind, AudioSettings } from './synth'

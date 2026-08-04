@@ -359,6 +359,7 @@ declare global {
       getAudioState: () => {
         unlocked: boolean
         ambienceKind: string
+        activityKind: string | null
         volumes: { master: number; sfx: number; ambience: number }
       }
     }
