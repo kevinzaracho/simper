@@ -1,5 +1,6 @@
 import { buildingShell } from '@simper/core'
 import type { DutyTaskDef, InteractionDefinition, ObjectDefinition, Vec2 } from '@simper/core'
+import { HOME_SHELL } from './interiors'
 
 /**
  * Simperton: a small American-style town around the player's lot (origin).
@@ -59,7 +60,17 @@ export interface TownDefinition {
   bridges: Array<{ x: number; z: number; w: number; d: number }>
   streetlights: Vec2[]
   /** Where each starter NPC's home shell sits (matches NPCS order). */
-  npcHomes: Array<{ x: number; z: number; color: string; door: Vec2 }>
+  npcHomes: Array<{
+    /** Household id — what this family's furniture and car belong to. */
+    id: string
+    x: number
+    z: number
+    /** The shell the interior was fitted to. */
+    w: number
+    d: number
+    color: string
+    door: Vec2
+  }>
   /** Curb where a freshly bought car parks. */
   homeCurb: Vec2
   /** World half-extent for the town navmesh. */
@@ -259,92 +270,12 @@ export interface TownNavObstacle {
 export const VENUE_HEIGHT = 4
 export const TALL_VENUE_HEIGHT = 7
 export const HOME_HEIGHT = 3
-/** NPC houses are all the same size; only their position and colour differ. */
-export const HOME_FOOTPRINT = { w: 7, d: 6 }
-
-export interface VenueFurnishing {
-  defId: string
-  /** Offset from the venue centre, in metres. */
-  dx: number
-  dz: number
-  rotation: number
-}
-
 /**
- * What is inside each kind of building.
- *
- * Walking into an empty shell is barely better than standing outside it, so
- * every venue gets a few things a sim can actually use. Kept sparse and hard
- * against the back wall on purpose: these are nav obstacles, and a shop full
- * of furniture is a shop nobody can get into.
+ * NPC houses are all the same size; only their position and colour differ.
+ * One constant, shared with the interior generator: a house whose walls and
+ * whose furniture disagree puts a bed through the plaster.
  */
-const VENUE_INTERIORS: Record<string, VenueFurnishing[]> = {
-  supermarket: [
-    { defId: 'counter', dx: -3, dz: -2, rotation: 0 },
-    { defId: 'counter', dx: -1.5, dz: -2, rotation: 0 },
-    { defId: 'fridge-basic', dx: 3, dz: -2, rotation: 0 },
-    { defId: 'trash-can', dx: 3.5, dz: 2, rotation: 0 },
-  ],
-  restaurant: [
-    { defId: 'table-dining', dx: -2, dz: 1, rotation: 0 },
-    { defId: 'chair-dining', dx: -2, dz: 2.2, rotation: 0 },
-    { defId: 'chair-dining', dx: -2, dz: -0.2, rotation: 2 },
-    { defId: 'stove-basic', dx: 3, dz: -2, rotation: 0 },
-  ],
-  hospital: [
-    { defId: 'bed-basic', dx: -4, dz: -2, rotation: 0 },
-    { defId: 'bed-basic', dx: -1, dz: -2, rotation: 0 },
-    { defId: 'sink-basic', dx: 4, dz: -3, rotation: 0 },
-    { defId: 'chair-dining', dx: 4, dz: 2, rotation: 2 },
-  ],
-  police: [
-    { defId: 'desk', dx: -3, dz: -1.5, rotation: 0 },
-    { defId: 'chair-dining', dx: -3, dz: -0.3, rotation: 2 },
-    { defId: 'bookcase-basic', dx: 3, dz: -3, rotation: 0 },
-  ],
-  fire: [
-    { defId: 'sofa-basic', dx: -3, dz: 2, rotation: 2 },
-    { defId: 'tv-basic', dx: -3, dz: -3, rotation: 0 },
-    { defId: 'sink-basic', dx: 4, dz: -3, rotation: 0 },
-  ],
-  school: [
-    { defId: 'desk', dx: -6, dz: -3, rotation: 0 },
-    { defId: 'desk', dx: -2, dz: -3, rotation: 0 },
-    { defId: 'desk', dx: 2, dz: -3, rotation: 0 },
-    { defId: 'bookcase-basic', dx: 7, dz: -3, rotation: 0 },
-  ],
-  office: [
-    { defId: 'desk', dx: -5, dz: -4, rotation: 0 },
-    { defId: 'computer', dx: -5, dz: -4, rotation: 0 },
-    { defId: 'desk', dx: 0, dz: -4, rotation: 0 },
-    { defId: 'coffee-table', dx: 5, dz: 3, rotation: 0 },
-  ],
-  church: [
-    { defId: 'chair-dining', dx: -2, dz: 2, rotation: 0 },
-    { defId: 'chair-dining', dx: 2, dz: 2, rotation: 0 },
-    { defId: 'chair-dining', dx: -2, dz: 0, rotation: 0 },
-    { defId: 'chair-dining', dx: 2, dz: 0, rotation: 0 },
-  ],
-  gas: [{ defId: 'counter', dx: -2, dz: -2, rotation: 0 }],
-}
-
-/** Absolute placements for everything inside the town's buildings. */
-export function venueFurniture(
-  town: TownDefinition,
-): Array<{ defId: string; x: number; z: number; rotation: number }> {
-  const out: Array<{ defId: string; x: number; z: number; rotation: number }> = []
-  for (const venue of town.venues) {
-    for (const item of VENUE_INTERIORS[venue.kind] ?? []) {
-      out.push({
-        defId: item.defId,
-        x: venue.x + item.dx,
-        z: venue.z + item.dz,
-        rotation: item.rotation,
-      })
-    }
-  }
-  return out
-}
+export const HOME_FOOTPRINT = HOME_SHELL
 
 /** Blockers for the coarse town navmesh (parks/cemetery stay walkable). */
 export function townNavObstacles(town: TownDefinition): TownNavObstacle[] {

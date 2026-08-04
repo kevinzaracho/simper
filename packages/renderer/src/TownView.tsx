@@ -34,7 +34,14 @@ export interface TownLike {
   lake: { x: number; z: number; radius: number }
   bridges: Array<{ x: number; z: number; w: number; d: number }>
   streetlights: Array<{ x: number; z: number }>
-  npcHomes: Array<{ x: number; z: number; color: string; door?: { x: number; z: number } }>
+  npcHomes: Array<{
+    x: number
+    z: number
+    color: string
+    w?: number
+    d?: number
+    door?: { x: number; z: number }
+  }>
 }
 
 const Mat = ({ color, opacity = 1 }: { color: string; opacity?: number }) => (
@@ -317,19 +324,26 @@ function NpcHome({
   occupant,
   mode,
 }: {
-  home: { x: number; z: number; color: string; door?: { x: number; z: number } }
+  home: { x: number; z: number; color: string; w?: number; d?: number; door?: { x: number; z: number } }
   occupant?: { x: number; z: number } | null
   mode: ShellMode
 }) {
-  const open = isInside(occupant, home.x, home.z, 7, 6)
+  // The size comes with the house now. It used to be typed here as 7×6 while
+  // the furniture was fitted to a different rectangle, so anything the plan
+  // grew ended up with a bed through the wall.
+  const w = home.w ?? 7
+  const d = home.d ?? 6
+  const open = isInside(occupant, home.x, home.z, w, d)
   // older callers passed homes without a door; the front is the sensible guess
-  const door = home.door ?? { x: home.x, z: home.z + 6.5 }
+  const door = home.door ?? { x: home.x, z: home.z + d / 2 + 1.5 }
   const roofed = mode === 'full' && !open
+  const rise = 1.4
+  const eave = 0.3
   return (
     <group position={[home.x, 0, home.z]}>
       <Shell
-        w={7}
-        d={6}
+        w={w}
+        d={d}
         door={{ x: door.x - home.x, z: door.z - home.z }}
         height={2.8}
         color={home.color}
@@ -340,11 +354,11 @@ function NpcHome({
         [1, -1].map((side) => (
           <mesh
             key={side}
-            position={[0, 3.2, side * 1.55]}
-            rotation-x={side * Math.atan2(1.4, 3.2)}
+            position={[0, 2.8 + rise / 2, (side * d) / 4]}
+            rotation-x={side * Math.atan2(rise, d / 2)}
             castShadow
           >
-            <boxGeometry args={[7.6, 0.12, 3.7]} />
+            <boxGeometry args={[w + 2 * eave, 0.12, Math.hypot(d / 2, rise) + eave]} />
             <Mat color={PALETTE.roofCoral} />
           </mesh>
         ))}

@@ -16,7 +16,7 @@ import {
   funeralSpots,
   npcParkingSpots,
   policeDutyScript,
-  venueFurniture,
+  TOWN_FURNITURE,
   townNavObstacles,
 } from '@simper/content'
 import { SimWorld } from '@simper/core'
@@ -91,14 +91,14 @@ export async function createTownScenario(
   for (const placement of STARTER_LOT.objects) {
     simWorld.placeObject(placement.defId, { x: placement.x, z: placement.z }, placement.rotation)
   }
-  for (const item of venueFurniture(TOWN)) {
-    simWorld.placeObject(item.defId, { x: item.x, z: item.z }, item.rotation, null)
+  for (const item of TOWN_FURNITURE) {
+    simWorld.placeObject(item.defId, { x: item.x, z: item.z }, item.rotation, item.owner)
   }
   // a car per household, parked outside its own door, exactly as the app does
   const parking = npcParkingSpots(TOWN)
-  for (const [i] of TOWN.npcHomes.entries()) {
+  for (const [i, house] of TOWN.npcHomes.entries()) {
     const spot = parking[i]
-    if (spot) simWorld.placeObject('car-hatchback', { ...spot }, 0, `home-${i}`)
+    if (spot) simWorld.placeObject('car-hatchback', { ...spot }, 0, house.id)
   }
 
   const homeNav = await LotNavMesh.create({
@@ -123,7 +123,7 @@ export async function createTownScenario(
       {
         firstName: spec.firstName,
         lastName: spec.lastName,
-        household: `home-${spec.homeIndex}`,
+        household: TOWN.npcHomes[spec.homeIndex]?.id ?? `home-${spec.homeIndex}`,
       },
       { ...home },
       { homeSpot: home, sleepHour: spec.sleepHour, wakeHour: spec.wakeHour },

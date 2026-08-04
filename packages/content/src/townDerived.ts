@@ -1,4 +1,5 @@
 import type { Vec2 } from '@simper/core'
+import { HOME_SHELL } from './interiors'
 import {
   ARROYO,
   HOUSE_LOTS,
@@ -97,8 +98,13 @@ export const PLANNED_ROADS: RoadSegment[] = STREETS.map((s) =>
 )
 
 export const PLANNED_HOMES = HOUSE_LOTS.map((lot, i) => ({
+  /** The household id: what the family's furniture and car are owned by. */
+  id: lot.id,
   x: lot.x,
   z: lot.z,
+  // the shell the interior was fitted to, so walls and furniture agree
+  w: HOME_SHELL.w,
+  d: HOME_SHELL.d,
   color: HOUSE_COLORS[i % HOUSE_COLORS.length]!,
   door: { ...lot.door },
 }))

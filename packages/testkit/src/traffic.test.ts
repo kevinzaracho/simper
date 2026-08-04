@@ -36,7 +36,7 @@ describe('cars on the roads', () => {
     // and each sits at its own house, not in a heap at the origin
     const spots = npcParkingSpots(TOWN)
     for (const [i, spot] of spots.entries()) {
-      const car = cars.find((c) => c.household === `home-${i}`)!
+      const car = cars.find((c) => c.household === TOWN.npcHomes[i]!.id)!
       expect(Math.hypot(car.x - spot.x, car.z - spot.z)).toBeLessThan(0.5)
     }
     town.dispose()
@@ -51,7 +51,7 @@ describe('cars on the roads', () => {
       expect(
         simWorld.world.getComponent(car!.entity, WorldObject)!.household,
         `${spec.firstName} was handed somebody else's car`,
-      ).toBe(`home-${spec.homeIndex}`)
+      ).toBe(TOWN.npcHomes[spec.homeIndex]!.id)
     }
     town.dispose()
   })

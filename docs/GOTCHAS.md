@@ -1,4 +1,29 @@
-# GOTCHAS — read before touching anything
+# GOTCHAS
+
+## Nothing about a building is written by hand any more
+
+Positions, rotations, doors, parking and now furniture are derived from
+`packages/content/src/townPlan.ts` and `interiors.ts`, and both throw at import
+rather than shipping a bad map. Three families of bug all came from typing
+coordinates: a car parked inside the canteen, chairs with their backs to the
+table, a computer inside a desk, and houses with no bed at all.
+
+If you add a piece of furniture, add it to the equipment list — never to a
+coordinate table. Two rules the generator enforces that are easy to break by
+hand:
+
+- **A quarter turn is `rotation % 2`, and 0 faces +z.** `boxOf` and the
+  economy's placement check must agree or furniture overlaps only in one axis.
+- **Standing room is part of a placement.** A piece records the spot its user
+  stands on, and nothing may be put there. Without it a sofa ended up parked
+  in front of a shower. A table and a rug record no such spot — reserving one
+  for the table silently cost a household its fourth chair.
+
+## A default that hides a failed lookup will hide it for months
+
+`meshId: \`sign-${lotById(id)?.kind ?? 'store'}\`` flew a grocer's awning over
+the plaza, because the plaza's lot is called `plaza` and not `venue-plaza`.
+Prefer throwing over `??` when the fallback is not a real answer. — read before touching anything
 
 Non-obvious couplings and landmines, learned the hard way. Format: what →
 why → what to do. `[enforced]` = a test/lint rule guards it; `[TODO-guard]` =

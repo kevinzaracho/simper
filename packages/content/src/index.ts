@@ -29,14 +29,7 @@ export {
 export type { LotKind, LotTier, PlannedLot, PlannedStreet } from './townPlan'
 export { TOWN, townNavObstacles } from './town'
 export { VENUE_DEFS } from './venues'
-export type {
-  RoadSegment,
-  TownDefinition,
-  TownNavObstacle,
-  VenueFurnishing,
-  VenueKind,
-  VenueSpec,
-} from './town'
+export type { RoadSegment, TownDefinition, TownNavObstacle, VenueKind, VenueSpec } from './town'
 export {
   HOME_FOOTPRINT,
   HOME_HEIGHT,
@@ -45,7 +38,10 @@ export {
   crimeSpots,
   fireSpots,
   npcParkingSpots,
-  venueFurniture,
   policeDutyScript,
 } from './town'
+export { HOUSEHOLDS, VILLAGE_POPULATION, householdOf } from './households'
+export type { Household } from './households'
+export { HOME_SHELL, TOWN_FURNITURE, boxOf, facing, furnitureIn, standingSpot } from './interiors'
+export type { FurnitureItem } from './interiors'
 export { funeralSpots } from './town'

@@ -15,7 +15,7 @@ import {
   funeralSpots,
   npcParkingSpots,
   policeDutyScript,
-  venueFurniture,
+  TOWN_FURNITURE,
   townNavObstacles,
 } from '@simper/content'
 import type { LotDefinition, LotObjectPlacement } from '@simper/content'
@@ -141,20 +141,24 @@ async function buildRuntime(): Promise<AppRuntime> {
   }
   // one car per household, parked outside its own front door. Ten neighbours
   // sharing a single hatchback is what the old world-wide `findCar` meant.
+  // The household id travels with the house now. It used to be built from the
+  // array index in three places, and the lots are numbered from one, so a
+  // family's furniture and their car answered to different owners.
   const parking = npcParkingSpots(TOWN)
-  for (const [i] of TOWN.npcHomes.entries()) {
+  for (const [i, home] of TOWN.npcHomes.entries()) {
     const spot = parking[i]
-    if (spot) simWorld.placeObject('car-hatchback', { ...spot }, 0, `home-${i}`)
+    if (spot) simWorld.placeObject('car-hatchback', { ...spot }, 0, home.id)
   }
   for (const spec of NPCS) {
-    const home = TOWN.npcHomes[spec.homeIndex]?.door ?? spec.homeSpot
+    const house = TOWN.npcHomes[spec.homeIndex]
+    const home = house?.door ?? spec.homeSpot
     const sim = simWorld.spawnNpc(
       {
         firstName: spec.firstName,
         lastName: spec.lastName,
         // housemates share a household, so their things are theirs and not
         // the whole town's — the same rule that keeps them out of your kitchen
-        household: `home-${spec.homeIndex}`,
+        household: house?.id ?? `home-${spec.homeIndex}`,
       },
       { ...home },
       { homeSpot: home, sleepHour: spec.sleepHour, wakeHour: spec.wakeHour },
@@ -174,8 +178,12 @@ async function buildRuntime(): Promise<AppRuntime> {
   // to swallow the diner's stove — furniture from a building 30 m away has no
   // business blocking the player's lawn. The town mesh below does want it:
   // that is what makes an interior furnished as well as walkable.
-  for (const item of venueFurniture(TOWN)) {
-    simWorld.placeObject(item.defId, { x: item.x, z: item.z }, item.rotation, null)
+  //
+  // A home's contents belong to that household, so the neighbours keep to
+  // their own beds; a venue's belong to nobody, so anyone may walk in and use
+  // them.
+  for (const item of TOWN_FURNITURE) {
+    simWorld.placeObject(item.defId, { x: item.x, z: item.z }, item.rotation, item.owner)
   }
   const townMesh = await LotNavMesh.create(
     {

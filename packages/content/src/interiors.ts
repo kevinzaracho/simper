@@ -1,0 +1,495 @@
+import type { Vec2 } from '@simper/core'
+import { HOUSEHOLDS } from './households'
+import { OBJECTS } from './objects'
+import { HOUSE_LOTS, VENUE_LOTS, type PlannedLot } from './townPlan'
+
+/**
+ * What is inside every building in the village.
+ *
+ * The old furnishing table was a list of hand-written offsets keyed by trade,
+ * applied to buildings of every size: the canteen got two chairs flanking a
+ * table with one of them facing the wall, the village office stacked a computer
+ * inside a desk, and anything on a lot the offsets did not suit ended up with
+ * its furniture through a wall. Houses got nothing at all, which is why the
+ * neighbours had no bed to sleep in.
+ *
+ * Nothing here is hand-placed. Each piece is fitted against the building's own
+ * walls, and where a piece has a partner — a chair at a table, a sofa in front
+ * of a television — the partner's rotation is computed from the line between
+ * them rather than typed in. A required piece that does not fit throws: a house
+ * with no room for a bed is a bug in the plan, not something to ship quietly.
+ */
+
+export interface FurnitureItem {
+  defId: string
+  x: number
+  z: number
+  /** Quarter turns: 0 faces +z, 1 faces +x, 2 faces −z, 3 faces −x. */
+  rotation: number
+  /** Household id for a home's contents, `null` for anything public. */
+  owner: string | null
+  /** The building it stands in — used by the tests and by the debug overlay. */
+  building: string
+}
+
+export interface Box {
+  x: number
+  z: number
+  w: number
+  d: number
+}
+
+/** Wall thickness, so furniture sits against plaster rather than in it. */
+const WALL = 0.3
+/** Kept empty at each corner, so pieces on meeting walls cannot collide. */
+const CORNER = 0.8
+/** Free span across the doorway. */
+const DOOR_SPAN = 2.2
+/** Room left in front of a piece for whoever uses it. */
+const AISLE = 0.55
+/** Search step. Fine enough to find a gap, coarse enough to stay quick. */
+const GRID = 0.25
+
+const FOOTPRINTS = new Map(OBJECTS.map((o) => [o.id, o.footprint]))
+const WALKABLE = new Set(OBJECTS.filter((o) => o.walkable).map((o) => o.id))
+
+function footprintOf(defId: string): { w: number; d: number } {
+  const f = FOOTPRINTS.get(defId)
+  if (!f) throw new Error(`interiors: there is no object called ${defId}`)
+  return f
+}
+
+/** A quarter turn swaps the axes, exactly as the economy's placement check does. */
+export function boxOf(defId: string, x: number, z: number, rotation: number): Box {
+  const f = footprintOf(defId)
+  const turned = Math.abs(Math.round(rotation)) % 2 === 1
+  return { x, z, w: turned ? f.d : f.w, d: turned ? f.w : f.d }
+}
+
+/** Which way a piece looks. */
+export function facing(rotation: number): Vec2 {
+  const r = ((Math.round(rotation) % 4) + 4) % 4
+  return [
+    { x: 0, z: 1 },
+    { x: 1, z: 0 },
+    { x: 0, z: -1 },
+    { x: -1, z: 0 },
+  ][r]!
+}
+
+/** Where a sim stands to use a piece: in front of it, one aisle back. */
+export function standingSpot(defId: string, x: number, z: number, rotation: number): Vec2 {
+  const box = boxOf(defId, x, z, rotation)
+  const dir = facing(rotation)
+  const reach = (dir.x !== 0 ? box.w : box.d) / 2 + AISLE
+  return { x: x + dir.x * reach, z: z + dir.z * reach }
+}
+
+function overlaps(a: Box, b: Box, pad = 0.05): boolean {
+  return (
+    Math.abs(a.x - b.x) < (a.w + b.w) / 2 + pad && Math.abs(a.z - b.z) < (a.d + b.d) / 2 + pad
+  )
+}
+
+function inside(outer: Box, inner: Box): boolean {
+  return (
+    Math.abs(inner.x - outer.x) + inner.w / 2 <= outer.w / 2 + 1e-6 &&
+    Math.abs(inner.z - outer.z) + inner.d / 2 <= outer.d / 2 + 1e-6
+  )
+}
+
+const within = (box: Box, p: Vec2) =>
+  Math.abs(p.x - box.x) <= box.w / 2 && Math.abs(p.z - box.z) <= box.d / 2
+
+/** Pieces you sit at rather than stand at: tables, chairs, beds, sofas. */
+const SEATED: PlaceOptions = { needsAisle: false }
+
+interface PlaceOptions {
+  /** A piece somebody sits or lies on does not need standing room in front. */
+  needsAisle?: boolean
+  /** Throw instead of returning null. */
+  required?: boolean
+}
+
+/**
+ * One building's floor, and everything fitted into it so far.
+ *
+ * Placement is a scan rather than a running cursor: ask for a spot, and the
+ * room hands back the first one where the piece fits inside the walls, touches
+ * nothing already placed, keeps the doorway and the walking line clear, and
+ * leaves standing room for whoever uses it.
+ */
+class Room {
+  readonly items: FurnitureItem[] = []
+  /** Boxes that block: everything solid, plus the door corridor. */
+  private readonly blockers: Box[] = []
+  /**
+   * Where somebody has to stand to use what is already here. Nothing may be
+   * put on top of one: a sofa parked in front of the shower is a shower nobody
+   * can use, and the room has no way to know that from the boxes alone.
+   */
+  private readonly spots: Vec2[] = []
+  private readonly inner: Box
+  /** Outward side the door is on. */
+  private readonly doorSide: number
+
+  constructor(
+    readonly id: string,
+    shell: Box,
+    door: Vec2,
+    private readonly owner: string | null,
+  ) {
+    this.inner = { x: shell.x, z: shell.z, w: shell.w - 2 * WALL, d: shell.d - 2 * WALL }
+    const dx = door.x - shell.x
+    const dz = door.z - shell.z
+    this.doorSide =
+      Math.abs(dx) > Math.abs(dz) ? (dx > 0 ? 1 : 3) : dz > 0 ? 0 : 2
+
+    // The way in, and the line from it to the middle of the room, stay clear.
+    // Without this the scan is free to park a wardrobe across the front door.
+    const n = facing(this.doorSide)
+    const alongX = n.x !== 0
+    const depth = (alongX ? this.inner.w : this.inner.d) / 2
+    this.blockers.push({
+      x: shell.x + n.x * depth * 0.5,
+      z: shell.z + n.z * depth * 0.5,
+      w: alongX ? depth : DOOR_SPAN,
+      d: alongX ? DOOR_SPAN : depth,
+    })
+  }
+
+  /** The four walls, in the order pieces should prefer them. */
+  wallSides(): number[] {
+    // The far wall first, then the two flanks, then whatever is left beside the
+    // door. Zones come out grouped because consecutive calls pack along a wall.
+    return [
+      (this.doorSide + 2) % 4,
+      (this.doorSide + 1) % 4,
+      (this.doorSide + 3) % 4,
+      this.doorSide,
+    ]
+  }
+
+  private fits(defId: string, x: number, z: number, rotation: number, opts: PlaceOptions): boolean {
+    const box = boxOf(defId, x, z, rotation)
+    if (!inside(this.inner, box)) return false
+    if (!WALKABLE.has(defId)) {
+      if (this.blockers.some((b) => overlaps(box, b))) return false
+      if (this.spots.some((s) => within(box, s))) return false
+    }
+    if (opts.needsAisle !== false) {
+      const spot = standingSpot(defId, x, z, rotation)
+      if (!within(this.inner, spot)) return false
+      if (this.blockers.some((b) => within(b, spot) && b !== this.blockers[0])) return false
+    }
+    return true
+  }
+
+  private commit(
+    defId: string,
+    x: number,
+    z: number,
+    rotation: number,
+    opts: PlaceOptions = {},
+  ): FurnitureItem {
+    const item: FurnitureItem = { defId, x, z, rotation, owner: this.owner, building: this.id }
+    this.items.push(item)
+    if (!WALKABLE.has(defId)) this.blockers.push(boxOf(defId, x, z, rotation))
+    // A rug is walked on and a table is used from its chairs; neither reserves
+    // standing room. Reserving it for the table cost a household its fourth
+    // chair, which the table's own aisle had quietly claimed.
+    if (opts.needsAisle !== false && !WALKABLE.has(defId)) {
+      this.spots.push(standingSpot(defId, x, z, rotation))
+    }
+    return item
+  }
+
+  /** Fit a piece with its back to the given wall, working along it. */
+  againstWall(defId: string, side: number, opts: PlaceOptions = {}): FurnitureItem | null {
+    const rotation = (side + 2) % 4
+    const outward = facing(side)
+    const box = boxOf(defId, 0, 0, rotation)
+    const alongX = outward.x === 0
+    const half = (alongX ? this.inner.d : this.inner.w) / 2
+    const depth = (alongX ? box.d : box.w) / 2
+    // back against the plaster
+    const wallAt = alongX
+      ? this.inner.z + outward.z * (this.inner.d / 2 - depth)
+      : this.inner.x + outward.x * (this.inner.w / 2 - depth)
+    const runFrom = (alongX ? this.inner.x : this.inner.z) - half + CORNER
+    const runTo = (alongX ? this.inner.x : this.inner.z) + half - CORNER
+
+    for (let at = runFrom; at <= runTo; at += GRID) {
+      const x = alongX ? at : wallAt
+      const z = alongX ? wallAt : at
+      if (this.fits(defId, x, z, rotation, opts)) return this.commit(defId, x, z, rotation, opts)
+    }
+    if (opts.required) {
+      throw new Error(`interiors: ${this.id} has no wall left for ${defId}`)
+    }
+    return null
+  }
+
+  /** Fit a piece against whichever wall will take it. */
+  anyWall(defId: string, opts: PlaceOptions = {}): FurnitureItem | null {
+    for (const side of this.wallSides()) {
+      const placed = this.againstWall(defId, side, { ...opts, required: false })
+      if (placed) return placed
+    }
+    if (opts.required) throw new Error(`interiors: nowhere in ${this.id} takes a ${defId}`)
+    return null
+  }
+
+  /** Fit a piece anywhere, as near the room's middle as it will go. */
+  nearCentre(defId: string, rotation: number, opts: PlaceOptions = {}): FurnitureItem | null {
+    let best: { x: number; z: number; score: number } | null = null
+    const x0 = this.inner.x - this.inner.w / 2
+    const z0 = this.inner.z - this.inner.d / 2
+    for (let x = x0; x <= x0 + this.inner.w; x += GRID) {
+      for (let z = z0; z <= z0 + this.inner.d; z += GRID) {
+        if (!this.fits(defId, x, z, rotation, opts)) continue
+        const score = (x - this.inner.x) ** 2 + (z - this.inner.z) ** 2
+        if (!best || score < best.score) best = { x, z, score }
+      }
+    }
+    if (best) return this.commit(defId, best.x, best.z, rotation, opts)
+    if (opts.required) throw new Error(`interiors: ${this.id} has no floor left for ${defId}`)
+    return null
+  }
+
+  /**
+   * Put a table where it can actually seat the household.
+   *
+   * Scoring by closeness to the middle alone left a house of four with three
+   * chairs: the spot was central but a bed took the fourth side. The table now
+   * goes wherever the most people can sit down, and only then as near the
+   * middle as that allows.
+   */
+  table(defId: string, chairId: string, seats: number): FurnitureItem {
+    let best: { x: number; z: number; seats: number; centred: number } | null = null
+    const x0 = this.inner.x - this.inner.w / 2
+    const z0 = this.inner.z - this.inner.d / 2
+    for (let x = x0; x <= x0 + this.inner.w; x += GRID) {
+      for (let z = z0; z <= z0 + this.inner.d; z += GRID) {
+        if (!this.fits(defId, x, z, 0, SEATED)) continue
+        const fit = this.seatsAvailable(defId, chairId, x, z, seats)
+        const centred = (x - this.inner.x) ** 2 + (z - this.inner.z) ** 2
+        if (!best || fit > best.seats || (fit === best.seats && centred < best.centred)) {
+          best = { x, z, seats: fit, centred }
+        }
+        if (best.seats >= seats && best.centred === 0) break
+      }
+    }
+    if (!best) throw new Error(`interiors: ${this.id} has no floor left for a ${defId}`)
+    return this.commit(defId, best.x, best.z, 0, SEATED)
+  }
+
+  /** How many chairs would fit round a table at this spot, without placing any. */
+  private seatsAvailable(
+    defId: string,
+    chairId: string,
+    x: number,
+    z: number,
+    wanted: number,
+  ): number {
+    const table = boxOf(defId, x, z, 0)
+    let n = 0
+    for (const side of this.seatSides(table, chairId)) {
+      if (n >= wanted) break
+      if (this.fits(chairId, side.x, side.z, side.rotation, { needsAisle: false })) n++
+    }
+    return n
+  }
+
+  /** Fit a piece at an exact spot, or not at all. */
+  exactly(defId: string, x: number, z: number, rotation: number, opts: PlaceOptions = {}): FurnitureItem | null {
+    if (this.fits(defId, x, z, rotation, opts)) return this.commit(defId, x, z, rotation, opts)
+    if (opts.required) throw new Error(`interiors: ${this.id} cannot take a ${defId} at ${x},${z}`)
+    return null
+  }
+
+  /**
+   * Seat people around a table.
+   *
+   * Each chair's rotation is read off the line from the chair to the table, so
+   * a chair cannot end up with its back to the meal — which is exactly what the
+   * hand-written canteen did.
+   */
+  seat(chairId: string, table: FurnitureItem, count: number): FurnitureItem[] {
+    const box = boxOf(table.defId, table.x, table.z, table.rotation)
+    const out: FurnitureItem[] = []
+    for (const side of this.seatSides(box, chairId)) {
+      if (out.length >= count) break
+      // a sim sits on the chair, so the aisle rule does not apply to it
+      const placed = this.exactly(chairId, side.x, side.z, side.rotation, { needsAisle: false })
+      if (placed) out.push(placed)
+    }
+    return out
+  }
+
+  /** The four places at a table, each chair turned to look at the meal. */
+  private seatSides(
+    table: Box,
+    chairId: string,
+  ): Array<{ x: number; z: number; rotation: number }> {
+    const chair = footprintOf(chairId)
+    const gap = 0.3
+    const offsets: Vec2[] = [
+      { x: 0, z: -(table.d / 2 + chair.d / 2 + gap) },
+      { x: 0, z: table.d / 2 + chair.d / 2 + gap },
+      { x: -(table.w / 2 + chair.w / 2 + gap), z: 0 },
+      { x: table.w / 2 + chair.w / 2 + gap, z: 0 },
+    ]
+    return offsets.map((offset) => {
+      const x = table.x + offset.x
+      const z = table.z + offset.z
+      // read off the line from the chair to the table, never typed in
+      const toTable = { x: table.x - x, z: table.z - z }
+      const rotation =
+        Math.abs(toTable.x) > Math.abs(toTable.z) ? (toTable.x > 0 ? 1 : 3) : toTable.z > 0 ? 0 : 2
+      return { x, z, rotation }
+    })
+  }
+
+  /** A seat placed to look at something, again by computing the line. */
+  facingPiece(seatId: string, target: FurnitureItem, distance: number): FurnitureItem | null {
+    const dir = facing(target.rotation)
+    const x = target.x + dir.x * distance
+    const z = target.z + dir.z * distance
+    const rotation = (Math.round(target.rotation) + 2) % 4
+    return this.exactly(seatId, x, z, rotation, { needsAisle: false })
+  }
+}
+
+// ── homes ──────────────────────────────────────────────────────────────────
+
+/**
+ * The village house: one room that has to work as kitchen, dining room,
+ * bedroom and living room at once, which is what the owner asked for — "si
+ * fuera un monoambiente, sería cocina-comedor-living todo junto, pero tiene que
+ * tener mesas con sillas al menos donde se pueda sentar a comer".
+ */
+export const HOME_SHELL = { w: 10, d: 8 }
+
+function furnishHome(lot: PlannedLot, residents: number): FurnitureItem[] {
+  const room = new Room(lot.id, { x: lot.x, z: lot.z, ...HOME_SHELL }, lot.door, lot.id)
+  const [far, left, right] = room.wallSides() as [number, number, number]
+
+  // The table goes in first. It is the one piece that needs the middle of the
+  // room and a free side per diner, and when it went in last a household of
+  // three ended up with two chairs: by then the beds had taken the sides.
+  const seats = Math.min(residents, 4)
+  const table = room.table('table-dining-cheap', 'chair-dining-cheap', seats)
+  room.seat('chair-dining-cheap', table, seats)
+  room.exactly('rug-cheap', table.x, table.z, 0)
+
+  /** Try the wall this belongs on; take any wall rather than go without. */
+  const prefer = (defId: string, side: number, required = false) => {
+    const placed = room.againstWall(defId, side)
+    return placed ?? room.anyWall(defId, { required })
+  }
+
+  // somewhere to sleep for everyone who lives here — the whole point
+  for (let i = 0; i < residents; i++) prefer('bed-basic-cheap', i < 2 ? far : left, true)
+  room.anyWall('wardrobe-cheap')
+
+  // kitchen, packed along one wall so it reads as a kitchen
+  prefer('fridge-basic-cheap', left, true)
+  prefer('stove-basic-cheap', left, true)
+  prefer('counter-cheap', left)
+  prefer('sink-basic-cheap', left)
+
+  // bathroom fittings on the opposite flank
+  prefer('toilet-basic-cheap', right, true)
+  prefer('shower-basic-cheap', right, true)
+
+  // living room: the sofa's position and rotation both come off the television
+  const tv = room.anyWall('tv-basic-cheap')
+  if (tv) room.facingPiece('sofa-basic-cheap', tv, 2.3)
+
+  // decoration, so a house looks lived in rather than issued
+  room.anyWall('bookcase-basic-cheap')
+  room.anyWall('painting-cheap', { needsAisle: false })
+  room.anyWall('lamp-floor-cheap', { needsAisle: false })
+  room.anyWall('plant-potted-cheap', { needsAisle: false })
+  return room.items
+}
+
+// ── venues ─────────────────────────────────────────────────────────────────
+
+/** What each trade keeps indoors. Order matters: it groups the zones. */
+const EQUIPMENT: Record<string, string[]> = {
+  store: ['counter', 'counter', 'fridge-basic', 'fridge-basic', 'bookcase-basic', 'bookcase-basic', 'plant-potted', 'trash-can'],
+  restaurant: ['stove-basic', 'fridge-basic', 'counter', 'sink-basic', 'bookcase-basic', 'plant-potted', 'trash-can'],
+  gas: ['counter', 'fridge-basic', 'bookcase-basic', 'trash-can'],
+  church: ['bookcase-basic', 'lamp-floor', 'lamp-floor', 'plant-potted', 'painting'],
+  club: ['tv-basic', 'stereo', 'bookcase-basic', 'sofa-basic', 'plant-potted', 'trash-can'],
+  school: ['bookcase-basic', 'bookcase-basic', 'computer', 'plant-potted', 'painting', 'trash-can'],
+  clinic: ['bed-basic', 'bed-basic', 'sink-basic', 'bookcase-basic', 'plant-potted'],
+  police: ['desk', 'computer', 'bookcase-basic', 'plant-potted', 'trash-can'],
+  hall: ['desk', 'computer', 'bookcase-basic', 'painting', 'plant-potted'],
+  fire: ['tv-basic', 'sink-basic', 'bookcase-basic', 'sofa-basic', 'trash-can'],
+  dairy: ['sink-basic', 'counter', 'counter', 'fridge-basic', 'fridge-basic', 'trash-can'],
+  sawmill: ['counter', 'bookcase-basic', 'bookcase-basic', 'trash-can'],
+  brickworks: ['counter', 'bookcase-basic', 'trash-can'],
+}
+
+/**
+ * How many places to sit down at each kind of building.
+ *
+ * The canteen seats a dozen because a room with one table in the middle of a
+ * seventeen-metre floor reads as abandoned, which is what the owner was looking
+ * at. The generator fills as many tables as the floor takes and stops.
+ */
+const TABLES: Record<string, number> = {
+  restaurant: 12,
+  club: 8,
+  school: 8,
+  church: 8,
+  clinic: 2,
+  hall: 2,
+  police: 2,
+  fire: 4,
+}
+
+function furnishVenue(lot: PlannedLot): FurnitureItem[] {
+  const room = new Room(lot.id, { x: lot.x, z: lot.z, w: lot.w, d: lot.d }, lot.door, null)
+  for (const defId of EQUIPMENT[lot.kind] ?? []) room.anyWall(defId)
+
+  // the school sits six pupils, the canteen four diners, the office one clerk
+  const seats = TABLES[lot.kind] ?? 0
+  let seated = 0
+  while (seated < seats) {
+    const want = Math.min(4, seats - seated)
+    let table: FurnitureItem
+    try {
+      table = room.table(lot.kind === 'school' ? 'desk' : 'table-dining', 'chair-dining', want)
+    } catch {
+      break // the room is full; the rest of the class stands
+    }
+    const placed = room.seat('chair-dining', table, want).length
+    if (placed === 0) break
+    seated += placed
+  }
+  return room.items
+}
+
+// ── the whole village ──────────────────────────────────────────────────────
+
+/**
+ * Every stick of furniture in the village, built once at import.
+ *
+ * A house that cannot fit a bed, a stove or a table throws here rather than
+ * spawning a family with nowhere to sleep.
+ */
+export const TOWN_FURNITURE: FurnitureItem[] = [
+  ...HOUSE_LOTS.flatMap((lot) => {
+    const size = HOUSEHOLDS.find((h) => h.lotId === lot.id)?.size ?? 2
+    return furnishHome(lot, size)
+  }),
+  ...VENUE_LOTS.flatMap((lot) => furnishVenue(lot)),
+]
+
+/** Everything inside one building, for tests and for the debug overlay. */
+export const furnitureIn = (buildingId: string): FurnitureItem[] =>
+  TOWN_FURNITURE.filter((item) => item.building === buildingId)

@@ -2,6 +2,38 @@
 
 Updated: 2026-08-05.
 
+## The village rebuild — E0 to E3 are on main
+
+A third play-testing pass opened a much larger front: the houses were empty
+shells, every commercial building showed the same blank board, the neighbours
+had no bed to sleep in, and one of them had a car parked inside the canteen.
+The agreed answer is a twelve-stage plan of work, listed in BACKLOG.md. Four
+stages have landed:
+
+- **E0 `9b0a805`** — save schema v2. An old save keeps its sims, needs,
+  memories, relationships and money; the old town is dropped and a banner says
+  so. `wasReplanned()` is what the UI reads.
+- **E1 `a9fcd0b`** — `packages/content/src/townPlan.ts` is now the source of
+  truth for the map: it allocates 36 lots along eight named streets, derives
+  every door, kerb and parking spot, and throws on import if two things
+  overlap. Eleven invariants are tested, including "no parking spot inside a
+  building" — the bug that put the car in the canteen.
+- **E2 `b8aafd2`** — all fifteen places have a definition and their own sign.
+  Seven of twelve had none at all and fell through to the fallback box: the
+  flat grey rectangle the owner saw outside every door.
+- **E3** — `interiors.ts` furnishes all 33 buildings from their own walls: 471
+  pieces, a bed and a seat at the table for each of the 51 residents, a
+  kitchen, a bathroom, a television with the sofa placed by reading the line
+  between them, and decoration. Nothing is hand-placed; a required piece that
+  will not fit throws rather than shipping a house with no bed.
+
+**Next is E4**, the padrón: 51 residents with age, household and occupation,
+carried as `Age` and `Student` components. `households.ts` already fixes how
+many people live in each house — E4 must read it, not invent a second number.
+Then E5 (routines), E6 (sitting down to eat, progressively), E7 (volunteer
+firefighters), E8 (animation), E9 (buy-mode reposition), E10 (the player's own
+timetable), E11 (performance, sound, docs).
+
 **Where the project stands.** SIMPER shipped its 13 planned milestones as
 v1.0.0. Everything since has come from the owner play-testing it and finding
 that the game _worked_ but did not _feel_ like a place. Two long passes have

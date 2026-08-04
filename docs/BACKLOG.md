@@ -19,6 +19,32 @@ catalogue, ten residents with jobs and routines staffing every institution,
 real traffic with parking, emergencies with responders, and buildings that can
 be entered and are furnished — with the wall toggle applying town-wide.
 
+## Plan of work — the village rebuild (E0–E11)
+
+Agreed 2026-08-04 after a second play-testing pass: empty houses, buildings
+with no identity, no daily life, and animation that is only raised arms.
+
+- [x] **E0 · Saves** — schema v2, replan migration, a notice on loading an old
+      save (`9b0a805`).
+- [x] **E1 · Plan** — `townPlan.ts` allocates every lot and throws on overlap;
+      the town derives from it (`a9fcd0b`).
+- [x] **E2 · Identity** — fifteen venue definitions, a sign per trade
+      (`b8aafd2`).
+- [x] **E3 · Interiors** — furniture generated from each building's own walls;
+      a bed and a chair per resident.
+- [ ] **E4 · Padrón** — 51 residents with age, household and occupation;
+      `Age` and `Student` components. `households.ts` already fixes the sizes.
+- [ ] **E5 · Routines** — shifts, school hours, siesta, sleeping in one's own
+      bed.
+- [ ] **E6 · Action chains** — cook → plate → carry → sit → eat, progressively.
+- [ ] **E7 · Volunteer firefighters** as a second role over a day job.
+- [ ] **E8 · Animation** — articulated limbs, sixteen clips, held props.
+- [ ] **E9 · Buy mode** — R updates the ghost at once; reposition from the
+      sell popup.
+- [ ] **E10 · Player life** — village jobs with real hours, studying, a
+      schedule panel that shows the conflicts.
+- [ ] **E11 · Performance, sound, i18n, docs.**
+
 ## P1 — known bugs / risks
 
 - **Lighthouse mobile score is 0.34** (desktop 0.97): the synchronous recast
