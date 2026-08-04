@@ -34,7 +34,8 @@ import { useEffect, useMemo, useState } from 'react'
 import type { WebGLRenderer } from 'three'
 import { audio } from '@simper/audio'
 import { BuildController } from './BuildController'
-import { SimDriver } from './SimDriver'
+import { connectAudio } from './audioBridge'
+import { ACTION_SOUNDS, SimDriver } from './SimDriver'
 import { loadRuntime, rt } from './game'
 import { useGameStore } from './store'
 import { BuyController, GroundClickCatcher, ObjectsView, SimsView } from './views'
@@ -233,6 +234,13 @@ function Game() {
     window.addEventListener('pointerdown', unlock, { once: true })
     return () => window.removeEventListener('pointerdown', unlock)
   }, [])
+
+  // one-shot cues ride the sim's event bus, not the 0.15 s snapshot: a flush
+  // is an instant, and polling would miss it or fire it twice
+  useEffect(
+    () => connectAudio(runtime.simWorld, (id) => ACTION_SOUNDS[id], () => rt().player),
+    [runtime],
+  )
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

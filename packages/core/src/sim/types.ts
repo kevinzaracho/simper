@@ -351,6 +351,12 @@ export interface RoadRouter {
 
 export interface SimWorldEvents {
   actionStarted: { sim: Entity; action: ActionInstance }
+  /**
+   * The sim has arrived and begun — distinct from `actionStarted`, which fires
+   * when they set off walking. The fridge door should thunk when it opens, not
+   * when someone across the room decides they are hungry.
+   */
+  actionPerforming: { sim: Entity; action: ActionInstance }
   actionCompleted: { sim: Entity; action: ActionInstance }
   actionCancelled: { sim: Entity; action: ActionInstance }
   actionFailed: { sim: Entity; action: ActionInstance; reason: string }

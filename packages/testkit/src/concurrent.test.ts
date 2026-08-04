@@ -56,13 +56,19 @@ describe('simultaneous actions', () => {
     expect(queue.companion?.interactionId).toBe('watch-tv')
     expect(queue.queue, 'the TV should not have been queued for later').toHaveLength(0)
 
-    runSimMinutes(simWorld, 20)
+    runSimMinutes(simWorld, 5)
     expect(queue.current?.interactionId).toBe('sit-relax')
     expect(queue.companion?.interactionId).toBe('watch-tv')
     // both sets of effects apply: fun climbs faster than sitting alone would
     expect(simWorld.getNeeds(player)!.fun).toBeGreaterThan(funBefore)
     // and the TV is claimed, so nobody else grabs it
     expect(simWorld.world.getComponent(tv, WorldObject)!.inUseBy).toBe(player)
+
+    // the companion runs on its own clock and finishes on its own terms —
+    // watching TV ends when you have had enough, not when you stand up
+    runSimMinutes(simWorld, 90)
+    expect(queue.companion, 'the TV never switched itself off').toBeFalsy()
+    expect(simWorld.world.getComponent(tv, WorldObject)!.inUseBy).toBeNull()
     nav.dispose()
   })
 
@@ -81,9 +87,55 @@ describe('simultaneous actions', () => {
     expect(queue.companion).toBeTruthy()
 
     simWorld.cancelAction(player, queue.current!.id)
-    runSimMinutes(simWorld, 10)
+    runSimMinutes(simWorld, 3)
 
     expect(queue.companion, 'the TV kept playing after the sim stood up').toBeFalsy()
+    expect(simWorld.world.getComponent(tv, WorldObject)!.inUseBy).toBeNull()
+    nav.dispose()
+  })
+
+  it('watching TV on your feet sits you down first', async () => {
+    const { simWorld, player, nav } = await createStarterScenario({
+      seed: 84,
+      deathEnabled: false,
+    })
+    simWorld.setAutonomyEnabled(player, false)
+    const tv = findObject(simWorld, 'tv-basic')
+
+    // standing in the middle of the room, nothing running
+    expect(simWorld.getQueue(player)!.current).toBeNull()
+    expect(simWorld.queueInteraction(player, tv, 'watch-tv')).toBe(true)
+
+    // the order taken was "go and sit", not "watch television standing up"
+    const queue = simWorld.getQueue(player)!
+    expect(queue.pendingCompanion?.interactionId, 'the TV was not parked').toBe('watch-tv')
+
+    settleInto(simWorld, player, 'sit-relax')
+    // arriving at the seat pulls the parked action in as the companion
+    expect(queue.companion?.interactionId, 'the sim sat down and did nothing').toBe('watch-tv')
+    expect(queue.pendingCompanion, 'the parked intent was never cleared').toBeFalsy()
+    expect(simWorld.world.getComponent(tv, WorldObject)!.inUseBy).toBe(player)
+    nav.dispose()
+  })
+
+  it('drops the parked action when the seat never happens', async () => {
+    const { simWorld, player, nav } = await createStarterScenario({
+      seed: 85,
+      deathEnabled: false,
+    })
+    simWorld.setAutonomyEnabled(player, false)
+    const tv = findObject(simWorld, 'tv-basic')
+    simWorld.queueInteraction(player, tv, 'watch-tv')
+    const queue = simWorld.getQueue(player)!
+    expect(queue.pendingCompanion).toBeTruthy()
+
+    // player changes their mind before the sim ever sits
+    for (const action of [...queue.queue]) simWorld.cancelAction(player, action.id)
+    if (queue.current) simWorld.cancelAction(player, queue.current.id)
+    runSimMinutes(simWorld, 15)
+
+    expect(queue.pendingCompanion, 'a cancelled sit left the TV order pending').toBeFalsy()
+    expect(queue.companion, 'the TV switched itself on anyway').toBeFalsy()
     expect(simWorld.world.getComponent(tv, WorldObject)!.inUseBy).toBeNull()
     nav.dispose()
   })

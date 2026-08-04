@@ -3,7 +3,7 @@ import { Moodlets, NEED_IDS, Position } from '@simper/core'
 import type { Entity } from '@simper/core'
 import { writeSlot } from '@simper/save'
 import { audio } from '@simper/audio'
-import type { ActivityKind } from '@simper/audio'
+import type { ActivityKind, Cue } from '@simper/audio'
 import type { MoodletInfo, QueueChip } from '@simper/ui'
 import { useRef } from 'react'
 import { cameraHolder } from './cameraHolder'
@@ -16,25 +16,54 @@ const SYNC_INTERVAL = 0.15
 const AUTOSAVE_EVERY = 240
 
 /**
- * Which looping sound an interaction makes. Most of the catalogue was silent —
- * the shower ran without a sound — so anything sustained gets a voice here.
+ * What each interaction sounds like: a cue when it starts, a loop while it
+ * runs, a cue when it finishes.
+ *
+ * Every entry here was silence before. A sim would flush nothing, microwave
+ * nothing and get dressed in perfect quiet, which is most of why the house
+ * felt like a diorama rather than somewhere lived in. Anything genuinely
+ * silent — paying respects at a grave — is left out on purpose.
  */
-const ACTIVITY_SOUNDS: Record<string, ActivityKind> = {
-  'take-shower': 'water',
-  'bubble-bath': 'water',
-  'wash-hands': 'water',
-  'cook-meal': 'sizzle',
-  'heat-snack': 'sizzle',
-  'watch-tv': 'tv',
-  'watch-news': 'tv',
-  binge: 'tv',
-  'listen-music': 'music',
-  'play-games': 'typing',
-  'play-console': 'typing',
-  doomscroll: 'typing',
-  'find-job': 'typing',
-  'pay-bills': 'typing',
-  sleep: 'snore',
+export interface ActionSound {
+  start?: Cue
+  loop?: ActivityKind
+  end?: Cue
+}
+
+export const ACTION_SOUNDS: Record<string, ActionSound> = {
+  // bathroom
+  'use-toilet': { loop: 'trickle', end: 'flush' },
+  'take-shower': { start: 'tapOff', loop: 'water', end: 'tapOff' },
+  'bubble-bath': { loop: 'water', end: 'tapOff' },
+  'wash-hands': { loop: 'water', end: 'tapOff' },
+  // kitchen
+  'cook-meal': { start: 'powerClick', loop: 'sizzle', end: 'clink' },
+  'heat-snack': { start: 'doorThunk', loop: 'microwave', end: 'ding' },
+  'grab-snack': { start: 'doorThunk', end: 'clink' },
+  'midnight-feast': { start: 'doorThunk', end: 'clink' },
+  // living room
+  'watch-tv': { start: 'powerClick', loop: 'tv' },
+  'watch-news': { start: 'powerClick', loop: 'tv' },
+  // the id is 'watch-stream'; keyed on 'binge' before, so it played nothing
+  'watch-stream': { start: 'powerClick', loop: 'tv' },
+  'listen-music': { start: 'powerClick', loop: 'music' },
+  'play-console': { start: 'powerClick', loop: 'console', end: 'chime' },
+  'watch-fish': { loop: 'bubbles' },
+  'read-book': { start: 'pageTurn', loop: 'paper', end: 'pageTurn' },
+  'sit-relax': { start: 'creak' },
+  sit: { start: 'creak' },
+  // desk
+  'play-games': { loop: 'typing', end: 'chime' },
+  doomscroll: { loop: 'typing' },
+  'find-job': { loop: 'typing', end: 'chime' },
+  'pay-bills': { loop: 'paper', end: 'cash' },
+  chat: { start: 'dialTone', loop: 'voices' },
+  // bedroom and chores
+  sleep: { start: 'creak', loop: 'snore' },
+  'tidy-up': { loop: 'sweep' },
+  'dress-everyday': { start: 'doorThunk', loop: 'paper', end: 'rustle' },
+  'dress-cold': { start: 'doorThunk', loop: 'paper', end: 'rustle' },
+  'dress-hot': { start: 'doorThunk', loop: 'paper', end: 'rustle' },
 }
 
 /** The sound for whatever the sim is doing, current action or companion. */
@@ -44,8 +73,10 @@ function activityFor(
     | undefined,
 ): ActivityKind | null {
   if (!queue) return null
-  const fromCurrent = queue.current ? ACTIVITY_SOUNDS[queue.current.interactionId] : undefined
-  const fromCompanion = queue.companion ? ACTIVITY_SOUNDS[queue.companion.interactionId] : undefined
+  const fromCurrent = queue.current ? ACTION_SOUNDS[queue.current.interactionId]?.loop : undefined
+  const fromCompanion = queue.companion
+    ? ACTION_SOUNDS[queue.companion.interactionId]?.loop
+    : undefined
   // the ambient companion wins: the TV is what you hear, not the sofa
   return fromCompanion ?? fromCurrent ?? null
 }

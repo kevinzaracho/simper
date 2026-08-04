@@ -352,6 +352,7 @@ export const BASES: BaseObjectSpec[] = [
       }),
       act({
         id: 'watch-stream',
+        concurrency: 'ambient',
         label: 'Binge Streamflix',
         durationMinutes: 90,
         perMinute: { fun: 2.0 },
@@ -433,6 +434,7 @@ export const BASES: BaseObjectSpec[] = [
     interactions: [
       act({
         id: 'play-console',
+        concurrency: 'ambient',
         label: 'Play Console',
         durationMinutes: 50,
         perMinute: { fun: 1.5 },
@@ -471,6 +473,7 @@ export const BASES: BaseObjectSpec[] = [
     interactions: [
       act({
         id: 'read-book',
+        concurrency: 'ambient',
         label: 'Read a Book',
         durationMinutes: 60,
         perMinute: { fun: 1.0 },

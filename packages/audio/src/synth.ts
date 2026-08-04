@@ -35,7 +35,20 @@ function clamp01(v: number): number {
 }
 
 /** Sustained sounds a sim's current activity can make. */
-export type ActivityKind = 'water' | 'sizzle' | 'tv' | 'music' | 'typing' | 'snore'
+export type ActivityKind =
+  | 'water'
+  | 'sizzle'
+  | 'tv'
+  | 'music'
+  | 'typing'
+  | 'snore'
+  | 'microwave'
+  | 'console'
+  | 'paper'
+  | 'voices'
+  | 'sweep'
+  | 'bubbles'
+  | 'trickle'
 
 interface ActivityVoice {
   filter: BiquadFilterType
@@ -55,6 +68,19 @@ const ACTIVITY_VOICES: Record<ActivityKind, ActivityVoice> = {
   music: { filter: 'lowpass', frequency: 480, q: 1, gain: 0.05 },
   typing: { filter: 'highpass', frequency: 2600, q: 0.7, gain: 0.045 },
   snore: { filter: 'lowpass', frequency: 200, q: 0.8, gain: 0.05 },
+  // the microwave's steady turntable hum, narrow enough to read as a motor
+  microwave: { filter: 'bandpass', frequency: 320, q: 6, gain: 0.05 },
+  // a console is not a keyboard: muffled thumps rather than bright clicks
+  console: { filter: 'bandpass', frequency: 1100, q: 2.2, gain: 0.04 },
+  // pages: sparse and airy, mostly felt rather than heard
+  paper: { filter: 'highpass', frequency: 4200, q: 0.6, gain: 0.025 },
+  // someone talking in the next room — the vowels survive, the words don't
+  voices: { filter: 'bandpass', frequency: 500, q: 2.4, gain: 0.05 },
+  sweep: { filter: 'bandpass', frequency: 1700, q: 0.4, gain: 0.04 },
+  // aquarium air pump
+  bubbles: { filter: 'bandpass', frequency: 700, q: 3.5, gain: 0.035 },
+  // a toilet in use, and quieter than the shower for everyone's sake
+  trickle: { filter: 'bandpass', frequency: 1500, q: 1.8, gain: 0.05 },
 }
 
 class AudioManager {
@@ -68,6 +94,7 @@ class AudioManager {
   private lastFootstep = 0
   private activityKind: ActivityKind | null = null
   private activitySource: AudioBufferSourceNode | null = null
+  private lastCue: Cue | null = null
   settings: AudioSettings = loadSettings()
 
   /** Browsers demand a user gesture before audio — call from input handlers. */
@@ -217,30 +244,89 @@ class AudioManager {
     this.blip(1750, 2100, 0.07, 0.07, 'triangle')
   }
 
+  /** Microwave finished: the two-note beep everyone knows. */
+  ding(): void {
+    this.blip(2100, 2100, 0.1, 0.06, 'sine')
+    this.blip(2100, 2100, 0.1, 0.06, 'sine', 0.16)
+  }
+
+  /** A TV or console powering on: a small electrical thunk. */
+  powerClick(): void {
+    this.noiseBurst(0.04, 1800, 0.1)
+    this.blip(90, 60, 0.08, 0.05, 'square')
+  }
+
+  /** Weight settling onto a mattress or cushion. */
+  creak(): void {
+    this.noiseBurst(0.22, 420, 0.07)
+    this.blip(150, 105, 0.24, 0.035, 'sine')
+  }
+
+  /** A single page turning. */
+  pageTurn(): void {
+    this.noiseBurst(0.13, 6000, 0.06)
+  }
+
+  /** Cloth: getting dressed, shaking out a rug. */
+  rustle(): void {
+    this.noiseBurst(0.3, 3400, 0.06)
+  }
+
+  /** Phone ringing out before someone picks up. */
+  dialTone(): void {
+    this.blip(440, 440, 0.35, 0.045, 'sine')
+    this.blip(440, 440, 0.35, 0.045, 'sine', 0.48)
+  }
+
+  /** Tap shutting off: the hiss stops with a knock in the pipes. */
+  tapOff(): void {
+    this.noiseBurst(0.09, 900, 0.08)
+    this.blip(230, 150, 0.12, 0.04, 'sine')
+  }
+
+  /**
+   * Fire a one-shot by name.
+   *
+   * Lets the interaction → sound mapping be a plain table of strings instead
+   * of a table of function references, which keeps it readable and lets the
+   * E2E suite assert what was played.
+   */
+  play(cue: Cue): void {
+    this.lastCue = cue
+    CUES[cue].call(this)
+  }
+
   /** Debug/E2E introspection. */
   state(): {
     unlocked: boolean
     ambienceKind: string
     activityKind: ActivityKind | null
+    lastCue: Cue | null
     volumes: AudioSettings
   } {
     return {
       unlocked: this.unlocked,
       ambienceKind: this.ambienceKind,
       activityKind: this.activityKind,
+      lastCue: this.lastCue,
       volumes: { ...this.settings },
     }
   }
 
+  /**
+   * A pitch sweep. `delay` schedules it on the audio clock rather than with a
+   * timer, so a two-note beep stays a two-note beep under a busy main thread.
+   */
   private blip(
     from: number,
     to: number,
     duration: number,
     gain: number,
     type: OscillatorType,
+    delay = 0,
   ): void {
     if (!this.ctx || !this.sfxGain) return
-    const t = this.ctx.currentTime
+    const t = this.ctx.currentTime + delay
     const osc = this.ctx.createOscillator()
     osc.type = type
     osc.frequency.setValueAtTime(from, t)
@@ -279,5 +365,23 @@ class AudioManager {
     return buffer
   }
 }
+
+/** Every one-shot, by name. */
+const CUES = {
+  flush: AudioManager.prototype.flush,
+  doorThunk: AudioManager.prototype.doorThunk,
+  clink: AudioManager.prototype.clink,
+  ding: AudioManager.prototype.ding,
+  powerClick: AudioManager.prototype.powerClick,
+  creak: AudioManager.prototype.creak,
+  pageTurn: AudioManager.prototype.pageTurn,
+  rustle: AudioManager.prototype.rustle,
+  dialTone: AudioManager.prototype.dialTone,
+  tapOff: AudioManager.prototype.tapOff,
+  chime: AudioManager.prototype.chime,
+  cash: AudioManager.prototype.cash,
+} satisfies Record<string, (this: AudioManager) => void>
+
+export type Cue = keyof typeof CUES
 
 export const audio = new AudioManager()

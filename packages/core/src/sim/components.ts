@@ -2,6 +2,7 @@ import { defineComponent } from '../ecs'
 import type { Entity } from '../ecs'
 import type {
   ActionInstance,
+  ActionSource,
   DutyState,
   MemoryEntry,
   MoodletInstance,
@@ -45,6 +46,18 @@ export interface ActionQueueData {
    * existed load unchanged.
    */
   companion?: ActionInstance | null
+  /**
+   * An ambient interaction waiting for the posture it was auto-paired with.
+   *
+   * Picking "Watch TV" while standing used to watch television standing up.
+   * It now queues a seat first and parks the ambient action here; the moment
+   * the sim actually sits down, this becomes the companion.
+   */
+  pendingCompanion?: {
+    interactionId: string
+    objectEntity: Entity
+    source: ActionSource
+  } | null
   queue: ActionInstance[]
   nextActionId: number
 }

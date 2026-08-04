@@ -537,6 +537,9 @@ export class SimWorld {
     if (interaction.cost !== undefined && this.funds < interaction.cost) return false
     // sit AND watch TV: an ambient interaction rides alongside a posture one
     if (this.tryCompanion(sim, queue, objectEntity, object, interaction, source)) return true
+    // …and if the sim is on their feet, sit them down first rather than
+    // leaving them watching television standing in the middle of the room
+    if (this.tryAutoSeat(sim, queue, objectEntity, object, interaction, source)) return true
     if (queue.queue.length >= this.balance.maxQueuedActions) return false
     const car = options.drive ? this.findCar() : null
     queue.queue.push({
@@ -985,6 +988,9 @@ export class SimWorld {
       if (!queue.current) {
         const next = queue.queue.shift()
         if (next) this.startAction(sim, queue, next)
+        // nothing left to sit down for: drop the intent rather than let it
+        // fire against some unrelated action later
+        else queue.pendingCompanion = null
         continue
       }
       const action = queue.current
@@ -1220,10 +1226,48 @@ export class SimWorld {
         pos.z = object.position.z
       }
     }
+    this.bus.emit('actionPerforming', { sim, action })
+    // the sim has just sat down: pick up whatever they sat down *to* do
+    this.installPendingCompanion(sim, queue)
+  }
+
+  /**
+   * Attach a parked ambient action now that its posture is running.
+   *
+   * Dropped rather than retried if it no longer fits — the television was
+   * claimed while the sim walked over, or the seat turned out to be across the
+   * room — because a stale intent that fires minutes later reads as a bug.
+   */
+  private installPendingCompanion(sim: Entity, queue: ActionQueueData): void {
+    const pending = queue.pendingCompanion
+    if (!pending) return
+    queue.pendingCompanion = null
+    const object = this.world.getComponent(pending.objectEntity, WorldObject)
+    if (!object) return
+    const interaction = this.catalog
+      .get(object.defId)
+      ?.interactions.find((i) => i.id === pending.interactionId)
+    if (!interaction) return
+    this.tryCompanion(sim, queue, pending.objectEntity, object, interaction, pending.source)
   }
 
   /** How far an ambient interaction reaches from where the sim is sitting. */
   private static readonly AMBIENT_REACH = 6
+
+  /**
+   * Why an interaction cannot run right now, or null if it can.
+   *
+   * Arrival used to be the only place this was checked, which was fine while
+   * every action went through it. Companion actions skip the walk entirely,
+   * so without this a seated sim could watch a television with the power cut.
+   */
+  private serviceBlocked(interaction: InteractionDefinition): 'no-power' | 'no-service' | null {
+    if (!this.billing.utilitiesCut) return null
+    if (interaction.requiresService === 'power') return 'no-power'
+    // streaming rides on the same overdue bill
+    if (interaction.requiresService === 'streaming') return 'no-service'
+    return null
+  }
 
   /**
    * Install an 'ambient' interaction alongside a running 'posture' one.
@@ -1245,6 +1289,24 @@ export class SimWorld {
     if (queue.companion) return false
     const current = queue.current
     if (!current || current.phase !== 'performing') return false
+    const blocked = this.serviceBlocked(interaction)
+    if (blocked) {
+      this.bus.emit('actionFailed', {
+        sim,
+        action: {
+          id: queue.nextActionId++,
+          interactionId: interaction.id,
+          objectEntity,
+          phase: 'performing',
+          remainingTicks: 0,
+          totalTicks: 0,
+          cancelRequested: false,
+          source,
+        },
+        reason: blocked,
+      })
+      return true
+    }
     const posture = this.interactionFor(current)
     if (posture?.concurrency !== 'posture') return false
     if (object.inUseBy !== null && object.inUseBy !== sim) return false
@@ -1259,50 +1321,99 @@ export class SimWorld {
       interactionId: interaction.id,
       objectEntity,
       phase: 'performing',
-      // it lasts as long as the posture does, not a fixed duration
-      remainingTicks: 0,
-      totalTicks: 0,
+      // its own clock, capped by however long the sim stays seated
+      remainingTicks: Math.max(
+        1,
+        Math.round(interaction.durationMinutes / this.minutesPerTick),
+      ),
+      totalTicks: Math.max(1, Math.round(interaction.durationMinutes / this.minutesPerTick)),
       cancelRequested: false,
       source,
     }
     this.bus.emit('actionStarted', { sim, action: queue.companion })
+    // a companion begins the instant it is installed — there is no walk to it
+    this.bus.emit('actionPerforming', { sim, action: queue.companion })
     return true
   }
 
-  /** Apply an ambient companion's effects; ends with the posture it rides on. */
-  private tickCompanion(sim: Entity, queue: ActionQueueData): void {
-    const action = queue.companion
-    if (!action) return
-    const interaction = this.interactionFor(action)
-    const needs = this.world.getComponent(sim, NeedsC)
-    const postureGone = !queue.current || queue.current.phase !== 'performing'
-    if (!interaction || !needs || postureGone || action.cancelRequested) {
-      this.releaseObject(sim, action)
-      queue.companion = null
-      return
+  /**
+   * The best seat from which to enjoy `target`, or null if there is none.
+   *
+   * "Best" is the closest free posture object within reach of the ambient one,
+   * which is how a room usually reads: the sofa faces the television, the
+   * chair faces the desk.
+   */
+  private seatFor(sim: Entity, target: WorldObjectData): Entity | null {
+    let best: Entity | null = null
+    let bestDistance = Infinity
+    for (const [entity, data] of this.world.query(WorldObject)) {
+      if (data.inUseBy !== null && data.inUseBy !== sim) continue
+      const def = this.catalog.get(data.defId)
+      if (!def?.interactions.some((i) => i.concurrency === 'posture')) continue
+      if (!this.mayUse(sim, data)) continue
+      const distance = Math.hypot(
+        data.position.x - target.position.x,
+        data.position.z - target.position.z,
+      )
+      if (distance > SimWorld.AMBIENT_REACH || distance >= bestDistance) continue
+      bestDistance = distance
+      best = entity
     }
-    if (interaction.perMinute) {
-      for (const [need, delta] of Object.entries(interaction.perMinute)) {
-        needs[need as keyof Needs] = clamp01to100(
-          needs[need as keyof Needs] + delta * this.minutesPerTick,
-        )
-      }
-    }
+    return best
   }
 
-  private tickPerformingPhase(sim: Entity, queue: ActionQueueData, action: ActionInstance): void {
-    const interaction = this.interactionFor(action)
-    const needs = this.world.getComponent(sim, NeedsC)
-    if (!interaction || !needs) {
-      this.releaseObject(sim, action)
-      queue.current = null
-      return
-    }
-    if (action.cancelRequested) {
-      this.releaseObject(sim, action)
-      this.toAbandoning(sim, queue, action)
-      return
-    }
+  /**
+   * Queue a seat, then park the ambient action until the sim reaches it.
+   *
+   * Returns false when there is nowhere to sit — standing beside the stereo to
+   * listen to it is fine, and better than refusing the order outright.
+   */
+  private tryAutoSeat(
+    sim: Entity,
+    queue: ActionQueueData,
+    objectEntity: Entity,
+    object: WorldObjectData,
+    interaction: InteractionDefinition,
+    source: ActionSource,
+  ): boolean {
+    if (interaction.concurrency !== 'ambient') return false
+    if (queue.companion || queue.pendingCompanion) return false
+    if (object.inUseBy !== null && object.inUseBy !== sim) return false
+    // no point walking across the room to sit in front of a dead television:
+    // fall through and let the normal path refuse it on arrival
+    if (this.serviceBlocked(interaction)) return false
+    const seat = this.seatFor(sim, object)
+    if (seat === null) return false
+    const seatData = this.world.getComponent(seat, WorldObject)
+    const posture = this.catalog
+      .get(seatData!.defId)
+      ?.interactions.find((i) => i.concurrency === 'posture')
+    if (!posture) return false
+    if (queue.queue.length >= this.balance.maxQueuedActions) return false
+
+    queue.queue.push({
+      id: queue.nextActionId++,
+      interactionId: posture.id,
+      objectEntity: seat,
+      phase: 'moving',
+      remainingTicks: 0,
+      totalTicks: 0,
+      cancelRequested: false,
+      source,
+    })
+    queue.pendingCompanion = { interactionId: interaction.id, objectEntity, source }
+    if (source === 'player') this.trackPlayerCommand(sim)
+    return true
+  }
+
+  /**
+   * Per-minute effects of an interaction in progress.
+   *
+   * Shared with the companion path deliberately: the two drifted apart, and
+   * watching the news from an armchair stopped rotting anyone's brain because
+   * only one of them applied skill changes.
+   */
+  private applyPerMinute(sim: Entity, interaction: InteractionDefinition, needs: Needs): void {
     if (interaction.perMinute) {
       for (const [need, delta] of Object.entries(interaction.perMinute)) {
         needs[need as keyof Needs] = clamp01to100(
@@ -1318,21 +1429,70 @@ export class SimWorld {
         }
       }
     }
-    action.remainingTicks--
-    const fullNeed = interaction.completeWhenFull
-    const critical = interaction.interruptWhenCritical?.some((need) => needs[need] < 3) ?? false
-    const done =
-      action.remainingTicks <= 0 || (fullNeed !== undefined && needs[fullNeed] >= 100) || critical
-    if (!done) return
+  }
+
+  /** What an interaction leaves behind when it finishes. */
+  private applyCompletion(sim: Entity, interaction: InteractionDefinition, needs: Needs): void {
     if (interaction.onComplete) {
       for (const [need, delta] of Object.entries(interaction.onComplete)) {
         needs[need as keyof Needs] = clamp01to100(needs[need as keyof Needs] + delta)
       }
     }
     if (interaction.grantsMoodlet) this.addTimedMoodlet(sim, interaction.grantsMoodlet)
-    if (interaction.cost !== undefined) {
-      this.funds = Math.max(0, this.funds - interaction.cost)
+    if (interaction.cost !== undefined) this.funds = Math.max(0, this.funds - interaction.cost)
+  }
+
+  /**
+   * Advance an ambient companion.
+   *
+   * It runs on its own clock — an hour of television is an hour whether or not
+   * the sim stays on the sofa for two — but it cannot outlive the posture that
+   * frees the sim's hands, so getting up ends it early.
+   */
+  private tickCompanion(sim: Entity, queue: ActionQueueData): void {
+    const action = queue.companion
+    if (!action) return
+    const interaction = this.interactionFor(action)
+    const needs = this.world.getComponent(sim, NeedsC)
+    const postureGone = !queue.current || queue.current.phase !== 'performing'
+    if (!interaction || !needs || postureGone || action.cancelRequested) {
+      this.releaseObject(sim, action)
+      queue.companion = null
+      return
     }
+    this.applyPerMinute(sim, interaction, needs)
+    action.remainingTicks--
+    const fullNeed = interaction.completeWhenFull
+    const done =
+      action.remainingTicks <= 0 || (fullNeed !== undefined && needs[fullNeed] >= 100)
+    if (!done) return
+    this.applyCompletion(sim, interaction, needs)
+    this.releaseObject(sim, action)
+    queue.companion = null
+    this.bus.emit('actionCompleted', { sim, action })
+  }
+
+  private tickPerformingPhase(sim: Entity, queue: ActionQueueData, action: ActionInstance): void {
+    const interaction = this.interactionFor(action)
+    const needs = this.world.getComponent(sim, NeedsC)
+    if (!interaction || !needs) {
+      this.releaseObject(sim, action)
+      queue.current = null
+      return
+    }
+    if (action.cancelRequested) {
+      this.releaseObject(sim, action)
+      this.toAbandoning(sim, queue, action)
+      return
+    }
+    this.applyPerMinute(sim, interaction, needs)
+    action.remainingTicks--
+    const fullNeed = interaction.completeWhenFull
+    const critical = interaction.interruptWhenCritical?.some((need) => needs[need] < 3) ?? false
+    const done =
+      action.remainingTicks <= 0 || (fullNeed !== undefined && needs[fullNeed] >= 100) || critical
+    if (!done) return
+    this.applyCompletion(sim, interaction, needs)
     if (interaction.consumesGrocery) {
       if (this.groceries > 0) this.groceries--
       else {
