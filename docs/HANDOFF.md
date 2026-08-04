@@ -27,12 +27,29 @@ stages have landed:
   between them, and decoration. Nothing is hand-placed; a required piece that
   will not fit throws rather than shipping a house with no bed.
 
-**Next is E4**, the padrón: 51 residents with age, household and occupation,
-carried as `Age` and `Student` components. `households.ts` already fixes how
-many people live in each house — E4 must read it, not invent a second number.
-Then E5 (routines), E6 (sitting down to eat, progressively), E7 (volunteer
-firefighters), E8 (animation), E9 (buy-mode reposition), E10 (the player's own
-timetable), E11 (performance, sound, docs).
+- **E4** — the padrón: 51 residents with age, household and occupation, dealt
+  from `households.ts`. One `Resident` component rather than an `Age` and a
+  `Student`. It also caught a live bug from E1: two careers still reported to
+  `venue-office` and `venue-hospital`, which the new plan had renamed.
+- **E5** — the school day. Children walk to class between 08:00 and 13:00;
+  adults do not. Three parking bugs fell out on the way.
+- **E6** — a meal is a thing now. Cooking leaves a plate in the cook's hands,
+  they carry it to a table, sit down, and eat a mouthful at a time. `Carrying`
+  in core; `produces` / `requiresCarried` on an interaction. The player's own
+  house finally has a table and two chairs.
+- **E9** — buy mode: R turns the ghost immediately, and the sell popup offers
+  "Reubicar" — lift, follow the cursor, R to turn, click to set down, Escape to
+  put it back.
+
+**Next is E7** (volunteer firefighters as a second role over a day job), then
+E8 (animation: articulated limbs, per-action clips, held props — the plate in
+hand belongs there), E10 (the player's own timetable: village jobs with real
+hours, studying, a schedule panel) and E11 (performance — see below — sound,
+i18n, docs).
+
+**Performance is the one number going the wrong way.** 52 sims took the town
+view from ~55 fps to 33. Nothing has been done about it; the obvious first move
+is not ticking sims nobody can see.
 
 **Where the project stands.** SIMPER shipped its 13 planned milestones as
 v1.0.0. Everything since has come from the owner play-testing it and finding

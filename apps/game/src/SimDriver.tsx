@@ -40,6 +40,8 @@ export const ACTION_SOUNDS: Record<string, ActionSound> = {
   'cook-meal': { start: 'powerClick', loop: 'sizzle', end: 'clink' },
   'heat-snack': { start: 'doorThunk', loop: 'microwave', end: 'ding' },
   'grab-snack': { start: 'doorThunk', end: 'clink' },
+  // sitting down to what was just cooked: cutlery on the plate, then done
+  'eat-meal': { start: 'clink', end: 'clink' },
   'midnight-feast': { start: 'doorThunk', end: 'clink' },
   // living room
   'watch-tv': { start: 'powerClick', loop: 'tv' },

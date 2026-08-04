@@ -1,4 +1,4 @@
-import { TOWN } from '@simper/content'
+import { TOWN, boxOf, facing, furnitureIn } from '@simper/content'
 import { describe, expect, it } from 'vitest'
 import { createTownScenario } from './townScenario'
 
@@ -26,6 +26,28 @@ describe('getting around the village', () => {
       }
     }
     expect(failures, `no way to walk: ${failures.join(', ')}`).toHaveLength(0)
+    town.dispose()
+  }, 120_000)
+
+  it('lets every household reach a chair to eat in', async () => {
+    const town = await createTownScenario()
+    const { simWorld } = town
+    const unseated: string[] = []
+    for (const home of TOWN.npcHomes) {
+      const chairs = furnitureIn(home.id).filter((i) => i.defId.startsWith('chair-'))
+      // Approached from behind: walking to the front of a chair means walking
+      // through the table it faces, which is what `no-path` meant when the
+      // first cooked meal in the village was carried around forever.
+      const reachable = chairs.filter((chair) => {
+        const dir = facing(chair.rotation)
+        const box = boxOf(chair.defId, chair.x, chair.z, chair.rotation)
+        const reach = (dir.x !== 0 ? box.w : box.d) / 2 + 0.6
+        const behind = { x: chair.x - dir.x * reach, z: chair.z - dir.z * reach }
+        return (simWorld.pathFinder?.findPath({ ...home.door }, behind)?.length ?? 0) > 0
+      })
+      if (reachable.length === 0) unseated.push(`${home.id} (${chairs.length} chairs)`)
+    }
+    expect(unseated, `nobody can sit down in: ${unseated.join(', ')}`).toHaveLength(0)
     town.dispose()
   }, 120_000)
 })

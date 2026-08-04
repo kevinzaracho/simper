@@ -228,10 +228,12 @@ export interface SellMenuProps {
   x: number
   y: number
   onSell: () => void
+  /** Lift the piece and follow the cursor. Absent = selling only. */
+  onMove?: () => void
   onClose: () => void
 }
 
-export function SellMenu({ name, resale, x, y, onSell, onClose }: SellMenuProps) {
+export function SellMenu({ name, resale, x, y, onSell, onMove, onClose }: SellMenuProps) {
   const t = useT()
   const composed = useName()
   const label = typeof name === 'string' ? t(name) : composed(name)
@@ -254,22 +256,42 @@ export function SellMenu({ name, resale, x, y, onSell, onClose }: SellMenuProps)
         }}
       >
         <div style={{ fontWeight: 700, marginBottom: 8, color: '#f5d98f' }}>{label}</div>
-        <button
-          data-testid="sell-button"
-          onClick={onSell}
-          style={{
-            padding: '7px 12px',
-            borderRadius: 8,
-            border: 'none',
-            cursor: 'pointer',
-            fontFamily: 'inherit',
-            fontWeight: 700,
-            background: '#8fd18c',
-            color: '#2b3140',
-          }}
-        >
-          {t('Sell for')} Ƶ{resale}
-        </button>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+          {onMove && (
+            <button
+              data-testid="move-button"
+              onClick={onMove}
+              style={{
+                padding: '7px 12px',
+                borderRadius: 8,
+                border: 'none',
+                cursor: 'pointer',
+                fontFamily: 'inherit',
+                fontWeight: 700,
+                background: '#8fb8de',
+                color: '#2b3140',
+              }}
+            >
+              {t('Reposition (R to turn)')}
+            </button>
+          )}
+          <button
+            data-testid="sell-button"
+            onClick={onSell}
+            style={{
+              padding: '7px 12px',
+              borderRadius: 8,
+              border: 'none',
+              cursor: 'pointer',
+              fontFamily: 'inherit',
+              fontWeight: 700,
+              background: '#8fd18c',
+              color: '#2b3140',
+            }}
+          >
+            {t('Sell for')} Ƶ{resale}
+          </button>
+        </div>
       </div>
     </>
   )

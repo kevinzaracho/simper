@@ -19,6 +19,7 @@ import {
   Emergency,
   Guest,
   Injured,
+  Carrying,
   Identity,
   Resident,
   Memories,
@@ -549,7 +550,13 @@ export class SimWorld {
 
   // ── Buy mode ─────────────────────────────────────────────────────────────
 
-  checkPlacement(defId: string, position: Vec2, rotation: number): PlacementCheck {
+  checkPlacement(
+    defId: string,
+    position: Vec2,
+    rotation: number,
+    /** Ignored when checking — the piece being repositioned, which is itself. */
+    exclude?: Entity,
+  ): PlacementCheck {
     const def = this.catalog.get(defId)
     if (!def) return { ok: false, reason: 'out-of-bounds' }
     return validatePlacement(
@@ -557,9 +564,31 @@ export class SimWorld {
       position,
       rotation,
       this.build,
-      this.listObjects(),
+      exclude === undefined
+        ? this.listObjects()
+        : this.listObjects().filter((o) => o.entity !== exclude),
       this.halfExtent,
     )
+  }
+
+  /**
+   * Pick a placed object up and set it down somewhere else.
+   *
+   * Buy mode could only sell: the owner's words were that they could not
+   * "seleccionar y mover/rotar cosas". Nothing is bought or sold here, so no
+   * money changes hands and the piece keeps its wear and its household.
+   */
+  moveObject(entity: Entity, position: Vec2, rotation: number): PlacementCheck {
+    const data = this.world.getComponent(entity, WorldObject)
+    if (!data) return { ok: false, reason: 'out-of-bounds' }
+    // in use means somebody is sitting on it or asleep in it
+    if (data.inUseBy !== null) return { ok: false, reason: 'collides-object' }
+    const check = this.checkPlacement(data.defId, position, rotation, entity)
+    if (!check.ok) return check
+    data.position.x = position.x
+    data.position.z = position.z
+    data.rotation = rotation
+    return check
   }
 
   buyObject(
@@ -615,6 +644,13 @@ export class SimWorld {
     const interaction = def?.interactions.find((i) => i.id === interactionId)
     if (!interaction) return false
     if (interaction.cost !== undefined && this.funds < interaction.cost) return false
+    // you cannot sit down to a meal you are not holding…
+    const carrying = this.world.getComponent(sim, Carrying)
+    if (interaction.requiresCarried && carrying?.kind !== interaction.requiresCarried) {
+      return false
+    }
+    // …nor cook a second one with the first still in your hands
+    if (interaction.produces && carrying !== undefined) return false
     // sit AND watch TV: an ambient interaction rides alongside a posture one
     if (this.tryCompanion(sim, queue, objectEntity, object, interaction, source)) return true
     // …and if the sim is on their feet, sit them down first rather than
@@ -982,6 +1018,10 @@ export class SimWorld {
     )) {
       // a shift overrides everything: tickCareers owns them until it ends
       if (this.world.getComponent(e, Career)?.atWork) continue
+      // Hurt means hurt. Being injured switches autonomy off, but this routine
+      // is not autonomy: it kept sending a sim with a broken leg home for a
+      // sandwich, or to school, while the ambulance was on its way.
+      if (this.world.hasComponent(e, Injured)) continue
       const night =
         npc.sleepHour > npc.wakeHour
           ? hour >= npc.sleepHour || hour < npc.wakeHour
@@ -1146,7 +1186,42 @@ export class SimWorld {
     }
   }
 
+  /**
+   * A meal in somebody's hands is on its way to a table, or it is a bug.
+   *
+   * The chain can break in ordinary ways — the chair was taken, a shift
+   * started, the sim was told to do something else — and a held plate that
+   * nothing is going to eat is a trap: cooking is refused while carrying, so
+   * the sim can never make another. A working sim starved to death over two
+   * sim-weeks exactly like that.
+   *
+   * So it is repaired rather than dropped: find a table again, and failing
+   * that eat it standing up, which at least feeds them.
+   */
+  private tickMeals(): void {
+    for (const [sim, carrying] of this.world.query(Carrying)) {
+      const queue = this.world.getComponent(sim, ActionQueue)
+      if (!queue) continue
+      const eats = (action: { interactionId: string; objectEntity: Entity | null } | null | undefined) => {
+        if (!action || action.objectEntity === null) return false
+        const object = this.world.getComponent(action.objectEntity, WorldObject)
+        const def = object ? this.catalog.get(object.defId) : undefined
+        return (
+          def?.interactions.find((i) => i.id === action.interactionId)?.requiresCarried ===
+          carrying.kind
+        )
+      }
+      const onItsWay =
+        eats(queue.current) ||
+        eats(queue.companion) ||
+        eats(queue.pendingCompanion ? { ...queue.pendingCompanion } : null) ||
+        queue.queue.some((a) => eats(a))
+      if (!onItsWay) this.carryToTable(sim, carrying.kind)
+    }
+  }
+
   private tickActions(): void {
+    this.tickMeals()
     for (const [sim, queue] of this.world.query(ActionQueue)) {
       this.tickCompanion(sim, queue)
       if (!queue.current) {
@@ -1615,6 +1690,60 @@ export class SimWorld {
     }
   }
 
+  /**
+   * Take what was just made to a table and sit down with it.
+   *
+   * The table is the target and the chair is found by the same machinery that
+   * seats somebody in front of a television, because a chair beside a table is
+   * exactly the case that machinery was written for.
+   *
+   * Nowhere to sit is not starvation: the sim eats standing where they are,
+   * which is what a person does at a counter, and what the game did for its
+   * whole life until now.
+   */
+  private carryToTable(sim: Entity, kind: string): void {
+    const pos = this.world.getComponent(sim, Position)
+    const queue = this.world.getComponent(sim, ActionQueue)
+    if (!pos || !queue) return
+    // Somebody who cannot walk does not carry their dinner to the table. This
+    // is not hypothetical: an injured sim finished the meal they had on the
+    // stove and set off across the room, waiting for the medic.
+    if (this.world.hasComponent(sim, Injured)) {
+      this.eatWhereTheyStand(sim, kind)
+      return
+    }
+
+    let table: Entity | null = null
+    let bestDistance = Infinity
+    for (const [entity, data] of this.world.query(WorldObject)) {
+      const def = this.catalog.get(data.defId)
+      const meal = def?.interactions.find((i) => i.requiresCarried === kind)
+      if (!meal) continue
+      if (!this.mayUse(sim, data)) continue
+      const distance = Math.hypot(data.position.x - pos.x, data.position.z - pos.z)
+      if (distance >= bestDistance || distance > SimWorld.MEAL_REACH) continue
+      bestDistance = distance
+      table = entity
+    }
+    if (table === null) {
+      this.eatWhereTheyStand(sim, kind)
+      return
+    }
+    const data = this.world.getComponent(table, WorldObject)!
+    const meal = this.catalog.get(data.defId)!.interactions.find((i) => i.requiresCarried === kind)!
+    if (!this.queueInteraction(sim, table, meal.id, 'autonomy')) {
+      this.eatWhereTheyStand(sim, kind)
+    }
+  }
+
+  /** The fallback: no table within reach, so it is eaten on the spot. */
+  private eatWhereTheyStand(sim: Entity, kind: string): void {
+    const needs = this.world.getComponent(sim, NeedsC)
+    if (needs) needs.hunger = clamp01to100(needs.hunger + SimWorld.MEAL_NUTRITION)
+    this.world.removeComponent(sim, Carrying)
+    this.bus.emit('mealEatenStanding', { sim, kind })
+  }
+
   /** What an interaction leaves behind when it finishes. */
   private applyCompletion(sim: Entity, interaction: InteractionDefinition, needs: Needs): void {
     if (interaction.onComplete) {
@@ -1623,6 +1752,18 @@ export class SimWorld {
       }
     }
     if (interaction.grantsMoodlet) this.addTimedMoodlet(sim, interaction.grantsMoodlet)
+    // A meal comes off the stove into the cook's hands, and is gone once it
+    // has been eaten. Both halves live here so the companion path and the
+    // ordinary path cannot drift — the drift that once let a sim watch
+    // television without it costing them anything.
+    if (interaction.requiresCarried) this.world.removeComponent(sim, Carrying)
+    if (interaction.produces) {
+      this.world.addComponent(sim, Carrying, {
+        kind: interaction.produces,
+        fromDefId: interaction.id,
+      })
+      this.carryToTable(sim, interaction.produces)
+    }
     // only the played household spends from the wallet on screen. Furnishing
     // the town's buildings put public fridges and stoves in the world, and
     // every neighbour who ate from one was billing the player for it.
@@ -1645,6 +1786,10 @@ export class SimWorld {
     const needs = this.world.getComponent(sim, NeedsC)
     const postureGone = !queue.current || queue.current.phase !== 'performing'
     if (!interaction || !needs || postureGone || action.cancelRequested) {
+      // Getting up ends the meal, and the plate goes with it. Without this the
+      // sim wandered off still holding it — for the rest of the game, since
+      // only finishing a meal ever cleared it.
+      if (interaction?.requiresCarried) this.world.removeComponent(sim, Carrying)
       this.releaseObject(sim, action)
       queue.companion = null
       return
@@ -2123,6 +2268,11 @@ export class SimWorld {
 
   /** Two cars closer than this are parked on top of each other. */
   private static readonly PARKING_SPACE = 3.4
+
+  /** How far somebody will carry a plate to sit down with it. */
+  private static readonly MEAL_REACH = 14
+  /** What a cooked meal is worth, eaten in one go rather than at a table. */
+  private static readonly MEAL_NUTRITION = 55
 
   /**
    * The nearest free space to where a car pulled up.

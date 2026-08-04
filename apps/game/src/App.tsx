@@ -211,6 +211,7 @@ function Game() {
   const rotateBuy = useGameStore((s) => s.rotateBuy)
   const closeSellMenu = useGameStore((s) => s.closeSellMenu)
   const confirmSell = useGameStore((s) => s.confirmSell)
+  const startMoving = useGameStore((s) => s.startMoving)
 
   const runtime = rt()
   const rotateEnabled = !buildMode || (buildTool !== 'wall' && buildTool !== 'floor')
@@ -251,8 +252,18 @@ function Game() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (!useGameStore.getState().buyMode) return
-      if (e.key === 'r' || e.key === 'R') rotateBuy()
+      const state = useGameStore.getState()
+      if (!state.buyMode) return
+      const turning = e.key === 'r' || e.key === 'R'
+      // A piece lifted for repositioning takes the keys first: R turns it in
+      // place and Escape puts it back, rather than clearing the catalogue
+      // selection somewhere behind it.
+      if (state.moveGhost) {
+        if (turning) state.rotateMove()
+        if (e.key === 'Escape') state.cancelMove()
+        return
+      }
+      if (turning) rotateBuy()
       if (e.key === 'Escape') selectBuyItem(null)
     }
     window.addEventListener('keydown', onKey)
@@ -494,6 +505,7 @@ function Game() {
             x={sellMenu.x}
             y={sellMenu.y}
             onSell={confirmSell}
+            onMove={startMoving}
             onClose={closeSellMenu}
           />
         )}

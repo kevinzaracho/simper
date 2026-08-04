@@ -166,23 +166,47 @@ export function BuyController() {
   const buyGhost = useGameStore((s) => s.buyGhost)
   const moveBuyGhost = useGameStore((s) => s.moveBuyGhost)
   const placeBuy = useGameStore((s) => s.placeBuy)
+  const moveGhost = useGameStore((s) => s.moveGhost)
+  const moveMoveGhost = useGameStore((s) => s.moveMoveGhost)
+  const confirmMove = useGameStore((s) => s.confirmMove)
   const def = selectedBuyItem ? rt().simWorld.getDefinition(selectedBuyItem) : null
+  const movingDef = moveGhost ? rt().simWorld.getDefinition(moveGhost.defId) : null
 
   return (
     <>
       <mesh
         rotation-x={-Math.PI / 2}
         position={[0, 0.04, 0]}
-        onPointerMove={(e) => moveBuyGhost(e.point.x, e.point.z)}
+        onPointerMove={(e) =>
+          moveGhost ? moveMoveGhost(e.point.x, e.point.z) : moveBuyGhost(e.point.x, e.point.z)
+        }
         onClick={(e) => {
           if (e.delta > 5) return
           e.stopPropagation()
-          placeBuy()
+          // a lifted piece is set down first; buying comes second
+          if (moveGhost) confirmMove()
+          else placeBuy()
         }}
       >
         <planeGeometry args={[60, 60]} />
         <meshBasicMaterial transparent opacity={0} depthWrite={false} />
       </mesh>
+      {movingDef && moveGhost && (
+        <group
+          position={[moveGhost.x, 0.1, moveGhost.z]}
+          rotation-y={(moveGhost.rotation * Math.PI) / 2}
+        >
+          <ObjectMesh defId={movingDef.meshId ?? movingDef.id} tint={movingDef.tint} />
+          <mesh position={[0, 0.02, 0]} rotation-x={-Math.PI / 2}>
+            <ringGeometry args={[0.5, 0.75, 24]} />
+            <meshBasicMaterial
+              color={moveGhost.valid ? '#8fb8de' : '#f08a75'}
+              transparent
+              opacity={0.85}
+            />
+          </mesh>
+        </group>
+      )}
       {def && buyGhost && (
         <group
           position={[buyGhost.x, 0.1, buyGhost.z]}

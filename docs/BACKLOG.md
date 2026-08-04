@@ -64,11 +64,14 @@ moves a car when a trip *starts* (the owner walking to it, or it being brought
 to the owner) — that path does not appear to go through `freeParkingNear` at
 all. Reproduce with
 `npx vitest run src/traffic.test.ts -t "never parks"`.
-- [ ] **E6 · Action chains** — cook → plate → carry → sit → eat, progressively.
+- [x] **E6 · Action chains** — cook → plate → carry → sit → eat, a mouthful at
+      a time. `Carrying` component; `produces` / `requiresCarried` on an
+      interaction. Shopping, showering and washing up are still one-shot.
 - [ ] **E7 · Volunteer firefighters** as a second role over a day job.
 - [ ] **E8 · Animation** — articulated limbs, sixteen clips, held props.
-- [ ] **E9 · Buy mode** — R updates the ghost at once; reposition from the
-      sell popup.
+- [x] **E9 · Buy mode** — R turns the ghost there and then; "Reubicar" in the
+      sell popup lifts a placed piece, follows the cursor, R turns it, a click
+      sets it down and Escape puts it back. No money changes hands.
 - [ ] **E10 · Player life** — village jobs with real hours, studying, a
       schedule panel that shows the conflicts.
 - [ ] **E11 · Performance, sound, i18n, docs.**

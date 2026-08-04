@@ -103,10 +103,21 @@ const within = (box: Box, p: Vec2) =>
 
 /** Pieces you sit at rather than stand at: tables, chairs, beds, sofas. */
 const SEATED: PlaceOptions = { needsAisle: false }
+/** A chair: no aisle in front, but room to get in behind it. */
+const CHAIR: PlaceOptions = { needsAisle: false, needsBack: 0.6 }
 
 interface PlaceOptions {
   /** A piece somebody sits or lies on does not need standing room in front. */
   needsAisle?: boolean
+  /**
+   * Clear metres required *behind* the piece.
+   *
+   * A chair is approached from behind — walking to the front of it would mean
+   * walking through the table it faces — so a chair with its back to a wall is
+   * a chair nobody can sit on. The pathfinder says `no-path`, and the sim
+   * stands there holding their dinner.
+   */
+  needsBack?: number
   /** Throw instead of returning null. */
   required?: boolean
 }
@@ -181,6 +192,13 @@ class Room {
       const spot = standingSpot(defId, x, z, rotation)
       if (!within(this.inner, spot)) return false
       if (this.blockers.some((b) => within(b, spot) && b !== this.blockers[0])) return false
+    }
+    if (opts.needsBack !== undefined) {
+      const dir = facing(rotation)
+      const reach = (dir.x !== 0 ? box.w : box.d) / 2 + opts.needsBack
+      const behind = { x: x - dir.x * reach, z: z - dir.z * reach }
+      if (!within(this.inner, behind)) return false
+      if (this.blockers.some((b) => within(b, behind))) return false
     }
     return true
   }
@@ -296,7 +314,7 @@ class Room {
     let n = 0
     for (const side of this.seatSides(table, chairId)) {
       if (n >= wanted) break
-      if (this.fits(chairId, side.x, side.z, side.rotation, { needsAisle: false })) n++
+      if (this.fits(chairId, side.x, side.z, side.rotation, CHAIR)) n++
     }
     return n
   }
@@ -321,7 +339,7 @@ class Room {
     for (const side of this.seatSides(box, chairId)) {
       if (out.length >= count) break
       // a sim sits on the chair, so the aisle rule does not apply to it
-      const placed = this.exactly(chairId, side.x, side.z, side.rotation, { needsAisle: false })
+      const placed = this.exactly(chairId, side.x, side.z, side.rotation, CHAIR)
       if (placed) out.push(placed)
     }
     return out

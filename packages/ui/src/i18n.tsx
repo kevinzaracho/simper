@@ -143,6 +143,8 @@ const ES: Record<string, string> = {
   'click the lot to place · R rotates · Esc cancels':
     'clic en el terreno para colocar · R rota · Esc cancela',
   'Sell for': 'Vender por',
+  'Reposition (R to turn)': 'Reubicar (R para girar)',
+  'Eat the Meal': 'Comer',
   // catalogue categories
   appliances: 'electrodomésticos',
   comfort: 'confort',

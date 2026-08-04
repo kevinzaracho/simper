@@ -150,10 +150,29 @@ export interface ResidentData {
   household: string
 }
 
+/**
+ * What a sim has in their hands.
+ *
+ * Cooking used to end with the cook full: thirty minutes at the stove and the
+ * hunger bar jumped to sixty-five while they stood there. A meal is now a
+ * thing — it comes off the stove, gets carried to a table, and is eaten
+ * sitting down, a mouthful at a time.
+ *
+ * Its own component so it survives a save by name, and so anything that wants
+ * to draw what somebody is holding can ask.
+ */
+export interface CarryingData {
+  /** What it is: `meal` for now. */
+  kind: string
+  /** Where it came from, for the memory and for the plate's colour. */
+  fromDefId: string
+}
+
 export const Position = defineComponent<PositionData>('Position')
 export const Movement = defineComponent<MovementData>('Movement')
 export const Identity = defineComponent<IdentityData>('Identity')
 export const Resident = defineComponent<ResidentData>('Resident')
+export const Carrying = defineComponent<CarryingData>('Carrying')
 export const NeedsC = defineComponent<Needs>('Needs')
 /**
  * An incident in progress: a building on fire, or somebody hurt.

@@ -1,5 +1,41 @@
 # GOTCHAS
 
+## A ghost that only redraws on mouse-move is a ghost you cannot aim
+
+`rotateBuy` used to bump `buyRotation` and stop. The ghost read that number on
+the next `moveBuyGhost`, so pressing R did nothing visible until the pointer
+crossed into another grid cell. Any state a preview depends on has to redraw
+the preview itself.
+
+## Repositioning excludes the piece from its own collision check
+
+`checkPlacement` takes an `exclude` entity for exactly this: without it, a
+sofa being nudged half a metre collides with where it already stands and the
+ghost is red everywhere. `moveObject` passes it; anything else that moves a
+placed object must too.
+
+## A chair is approached from behind
+
+`standOffset` is where a sim stands to use a piece, in the piece's own frame.
+For a chair it must point **away** from the seat: a dining chair faces its
+table, so an offset in front of it is a spot inside the table, and the
+pathfinder answers `no-path` to every seat in every dining room. This was
+invisible until something made a sim want to sit down at a table.
+
+The interior generator enforces the matching rule — a chair needs 0.6 m clear
+behind it (`needsBack`) — and `reachability.test.ts` walks from each front door
+to a chair in each house.
+
+## Anything a sim can hold, they can hold forever
+
+`Carrying` is only cleared when the meal is eaten or the sim stands up. Every
+other way a chain can break — the chair was taken, a shift started, the player
+gave another order — used to leave a plate in their hands permanently, and
+cooking is refused while carrying. A working sim starved to death over two
+sim-weeks that way. `tickMeals` repairs it every tick: find a table again, and
+failing that eat standing up. **If you add another carried thing, give it the
+same repair, or the same deadlock is waiting.**
+
 ## Turbo's cache will tell you the suite is green when it is not
 
 `pnpm check` reported 20/20 immediately after the roster grew from ten

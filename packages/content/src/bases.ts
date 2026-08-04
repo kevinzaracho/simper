@@ -102,11 +102,14 @@ export const BASES: BaseObjectSpec[] = [
     footprint: { w: 0.8, d: 0.8 },
     interactions: [
       act({
+        // Half an hour at the stove and the cook used to be full, standing
+        // there. Now it makes a meal: the plate goes in their hands and they
+        // carry it to a table. The hunger comes from eating it.
         id: 'cook-meal',
         label: 'Cook a Meal',
         durationMinutes: 30,
-        onComplete: { hunger: 65, fun: 4 },
-        grantsMoodlet: 'full-belly',
+        onComplete: { fun: 4 },
+        produces: 'meal',
         skillGain: { cooking: 1.2 },
         consumesGrocery: true,
         standOffset: { x: 0, z: 0.85 },
@@ -283,7 +286,11 @@ export const BASES: BaseObjectSpec[] = [
         perMinute: { fun: 0.1 },
         pose: 'sitting',
         performSpot: 'on-object',
-        standOffset: { x: 0, z: 0.6 },
+        // Behind the chair, not in front of it. A chair at a table faces the
+        // table, so an approach spot in front of it is a spot inside the
+        // table — and the pathfinder rightly said `no-path` to every seat in
+        // every dining room in the village.
+        standOffset: { x: 0, z: -0.6 },
         advertised: {},
       }),
     ],
@@ -297,7 +304,24 @@ export const BASES: BaseObjectSpec[] = [
     footprint: { w: 1.4, d: 0.9 },
     providesSurface: true,
     surfaceHeight: 0.755,
-    interactions: [],
+    interactions: [
+      act({
+        // Ambient, so it rides alongside sitting down: the sim walks to a
+        // chair, sits, and then eats, a mouthful at a time, instead of
+        // arriving full. It is off the menu unless there is a plate in hand.
+        id: 'eat-meal',
+        label: 'Eat the Meal',
+        durationMinutes: 25,
+        perMinute: { hunger: 2.4, fun: 0.2, social: 0.3 },
+        completeWhenFull: 'hunger',
+        requiresCarried: 'meal',
+        grantsMoodlet: 'full-belly',
+        concurrency: 'ambient',
+        pose: 'eating',
+        standOffset: { x: 0, z: 0.9 },
+        advertised: {},
+      }),
+    ],
   },
   {
     id: 'coffee-table',

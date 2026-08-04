@@ -58,6 +58,12 @@ export const STARTER_LOT: LotDefinition = {
     { defId: 'sink-basic', x: 1.5, z: -2.4, rotation: 0 },
     { defId: 'toilet-basic', x: 2.5, z: -2.5, rotation: 0 },
     { defId: 'shower-basic', x: 3.4, z: -2.4, rotation: 0 },
+    // Somewhere to sit down and eat. The player's own house had no table and
+    // no chair, so the one person the owner actually controls ate every meal
+    // standing at the stove — the complaint that started all of this.
+    { defId: 'table-dining', x: 2.2, z: 0.8, rotation: 0 },
+    { defId: 'chair-dining', x: 2.2, z: -0.05, rotation: 0 },
+    { defId: 'chair-dining', x: 2.2, z: 1.65, rotation: 2 },
     { defId: 'trash-can', x: 3.6, z: 2.4, rotation: 2 },
     { defId: 'mailbox', x: 1.8, z: 5.5, rotation: 2 },
   ],

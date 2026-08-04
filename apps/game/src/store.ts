@@ -90,6 +90,20 @@ export interface BuyGhost {
   valid: boolean
 }
 
+/** A placed piece being carried to a new spot, with where it came from. */
+export interface MoveGhost {
+  entity: number
+  defId: string
+  /** Where it stands right now — restored on Escape. */
+  fromX: number
+  fromZ: number
+  fromRotation: number
+  x: number
+  z: number
+  rotation: number
+  valid: boolean
+}
+
 export interface SellMenuState {
   entity: number
   name: ComposedName
@@ -173,6 +187,13 @@ interface GameUiState {
   buyRotation: number
   buyGhost: BuyGhost | null
   sellMenu: SellMenuState | null
+  /**
+   * A piece lifted for repositioning: it stays where it is until you click.
+   *
+   * Buy mode could only sell. Moving something meant selling it at a loss and
+   * buying another, which is not what anybody means by "move the sofa".
+   */
+  moveGhost: MoveGhost | null
 
   sims: SimView[]
   socialMenu: SocialMenuState | null
@@ -253,6 +274,11 @@ interface GameUiState {
   placeBuy: () => void
   openSellMenu: (entity: number, x: number, y: number) => void
   closeSellMenu: () => void
+  startMoving: () => void
+  moveMoveGhost: (x: number, z: number) => void
+  rotateMove: () => void
+  confirmMove: () => void
+  cancelMove: () => void
   confirmSell: () => void
 
   openSocialMenu: (targetEntity: number, x: number, y: number) => void
@@ -350,6 +376,7 @@ export const useGameStore = create<GameUiState>()((set, get) => ({
   selectedBuyItem: null,
   buyRotation: 0,
   buyGhost: null,
+  moveGhost: null,
   sellMenu: null,
 
   sims: [],
@@ -677,12 +704,30 @@ export const useGameStore = create<GameUiState>()((set, get) => ({
       buildMode: false,
       selectedBuyItem: null,
       buyGhost: null,
+  moveGhost: null,
       sellMenu: null,
       menu: null,
       groundMenu: null,
     })),
   selectBuyItem: (id) => set({ selectedBuyItem: id, buyGhost: null }),
-  rotateBuy: () => set((s) => ({ buyRotation: (s.buyRotation + 1) % 4 })),
+  // R turns the ghost there and then. It used to bump a number the ghost only
+  // read on the next mouse move, so you pressed R, saw nothing, nudged the
+  // mouse into the next grid cell, and only then found out how it would sit.
+  rotateBuy: () =>
+    set((s) => {
+      const buyRotation = (s.buyRotation + 1) % 4
+      if (!s.selectedBuyItem || !s.buyGhost) return { buyRotation }
+      const runtime = rt()
+      // a wall item takes its rotation from the wall it is snapped to
+      const wallMounted = runtime.simWorld.getDefinition(s.selectedBuyItem)?.slot === 'wall'
+      const rotation = wallMounted ? s.buyGhost.rotation : buyRotation
+      const valid = runtime.simWorld.checkPlacement(
+        s.selectedBuyItem,
+        { x: s.buyGhost.x, z: s.buyGhost.z },
+        rotation,
+      ).ok
+      return { buyRotation, buyGhost: { ...s.buyGhost, rotation, valid } }
+    }),
   moveBuyGhost: (x, z) => {
     const { selectedBuyItem, buyRotation } = get()
     if (!selectedBuyItem) return
@@ -725,6 +770,13 @@ export const useGameStore = create<GameUiState>()((set, get) => ({
     }
   },
   openSellMenu: (entity, x, y) => {
+    // While something is in the air, a click sets it down — even a click that
+    // lands on another piece. Opening a second sell popup mid-move would strand
+    // the one being carried.
+    if (get().moveGhost) {
+      get().confirmMove()
+      return
+    }
     const runtime = rt()
     const data = runtime.simWorld.listObjects().find((o) => o.entity === entity)
     if (!data) return
@@ -739,6 +791,89 @@ export const useGameStore = create<GameUiState>()((set, get) => ({
     })
   },
   closeSellMenu: () => set({ sellMenu: null }),
+  startMoving: () => {
+    const { sellMenu } = get()
+    if (!sellMenu) return
+    const runtime = rt()
+    const data = runtime.simWorld.listObjects().find((o) => o.entity === sellMenu.entity)
+    if (!data) return
+    set({
+      sellMenu: null,
+      moveGhost: {
+        entity: sellMenu.entity,
+        defId: data.def.id,
+        fromX: data.data.position.x,
+        fromZ: data.data.position.z,
+        fromRotation: data.data.rotation,
+        x: data.data.position.x,
+        z: data.data.position.z,
+        rotation: data.data.rotation,
+        valid: true,
+      },
+    })
+  },
+  moveMoveGhost: (x, z) => {
+    const { moveGhost } = get()
+    if (!moveGhost) return
+    const runtime = rt()
+    let px = Math.round(x * 2) / 2
+    let pz = Math.round(z * 2) / 2
+    let rotation = moveGhost.rotation
+    // a painting is moved along walls, the same way it was hung in the first
+    // place — free-floating it half a metre off the plaster is not a move
+    if (runtime.simWorld.getDefinition(moveGhost.defId)?.slot === 'wall') {
+      const zLine = Math.round(z)
+      const xLine = Math.round(x)
+      if (Math.abs(z - zLine) <= Math.abs(x - xLine)) {
+        px = Math.floor(x) + 0.5
+        pz = zLine
+        rotation = 0
+      } else {
+        px = xLine
+        pz = Math.floor(z) + 0.5
+        rotation = 1
+      }
+    }
+    // itself excluded, or every piece would collide with where it already is
+    const valid = runtime.simWorld.checkPlacement(
+      moveGhost.defId,
+      { x: px, z: pz },
+      rotation,
+      moveGhost.entity,
+    ).ok
+    set({ moveGhost: { ...moveGhost, x: px, z: pz, rotation, valid } })
+  },
+  rotateMove: () => {
+    const { moveGhost } = get()
+    if (!moveGhost) return
+    // a wall item's rotation belongs to the wall, not to the player
+    if (rt().simWorld.getDefinition(moveGhost.defId)?.slot === 'wall') return
+    const rotation = (moveGhost.rotation + 1) % 4
+    const valid = rt().simWorld.checkPlacement(
+      moveGhost.defId,
+      { x: moveGhost.x, z: moveGhost.z },
+      rotation,
+      moveGhost.entity,
+    ).ok
+    set({ moveGhost: { ...moveGhost, rotation, valid } })
+  },
+  confirmMove: () => {
+    const { moveGhost } = get()
+    if (!moveGhost || !moveGhost.valid) return
+    const runtime = rt()
+    const result = runtime.simWorld.moveObject(
+      moveGhost.entity,
+      { x: moveGhost.x, z: moveGhost.z },
+      moveGhost.rotation,
+    )
+    if (result.ok) {
+      runtime.scheduleNavRebuild()
+      audio.uiClick()
+      set({ moveGhost: null })
+    }
+  },
+  // Escape puts it back: nothing was ever moved, so there is nothing to undo
+  cancelMove: () => set({ moveGhost: null }),
   confirmSell: () => {
     const { sellMenu } = get()
     if (!sellMenu) return
@@ -807,3 +942,17 @@ export const useGameStore = create<GameUiState>()((set, get) => ({
   },
   toggleRelPanel: () => set((s) => ({ relPanelOpen: !s.relPanelOpen })),
 }))
+
+/**
+ * The store, reachable from a browser test.
+ *
+ * Buy-mode state never had a debug hook, so "R turns the ghost immediately"
+ * could only be judged by eye. The E2E suite can now read the ghost's rotation
+ * before and after the keypress without moving the mouse.
+ */
+declare global {
+  interface Window {
+    __simperUi?: typeof useGameStore
+  }
+}
+if (typeof window !== 'undefined') window.__simperUi = useGameStore

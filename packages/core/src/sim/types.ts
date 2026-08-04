@@ -117,6 +117,20 @@ export interface InteractionDefinition {
   consumesGrocery?: boolean
   /** Blocked unless the household service is active (and powered). */
   requiresService?: 'power' | 'streaming'
+  /**
+   * What the sim is left holding.
+   *
+   * Cooking finishes with a plate in hand rather than with a full stomach; the
+   * meal is then carried to a table and eaten sitting down.
+   */
+  produces?: string
+  /**
+   * Refused unless the sim is already carrying this.
+   *
+   * Keeps "Eat the Meal" off the table's menu until there is a meal on it, and
+   * keeps autonomy from routing a hungry sim to a bare table.
+   */
+  requiresCarried?: string
 }
 
 export interface CareerLevelDef {
@@ -390,6 +404,14 @@ export interface SimWorldEvents {
   actionPerforming: { sim: Entity; action: ActionInstance }
   actionCompleted: { sim: Entity; action: ActionInstance }
   actionCancelled: { sim: Entity; action: ActionInstance }
+  /**
+   * A meal was eaten on the spot because there was no table within reach.
+   *
+   * Worth an event rather than a silent fallback: a house whose residents
+   * always eat standing has a furniture problem, and this is how a test or the
+   * debug overlay finds out.
+   */
+  mealEatenStanding: { sim: Entity; kind: string }
   actionFailed: { sim: Entity; action: ActionInstance; reason: string }
   emergencyStarted: { entity: Entity; kind: 'fire' | 'injury'; at: Vec2 }
   emergencyResolved: { kind: 'fire' | 'injury'; at: Vec2; minutes: number }

@@ -19,7 +19,7 @@ import {
   townNavObstacles,
 } from '@simper/content'
 import type { LotDefinition, LotObjectPlacement } from '@simper/content'
-import { FixedLoop, Position, SimWorld } from '@simper/core'
+import { Carrying, FixedLoop, Position, SimWorld } from '@simper/core'
 import type { BuildState, Entity, GameSpeed, NeedId, Needs, SimPose } from '@simper/core'
 import { CompositeNav, LotNavMesh, RoadGraph } from '@simper/nav'
 import { applySave, captureSave } from '@simper/save'
@@ -353,6 +353,8 @@ declare global {
       isCreated: () => boolean
       getNeeds: () => Needs | null
       getPose: () => SimPose | null
+      /** What the player is holding — `meal` while carrying dinner to a table. */
+      getCarrying: () => string | null
       getQueue: () => Array<{ id: number; interactionId: string; phase: string }>
       getPosition: () => { x: number; y: number; z: number } | null
       getBuildCounts: () => { walls: number; tiles: number; stairs: number }
@@ -480,6 +482,10 @@ function installDebugApi(runtime: AppRuntime): void {
     isCreated: () => runtime.player !== null,
     getNeeds: () => (runtime.player !== null ? { ...simWorld.getNeeds(runtime.player)! } : null),
     getPose: () => (runtime.player !== null ? simWorld.getPose(runtime.player) : null),
+    getCarrying: () =>
+      runtime.player !== null
+        ? (simWorld.world.getComponent(runtime.player, Carrying)?.kind ?? null)
+        : null,
     getQueue: () => {
       if (runtime.player === null) return []
       const queue = simWorld.getQueue(runtime.player)

@@ -87,7 +87,11 @@ describe('emergencies', () => {
     // hurt means hurt: she does not wander off while waiting
     runSimMinutes(simWorld, 20)
     const during = simWorld.world.getComponent(victim, Position)!
-    expect(Math.hypot(during.x - before.x, during.z - before.z)).toBeLessThan(1)
+    // A metre and a bit, not a walk: personal space nudges the patient aside
+    // when the medic crouches next to them. Wandering off would be tens of
+    // metres, and the injured sim is now skipped by the neighbour routine
+    // outright — being hurt used to send them home for a sandwich.
+    expect(Math.hypot(during.x - before.x, during.z - before.z)).toBeLessThan(2)
 
     runSimMinutes(simWorld, 8 * 60)
 
