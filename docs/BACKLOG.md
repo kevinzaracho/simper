@@ -42,6 +42,21 @@ with no identity, no daily life, and animation that is only raised arms.
       main**: one test is red, see below. Siesta and sleeping in one's own bed
       are still to do.
 
+### Watch: the meal chain has less slack than the old one
+
+Splitting cooking from eating doubled the wall-clock between "I am hungry" and
+"I am fed": thirty minutes at the stove became thirty plus a walk plus
+twenty-five at the table. `career.test.ts > stays financially afloat over 2
+sim-weeks` failed intermittently on that margin — "hunger collapsed" — passing
+alone at 89 s and failing at 122 s and 128 s on the same code, which is a
+timing margin, not a logic bug.
+
+Cooking is 22 minutes now and the meal fills at 4 points a minute over 18
+rather than 2.4 over 25, so the chain costs about what the old one did. Three
+consecutive runs green afterwards. **If this test starts flaking again, it is
+the same margin — measure the elapsed sim-minutes from `cook-meal` starting to
+hunger recovering, do not just widen the assertion.**
+
 ### Open: two cars park 2.28 m apart
 
 `traffic.test.ts > never parks two cars in the same space`, seed 15,

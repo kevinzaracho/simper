@@ -107,7 +107,7 @@ export const BASES: BaseObjectSpec[] = [
         // carry it to a table. The hunger comes from eating it.
         id: 'cook-meal',
         label: 'Cook a Meal',
-        durationMinutes: 30,
+        durationMinutes: 22,
         onComplete: { fun: 4 },
         produces: 'meal',
         skillGain: { cooking: 1.2 },
@@ -311,8 +311,13 @@ export const BASES: BaseObjectSpec[] = [
         // arriving full. It is off the menu unless there is a plate in hand.
         id: 'eat-meal',
         label: 'Eat the Meal',
-        durationMinutes: 25,
-        perMinute: { hunger: 2.4, fun: 0.2, social: 0.3 },
+        // Eighteen minutes at four points a minute, not twenty-five at 2.4.
+        // Splitting cooking from eating nearly doubled the time between "I am
+        // hungry" and "I am fed" — thirty minutes became sixty — and over two
+        // sim-weeks that margin was thin enough that a working sim sometimes
+        // starved. The meal is worth the same; it just is not slow twice.
+        durationMinutes: 18,
+        perMinute: { hunger: 4, fun: 0.3, social: 0.4 },
         completeWhenFull: 'hunger',
         requiresCarried: 'meal',
         grantsMoodlet: 'full-belly',

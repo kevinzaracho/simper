@@ -2,7 +2,10 @@
 
 Updated: 2026-08-05.
 
-## The village rebuild — E0 to E3 are on main
+## The village rebuild — E0 to E6 and E9 are on main
+
+Seven of the twelve stages have landed. **E7, E8, E10 and E11 have not been
+started**; nothing about them is written except the plan in BACKLOG.md.
 
 A third play-testing pass opened a much larger front: the houses were empty
 shells, every commercial building showed the same blank board, the neighbours
