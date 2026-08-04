@@ -13,6 +13,7 @@ import {
 import {
   ActionQueueBar,
   AlertBanner,
+  NoticeBanner,
   BuildBar,
   BuyCatalog,
   CameraBar,
@@ -201,6 +202,8 @@ function Game() {
   const weather = useGameStore((s) => s.weather)
   const duty = useGameStore((s) => s.duty)
   const emergencies = useGameStore((s) => s.emergencies)
+  const notice = useGameStore((s) => s.notice)
+  const dismissNotice = useGameStore((s) => s.dismissNotice)
   const selectedBuyItem = useGameStore((s) => s.selectedBuyItem)
   const sellMenu = useGameStore((s) => s.sellMenu)
   const toggleBuyMode = useGameStore((s) => s.toggleBuyMode)
@@ -425,6 +428,7 @@ function Game() {
             }}
           />
         )}
+        <NoticeBanner notice={notice} onDismiss={dismissNotice} />
         {created && <NeedsPanel needs={needs} mood={mood} moodlets={moodlets} />}
         {duty && <DutyPanel taskLabel={duty.taskLabel} score={duty.score} />}
         {created && <ActionQueueBar actions={queue} onCancel={cancelAction} />}

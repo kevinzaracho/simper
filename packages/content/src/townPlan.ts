@@ -244,35 +244,35 @@ function openGround(spec: LotSpec & { x: number; z: number }): PlannedLot {
 
 openGround({ id: 'plaza', kind: 'plaza', label: 'Plaza San Martín', tier: 'open', x: -46, z: 0, w: 34, d: 36 })
 
-place({ id: 'venue-church', kind: 'church', label: 'Capilla San Simón', tier: 'civic', w: 15, d: 12 }, 'Avenida San Martín', 'west', 0)
-place({ id: 'venue-hall', kind: 'hall', label: 'Delegación Municipal', tier: 'civic', w: 16, d: 11 }, 'Calle Belgrano', 'north', -46)
-place({ id: 'venue-school', kind: 'school', label: 'Escuela Rural Nº 7', tier: 'school', w: 22, d: 13 }, 'Calle Sarmiento', 'south', -46)
-place({ id: 'venue-clinic', kind: 'clinic', label: 'Posta Sanitaria', tier: 'civic', w: 12, d: 9 }, 'Calle Belgrano', 'north', -20)
-place({ id: 'venue-police', kind: 'police', label: 'Destacamento Policial', tier: 'civic', w: 12, d: 9 }, 'Calle Belgrano', 'north', -78)
+place({ id: 'venue-church', kind: 'church', label: 'San Simón Chapel', tier: 'civic', w: 15, d: 12 }, 'Avenida San Martín', 'west', 0)
+place({ id: 'venue-hall', kind: 'hall', label: 'Village Office', tier: 'civic', w: 16, d: 11 }, 'Calle Belgrano', 'north', -46)
+place({ id: 'venue-school', kind: 'school', label: 'Rural School No. 7', tier: 'school', w: 22, d: 13 }, 'Calle Sarmiento', 'south', -46)
+place({ id: 'venue-clinic', kind: 'clinic', label: 'First-Aid Post', tier: 'civic', w: 12, d: 9 }, 'Calle Belgrano', 'north', -20)
+place({ id: 'venue-police', kind: 'police', label: 'Police Post', tier: 'civic', w: 12, d: 9 }, 'Calle Belgrano', 'north', -78)
 
 // ── the junction: what lives off the passing traffic ───────────────────────
 
-place({ id: 'venue-gas', kind: 'gas', label: 'Estación y Taller', tier: 'shop', w: 18, d: 13 }, 'Ruta Provincial 12', 'south', -96)
-place({ id: 'venue-restaurant', kind: 'restaurant', label: 'Comedor El Simper Hambriento', tier: 'shop', w: 17, d: 11 }, 'Ruta Provincial 12', 'south', -44)
-place({ id: 'venue-fire', kind: 'fire', label: 'Bomberos Voluntarios', tier: 'civic', w: 14, d: 11 }, 'Avenida San Martín', 'east', -44)
+place({ id: 'venue-gas', kind: 'gas', label: 'Fuel Station and Garage', tier: 'shop', w: 18, d: 13 }, 'Ruta Provincial 12', 'south', -96)
+place({ id: 'venue-restaurant', kind: 'restaurant', label: 'The Hungry Simper Canteen', tier: 'shop', w: 17, d: 11 }, 'Ruta Provincial 12', 'south', -44)
+place({ id: 'venue-fire', kind: 'fire', label: 'Volunteer Fire Brigade', tier: 'civic', w: 14, d: 11 }, 'Avenida San Martín', 'east', -44)
 
 // ── the village's own commerce ─────────────────────────────────────────────
 
-place({ id: 'venue-store', kind: 'store', label: 'Almacén de Ramos Generales', tier: 'shop', w: 14, d: 10 }, 'Calle Belgrano', 'north', 20)
-place({ id: 'venue-club', kind: 'club', label: 'Club Social y Deportivo', tier: 'club', w: 18, d: 12 }, 'Calle Alvear', 'south', -20)
+place({ id: 'venue-store', kind: 'store', label: 'General Store', tier: 'shop', w: 14, d: 10 }, 'Calle Belgrano', 'north', 20)
+place({ id: 'venue-club', kind: 'club', label: 'Social and Sports Club', tier: 'club', w: 18, d: 12 }, 'Calle Alvear', 'south', -20)
 
 // ── production: the reason the hamlet exists at all ────────────────────────
 
-place({ id: 'venue-dairy', kind: 'dairy', label: 'Tambo La Simpera', tier: 'work', w: 22, d: 16 }, 'Calle Güemes', 'east', 40)
-place({ id: 'venue-sawmill', kind: 'sawmill', label: 'Aserradero', tier: 'work', w: 20, d: 14 }, 'Ruta Provincial 12', 'north', 30)
-place({ id: 'venue-brickworks', kind: 'brickworks', label: 'Ladrillería', tier: 'work', w: 16, d: 12 }, 'Ruta Provincial 12', 'north', -92)
+place({ id: 'venue-dairy', kind: 'dairy', label: 'La Simpera Dairy', tier: 'work', w: 22, d: 16 }, 'Calle Güemes', 'east', 40)
+place({ id: 'venue-sawmill', kind: 'sawmill', label: 'Sawmill', tier: 'work', w: 20, d: 14 }, 'Ruta Provincial 12', 'north', 30)
+place({ id: 'venue-brickworks', kind: 'brickworks', label: 'Brickworks', tier: 'work', w: 16, d: 12 }, 'Ruta Provincial 12', 'north', -92)
 
 // ── paddocks, pitch, cemetery ──────────────────────────────────────────────
 
-openGround({ id: 'field-north', kind: 'field', label: 'Potrero norte', tier: 'open', x: 90, z: 104, w: 34, d: 28 })
-openGround({ id: 'field-south', kind: 'field', label: 'Potrero sur', tier: 'open', x: 92, z: 2, w: 30, d: 32 })
-openGround({ id: 'pitch', kind: 'pitch', label: 'Cancha del club', tier: 'open', x: 44, z: 104, w: 24, d: 22 })
-openGround({ id: 'venue-cemetery', kind: 'cemetery', label: 'Cementerio', tier: 'green', x: -46, z: -100, w: 24, d: 17 })
+openGround({ id: 'field-north', kind: 'field', label: 'North Paddock', tier: 'open', x: 90, z: 104, w: 34, d: 28 })
+openGround({ id: 'field-south', kind: 'field', label: 'South Paddock', tier: 'open', x: 92, z: 2, w: 30, d: 32 })
+openGround({ id: 'pitch', kind: 'pitch', label: 'Club Pitch', tier: 'open', x: 44, z: 104, w: 24, d: 22 })
+openGround({ id: 'venue-cemetery', kind: 'cemetery', label: 'Cemetery', tier: 'green', x: -46, z: -100, w: 24, d: 17 })
 
 // ── houses ─────────────────────────────────────────────────────────────────
 // Dealt one per frontage per round rather than filling each street in turn, so
@@ -309,7 +309,7 @@ dealing: for (let round = 0; round < 14; round++) {
     const next = built + 1
     try {
       const lot = place(
-        { ...HOUSE, id: `home-${next}`, kind: 'home', label: `Casa ${next}` },
+        { ...HOUSE, id: `home-${next}`, kind: 'home', label: `House ${next}` },
         street,
         side,
         cursor.get(key)!,

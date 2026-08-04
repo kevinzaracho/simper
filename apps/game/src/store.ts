@@ -8,7 +8,7 @@ import type {
   EmergencyView,
   RoofStyle,
 } from '@simper/renderer'
-import { deleteSlot, listSlots, readSlot, writeSlot } from '@simper/save'
+import { deleteSlot, listSlots, readSlot, wasReplanned, writeSlot } from '@simper/save'
 import type { SlotMeta } from '@simper/save'
 import type {
   BuildTool,
@@ -203,6 +203,9 @@ interface GameUiState {
   toggleSaveMenu: () => void
   refreshSlots: () => Promise<void>
   saveGame: (slotId: string) => Promise<void>
+  /** A one-off message after loading, e.g. the town was replanned. */
+  notice: 'replanned' | null
+  dismissNotice: () => void
   loadGame: (slotId: string) => Promise<boolean>
   deleteSave: (slotId: string) => Promise<void>
   toggleHud: () => void
@@ -365,6 +368,7 @@ export const useGameStore = create<GameUiState>()((set, get) => ({
   locale: storedLocale(),
   volumes: audio.settings,
   emergencies: [],
+  notice: null,
   weather: { kind: 'clear', intensity: 0, snowCover: 0, wetness: 0, airTemp: 18 },
   groceries: 0,
   duty: null,
@@ -425,6 +429,10 @@ export const useGameStore = create<GameUiState>()((set, get) => ({
     const record = await readSlot(slotId)
     if (!record) return false
     const runtime = rt()
+    // A save from before the town was replanned brings the sim across and
+    // leaves the old geometry behind. Say so: a world that quietly rearranges
+    // itself under a returning player is worse than one that explains itself.
+    const replanned = wasReplanned(record.save)
     runtime.applySlot(record)
     set({
       created: runtime.player !== null,
@@ -435,9 +443,11 @@ export const useGameStore = create<GameUiState>()((set, get) => ({
       socialMenu: null,
       sellMenu: null,
       buildSnapshot: runtime.build.snapshot(),
+      notice: replanned ? 'replanned' : null,
     })
     return true
   },
+  dismissNotice: () => set({ notice: null }),
   deleteSave: async (slotId) => {
     await deleteSlot(slotId)
     set({ slots: await listSlots() })

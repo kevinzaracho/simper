@@ -218,6 +218,43 @@ const ES: Record<string, string> = {
     'La Muerte manda saludos — el velorio es mañana a las 10:00.',
   'Move a new sim into town': 'Mudar un sim nuevo al pueblo',
 
+
+  // ── el pueblo: lugares y calles ─────────────────────────────────────────
+  // Los topónimos no se traducen: se escriben igual en los dos idiomas.
+  "San Simón Chapel": "Capilla San Simón",
+  "Village Office": "Delegación Municipal",
+  "Rural School No. 7": "Escuela Rural Nº 7",
+  "First-Aid Post": "Posta Sanitaria",
+  "Police Post": "Destacamento Policial",
+  "Fuel Station and Garage": "Estación y Taller",
+  "The Hungry Simper Canteen": "Comedor El Simper Hambriento",
+  "Volunteer Fire Brigade": "Bomberos Voluntarios",
+  "General Store": "Almacén de Ramos Generales",
+  "Social and Sports Club": "Club Social y Deportivo",
+  "La Simpera Dairy": "Tambo La Simpera",
+  "Sawmill": "Aserradero",
+  "Brickworks": "Ladrillería",
+  "North Paddock": "Potrero norte",
+  "South Paddock": "Potrero sur",
+  "Club Pitch": "Cancha del club",
+  "Cemetery": "Cementerio",
+  "Plaza San Martín": "Plaza San Martín",
+  "Avenida San Martín": "Avenida San Martín",
+  "Calle Rivadavia": "Calle Rivadavia",
+  "Calle Mitre": "Calle Mitre",
+  "Calle Güemes": "Calle Güemes",
+  "Ruta Provincial 12": "Ruta Provincial 12",
+  "Calle Belgrano": "Calle Belgrano",
+  "Calle Sarmiento": "Calle Sarmiento",
+  "Calle Alvear": "Calle Alvear",
+  'House {n}': 'Casa {n}',
+
+  // ── aviso de repianificación ────────────────────────────────────────────
+  'Simperton was rebuilt': 'Simperton se reconstruyó',
+  'This save is from before the town was replanned. Your sim came across with everything that is theirs — needs, memories, relationships, job and money. The old buildings did not: every street moved, so there was nowhere honest to put them.':
+    'Esta partida es anterior a la replanificación del pueblo. Tu sim se vino con todo lo suyo: necesidades, recuerdos, vínculos, trabajo y plata. Los edificios viejos no: se movieron todas las calles, así que no había dónde ponerlos honestamente.',
+  'Have a look around': 'Ir a ver',
+
   // ── object names ────────────────────────────────────────────────────────
   // Composed by the catalogue pipeline: the adjective trails the noun in
   // Spanish, which is exactly why these are templates and not concatenation.
@@ -312,20 +349,6 @@ const ES: Record<string, string> = {
   'Attend Service': 'Ir a misa',
   'Simperton Park': 'Parque de Simperton',
   'Take a Stroll': 'Dar una vuelta',
-  // map pins
-  'Zimbo-Mart': 'Zimbo-Mart',
-  Diner: 'Parrilla',
-  'Pump & Go': 'Pump & Go',
-  Chapel: 'Capilla',
-  Park: 'Parque',
-  Clinic: 'Clínica',
-  Police: 'Comisaría',
-  'Fire Dept.': 'Bomberos',
-  School: 'Escuela',
-  Offices: 'Oficinas',
-  Shops: 'Comercios',
-  Cemetery: 'Cementerio',
-
   // ── socials ─────────────────────────────────────────────────────────────
   Argue: 'Discutir',
   'Arrest!': '¡Arrestar!',
