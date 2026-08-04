@@ -81,7 +81,7 @@ no cheap enforcement yet, tread carefully.
   needs `cameraHolder.controls`, which SimDriver sets per-frame → returns
   false before the canvas mounts.
 - **Autosave fires from SimDriver's sync** when `hourOfDay ≥ 3 && day >
-  lastAutosaveDay(ref, starts 0)` — after loading a day-N save it autosaves
+lastAutosaveDay(ref, starts 0)` — after loading a day-N save it autosaves
   once immediately. Intentional (fresh autosave after load), don't "fix".
 - **Graphics preset changes remount the Canvas** (`key={graphics}`) — R3F
   doesn't reliably re-apply `shadows` live. Anything holding refs into the

@@ -36,7 +36,9 @@ export interface ScenarioOptions {
  * The canonical M2 scenario: starter lot, all ten objects, one player sim at
  * the front door, real recast navmesh — exactly what the app boots with.
  */
-export async function createStarterScenario(options: ScenarioOptions = {}): Promise<StarterScenario> {
+export async function createStarterScenario(
+  options: ScenarioOptions = {},
+): Promise<StarterScenario> {
   const {
     seed = 20260721,
     firstName = 'Bella',

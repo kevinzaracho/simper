@@ -36,9 +36,32 @@ export interface TownLike {
   npcHomes: Array<{ x: number; z: number; color: string }>
 }
 
-const Mat = ({ color }: { color: string }) => (
-  <meshStandardMaterial color={color} roughness={0.95} flatShading />
+const Mat = ({ color, opacity = 1 }: { color: string; opacity?: number }) => (
+  <meshStandardMaterial
+    color={color}
+    roughness={0.95}
+    flatShading
+    transparent={opacity < 1}
+    opacity={opacity}
+    // ghosted walls must not occlude the sim behind them
+    depthWrite={opacity >= 1}
+  />
 )
+
+/** Is `point` standing inside this footprint (with a small doorway margin)? */
+function isInside(
+  point: { x: number; z: number } | null | undefined,
+  cx: number,
+  cz: number,
+  w: number,
+  d: number,
+): boolean {
+  if (!point) return false
+  return Math.abs(point.x - cx) <= w / 2 + 0.6 && Math.abs(point.z - cz) <= d / 2 + 0.6
+}
+
+/** Opacity for a building the player has walked into. */
+const GHOSTED = 0.18
 
 function Road({ road }: { road: TownRoad }) {
   const len = Math.hypot(road.x2 - road.x1, road.z2 - road.z1)
@@ -65,11 +88,7 @@ function Road({ road }: { road: TownRoad }) {
       ))}
       {/* dashed center line */}
       {Array.from({ length: Math.floor(len / 6) }, (_, i) => (
-        <mesh
-          key={i}
-          position={[-len / 2 + 3 + i * 6, 0.003, 0]}
-          rotation-x={-Math.PI / 2}
-        >
+        <mesh key={i} position={[-len / 2 + 3 + i * 6, 0.003, 0]} rotation-x={-Math.PI / 2}>
           <planeGeometry args={[2.2, 0.25]} />
           <meshBasicMaterial color="#e8e4d8" />
         </mesh>
@@ -81,16 +100,24 @@ function Road({ road }: { road: TownRoad }) {
 function VenueBuilding({
   venue,
   onClick,
+  onPointerOver,
+  occupant,
 }: {
   venue: TownVenue
   onClick?: ((venue: TownVenue, e: ThreeEvent<MouseEvent>) => void) | undefined
+  onPointerOver?: (() => void) | undefined
+  /** Player position; the shell ghosts out while they're inside. */
+  occupant?: { x: number; z: number } | null
 }) {
   const height = venue.tall ? 7 : 4
+  const open = isInside(occupant, venue.x, venue.z, venue.w, venue.d)
+  const shell = open ? GHOSTED : 1
   if (venue.kind === 'park') {
     return (
       <group
         position={[venue.x, 0, venue.z]}
         onClick={onClick ? (e) => onClick(venue, e) : undefined}
+        onPointerOver={onPointerOver}
       >
         <mesh position={[0, 0.02, 0]} rotation-x={-Math.PI / 2} receiveShadow>
           <planeGeometry args={[venue.w, venue.d]} />
@@ -119,6 +146,7 @@ function VenueBuilding({
       <group
         position={[venue.x, 0, venue.z]}
         onClick={onClick ? (e) => onClick(venue, e) : undefined}
+        onPointerOver={onPointerOver}
       >
         <mesh position={[0, 0.02, 0]} rotation-x={-Math.PI / 2} receiveShadow>
           <planeGeometry args={[venue.w, venue.d]} />
@@ -147,21 +175,36 @@ function VenueBuilding({
     <group
       position={[venue.x, 0, venue.z]}
       onClick={onClick ? (e) => onClick(venue, e) : undefined}
+      onPointerOver={onPointerOver}
     >
-      <mesh position={[0, height / 2, 0]} castShadow receiveShadow>
+      <mesh position={[0, height / 2, 0]} castShadow={!open} receiveShadow>
         <boxGeometry args={[venue.w, height, venue.d]} />
-        <Mat color={venue.color} />
+        <Mat color={venue.color} opacity={shell} />
       </mesh>
-      <mesh position={[0, height + 0.25, 0]} castShadow>
-        <boxGeometry args={[venue.w + 0.8, 0.5, venue.d + 0.8]} />
-        <Mat color={PALETTE.roofSlate} />
-      </mesh>
+      {/* the roof lifts away entirely once you're in, Sims-style */}
+      {!open && (
+        <mesh position={[0, height + 0.25, 0]} castShadow>
+          <boxGeometry args={[venue.w + 0.8, 0.5, venue.d + 0.8]} />
+          <Mat color={PALETTE.roofSlate} />
+        </mesh>
+      )}
+      {open && (
+        // a plain interior floor so the sim reads as standing in a room
+        <mesh position={[0, 0.04, 0]} rotation-x={-Math.PI / 2} receiveShadow>
+          <planeGeometry args={[venue.w - 0.3, venue.d - 0.3]} />
+          <Mat color="#cbbfa8" />
+        </mesh>
+      )}
       {/* door on the door-facing side */}
       <mesh
         position={[
-          venue.door.x - venue.x !== 0 ? Math.sign(venue.door.x - venue.x) * (venue.w / 2 + 0.02) : 0,
+          venue.door.x - venue.x !== 0
+            ? Math.sign(venue.door.x - venue.x) * (venue.w / 2 + 0.02)
+            : 0,
           1.1,
-          venue.door.z - venue.z !== 0 ? Math.sign(venue.door.z - venue.z) * (venue.d / 2 + 0.02) : 0,
+          venue.door.z - venue.z !== 0
+            ? Math.sign(venue.door.z - venue.z) * (venue.d / 2 + 0.02)
+            : 0,
         ]}
         rotation-y={venue.door.x - venue.x !== 0 ? Math.PI / 2 : 0}
       >
@@ -171,9 +214,13 @@ function VenueBuilding({
       {/* sign board */}
       <mesh
         position={[
-          venue.door.x - venue.x !== 0 ? Math.sign(venue.door.x - venue.x) * (venue.w / 2 + 0.05) : 0,
+          venue.door.x - venue.x !== 0
+            ? Math.sign(venue.door.x - venue.x) * (venue.w / 2 + 0.05)
+            : 0,
           height - 0.8,
-          venue.door.z - venue.z !== 0 ? Math.sign(venue.door.z - venue.z) * (venue.d / 2 + 0.05) : 0,
+          venue.door.z - venue.z !== 0
+            ? Math.sign(venue.door.z - venue.z) * (venue.d / 2 + 0.05)
+            : 0,
         ]}
         rotation-y={venue.door.x - venue.x !== 0 ? Math.PI / 2 : 0}
       >
@@ -189,39 +236,48 @@ function VenueBuilding({
   )
 }
 
-function NpcHome({ home }: { home: { x: number; z: number; color: string } }) {
+function NpcHome({
+  home,
+  occupant,
+}: {
+  home: { x: number; z: number; color: string }
+  occupant?: { x: number; z: number } | null
+}) {
+  const open = isInside(occupant, home.x, home.z, 7, 6)
+  const shell = open ? GHOSTED : 1
   return (
     <group position={[home.x, 0, home.z]}>
-      <mesh position={[0, 1.4, 0]} castShadow receiveShadow>
+      <mesh position={[0, 1.4, 0]} castShadow={!open} receiveShadow>
         <boxGeometry args={[7, 2.8, 6]} />
-        <Mat color={home.color} />
+        <Mat color={home.color} opacity={shell} />
       </mesh>
-      {[1, -1].map((side) => (
-        <mesh
-          key={side}
-          position={[0, 3.2, side * 1.55]}
-          rotation-x={side * Math.atan2(1.4, 3.2)}
-          castShadow
-        >
-          <boxGeometry args={[7.6, 0.12, 3.7]} />
-          <Mat color={PALETTE.roofCoral} />
+      {!open &&
+        [1, -1].map((side) => (
+          <mesh
+            key={side}
+            position={[0, 3.2, side * 1.55]}
+            rotation-x={side * Math.atan2(1.4, 3.2)}
+            castShadow
+          >
+            <boxGeometry args={[7.6, 0.12, 3.7]} />
+            <Mat color={PALETTE.roofCoral} />
+          </mesh>
+        ))}
+      {open && (
+        <mesh position={[0, 0.04, 0]} rotation-x={-Math.PI / 2} receiveShadow>
+          <planeGeometry args={[6.7, 5.7]} />
+          <Mat color="#cbbfa8" />
         </mesh>
-      ))}
+      )}
       <mesh position={[0, 1, 3.02]}>
         <planeGeometry args={[1.1, 2]} />
-        <meshStandardMaterial color="#4a3f36" />
+        <meshStandardMaterial color="#4a3f36" transparent={open} opacity={shell} />
       </mesh>
     </group>
   )
 }
 
-function Streetlights({
-  lights,
-  lit,
-}: {
-  lights: Array<{ x: number; z: number }>
-  lit: boolean
-}) {
+function Streetlights({ lights, lit }: { lights: Array<{ x: number; z: number }>; lit: boolean }) {
   const poleRef = useRef<THREE.InstancedMesh>(null)
   const lampRef = useRef<THREE.InstancedMesh>(null)
   useLayoutEffect(() => {
@@ -316,7 +372,22 @@ function AmbientCar({ color, refObj }: { color: string; refObj: React.Ref<THREE.
 }
 
 /** Pulsing objective marker (duty targets, dispatch scenes). */
-export function Beacon({ x, z, color = '#f08a75' }: { x: number; z: number; color?: string }) {
+export function Beacon({
+  x,
+  z,
+  color = '#f08a75',
+  onClick,
+  onPointerOver,
+  onPointerOut,
+}: {
+  x: number
+  z: number
+  color?: string
+  /** Clicking the marker walks there — the objective is always reachable. */
+  onClick?: (e: ThreeEvent<MouseEvent>) => void
+  onPointerOver?: (e: ThreeEvent<PointerEvent>) => void
+  onPointerOut?: (e: ThreeEvent<PointerEvent>) => void
+}) {
   const ring = useRef<THREE.Mesh>(null)
   useFrame((state) => {
     const m = ring.current
@@ -325,10 +396,20 @@ export function Beacon({ x, z, color = '#f08a75' }: { x: number; z: number; colo
     m.scale.setScalar(pulse)
   })
   return (
-    <group position={[x, 0.05, z]}>
+    <group
+      position={[x, 0.05, z]}
+      onClick={onClick}
+      onPointerOver={onPointerOver}
+      onPointerOut={onPointerOut}
+    >
       <mesh ref={ring} rotation-x={-Math.PI / 2}>
         <ringGeometry args={[1.4, 2, 28]} />
         <meshBasicMaterial color={color} transparent opacity={0.85} />
+      </mesh>
+      {/* filled disc: gives the marker a real click target, not just a hoop */}
+      <mesh position={[0, 0.01, 0]} rotation-x={-Math.PI / 2}>
+        <circleGeometry args={[2, 28]} />
+        <meshBasicMaterial color={color} transparent opacity={0.14} depthWrite={false} />
       </mesh>
       <mesh position={[0, 4, 0]}>
         <coneGeometry args={[0.55, 1.4, 4]} />
@@ -343,10 +424,23 @@ export interface TownViewProps {
   /** Streetlights come on at dusk. */
   hourOfDay: number
   onVenueClick?: (venue: TownVenue, e: ThreeEvent<MouseEvent>) => void
+  /** Hovering a venue: lets the app show the "this does something" cursor. */
+  onVenuePointerOver?: () => void
+  /**
+   * Player's ground position. Any building they walk into ghosts its walls and
+   * drops its roof, so the sim stays visible indoors instead of vanishing.
+   */
+  occupant?: { x: number; z: number } | null
 }
 
 /** Simperton: roads, water, venues, homes, lights and ambient traffic. */
-export function TownView({ town, hourOfDay, onVenueClick }: TownViewProps) {
+export function TownView({
+  town,
+  hourOfDay,
+  onVenueClick,
+  onVenuePointerOver,
+  occupant = null,
+}: TownViewProps) {
   const lit = hourOfDay < 6.5 || hourOfDay > 18.5
   return (
     <group>
@@ -387,10 +481,16 @@ export function TownView({ town, hourOfDay, onVenueClick }: TownViewProps) {
         </group>
       ))}
       {town.venues.map((venue) => (
-        <VenueBuilding key={venue.id} venue={venue} onClick={onVenueClick} />
+        <VenueBuilding
+          key={venue.id}
+          venue={venue}
+          onClick={onVenueClick}
+          onPointerOver={onVenuePointerOver}
+          occupant={occupant}
+        />
       ))}
       {town.npcHomes.map((home, i) => (
-        <NpcHome key={i} home={home} />
+        <NpcHome key={i} home={home} occupant={occupant} />
       ))}
       <Streetlights lights={town.streetlights} lit={lit} />
       <TrafficCars />

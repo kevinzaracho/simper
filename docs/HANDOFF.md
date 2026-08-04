@@ -2,7 +2,7 @@
 
 Updated: 2026-07-22.
 
-**Where the project stands.** SIMPER v1.0.0 is *finished* per its plan: all
+**Where the project stands.** SIMPER v1.0.0 is _finished_ per its plan: all
 13 milestones in SIMPER.md are checked off with verification notes. The game
 is a complete offline Sims-like — needs/moodlets/autonomy, build & buy,
 NPCs/relationships, economy + a playable police career, weather/seasons/body

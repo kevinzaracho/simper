@@ -5,11 +5,7 @@ import { bootGame } from './helpers'
 const at = (page: Page, x: number, y: number, z: number) =>
   page.evaluate(([wx, wy, wz]) => window.__simper!.screenPosAt(wx, wy, wz), [x, y, z] as const)
 
-async function dragWorld(
-  page: Page,
-  from: [number, number, number],
-  to: [number, number, number],
-) {
+async function dragWorld(page: Page, from: [number, number, number], to: [number, number, number]) {
   const a = await at(page, ...from)
   const b = await at(page, ...to)
   const vp = page.viewportSize()!
@@ -87,8 +83,7 @@ test('AC: build a 2-floor annex with stairs; the sim walks both floors', async (
   await page.getByTestId('build-toggle').click()
   await expect
     .poll(
-      async () =>
-        (await page.evaluate(() => window.__simper!.pathTo(8.5, 3, -2.5)))?.points ?? 0,
+      async () => (await page.evaluate(() => window.__simper!.pathTo(8.5, 3, -2.5)))?.points ?? 0,
       { timeout: 30_000 },
     )
     .toBeGreaterThan(0)

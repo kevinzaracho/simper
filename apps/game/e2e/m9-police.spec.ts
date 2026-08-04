@@ -30,10 +30,10 @@ test('AC: a full police shift — patrol, dispatch, chase, arrest, clock out', a
       if (info.taskId === 'arrest') {
         await page.evaluate(() => window.__simper!.queueSocialByName('Sticky', 'arrest'))
       } else if (info.target) {
-        await page.evaluate(
-          ([x, z]) => window.__simper!.walkTo(x, z),
-          [info.target.x, info.target.z] as const,
-        )
+        await page.evaluate(([x, z]) => window.__simper!.walkTo(x, z), [
+          info.target.x,
+          info.target.z,
+        ] as const)
       }
     }
     await page.waitForTimeout(1000)

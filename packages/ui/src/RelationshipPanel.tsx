@@ -58,7 +58,11 @@ export function RelationshipPanel({ open, rows, memories, onToggle }: Relationsh
           <div style={{ fontWeight: 700, marginBottom: 8 }}>Relationships</div>
           {rows.length === 0 && <div style={{ opacity: 0.6 }}>Nobody yet. Go say hi!</div>}
           {rows.map((row) => (
-            <div key={row.name} data-testid={`rel-row-${slug(row.name)}`} style={{ marginBottom: 8 }}>
+            <div
+              key={row.name}
+              data-testid={`rel-row-${slug(row.name)}`}
+              style={{ marginBottom: 8 }}
+            >
               <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                 <span>{row.name}</span>
                 <span>

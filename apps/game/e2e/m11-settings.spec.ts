@@ -1,9 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { bootGame } from './helpers'
 
-test('AC: audio unlocks on gesture, volumes persist, weather drives ambience', async ({
-  page,
-}) => {
+test('AC: audio unlocks on gesture, volumes persist, weather drives ambience', async ({ page }) => {
   test.setTimeout(120_000)
   await bootGame(page)
   // bootGame clicked buttons, so the first pointerdown already unlocked audio

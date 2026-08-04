@@ -9,9 +9,7 @@ test('AC: an NPC death schedules a funeral and raises a gravestone in the cemete
   await page.evaluate(() => window.__simper!.setAutonomy(false))
 
   // befriend nobody — Rita still gets a funeral; the town handles its dead
-  expect(
-    await page.evaluate(() => window.__simper!.killSimByName('Rita', 'starvation')),
-  ).toBe(true)
+  expect(await page.evaluate(() => window.__simper!.killSimByName('Rita', 'starvation'))).toBe(true)
   expect(await page.evaluate(() => window.__simper!.getFuneralStages())).toEqual(['scheduled'])
 
   // fast-forward through the next day's 10:00 service and 11:30 burial
@@ -25,16 +23,16 @@ test('AC: an NPC death schedules a funeral and raises a gravestone in the cemete
 
   // see it like a player: aim the camera at the cemetery plot and check it's on screen
   expect(
-    await page.evaluate(
-      ([x, z]) => window.__simper!.focusCamera(x, z, 7),
-      [graves[0]!.x, graves[0]!.z] as const,
-    ),
+    await page.evaluate(([x, z]) => window.__simper!.focusCamera(x, z, 7), [
+      graves[0]!.x,
+      graves[0]!.z,
+    ] as const),
   ).toBe(true)
   await page.waitForTimeout(600)
-  const spot = await page.evaluate(
-    ([x, z]) => window.__simper!.screenPosAt(x, 0.5, z),
-    [graves[0]!.x, graves[0]!.z] as const,
-  )
+  const spot = await page.evaluate(([x, z]) => window.__simper!.screenPosAt(x, 0.5, z), [
+    graves[0]!.x,
+    graves[0]!.z,
+  ] as const)
   expect(spot).not.toBeNull()
   expect(spot!.x).toBeGreaterThan(0)
   expect(spot!.x).toBeLessThan(1440)
@@ -52,9 +50,9 @@ test('AC: player death shows game over; a new sim moves into the same town', asy
   )
   expect(fundsBefore).toBeGreaterThan(0)
 
-  expect(
-    await page.evaluate(() => window.__simper!.killSimByName('@player', 'freezing')),
-  ).toBe(true)
+  expect(await page.evaluate(() => window.__simper!.killSimByName('@player', 'freezing'))).toBe(
+    true,
+  )
 
   // the overlay appears with the sim's name and a way forward
   await expect(page.getByTestId('game-over')).toBeVisible({ timeout: 15_000 })
@@ -73,7 +71,5 @@ test('AC: player death shows game over; a new sim moves into the same town', asy
   const stages = await page.evaluate(() => window.__simper!.getFuneralStages())
   expect(stages).toContain('scheduled')
   await page.evaluate(() => window.__simper!.runMinutes(30 * 60))
-  await expect
-    .poll(async () => page.evaluate(() => window.__simper!.getGraves()))
-    .toHaveLength(1)
+  await expect.poll(async () => page.evaluate(() => window.__simper!.getGraves())).toHaveLength(1)
 })

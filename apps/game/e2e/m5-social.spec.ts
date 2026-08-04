@@ -5,7 +5,9 @@ import { bootGame } from './helpers'
 const at = (page: Page, x: number, y: number, z: number) =>
   page.evaluate(([wx, wy, wz]) => window.__simper!.screenPosAt(wx, wy, wz), [x, y, z] as const)
 
-test('AC: the full social loop — meet, chat, relationship and memories update', async ({ page }) => {
+test('AC: the full social loop — meet, chat, relationship and memories update', async ({
+  page,
+}) => {
   test.setTimeout(120_000)
   await bootGame(page)
   await page.evaluate(() => window.__simper!.setAutonomy(false))

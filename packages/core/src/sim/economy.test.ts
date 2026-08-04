@@ -12,14 +12,14 @@ const economy: EconomyBalance = {
   wearPerUse: 0.01,
   minCondition: 0.3,
   billing: {
-      periodDays: 7,
-      utilitiesBase: 90,
-      utilitiesPerObject: 3,
-      streamingFee: 55,
-      taxRate: 0.004,
-      cutoffDays: 3,
-      repoDays: 6,
-    },
+    periodDays: 7,
+    utilitiesBase: 90,
+    utilitiesPerObject: 3,
+    streamingFee: 55,
+    taxRate: 0.004,
+    cutoffDays: 3,
+    repoDays: 6,
+  },
 }
 
 const calendar: CalendarConfig = {
@@ -32,10 +32,23 @@ const calendar: CalendarConfig = {
 
 const balance: SimBalance = {
   needs: {
-    decayPerMinute: { hunger: 0.1, energy: 0.1, hygiene: 0.05, bladder: 0.2, fun: 0.1, social: 0.02 },
+    decayPerMinute: {
+      hunger: 0.1,
+      energy: 0.1,
+      hygiene: 0.05,
+      bladder: 0.2,
+      fun: 0.1,
+      social: 0.02,
+    },
     distressThresholds: { hunger: 15, energy: 15, hygiene: 20, bladder: 15, fun: 20, social: 15 },
   },
-  autonomy: { graceMinutes: 2, minScore: 5, distanceCost: 0.3, bossedCommandCount: 3, bossedWindowMinutes: 20 },
+  autonomy: {
+    graceMinutes: 2,
+    minScore: 5,
+    distanceCost: 0.3,
+    bossedCommandCount: 3,
+    bossedWindowMinutes: 20,
+  },
   economy,
   weather: {
     seasonBaseTemp: { spring: 15, summer: 27, autumn: 9, winter: -4 },
@@ -128,12 +141,27 @@ describe('placement validation', () => {
     const build = new BuildState()
     build.addWallRun(0, 2, 4, 2, 0)
     const placed = [
-      { def: chair, data: { defId: 'chair', position: { x: 0, z: 0 }, rotation: 0, inUseBy: null, condition: 1 } },
+      {
+        def: chair,
+        data: {
+          defId: 'chair',
+          position: { x: 0, z: 0 },
+          rotation: 0,
+          inUseBy: null,
+          condition: 1,
+        },
+      },
     ]
-    expect(validatePlacement(chair, { x: 0.2, z: 0.1 }, 0, build, placed, 20).reason).toBe('collides-object')
-    expect(validatePlacement(chair, { x: 2, z: 2 }, 0, build, placed, 20).reason).toBe('collides-wall')
+    expect(validatePlacement(chair, { x: 0.2, z: 0.1 }, 0, build, placed, 20).reason).toBe(
+      'collides-object',
+    )
+    expect(validatePlacement(chair, { x: 2, z: 2 }, 0, build, placed, 20).reason).toBe(
+      'collides-wall',
+    )
     expect(validatePlacement(chair, { x: 3, z: 0 }, 0, build, placed, 20).ok).toBe(true)
-    expect(validatePlacement(chair, { x: 30, z: 0 }, 0, build, placed, 20).reason).toBe('out-of-bounds')
+    expect(validatePlacement(chair, { x: 30, z: 0 }, 0, build, placed, 20).reason).toBe(
+      'out-of-bounds',
+    )
   })
 
   it('wall items need a wall, surface items need a surface', () => {
@@ -142,10 +170,21 @@ describe('placement validation', () => {
     expect(validatePlacement(poster, { x: 0.5, z: 2 }, 0, build, [], 20).ok).toBe(true)
     expect(validatePlacement(poster, { x: 8, z: 8 }, 0, build, [], 20).reason).toBe('needs-wall')
     const hosts = [
-      { def: table, data: { defId: 'table', position: { x: 5, z: 5 }, rotation: 0, inUseBy: null, condition: 1 } },
+      {
+        def: table,
+        data: {
+          defId: 'table',
+          position: { x: 5, z: 5 },
+          rotation: 0,
+          inUseBy: null,
+          condition: 1,
+        },
+      },
     ]
     expect(validatePlacement(laptop, { x: 5, z: 5 }, 0, build, hosts, 20).ok).toBe(true)
-    expect(validatePlacement(laptop, { x: 9, z: 9 }, 0, build, hosts, 20).reason).toBe('needs-surface')
+    expect(validatePlacement(laptop, { x: 9, z: 9 }, 0, build, hosts, 20).reason).toBe(
+      'needs-surface',
+    )
   })
 })
 

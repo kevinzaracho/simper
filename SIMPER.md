@@ -62,6 +62,7 @@ simper/
 ```
 
 Rules:
+
 - `core` must never import from `renderer`, `ui`, or anything DOM-related.
 - All game balance numbers (decay rates, prices, salaries) live in `content`, never hardcoded.
 - Every package has its own tests and a README explaining its responsibility.
@@ -146,6 +147,7 @@ Each milestone ends with: `pnpm check` green, Playwright E2E for the new feature
 screenshot verification reviewed, README/CHANGELOG updated, conventional commit(s).
 
 ### M0 — Bootstrap ✅ DONE (2026-07-21)
+
 - [x] Monorepo scaffolded per layout above; CI script; strict TS; empty ECS ticking headless.
 - [x] R3F canvas rendering a lit ground plane at 60fps; Zustand bridge proven with a debug HUD.
 - [x] Playwright can boot the app, click, and capture a screenshot into `tools/screenshots/out`.
@@ -160,9 +162,10 @@ screenshot verification reviewed, README/CHANGELOG updated, conventional commit(
     Versions: React 19.2, three 0.185, R3F 9.6, drei 10.7, Vite 8, Vitest 4, Playwright 1.61.
 
 ### M1 — Engine Core ✅ DONE (2026-07-21)
+
 - [x] Fixed-timestep loop with pause/x1/x2/x3; in-game clock/calendar; seeded RNG service.
 - [x] Free camera rig (orbit/pan/zoom, smooth), ortho toggle; day/night sun cycle + lighting pass
-  v1 (shadows, AO, fog, color grading); art palette tokens defined.
+      v1 (shadows, AO, fog, color grading); art palette tokens defined.
 - [x] One test lot: terrain patch, procedural low-poly house shell, props via instancing.
 - [x] ✅ AC: perf HUD shows 60fps; time controls verified in E2E; day/night visibly cycles.
   - Verified: E2E (6 tests) — pause freezes ticks, x3/x1 tick ratio ≈3, clock+calendar advance,
@@ -177,15 +180,16 @@ screenshot verification reviewed, README/CHANGELOG updated, conventional commit(
     accumulated sim-time, never tick size; catch-up capped at 0.25s to avoid death spirals.
 
 ### M2 — The Simper Lives ✅ DONE (2026-07-21)
+
 - [x] Character: rigged low-poly humanoid, walk/idle/sit/sleep/eat animation set, name+surname
-  creation screen (no default name).
+      creation screen (no default name).
 - [x] Navmesh over the lot incl. house interior; click-to-move; action queue UI with cancel
-  (incl. abandon transitions); needs (6 core) with decay, death disabled for now.
+      (incl. abandon transitions); needs (6 core) with decay, death disabled for now.
 - [x] ~10 functional objects (bed, fridge, stove, sink, toilet, shower, sofa, TV, bookcase, trash).
 - [x] Interactions with proper animations (sleep under covers, open fridge/microwave, etc.).
 - [x] Moodlets v1 + mood in HUD; autonomy v1 (utility AI on advertisements); "bossed around" pushback.
 - [x] ✅ AC: headless test — an unattended sim survives 3 full sim-days autonomously; E2E — queue
-  an interaction, cancel mid-way, state stays consistent.
+      an interaction, cancel mid-way, state stays consistent.
   - Verified: headless AC runs the real recast navmesh + full content and proves the sim sleeps,
     eats, showers and toilets itself for 72 sim-hours (needs never flatline, >20 completed
     actions). 12 E2E tests: creation validation, click-to-move, object menu → queue, the
@@ -202,11 +206,12 @@ screenshot verification reviewed, README/CHANGELOG updated, conventional commit(
     viewport-relative (devices preset had silently shrunk the viewport).
 
 ### M3 — Build Mode ✅ DONE (2026-07-21)
+
 - [x] Wall drag on grid, per-tile flooring, doors/windows, wall & floor coverings, delete/sell.
 - [x] Multi-floor: stairs, floor switching, roofs (auto + manual simple shapes).
 - [x] Wall cutaway modes; live navmesh rebuild; placement validation everywhere.
 - [x] ✅ AC: E2E builds a 2-floor house with stairs, sim navigates both floors; navmesh updates
-  proven by test.
+      proven by test.
   - Verified: the AC E2E drags out a 6×6 two-storey annex with real mouse gestures (4 wall
     drags, door toggle, slab rect-fill on floor 1, stairs placement), then the sim climbs to
     y=3 on the rebuilt navmesh and walks back down. Nav unit tests prove doors pass, windows
@@ -223,13 +228,14 @@ screenshot verification reviewed, README/CHANGELOG updated, conventional commit(
     gable/flat/none styles. Object sell/move ships with M4's economy.
 
 ### M4 — Buy Mode & Content Pipeline ✅ DONE (2026-07-21)
+
 - [x] Catalog UI (categories, search, price/quality filters); placement with rotation, wall/surface
-  slots, collision; depreciation + resale.
+      slots, collision; depreciation + resale.
 - [x] Content pipeline for bulk authoring (base object + variants). Ship ≥100 objects here,
-  grow to 300+ across later milestones as rooms/venues demand it.
+      grow to 300+ across later milestones as rooms/venues demand it.
 - [x] Quality tiers measurably affect outcomes (cheap bed vs great bed).
 - [x] ✅ AC: data-driven proof — adding a new object via JSON alone makes it purchasable,
-  placeable and usable; unit tests on economy math.
+      placeable and usable; unit tests on economy math.
   - Verified: AC test defines a jukebox as a raw JSON string parsed at runtime — it becomes
     purchasable, placeable and restores fun with zero new code. 104 objects generated from
     32 base specs (tiers ×3 + palette tints). Economy unit tests cover resale depreciation,
@@ -247,8 +253,9 @@ screenshot verification reviewed, README/CHANGELOG updated, conventional commit(
     exactOptionalPropertyTypes dropped repo-wide (3 ecosystem fights, zero bugs caught).
 
 ### M5 — Other People ✅ DONE (2026-07-21)
+
 - [x] NPC sims with homes and daily schedules; social interaction menu; relationship values +
-  panel; conversations (chat, joke, deep talk, flirt, argue…); NPCs visit and wander.
+      panel; conversations (chat, joke, deep talk, flirt, argue…); NPCs visit and wander.
 - [x] Social need integrates; memories of key events.
 - [x] ✅ AC: headless — relationships evolve over a simulated week; E2E — full social loop works.
   - Verified: headless week — three neighbors autonomously meet the player and each other
@@ -267,11 +274,12 @@ screenshot verification reviewed, README/CHANGELOG updated, conventional commit(
     caught by the E2E). Autonomy weighs the nearest available sim against object ads.
 
 ### M6 — Economy & Rabbit-Hole Jobs ✅ DONE (2026-07-21)
+
 - [x] Zimbos, bills (utilities, streaming, tax), consequences for non-payment; streaming unlocks
-  extra TV content; "too much news" skill-rot moodlet.
+      extra TV content; "too much news" skill-rot moodlet.
 - [x] Rabbit-hole careers with schedules, performance, promotions; carpool/commute.
 - [x] ✅ AC: sim can hold a job and stay financially afloat over 2 sim-weeks headless; bills
-  and cutoffs verified by tests.
+      and cutoffs verified by tests.
   - Verified: headless 2-week AC — a Business-career sim commutes to the carpool point,
     collects ≥7 paychecks, pays the weekly bill at the mailbox, keeps utilities on, GROWS
     the household funds and keeps needs livable around the work schedule. Bill-chain test:
@@ -289,11 +297,12 @@ screenshot verification reviewed, README/CHANGELOG updated, conventional commit(
     were opening the sell menu instead of passing through to the placement plane.
 
 ### M7 — Weather, Seasons & Temperature ✅ DONE (2026-07-21)
+
 - [x] Season calendar, seasonal visuals, rain/snow/heat/fog with particles & ground states;
-  body temperature system + clothing categories + heating/AC objects; weather-aware autonomy
-  (sims seek warmth, umbrellas optional flourish).
+      body temperature system + clothing categories + heating/AC objects; weather-aware autonomy
+      (sims seek warmth, umbrellas optional flourish).
 - [x] ✅ AC: winter scenario test — underdressed sim outdoors develops hypothermia moodlets;
-  screenshots of all four seasons captured for README.
+      screenshots of all four seasons captured for README.
   - Verified: headless winter AC — underdressed outdoor sim drops past −68 body temp and
     gets the Freezing moodlet; winterwear caps the damage at Chilly; indoor sims barely
     feel it; autonomy flees severe cold into the house; weather rolls stay within each
@@ -309,12 +318,13 @@ screenshot verification reviewed, README/CHANGELOG updated, conventional commit(
     (flagged optional in the plan).
 
 ### M8 — The Town ✅ DONE (2026-07-21)
+
 - [x] Full map: all venues listed in §6, roads, sidewalks, lake+river with bridges & rowboats;
-  streetlights; town-level LOD/instancing; venues functional (supermarket groceries,
-  restaurant meals, park activities, church services).
+      streetlights; town-level LOD/instancing; venues functional (supermarket groceries,
+      restaurant meals, park activities, church services).
 - [x] Cars: player car purchase, fueling at gas station, drive between lots; NPC traffic (simple).
 - [x] ✅ AC: 60fps across the whole town on mid hardware profile; E2E — drive to supermarket,
-  buy groceries, cook at home.
+      buy groceries, cook at home.
   - Verified: the AC E2E buys a Budget Zoomer through the catalog, clicks the supermarket,
     picks "🚗 Drive: Shop for Groceries" — the sim walks to the car, the car routes over the
     road graph, fuel burns, groceries go 4→11, and cooking at home consumes a pantry unit
@@ -331,9 +341,10 @@ screenshot verification reviewed, README/CHANGELOG updated, conventional commit(
     delivery surcharge (Ƶ15 bankrupted the M6 two-week AC — caught by the test).
 
 ### M9 — Playable Careers ✅ DONE (2026-07-21)
+
 - [x] Police career fully in-world: shifts at station, patrols, dispatch calls, petty-crime
-  events, chases on foot/car, arrests → performance. Framework generalized so more playable
-  careers (doctor/firefighter) can be added as content+scenario scripts.
+      events, chases on foot/car, arrests → performance. Framework generalized so more playable
+      careers (doctor/firefighter) can be added as content+scenario scripts.
 - [x] ✅ AC: full police shift playable end-to-end in E2E with scripted crime event.
   - Verified: headless AC plays the whole arc — report in → two patrols → dispatch fires a
     fleeing Sticky McGee at a random venue → foot chase (repathing pursuit vs a slower
@@ -351,10 +362,11 @@ screenshot verification reviewed, README/CHANGELOG updated, conventional commit(
     doors sat inside the navmesh erosion band and were unreachable (found by the AC).
 
 ### M10 — Death & Consequences ✅ DONE (2026-07-21)
+
 - [x] Death causes (starvation, temperature extremes, etc.), funeral flow at church, cemetery
-  burial, gravestone, mourning moodlets for related NPCs; load/new-sim flow after game over.
+      burial, gravestone, mourning moodlets for related NPCs; load/new-sim flow after game over.
 - [x] Risky flavor interactions (the sim can make questionable lifestyle choices; effects are
-  simulated with moodlets/skill impacts, kept tasteful).
+      simulated with moodlets/skill impacts, kept tasteful).
 - [x] ✅ AC: scripted death scenario runs through funeral to gravestone; save/load mid-flow safe.
   - Verified: headless AC kills Rita → friends get "mourning" (-20, 2 days) + "Lost Rita
     Charla" memory → next-day 10:00 church service → 11:30 burial places a gravestone
@@ -381,9 +393,10 @@ screenshot verification reviewed, README/CHANGELOG updated, conventional commit(
     silhouette as real graves after the funeral screenshot made them read as grey boxes.
 
 ### M11 — Saves, Audio & Polish ✅ DONE (2026-07-21)
+
 - [x] Save slots UI, autosave, migrations tested against fixture saves from older schema.
 - [x] Audio manager + bundled CC0 SFX/ambience (UI clicks, footsteps, weather, appliances),
-  volume settings; (optional hook for custom music later).
+      volume settings; (optional hook for custom music later).
 - [x] Settings screen (graphics quality presets, camera mode, cutaway prefs, keybinds).
 - [x] Performance hardening pass; loading screen; error boundaries.
 - [x] ✅ AC: save→refresh→load continuity test; audio toggles verified; perf budget re-verified.
@@ -409,10 +422,11 @@ screenshot verification reviewed, README/CHANGELOG updated, conventional commit(
     navmesh WASM boots; a React error boundary offers "Reload the neighborhood".
 
 ### M12 — Ship It ✅ DONE (2026-07-21)
+
 - [x] Dockerfile + compose (static build served by nginx/caddy), ready for any host/Coolify/VPS;
-  production build optimized (code-split, compressed assets).
+      production build optimized (code-split, compressed assets).
 - [x] README (English) with GIFs/screenshots per feature, architecture deep-dive (ECS, navmesh,
-  content pipeline, sim-LOD), local dev guide. MIT license. CHANGELOG complete.
+      content pipeline, sim-LOD), local dev guide. MIT license. CHANGELOG complete.
 - [x] ✅ AC: `docker compose up` serves the game; Lighthouse perf sane; README review done.
   - Verified: `docker compose up` builds the multi-stage image (node 22 + pnpm →
     nginx:alpine) and serves on :8930 — driven with a real Chromium from the container:

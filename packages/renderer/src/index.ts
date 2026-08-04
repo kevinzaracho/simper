@@ -1,7 +1,17 @@
 export { PALETTE } from './palette'
 export type { PaletteToken } from './palette'
-export { CameraRig } from './CameraRig'
-export type { CameraMode } from './CameraRig'
+export {
+  CAMERA_BOUND,
+  CAMERA_LIMITS,
+  CameraRig,
+  distanceForT,
+  tForDistance,
+  tForZoom,
+  zoomForT,
+} from './CameraRig'
+export type { CameraCommand, CameraMode, CameraRigProps } from './CameraRig'
+export { MoodHalo, moodColor } from './MoodHalo'
+export type { MoodHaloProps } from './MoodHalo'
 export { LotScene, Terrain, Trees, WeatherParticles } from './TestLot'
 export type { LotSceneProps, TreePoint, WeatherView } from './TestLot'
 export { BuildGrid, BuildView } from './BuildView'

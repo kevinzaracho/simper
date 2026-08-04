@@ -1,7 +1,7 @@
 import { useFrame } from '@react-three/fiber'
 import type { ThreeEvent } from '@react-three/fiber'
 import { Position } from '@simper/core'
-import { Character, ObjectMesh } from '@simper/renderer'
+import { Character, MoodHalo, ObjectMesh } from '@simper/renderer'
 import { useRef } from 'react'
 import type * as THREE from 'three'
 import { NPC_COLORS, rt } from './game'
@@ -23,11 +23,18 @@ function SimView({
   pose,
   colors,
   onClick,
+  onPointerOver,
+  onPointerOut,
+  mood,
 }: {
   entity: number
   pose: Parameters<typeof Character>[0]['pose']
   colors?: Parameters<typeof Character>[0]['colors']
   onClick?: (e: ThreeEvent<MouseEvent>) => void
+  onPointerOver?: (e: ThreeEvent<PointerEvent>) => void
+  onPointerOut?: (e: ThreeEvent<PointerEvent>) => void
+  /** Set only for the player's sim — draws the mood halo above their head. */
+  mood?: number
 }) {
   const group = useRef<THREE.Group>(null)
 
@@ -43,8 +50,9 @@ function SimView({
   })
 
   return (
-    <group ref={group} onClick={onClick}>
+    <group ref={group} onClick={onClick} onPointerOver={onPointerOver} onPointerOut={onPointerOut}>
       <Character pose={pose} colors={colors} />
+      {mood !== undefined && <MoodHalo mood={mood} />}
     </group>
   )
 }
@@ -55,32 +63,39 @@ export function SimsView() {
   const buildMode = useGameStore((s) => s.buildMode)
   const buyMode = useGameStore((s) => s.buyMode)
   const openSocialMenu = useGameStore((s) => s.openSocialMenu)
+  const setCursor = useGameStore((s) => s.setCursor)
+  const mood = useGameStore((s) => s.mood)
 
   return (
     <>
-      {sims.map((sim) => (
-        <SimView
-          key={sim.entity}
-          entity={sim.entity}
-          pose={sim.pose}
-          colors={
-            sim.criminal
-              ? { skin: '#d8a878', shirt: '#3a3f4a', pants: '#23262d', hair: '#1a1c20' }
-              : sim.isPlayer
-                ? undefined
-                : NPC_COLORS.get(sim.firstName)
-          }
-          onClick={
-            sim.isPlayer || buildMode || buyMode
-              ? undefined
-              : (e) => {
-                  e.stopPropagation()
-                  if (e.delta > 5) return
-                  openSocialMenu(sim.entity, e.nativeEvent.clientX, e.nativeEvent.clientY)
-                }
-          }
-        />
-      ))}
+      {sims.map((sim) => {
+        const talkable = !sim.isPlayer && !buildMode && !buyMode
+        return (
+          <SimView
+            key={sim.entity}
+            entity={sim.entity}
+            pose={sim.pose}
+            mood={sim.isPlayer ? mood : undefined}
+            colors={
+              sim.criminal
+                ? { skin: '#d8a878', shirt: '#3a3f4a', pants: '#23262d', hair: '#1a1c20' }
+                : sim.isPlayer
+                  ? undefined
+                  : NPC_COLORS.get(sim.firstName)
+            }
+            onPointerOver={talkable ? () => setCursor('social') : undefined}
+            onClick={
+              talkable
+                ? (e) => {
+                    e.stopPropagation()
+                    if (e.delta > 5) return
+                    openSocialMenu(sim.entity, e.nativeEvent.clientX, e.nativeEvent.clientY)
+                  }
+                : undefined
+            }
+          />
+        )
+      })}
     </>
   )
 }
@@ -95,6 +110,18 @@ export function ObjectsView() {
   const buyMode = useGameStore((s) => s.buyMode)
 
   const selectedBuyItem = useGameStore((s) => s.selectedBuyItem)
+  const setCursor = useGameStore((s) => s.setCursor)
+
+  /** Only objects that actually offer something get the cog cursor. */
+  const hoverCursor = (defId: string) => {
+    if (!created || buildMode) return
+    if (buyMode) {
+      setCursor(selectedBuyItem ? 'place' : 'action')
+      return
+    }
+    const def = rt().simWorld.getDefinition(defId)
+    setCursor(def && def.interactions.length > 0 ? 'action' : 'default')
+  }
 
   const handleClick = (entity: number, defId: string) => (e: ThreeEvent<MouseEvent>) => {
     if (!created || buildMode || e.delta > 5) return
@@ -124,6 +151,7 @@ export function ObjectsView() {
           position={[obj.x, 0.1 + obj.y, obj.z]}
           rotation-y={(obj.rotation * Math.PI) / 2}
           onClick={handleClick(obj.entity, obj.defId)}
+          onPointerOver={() => hoverCursor(obj.defId)}
         >
           <ObjectMesh defId={obj.meshId} tint={obj.tint} inUse={obj.inUse} />
         </group>
@@ -175,10 +203,24 @@ export function BuyController() {
   )
 }
 
-/** Invisible plane that turns ground clicks into go-here commands. */
+/**
+ * Invisible plane that turns ground clicks into go-here commands.
+ *
+ * It has to span the whole town (±150 m), not just the home lot: at 90×90 every
+ * click past the neighbourhood — police duty markers included — hit nothing at
+ * all and silently did nothing.
+ */
+const GROUND_CATCHER_SIZE = 400
+/** Re-testing the navmesh on every pointer pixel is wasteful; 0.4 m is plenty. */
+const HOVER_EPSILON = 0.4
+
 export function GroundClickCatcher() {
   const clickGround = useGameStore((s) => s.clickGround)
+  const hoverGround = useGameStore((s) => s.hoverGround)
+  const setCursor = useGameStore((s) => s.setCursor)
   const buildMode = useGameStore((s) => s.buildMode)
+  const lastHover = useRef({ x: Infinity, z: Infinity })
+
   if (buildMode) return null
   return (
     <mesh
@@ -190,8 +232,20 @@ export function GroundClickCatcher() {
         if (e.delta > 5) return
         clickGround(e.point.x, e.point.z)
       }}
+      onPointerMove={(e) => {
+        const { x, z } = e.point
+        if (Math.abs(x - lastHover.current.x) + Math.abs(z - lastHover.current.z) < HOVER_EPSILON) {
+          return
+        }
+        lastHover.current = { x, z }
+        hoverGround(x, z)
+      }}
+      onPointerOut={() => {
+        lastHover.current = { x: Infinity, z: Infinity }
+        setCursor('default')
+      }}
     >
-      <planeGeometry args={[90, 90]} />
+      <planeGeometry args={[GROUND_CATCHER_SIZE, GROUND_CATCHER_SIZE]} />
       {/* opacity 0 (not visible=false): raycasting skips invisible materials */}
       <meshBasicMaterial transparent opacity={0} depthWrite={false} />
     </mesh>

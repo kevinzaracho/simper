@@ -134,7 +134,14 @@ function buildGeometry(desc: NavWorldDesc): { positions: Float32Array; indices: 
   geo.quad([-e, 0, -e], [e, 0, -e], [e, 0, e], [-e, 0, e])
   for (const box of desc.obstacles) {
     const y0 = box.y0 ?? 0
-    geo.box(box.x - box.w / 2, y0, box.z - box.d / 2, box.x + box.w / 2, y0 + box.h, box.z + box.d / 2)
+    geo.box(
+      box.x - box.w / 2,
+      y0,
+      box.z - box.d / 2,
+      box.x + box.w / 2,
+      y0 + box.h,
+      box.z + box.d / 2,
+    )
   }
   if (desc.build) addBuildGeometry(geo, desc.build)
   return { positions: new Float32Array(geo.positions), indices: new Uint32Array(geo.indices) }

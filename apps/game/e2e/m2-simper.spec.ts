@@ -73,7 +73,9 @@ test('AC: queue an interaction, cancel mid-way, state stays consistent', async (
   const funLater = (await getNeeds(page))!.fun
   expect(funLater).toBeLessThanOrEqual(funAfterCancel + 0.5)
   expect(await page.evaluate(() => window.__simper!.getPose())).toBe('idle')
-  expect(await page.evaluate(() => window.__simper!.queueByDefId('tv-basic', 'watch-tv'))).toBe(true)
+  expect(await page.evaluate(() => window.__simper!.queueByDefId('tv-basic', 'watch-tv'))).toBe(
+    true,
+  )
   await expect(page.getByTestId('action-queue')).toBeVisible()
   expect((await getQueue(page)).length).toBeGreaterThan(0)
 })
@@ -103,9 +105,7 @@ test('autonomy takes over an idle sim', async ({ page }) => {
   await expect
     .poll(
       async () =>
-        (await getQueue(page)).some((a) =>
-          ['grab-snack', 'cook-meal'].includes(a.interactionId),
-        ),
+        (await getQueue(page)).some((a) => ['grab-snack', 'cook-meal'].includes(a.interactionId)),
       { timeout: 30_000 },
     )
     .toBe(true)

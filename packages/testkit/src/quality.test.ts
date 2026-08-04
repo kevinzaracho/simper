@@ -13,7 +13,10 @@ describe('quality tiers', () => {
       seed: 99,
       halfExtent: 20,
     })
-    const sim = sw.spawnSim({ firstName: 'Test', lastName: 'Sleeper', isPlayer: true }, { x: 5, z: 5 })
+    const sim = sw.spawnSim(
+      { firstName: 'Test', lastName: 'Sleeper', isPlayer: true },
+      { x: 5, z: 5 },
+    )
     sw.setAutonomyEnabled(sim, false)
     const bed = sw.placeObject(bedId, { x: 0, z: 0 }, 0)
     sw.getNeeds(sim)!.energy = 20

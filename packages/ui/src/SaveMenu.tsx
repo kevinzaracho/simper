@@ -77,12 +77,25 @@ export function SaveMenu({ open, slots, onToggle, onSave, onLoad, onDelete }: Sa
             const slot = bySlot.get(slotId)
             return (
               <div key={slotId} style={rowStyle} data-testid={`save-row-${slotId}`}>
-                <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                <span
+                  style={{
+                    flex: 1,
+                    minWidth: 0,
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                    whiteSpace: 'nowrap',
+                  }}
+                >
                   {slot
                     ? `${slot.simName ?? slot.label} · day ${slot.day} ${slot.timeLabel}`
                     : `Slot ${i + 1} — empty`}
                 </span>
-                <button type="button" style={smallButton} data-testid={`save-to-${slotId}`} onClick={() => onSave(slotId)}>
+                <button
+                  type="button"
+                  style={smallButton}
+                  data-testid={`save-to-${slotId}`}
+                  onClick={() => onSave(slotId)}
+                >
                   save
                 </button>
                 {slot && (

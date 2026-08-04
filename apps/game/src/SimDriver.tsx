@@ -1,5 +1,5 @@
 import { useFrame } from '@react-three/fiber'
-import { Moodlets, NEED_IDS } from '@simper/core'
+import { Moodlets, NEED_IDS, Position } from '@simper/core'
 import type { Entity } from '@simper/core'
 import { writeSlot } from '@simper/save'
 import { audio } from '@simper/audio'
@@ -94,9 +94,13 @@ export function SimDriver() {
     const gameOver = over ? { name: over.name, cause: over.cause, day: over.day } : null
     // A dead player still owns the runtime slot until the overlay resets it.
     if (player === null || !simWorld.world.isAlive(player)) {
-      useGameStore.setState({ ...base, gameOver })
+      useGameStore.setState({ ...base, gameOver, playerPos: null })
       return
     }
+
+    // Drives the follow-cam and ghosts whichever building the sim walks into.
+    // Sync cadence, not per-frame: the camera rig smooths between samples.
+    const pos = simWorld.world.getComponent(player, Position)
 
     const needsData = simWorld.getNeeds(player)
     const queueData = simWorld.getQueue(player)
@@ -143,6 +147,7 @@ export function SimDriver() {
         ? NEED_IDS.map((id) => ({ id, label: NEED_LABELS[id], value: needsData[id] }))
         : [],
       mood: simWorld.getMood(player),
+      playerPos: pos ? { x: pos.x, z: pos.z } : null,
       moodlets: moodletInfos(player),
       queue,
       playerPose: simWorld.getPose(player),
@@ -175,9 +180,7 @@ export function SimDriver() {
           target: target ? { x: target.x, z: target.z } : null,
         }
       })(),
-      jobLabel: career
-        ? (career.def.levels[career.data.level]?.title ?? career.def.name)
-        : null,
+      jobLabel: career ? (career.def.levels[career.data.level]?.title ?? career.def.name) : null,
     })
   })
 

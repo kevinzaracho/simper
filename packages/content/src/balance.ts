@@ -61,7 +61,12 @@ export const BALANCE: SimBalance = {
     mildThreshold: 35,
     severeThreshold: 68,
   },
-  walkSpeed: 7, // meters per sim-minute (~7m per real second at x1)
+  // Metres per sim-minute; at x1 a sim-minute is a real second, so this is
+  // also metres per second on screen. 7 read as a blur (a sprinting car does
+  // ~8 m/s). Measured floor via testkit: at 1.4 the career test fails — the
+  // sim can no longer reach work and shops inside a day — while 2.2 still
+  // passes, so 2.6 buys headroom and still reads as a person, not a missile.
+  walkSpeed: 2.6,
   abandonMinutes: 0.8,
   maxQueuedActions: 6,
 }

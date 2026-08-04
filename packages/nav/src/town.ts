@@ -94,9 +94,7 @@ export class CompositeNav implements PathFinder {
     const first = fromHome
       ? this.home.findPath(from, gatePoint)
       : this.town.findPath(from, gatePoint)
-    const second = toHome
-      ? this.home.findPath(gatePoint, to)
-      : this.town.findPath(gatePoint, to)
+    const second = toHome ? this.home.findPath(gatePoint, to) : this.town.findPath(gatePoint, to)
     if (!first || !second) return null
     return [...first, ...second.slice(1)]
   }

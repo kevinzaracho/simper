@@ -5,13 +5,7 @@ import type * as THREE from 'three'
 import { PALETTE } from './palette'
 
 export type CharacterPose =
-  | 'idle'
-  | 'walking'
-  | 'standing-use'
-  | 'sitting'
-  | 'lying'
-  | 'eating'
-  | 'talking'
+  'idle' | 'walking' | 'standing-use' | 'sitting' | 'lying' | 'eating' | 'talking'
 
 export interface CharacterColors {
   skin: string
@@ -46,13 +40,69 @@ interface PoseTargets {
 }
 
 const POSES: Record<CharacterPose, PoseTargets> = {
-  idle: { rootRotX: 0, rootY: 0, legSwing: 0, legLift: 0, armSwing: 0, armRaise: 0.08, eatCycle: false },
-  walking: { rootRotX: 0, rootY: 0, legSwing: 0.65, legLift: 0, armSwing: 0.5, armRaise: 0.08, eatCycle: false },
-  'standing-use': { rootRotX: 0, rootY: 0, legSwing: 0, legLift: 0, armSwing: 0, armRaise: 1.05, eatCycle: false },
-  sitting: { rootRotX: 0, rootY: -0.18, legSwing: 0, legLift: 1.45, armSwing: 0, armRaise: 0.35, eatCycle: false },
-  lying: { rootRotX: -Math.PI / 2, rootY: 0.62, legSwing: 0, legLift: 0, armSwing: 0, armRaise: 0.05, eatCycle: false },
-  eating: { rootRotX: 0, rootY: 0, legSwing: 0, legLift: 0, armSwing: 0, armRaise: 0.15, eatCycle: true },
-  talking: { rootRotX: 0, rootY: 0, legSwing: 0, legLift: 0, armSwing: 0, armRaise: 0.3, eatCycle: false },
+  idle: {
+    rootRotX: 0,
+    rootY: 0,
+    legSwing: 0,
+    legLift: 0,
+    armSwing: 0,
+    armRaise: 0.08,
+    eatCycle: false,
+  },
+  walking: {
+    rootRotX: 0,
+    rootY: 0,
+    legSwing: 0.65,
+    legLift: 0,
+    armSwing: 0.5,
+    armRaise: 0.08,
+    eatCycle: false,
+  },
+  'standing-use': {
+    rootRotX: 0,
+    rootY: 0,
+    legSwing: 0,
+    legLift: 0,
+    armSwing: 0,
+    armRaise: 1.05,
+    eatCycle: false,
+  },
+  sitting: {
+    rootRotX: 0,
+    rootY: -0.18,
+    legSwing: 0,
+    legLift: 1.45,
+    armSwing: 0,
+    armRaise: 0.35,
+    eatCycle: false,
+  },
+  lying: {
+    rootRotX: -Math.PI / 2,
+    rootY: 0.62,
+    legSwing: 0,
+    legLift: 0,
+    armSwing: 0,
+    armRaise: 0.05,
+    eatCycle: false,
+  },
+  eating: {
+    rootRotX: 0,
+    rootY: 0,
+    legSwing: 0,
+    legLift: 0,
+    armSwing: 0,
+    armRaise: 0.15,
+    eatCycle: true,
+  },
+  talking: {
+    rootRotX: 0,
+    rootY: 0,
+    legSwing: 0,
+    legLift: 0,
+    armSwing: 0,
+    armRaise: 0.3,
+    eatCycle: false,
+  },
 }
 
 /**

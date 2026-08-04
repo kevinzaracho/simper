@@ -108,7 +108,10 @@ export function SettingsPanel({
 
           <div style={sectionTitle}>audio</div>
           {(['master', 'sfx', 'ambience'] as const).map((channel) => (
-            <label key={channel} style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
+            <label
+              key={channel}
+              style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}
+            >
               <span style={{ width: 70 }}>{channel}</span>
               <input
                 type="range"
@@ -131,7 +134,17 @@ export function SettingsPanel({
               type="button"
               data-testid="settings-camera"
               onClick={onCameraToggle}
-              style={{ flex: 1, padding: '7px 0', borderRadius: 8, border: 'none', fontFamily: 'inherit', fontSize: 12, cursor: 'pointer', background: 'rgba(255,255,255,0.1)', color: '#f4f2ec' }}
+              style={{
+                flex: 1,
+                padding: '7px 0',
+                borderRadius: 8,
+                border: 'none',
+                fontFamily: 'inherit',
+                fontSize: 12,
+                cursor: 'pointer',
+                background: 'rgba(255,255,255,0.1)',
+                color: '#f4f2ec',
+              }}
             >
               camera: {cameraMode === 'perspective' ? 'persp' : 'ortho'}
             </button>
@@ -139,7 +152,17 @@ export function SettingsPanel({
               type="button"
               data-testid="settings-cutaway"
               onClick={onCycleCutaway}
-              style={{ flex: 1, padding: '7px 0', borderRadius: 8, border: 'none', fontFamily: 'inherit', fontSize: 12, cursor: 'pointer', background: 'rgba(255,255,255,0.1)', color: '#f4f2ec' }}
+              style={{
+                flex: 1,
+                padding: '7px 0',
+                borderRadius: 8,
+                border: 'none',
+                fontFamily: 'inherit',
+                fontSize: 12,
+                cursor: 'pointer',
+                background: 'rgba(255,255,255,0.1)',
+                color: '#f4f2ec',
+              }}
             >
               walls: {cutaway}
             </button>

@@ -143,7 +143,11 @@ class AudioManager {
 
   /** Debug/E2E introspection. */
   state(): { unlocked: boolean; ambienceKind: string; volumes: AudioSettings } {
-    return { unlocked: this.unlocked, ambienceKind: this.ambienceKind, volumes: { ...this.settings } }
+    return {
+      unlocked: this.unlocked,
+      ambienceKind: this.ambienceKind,
+      volumes: { ...this.settings },
+    }
   }
 
   private blip(

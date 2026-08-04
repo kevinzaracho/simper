@@ -123,9 +123,7 @@ export function CreationScreen({ onCreate, slots = [], onLoadSlot }: CreationScr
                   color: '#2b3140',
                 }}
               >
-                <span style={{ fontWeight: 700 }}>
-                  {slot.simName ?? slot.label}
-                </span>
+                <span style={{ fontWeight: 700 }}>{slot.simName ?? slot.label}</span>
                 <span style={{ opacity: 0.7 }}>
                   day {slot.day} {slot.timeLabel} · Ƶ{slot.funds.toLocaleString('en-US')}
                 </span>

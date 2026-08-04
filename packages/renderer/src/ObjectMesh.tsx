@@ -209,7 +209,13 @@ function Tv({ inUse }: { inUse: boolean }) {
 }
 
 function Bookcase() {
-  const bookColors = [PALETTE.coral, PALETTE.softBlue, PALETTE.sunshine, PALETTE.lavender, '#7cbb76']
+  const bookColors = [
+    PALETTE.coral,
+    PALETTE.softBlue,
+    PALETTE.sunshine,
+    PALETTE.lavender,
+    '#7cbb76',
+  ]
   return (
     <group>
       <mesh position={[0, 0.9, 0]} castShadow>

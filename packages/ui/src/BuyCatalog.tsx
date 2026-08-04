@@ -54,7 +54,14 @@ const toggleStyle = (active: boolean): CSSProperties => ({
 
 const stars = (tier: number) => '★'.repeat(tier) + '☆'.repeat(3 - tier)
 
-export function BuyCatalog({ open, items, funds, selectedId, onToggle, onSelect }: BuyCatalogProps) {
+export function BuyCatalog({
+  open,
+  items,
+  funds,
+  selectedId,
+  onToggle,
+  onSelect,
+}: BuyCatalogProps) {
   const [search, setSearch] = useState('')
   const [category, setCategory] = useState<string | null>(null)
   const [tierFilter, setTierFilter] = useState<number | null>(null)
@@ -97,9 +104,20 @@ export function BuyCatalog({ open, items, funds, selectedId, onToggle, onSelect 
             }}
           />
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
-            <FilterChip label="all" active={!category} onClick={() => setCategory(null)} testid="cat-all" />
+            <FilterChip
+              label="all"
+              active={!category}
+              onClick={() => setCategory(null)}
+              testid="cat-all"
+            />
             {categories.map((c) => (
-              <FilterChip key={c} label={c} active={category === c} onClick={() => setCategory(c)} testid={`cat-${c}`} />
+              <FilterChip
+                key={c}
+                label={c}
+                active={category === c}
+                onClick={() => setCategory(c)}
+                testid={`cat-${c}`}
+              />
             ))}
           </div>
           <div style={{ display: 'flex', gap: 4 }}>
@@ -113,7 +131,9 @@ export function BuyCatalog({ open, items, funds, selectedId, onToggle, onSelect 
               />
             ))}
           </div>
-          <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 4 }}>
+          <div
+            style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 4 }}
+          >
             {visible.map((item) => (
               <button
                 key={item.id}
@@ -130,8 +150,7 @@ export function BuyCatalog({ open, items, funds, selectedId, onToggle, onSelect 
                   textAlign: 'left',
                   fontFamily: 'inherit',
                   fontSize: 12,
-                  background:
-                    selectedId === item.id ? '#f08a75' : 'rgba(244, 242, 236, 0.08)',
+                  background: selectedId === item.id ? '#f08a75' : 'rgba(244, 242, 236, 0.08)',
                   color: selectedId === item.id ? '#2b3140' : '#f4f2ec',
                 }}
               >
@@ -139,7 +158,9 @@ export function BuyCatalog({ open, items, funds, selectedId, onToggle, onSelect 
                   {item.name}
                   <span style={{ opacity: 0.6, marginLeft: 4 }}>{stars(item.qualityTier)}</span>
                 </span>
-                <span style={{ fontWeight: 700, color: funds >= item.price ? undefined : '#f08a75' }}>
+                <span
+                  style={{ fontWeight: 700, color: funds >= item.price ? undefined : '#f08a75' }}
+                >
                   Ƶ{item.price}
                 </span>
               </button>

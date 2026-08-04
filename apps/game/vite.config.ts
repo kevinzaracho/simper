@@ -14,8 +14,16 @@ export default defineConfig({
         codeSplitting: {
           groups: [
             { name: 'recast', test: /node_modules[\\/].*recast-navigation/, priority: 25 },
-            { name: 'three', test: /node_modules[\\/](three|@react-three|postprocessing|maath)/, priority: 20 },
-            { name: 'react', test: /node_modules[\\/](react|react-dom|scheduler|zustand)/, priority: 15 },
+            {
+              name: 'three',
+              test: /node_modules[\\/](three|@react-three|postprocessing|maath)/,
+              priority: 20,
+            },
+            {
+              name: 'react',
+              test: /node_modules[\\/](react|react-dom|scheduler|zustand)/,
+              priority: 15,
+            },
             { name: 'vendor', test: /node_modules/, priority: 10 },
           ],
         },

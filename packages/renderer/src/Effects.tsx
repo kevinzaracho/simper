@@ -1,4 +1,11 @@
-import { BrightnessContrast, EffectComposer, HueSaturation, N8AO, SMAA, Vignette } from '@react-three/postprocessing'
+import {
+  BrightnessContrast,
+  EffectComposer,
+  HueSaturation,
+  N8AO,
+  SMAA,
+  Vignette,
+} from '@react-three/postprocessing'
 
 /**
  * Lighting pass v1: ambient occlusion, anti-aliasing and gentle color grading.

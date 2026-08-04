@@ -2,12 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { CalendarConfig } from '../clock'
 import { WorldObject } from './components'
 import { GO_HERE, SimWorld, rotateOffset } from './simWorld'
-import type {
-  MoodletDefinition,
-  ObjectDefinition,
-  SimBalance,
-  SimWorldEvents,
-} from './types'
+import type { MoodletDefinition, ObjectDefinition, SimBalance, SimWorldEvents } from './types'
 
 const calendar: CalendarConfig = {
   simMinutesPerTick: 1 / 20,
@@ -19,7 +14,14 @@ const calendar: CalendarConfig = {
 
 const balance: SimBalance = {
   needs: {
-    decayPerMinute: { hunger: 0.1, energy: 0.1, hygiene: 0.05, bladder: 0.2, fun: 0.1, social: 0.02 },
+    decayPerMinute: {
+      hunger: 0.1,
+      energy: 0.1,
+      hygiene: 0.05,
+      bladder: 0.2,
+      fun: 0.1,
+      social: 0.02,
+    },
     distressThresholds: { hunger: 15, energy: 15, hygiene: 20, bladder: 15, fun: 20, social: 15 },
   },
   autonomy: {
@@ -216,7 +218,9 @@ describe('SimWorld', () => {
     sw.setAutonomyEnabled(b, false)
     const cot = sw.placeObject('cot', { x: 3, z: 0 })
     const failures: string[] = []
-    sw.bus.on('actionFailed', ({ action, reason }) => failures.push(`${action.interactionId}:${reason}`))
+    sw.bus.on('actionFailed', ({ action, reason }) =>
+      failures.push(`${action.interactionId}:${reason}`),
+    )
     sw.queueInteraction(a, cot, 'nap')
     minutes(sw, 6)
     sw.queueInteraction(b, cot, 'nap')

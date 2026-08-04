@@ -2,7 +2,10 @@ import type { InteractionDefinition } from '@simper/core'
 import type { BaseObjectSpec } from './pipeline'
 
 /** Shorthand builders keep the catalog readable. */
-const act = (partial: Partial<InteractionDefinition> & Pick<InteractionDefinition, 'id' | 'label' | 'durationMinutes'>): InteractionDefinition => ({
+const act = (
+  partial: Partial<InteractionDefinition> &
+    Pick<InteractionDefinition, 'id' | 'label' | 'durationMinutes'>,
+): InteractionDefinition => ({
   pose: 'standing-use',
   standOffset: { x: 0, z: 0.8 },
   performSpot: 'stand',

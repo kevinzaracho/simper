@@ -33,7 +33,9 @@ async function clickForMenu(page: Page, x: number, y: number, z: number, expectT
   throw new Error(`menu for ${expectText} never opened`)
 }
 
-test('AC: buy a car, drive to the supermarket, shop, cook the groceries at home', async ({ page }) => {
+test('AC: buy a car, drive to the supermarket, shop, cook the groceries at home', async ({
+  page,
+}) => {
   test.setTimeout(300_000)
   await bootGame(page)
   await page.evaluate(() => window.__simper!.setAutonomy(false))

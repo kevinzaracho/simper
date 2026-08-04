@@ -5,7 +5,9 @@ import {
   ActionQueueBar,
   BuildBar,
   BuyCatalog,
+  CameraBar,
   CameraToggle,
+  cursorFor,
   CreationScreen,
   DebugHud,
   GameOverOverlay,
@@ -103,6 +105,16 @@ function Game() {
   const season = useGameStore((s) => s.season)
   const hourOfDay = useGameStore((s) => s.hourOfDay)
   const cameraMode = useGameStore((s) => s.cameraMode)
+  const cameraZoom = useGameStore((s) => s.cameraZoom)
+  const cameraFollow = useGameStore((s) => s.cameraFollow)
+  const cameraCommand = useGameStore((s) => s.cameraCommand)
+  const playerPos = useGameStore((s) => s.playerPos)
+  const cursor = useGameStore((s) => s.cursor)
+  const setCameraZoom = useGameStore((s) => s.setCameraZoom)
+  const reportCameraZoom = useGameStore((s) => s.reportCameraZoom)
+  const centerOnPlayer = useGameStore((s) => s.centerOnPlayer)
+  const toggleCameraFollow = useGameStore((s) => s.toggleCameraFollow)
+  const setCursor = useGameStore((s) => s.setCursor)
   const hudExpanded = useGameStore((s) => s.hudExpanded)
   const needs = useGameStore((s) => s.needs)
   const mood = useGameStore((s) => s.mood)
@@ -176,6 +188,9 @@ function Game() {
 
   const runtime = rt()
   const rotateEnabled = !buildMode || (buildTool !== 'wall' && buildTool !== 'floor')
+  // Build and placement own the pointer outright; otherwise whatever the last
+  // hovered thing asked for stands, so the cursor never flickers back to arrow.
+  const activeCursor = buildMode || (buyMode && selectedBuyItem) ? 'place' : cursor
 
   const catalogItems = useMemo(
     () =>
@@ -210,7 +225,7 @@ function Game() {
   }, [rotateBuy, selectBuyItem])
 
   return (
-    <div style={{ position: 'fixed', inset: 0 }}>
+    <div style={{ position: 'fixed', inset: 0, cursor: cursorFor(activeCursor) }}>
       <Canvas
         key={graphics}
         shadows={graphics === 'low' ? false : 'percentage'}
@@ -220,7 +235,15 @@ function Game() {
         }}
       >
         <SimDriver />
-        <CameraRig mode={cameraMode} rotateEnabled={rotateEnabled} />
+        <CameraRig
+          mode={cameraMode}
+          rotateEnabled={rotateEnabled}
+          follow={cameraFollow ? playerPos : null}
+          command={cameraCommand}
+          onZoomChange={reportCameraZoom}
+          // the creation screen owns the keyboard while the player types a name
+          keyboardEnabled={created}
+        />
         <LotScene
           hourOfDay={hourOfDay}
           treePoints={runtime.treePoints}
@@ -231,6 +254,10 @@ function Game() {
           <TownView
             town={TOWN}
             hourOfDay={hourOfDay}
+            occupant={playerPos}
+            onVenuePointerOver={
+              created && !buildMode && !buyMode ? () => setCursor('action') : undefined
+            }
             onVenueClick={
               created && !buildMode && !buyMode
                 ? (venue, e) => {
@@ -256,7 +283,20 @@ function Game() {
           )}
           <ObjectsView />
           <GroundClickCatcher />
-          {duty?.target && <Beacon x={duty.target.x} z={duty.target.z} />}
+          {duty?.target && (
+            <Beacon
+              x={duty.target.x}
+              z={duty.target.z}
+              // the objective marker is itself a walk-here target, so a shift
+              // never stalls because the destination was awkward to click
+              onPointerOver={() => setCursor('walk')}
+              onClick={(e) => {
+                if (e.delta > 5) return
+                e.stopPropagation()
+                clickGround(duty.target!.x, duty.target!.z)
+              }}
+            />
+          )}
           {buildMode && <BuildController />}
           {buyMode && selectedBuyItem && <BuyController />}
           {created && <SimsView />}
@@ -341,6 +381,14 @@ function Game() {
         onToggle={toggleHud}
       />
       <CameraToggle mode={cameraMode} onToggle={toggleCameraMode} />
+      <CameraBar
+        zoom={cameraZoom}
+        onZoom={setCameraZoom}
+        onCenter={centerOnPlayer}
+        follow={cameraFollow}
+        onToggleFollow={toggleCameraFollow}
+        disabled={!created || playerPos === null}
+      />
       {created && (
         <BuyCatalog
           open={buyMode}

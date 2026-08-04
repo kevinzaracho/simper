@@ -27,11 +27,7 @@ interface Rect {
   maxZ: number
 }
 
-export function footprintRect(
-  def: ObjectDefinition,
-  position: Vec2,
-  rotation: number,
-): Rect {
+export function footprintRect(def: ObjectDefinition, position: Vec2, rotation: number): Rect {
   const rotated = rotation % 2 === 1
   const w = rotated ? def.footprint.d : def.footprint.w
   const d = rotated ? def.footprint.w : def.footprint.d

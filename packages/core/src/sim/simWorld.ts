@@ -268,7 +268,8 @@ export class SimWorld {
     this.relationships.clear()
     for (const [key, value] of save.relationships) this.relationships.set(key, { ...value })
     this.funerals.length = 0
-    for (const funeral of save.funerals) this.funerals.push({ ...funeral, mourners: [...funeral.mourners] })
+    for (const funeral of save.funerals)
+      this.funerals.push({ ...funeral, mourners: [...funeral.mourners] })
     this.gameOver = save.gameOver ? { ...save.gameOver } : null
     this.gravesPlaced = save.gravesPlaced
     this.rng.setState(save.rngState)
@@ -384,7 +385,14 @@ export class SimWorld {
   checkPlacement(defId: string, position: Vec2, rotation: number): PlacementCheck {
     const def = this.catalog.get(defId)
     if (!def) return { ok: false, reason: 'out-of-bounds' }
-    return validatePlacement(def, position, rotation, this.build, this.listObjects(), this.halfExtent)
+    return validatePlacement(
+      def,
+      position,
+      rotation,
+      this.build,
+      this.listObjects(),
+      this.halfExtent,
+    )
   }
 
   buyObject(
@@ -751,9 +759,10 @@ export class SimWorld {
       ActionQueue,
       NeedsC,
     )) {
-      const night = npc.sleepHour > npc.wakeHour
-        ? hour >= npc.sleepHour || hour < npc.wakeHour
-        : hour >= npc.sleepHour && hour < npc.wakeHour
+      const night =
+        npc.sleepHour > npc.wakeHour
+          ? hour >= npc.sleepHour || hour < npc.wakeHour
+          : hour >= npc.sleepHour && hour < npc.wakeHour
       if (npc.dormant) {
         // home is a rabbit hole: needs regenerate off-screen
         for (const need of NEED_IDS) {
@@ -1072,9 +1081,7 @@ export class SimWorld {
     const fullNeed = interaction.completeWhenFull
     const critical = interaction.interruptWhenCritical?.some((need) => needs[need] < 3) ?? false
     const done =
-      action.remainingTicks <= 0 ||
-      (fullNeed !== undefined && needs[fullNeed] >= 100) ||
-      critical
+      action.remainingTicks <= 0 || (fullNeed !== undefined && needs[fullNeed] >= 100) || critical
     if (!done) return
     if (interaction.onComplete) {
       for (const [need, delta] of Object.entries(interaction.onComplete)) {
@@ -1366,8 +1373,7 @@ export class SimWorld {
   private recomputeAirTemp(): void {
     const cfg = this.balance.weather
     const base = cfg.seasonBaseTemp[this.clock.season] ?? 15
-    const kindShift =
-      this.weather.kind === 'heatwave' ? 10 : this.weather.kind === 'snow' ? -4 : 0
+    const kindShift = this.weather.kind === 'heatwave' ? 10 : this.weather.kind === 'snow' ? -4 : 0
     // coldest before dawn, warmest mid-afternoon
     const diurnal = Math.sin(((this.clock.hourOfDay - 9) / 24) * Math.PI * 2) * 4
     this.weather.airTemp = Math.round((base + kindShift + diurnal + this.weatherNoise) * 10) / 10
@@ -1404,7 +1410,10 @@ export class SimWorld {
     // ground states
     const mpt = this.minutesPerTick
     if (this.weather.kind === 'snow') {
-      this.weather.snowCover = Math.min(1, this.weather.snowCover + (this.weather.intensity * mpt) / 90)
+      this.weather.snowCover = Math.min(
+        1,
+        this.weather.snowCover + (this.weather.intensity * mpt) / 90,
+      )
     } else if (this.weather.airTemp > 2) {
       this.weather.snowCover = Math.max(0, this.weather.snowCover - mpt / 240)
     }
@@ -1441,9 +1450,7 @@ export class SimWorld {
         if (this.isIndoors(pos)) target *= 0.2
         // appliances
         const near = (list: typeof warmers) =>
-          list.some(
-            ({ data }) => Math.hypot(data.position.x - pos.x, data.position.z - pos.z) < 4,
-          )
+          list.some(({ data }) => Math.hypot(data.position.x - pos.x, data.position.z - pos.z) < 4)
         if (target < 0 && near(warmers)) target = 0
         if (target > 0 && near(coolers)) target = 0
         target = Math.max(-100, Math.min(100, target))
@@ -1612,7 +1619,11 @@ export class SimWorld {
           this.world.destroyEntity(duty.criminal)
         }
         this.world.removeComponent(sim, Duty)
-        this.remember(sim, 'career', `Finished a shift (${duty.score} arrest${duty.score === 1 ? '' : 's'})`)
+        this.remember(
+          sim,
+          'career',
+          `Finished a shift (${duty.score} arrest${duty.score === 1 ? '' : 's'})`,
+        )
         this.bus.emit('dutyCompleted', { sim, score: duty.score, pay })
         this.bus.emit('paycheck', { sim, amount: pay })
       }
@@ -1702,11 +1713,7 @@ export class SimWorld {
   private tickMortality(): void {
     if (!this.deathEnabled) return
     const mpt = this.minutesPerTick
-    for (const [sim, mortality, needs, body] of this.world.query(
-      Mortality,
-      NeedsC,
-      BodyTemp,
-    )) {
+    for (const [sim, mortality, needs, body] of this.world.query(Mortality, NeedsC, BodyTemp)) {
       mortality.starvingMinutes = needs.hunger <= 0.5 ? mortality.starvingMinutes + mpt : 0
       mortality.freezingMinutes = body.value <= -95 ? mortality.freezingMinutes + mpt : 0
       mortality.overheatingMinutes = body.value >= 95 ? mortality.overheatingMinutes + mpt : 0
@@ -1739,10 +1746,7 @@ export class SimWorld {
           }
           this.queueGoHere(mourner, this.funeralSpots.church, 'autonomy')
         }
-      } else if (
-        funeral.stage === 'service' &&
-        (hour >= 11.5 || day > funeral.serviceDay)
-      ) {
+      } else if (funeral.stage === 'service' && (hour >= 11.5 || day > funeral.serviceDay)) {
         this.bury(funeral)
       }
     }
@@ -1904,7 +1908,12 @@ export interface SimWorldSave {
   clockMinutes: number
   funds: number
   groceries: number
-  billing: { pending: number; issuedDay: number | null; lastIssueDay: number; utilitiesCut: boolean }
+  billing: {
+    pending: number
+    issuedDay: number | null
+    lastIssueDay: number
+    utilitiesCut: boolean
+  }
   weather: WeatherState
   lastWeatherRollMinutes: number
   weatherNoise: number

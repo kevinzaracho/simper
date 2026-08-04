@@ -3,7 +3,10 @@ import { describe, expect, it } from 'vitest'
 import { createStarterScenario, runSimMinutes } from './scenario'
 
 /** Jump the clock to day 1 of a season, keeping the hour. */
-function setSeason(simWorld: Awaited<ReturnType<typeof createStarterScenario>>['simWorld'], season: string) {
+function setSeason(
+  simWorld: Awaited<ReturnType<typeof createStarterScenario>>['simWorld'],
+  season: string,
+) {
   const index = CALENDAR.seasons.indexOf(season)
   const day = index * CALENDAR.daysPerSeason // day-1 of that season (0-based day count)
   const hour = simWorld.clock.hourOfDay

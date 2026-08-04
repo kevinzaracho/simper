@@ -13,9 +13,8 @@ test('60fps holds across the whole town view', async ({ page }) => {
   await page.waitForTimeout(4_000)
   const fps = page.getByTestId('fps')
   await expect
-    .poll(
-      async () => Number(((await fps.textContent()) ?? '').replace(/\D+/g, '')),
-      { timeout: 10_000 },
-    )
+    .poll(async () => Number(((await fps.textContent()) ?? '').replace(/\D+/g, '')), {
+      timeout: 10_000,
+    })
     .toBeGreaterThanOrEqual(50)
 })

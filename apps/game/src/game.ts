@@ -170,7 +170,12 @@ async function buildRuntime(): Promise<AppRuntime> {
   const townExclusions = [
     { x: -5.5, z: -4.5, w: 11, d: 9 }, // house pad
     { x: -1.5, z: 2.5, w: 3, d: 9 }, // front path
-    ...TOWN.venues.map((v) => ({ x: v.x - v.w / 2 - 2, z: v.z - v.d / 2 - 2, w: v.w + 4, d: v.d + 4 })),
+    ...TOWN.venues.map((v) => ({
+      x: v.x - v.w / 2 - 2,
+      z: v.z - v.d / 2 - 2,
+      w: v.w + 4,
+      d: v.d + 4,
+    })),
     ...TOWN.npcHomes.map((h) => ({ x: h.x - 5, z: h.z - 4.5, w: 10, d: 9 })),
     ...TOWN.roads.map((r) => ({
       x: Math.min(r.x1, r.x2) - r.width,
@@ -311,7 +316,11 @@ declare global {
         x: number,
         y: number,
         z: number,
-      ) => { snapped: { x: number; y?: number; z: number } | null; points: number; maxY: number } | null
+      ) => {
+        snapped: { x: number; y?: number; z: number } | null
+        points: number
+        maxY: number
+      } | null
       screenPos: (defId: string) => { x: number; y: number } | null
       screenPosAt: (x: number, y: number, z: number) => { x: number; y: number } | null
       queueByDefId: (defId: string, interactionId: string) => boolean
@@ -337,7 +346,10 @@ declare global {
       } | null
       forceCrime: () => boolean
       walkTo: (x: number, z: number) => boolean
-      killSimByName: (firstName: string, cause: 'starvation' | 'freezing' | 'overheating') => boolean
+      killSimByName: (
+        firstName: string,
+        cause: 'starvation' | 'freezing' | 'overheating',
+      ) => boolean
       getGraves: () => Array<{ x: number; z: number; inscription: string | null }>
       getGameOver: () => { name: string; cause: string; day: number } | null
       getFuneralStages: () => string[]
@@ -466,7 +478,12 @@ function installDebugApi(runtime: AppRuntime): void {
     getSims: () =>
       simWorld.listSims().map(({ entity, identity, dormant }) => {
         const pos = simWorld.world.getComponent(entity, Position)
-        return { name: `${identity.firstName} ${identity.lastName}`, x: pos?.x ?? 0, z: pos?.z ?? 0, dormant }
+        return {
+          name: `${identity.firstName} ${identity.lastName}`,
+          x: pos?.x ?? 0,
+          z: pos?.z ?? 0,
+          dormant,
+        }
       }),
     moveSim: (firstName, x, z) => {
       const sim = simWorld.listSims().find((s) => s.identity.firstName === firstName)

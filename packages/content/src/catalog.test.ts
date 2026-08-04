@@ -45,9 +45,7 @@ describe('object catalog', () => {
     for (const need of ['hunger', 'energy', 'hygiene', 'bladder', 'fun'] as const) {
       const covered = OBJECTS.some((o) =>
         o.interactions.some(
-          (i) =>
-            (i.perMinute?.[need] ?? 0) > 0 ||
-            (i.onComplete?.[need] ?? 0) > 0,
+          (i) => (i.perMinute?.[need] ?? 0) > 0 || (i.onComplete?.[need] ?? 0) > 0,
         ),
       )
       expect(covered, `need ${need} has no restoring interaction`).toBe(true)

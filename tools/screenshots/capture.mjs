@@ -147,10 +147,13 @@ try {
     ['autumn', 'fog'],
     ['winter', 'snow'],
   ]) {
-    await page.evaluate(([s, k]) => {
-      window.__simper?.setSeason(s)
-      window.__simper?.setWeatherKind(k)
-    }, [season, kind])
+    await page.evaluate(
+      ([s, k]) => {
+        window.__simper?.setSeason(s)
+        window.__simper?.setWeatherKind(k)
+      },
+      [season, kind],
+    )
     await page.waitForTimeout(1200)
     await shoot(page, `m7-${season}`)
   }

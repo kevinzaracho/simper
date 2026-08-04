@@ -43,8 +43,7 @@ function WallMesh({ wall, height, onClick }: WallProps) {
   const color = WALL_COLORS[wall.covering] ?? PALETTE.wallCream
   const size = (l: number, h: number): [number, number, number] =>
     horizontal ? [l, h, WALL_T] : [WALL_T, h, l]
-  const offset = (d: number): [number, number, number] =>
-    horizontal ? [d, 0, 0] : [0, 0, d]
+  const offset = (d: number): [number, number, number] => (horizontal ? [d, 0, 0] : [0, 0, d])
 
   const handle = onClick ? (e: ThreeEvent<MouseEvent>) => onClick(wall, e) : undefined
 

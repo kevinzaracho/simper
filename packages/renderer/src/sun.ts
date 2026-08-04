@@ -57,9 +57,7 @@ export function computeSunState(hourOfDay: number): SunState {
   const dayAngle = ((hour - 6) / 14) * Math.PI
   const elevation = Math.sin(dayAngle)
   const sunPosition: [number, number, number] =
-    elevation > 0.02
-      ? [Math.cos(dayAngle) * 42, elevation * 34 + 3, 16]
-      : [-18, 26, -14]
+    elevation > 0.02 ? [Math.cos(dayAngle) * 42, elevation * 34 + 3, 16] : [-18, 26, -14]
 
   return {
     sunPosition,

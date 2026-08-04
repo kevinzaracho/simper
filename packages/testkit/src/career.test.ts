@@ -26,7 +26,10 @@ describe('M6 acceptance: jobs and bills', () => {
       for (let day = 0; day < 14; day++) runSimMinutes(simWorld, 24 * 60)
 
       const summary = `paychecks=${paychecks.length} (${paychecks.reduce((a, b) => a + b, 0)}Ƶ) bills=${JSON.stringify(billsPaid)} groceries=${simWorld.groceries} funds=${simWorld.funds}`
-      expect(paychecks.length, `only ${paychecks.length} paychecks — ${summary}`).toBeGreaterThanOrEqual(7)
+      expect(
+        paychecks.length,
+        `only ${paychecks.length} paychecks — ${summary}`,
+      ).toBeGreaterThanOrEqual(7)
       expect(billsPaid.length, `no bill was ever paid — ${summary}`).toBeGreaterThanOrEqual(1)
       expect(everCut, `utilities were cut despite paying — ${summary}`).toBe(false)
       expect(simWorld.funds, `household lost money — ${summary}`).toBeGreaterThan(startFunds)
@@ -88,10 +91,7 @@ describe('M6 acceptance: jobs and bills', () => {
     simWorld.queueInteraction(player, tv.entity, 'watch-news')
     runSimMinutes(simWorld, 90)
     expect(simWorld.getSkills(player).xp['logic']).toBeLessThan(150)
-    expect(
-      simWorld.getMemories(player).length >= 0 &&
-        simWorld.getMood(player) < 60,
-    ).toBe(true)
+    expect(simWorld.getMemories(player).length >= 0 && simWorld.getMood(player) < 60).toBe(true)
 
     // force the overdue state: streaming refuses
     simWorld.billing.pending = 300

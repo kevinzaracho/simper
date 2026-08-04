@@ -25,18 +25,18 @@ pnpm --filter @simper/game build    # production build → apps/game/dist
 
 ## What's in the box
 
-| | |
-|---|---|
-| ![creation](docs/shots/m2-creation.png) | **A sim with real needs.** Hunger, energy, hygiene, bladder, fun, social — each decaying on its own curve, feeding a mood that colors everything the sim does. Moodlets ("Full Belly", "Brain Rot", "Mourning") stack with weights and timers. |
-| ![house](docs/shots/m2-overview.png) | **Autonomy.** Flip off free will and your sim waits for orders; leave it on and it scores every advertised interaction by need, distance and mood and lives its own little life. |
-| ![build mode](docs/shots/m3-two-floors.png) | **Build mode.** Drag walls, place doors and windows, paint floors, add stairs and a second storey, pick a roof. The navmesh rebuilds around your edits — sims path through the house you actually built. |
-| ![buy mode](docs/shots/m4-buy-mode.png) | **Buy mode.** A catalog of ~100 objects across quality tiers (cheap knock-offs to lux), placement validation, resale with wear. Objects advertise interactions to the autonomy system. |
-| ![socials](docs/shots/m5-chat.png) | **Neighbors.** NPCs with homes, schedules and personalities. Chat, joke, flirt or insult — friendship and romance tracked per pair, plus memories of the big moments. |
-| ![seasons](docs/shots/m7-winter.png) | **Weather & seasons.** Rain, snow, fog and heatwaves roll in seasonally; snow accumulates, sims shiver or swelter (body temperature is simulated), shelter instinct kicks in, and the right outfit matters. |
-| ![town](docs/shots/m8-town-night.png) | **A drivable town.** Supermarket, diner, gas station, church, park, cemetery, river, lake, streetlights. Buy a car, keep it fueled, and errands become road trips. |
-| ![police](docs/shots/m9-duty.png) | **A playable career.** Join law enforcement and the job is not a rabbit hole: report to the station, patrol, answer dispatch, chase the suspect on foot and make the arrest. Pay follows performance. |
-| ![cemetery](docs/shots/m10-cemetery.png) | **Consequences.** Starve or freeze long enough and the sim dies. Friends mourn, a funeral is held at the church the next day, and a gravestone with an epitaph joins the cemetery. The town outlives your sim — move a new one in. |
-| ![saves](docs/shots/m11-saves.png) | **Saves.** Three manual slots plus a nightly autosave in IndexedDB; the whole world (ECS state, clock, weather, relationships, funerals, RNG) round-trips through a versioned, migration-tested schema. |
+|                                             |                                                                                                                                                                                                                                                |
+| ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| ![creation](docs/shots/m2-creation.png)     | **A sim with real needs.** Hunger, energy, hygiene, bladder, fun, social — each decaying on its own curve, feeding a mood that colors everything the sim does. Moodlets ("Full Belly", "Brain Rot", "Mourning") stack with weights and timers. |
+| ![house](docs/shots/m2-overview.png)        | **Autonomy.** Flip off free will and your sim waits for orders; leave it on and it scores every advertised interaction by need, distance and mood and lives its own little life.                                                               |
+| ![build mode](docs/shots/m3-two-floors.png) | **Build mode.** Drag walls, place doors and windows, paint floors, add stairs and a second storey, pick a roof. The navmesh rebuilds around your edits — sims path through the house you actually built.                                       |
+| ![buy mode](docs/shots/m4-buy-mode.png)     | **Buy mode.** A catalog of ~100 objects across quality tiers (cheap knock-offs to lux), placement validation, resale with wear. Objects advertise interactions to the autonomy system.                                                         |
+| ![socials](docs/shots/m5-chat.png)          | **Neighbors.** NPCs with homes, schedules and personalities. Chat, joke, flirt or insult — friendship and romance tracked per pair, plus memories of the big moments.                                                                          |
+| ![seasons](docs/shots/m7-winter.png)        | **Weather & seasons.** Rain, snow, fog and heatwaves roll in seasonally; snow accumulates, sims shiver or swelter (body temperature is simulated), shelter instinct kicks in, and the right outfit matters.                                    |
+| ![town](docs/shots/m8-town-night.png)       | **A drivable town.** Supermarket, diner, gas station, church, park, cemetery, river, lake, streetlights. Buy a car, keep it fueled, and errands become road trips.                                                                             |
+| ![police](docs/shots/m9-duty.png)           | **A playable career.** Join law enforcement and the job is not a rabbit hole: report to the station, patrol, answer dispatch, chase the suspect on foot and make the arrest. Pay follows performance.                                          |
+| ![cemetery](docs/shots/m10-cemetery.png)    | **Consequences.** Starve or freeze long enough and the sim dies. Friends mourn, a funeral is held at the church the next day, and a gravestone with an epitaph joins the cemetery. The town outlives your sim — move a new one in.             |
+| ![saves](docs/shots/m11-saves.png)          | **Saves.** Three manual slots plus a nightly autosave in IndexedDB; the whole world (ECS state, clock, weather, relationships, funerals, RNG) round-trips through a versioned, migration-tested schema.                                        |
 
 ## Architecture
 
@@ -66,7 +66,7 @@ police duty → mortality → funerals → moodlets → autonomy. The loop is
 fixed-timestep; rendering interpolates and never writes.
 
 Sims run an action pipeline (`moving → performing`, with abandon rules and
-per-interaction hooks). Interactions are *data*: every object in
+per-interaction hooks). Interactions are _data_: every object in
 `packages/content` declares what it advertises, what it satisfies per minute,
 what it costs and which special behavior it triggers (find-job, pay-bills,
 shop-groceries, refuel…). Autonomy scores advertisements by need pressure,
@@ -90,7 +90,7 @@ at 3-speed with eight sims, cars, weather and a police shift live.
 
 ### State & saves
 
-Zustand is the *only* bridge between simulation and React: `SimDriver`
+Zustand is the _only_ bridge between simulation and React: `SimDriver`
 (inside the canvas) advances the fixed loop each frame and throttles
 snapshots into the store; UI dispatches intents back through store actions.
 Per-frame sim positions are read directly from the ECS by the renderer — no

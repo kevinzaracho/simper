@@ -24,7 +24,8 @@ export interface PathPoint extends Vec2 {
 }
 
 /** Poses the renderer knows how to animate. */
-export type SimPose = 'idle' | 'walking' | 'standing-use' | 'sitting' | 'lying' | 'eating' | 'talking'
+export type SimPose =
+  'idle' | 'walking' | 'standing-use' | 'sitting' | 'lying' | 'eating' | 'talking'
 
 /** Sim-to-sim interactions (chat, joke, flirt…). */
 export interface SocialInteractionDefinition {

@@ -34,8 +34,7 @@ const panelStyle: CSSProperties = {
 }
 
 const barColor = (value: number) => (value > 50 ? '#8fd18c' : value > 25 ? '#f5d98f' : '#f08a75')
-const moodEmoji = (mood: number) =>
-  mood > 70 ? '😊' : mood > 45 ? '🙂' : mood > 25 ? '😐' : '😞'
+const moodEmoji = (mood: number) => (mood > 70 ? '😊' : mood > 45 ? '🙂' : mood > 25 ? '😐' : '😞')
 
 export function NeedsPanel({ needs, mood, moodlets }: NeedsPanelProps) {
   return (

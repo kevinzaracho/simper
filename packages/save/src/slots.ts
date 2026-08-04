@@ -58,19 +58,19 @@ export async function writeSlot(record: SlotRecord): Promise<void> {
 }
 
 export async function readSlot(slotId: string): Promise<SlotRecord | null> {
-  const result = await withStore<SlotRecord | undefined>('readonly', (store) =>
-    store.get(slotId) as IDBRequest<SlotRecord | undefined>,
+  const result = await withStore<SlotRecord | undefined>(
+    'readonly',
+    (store) => store.get(slotId) as IDBRequest<SlotRecord | undefined>,
   )
   return result ?? null
 }
 
 export async function listSlots(): Promise<SlotMeta[]> {
-  const all = await withStore<SlotRecord[]>('readonly', (store) =>
-    store.getAll() as IDBRequest<SlotRecord[]>,
+  const all = await withStore<SlotRecord[]>(
+    'readonly',
+    (store) => store.getAll() as IDBRequest<SlotRecord[]>,
   )
-  return all
-    .map((record) => record.meta)
-    .sort((a, b) => b.savedAtWallClock - a.savedAtWallClock)
+  return all.map((record) => record.meta).sort((a, b) => b.savedAtWallClock - a.savedAtWallClock)
 }
 
 export async function deleteSlot(slotId: string): Promise<void> {

@@ -1,9 +1,17 @@
 import type { BuildSnapshot, GameSpeed, SimPose, StairData, WallData } from '@simper/core'
-import { MAX_FLOOR } from '@simper/core'
-import type { CameraMode, CutawayMode, RoofStyle } from '@simper/renderer'
+import { MAX_FLOOR, Position } from '@simper/core'
+import { tForDistance } from '@simper/renderer'
+import type { CameraCommand, CameraMode, CutawayMode, RoofStyle } from '@simper/renderer'
 import { deleteSlot, listSlots, readSlot, writeSlot } from '@simper/save'
 import type { SlotMeta } from '@simper/save'
-import type { BuildTool, GraphicsPreset, MoodletInfo, NeedInfo, QueueChip } from '@simper/ui'
+import type {
+  BuildTool,
+  CursorKind,
+  GraphicsPreset,
+  MoodletInfo,
+  NeedInfo,
+  QueueChip,
+} from '@simper/ui'
 import { create } from 'zustand'
 import { audio } from '@simper/audio'
 import { rt } from './game'
@@ -90,6 +98,14 @@ interface GameUiState {
   season: string
   hourOfDay: number
   cameraMode: CameraMode
+  /** Zoom fraction, 0 = furthest out, 1 = closest in. Mirrors the rig. */
+  cameraZoom: number
+  cameraFollow: boolean
+  /** One-shot order for the rig (zoom stop / recentre); seq-stamped. */
+  cameraCommand: CameraCommand | null
+  /** Player's ground position, refreshed on the 0.15 s sync. */
+  playerPos: { x: number; z: number } | null
+  cursor: CursorKind
   hudExpanded: boolean
   needs: NeedInfo[]
   mood: number
@@ -146,6 +162,15 @@ interface GameUiState {
   toggleHud: () => void
   setSpeed: (speed: GameSpeed) => void
   toggleCameraMode: () => void
+  /** Slider/buttons → rig. */
+  setCameraZoom: (t: number) => void
+  /** Rig → slider, after wheel or mode change. Never issues a command. */
+  reportCameraZoom: (t: number) => void
+  centerOnPlayer: () => void
+  toggleCameraFollow: () => void
+  setCursor: (cursor: CursorKind) => void
+  /** Ground hover: shows the go-here cursor, or not-allowed off the navmesh. */
+  hoverGround: (x: number, z: number) => void
   openMenu: (menu: MenuState) => void
   openVenueMenu: (venueId: string, x: number, y: number) => void
   closeMenu: () => void
@@ -182,10 +207,43 @@ interface GameUiState {
   stairClicked: (stair: StairData) => void
 }
 
-function afterBuildEdit(
-  set: (partial: Partial<GameUiState>) => void,
-  buildMode: boolean,
-): void {
+/** Monotonic stamp so the rig applies each camera order exactly once. */
+let cameraSeq = 0
+
+/** Cheap rate limit for the hover reachability query. */
+const HOVER_QUERY_MS = 55
+let lastHoverQuery = 0
+
+/**
+ * How far a click may sit from the navmesh and still count as "there".
+ * Beyond this the point is off-limits: recast would otherwise snap a click on
+ * the far riverbank to the nearest pavement and send the sim somewhere else.
+ */
+const REACHABLE_SNAP = 3
+
+/**
+ * Nearest walkable point to (x, z), or null when the sim genuinely can't get
+ * there.
+ *
+ * Proximity alone is not enough. Nav obstacles are built as solid boxes, so
+ * recast happily generates walkable polygons on TOP of them — the surface of
+ * the lake, the river, every roof in town. `closestPoint` snaps onto those
+ * islands with ~0 lateral error, which made open water look clickable and
+ * queued a walk order the sim could never fulfil. `findPath` is the honest
+ * test: it already returns null when the route can't actually reach the goal.
+ */
+function reachablePoint(x: number, z: number, y = 0): { x: number; y?: number; z: number } | null {
+  const runtime = rt()
+  const snapped = runtime.nav.closestPoint({ x, z, y })
+  if (!snapped) return null
+  if (Math.hypot(snapped.x - x, snapped.z - z) > REACHABLE_SNAP) return null
+  if (runtime.player === null) return snapped
+  const pos = runtime.simWorld.world.getComponent(runtime.player, Position)
+  if (!pos) return snapped
+  return runtime.nav.findPath({ x: pos.x, y: pos.y, z: pos.z }, snapped) ? snapped : null
+}
+
+function afterBuildEdit(set: (partial: Partial<GameUiState>) => void, buildMode: boolean): void {
   const runtime = rt()
   // While build mode is open the sim is paused, so the navmesh can wait: the
   // synchronous WASM rebuild would freeze the main thread mid-drag otherwise.
@@ -204,6 +262,11 @@ export const useGameStore = create<GameUiState>()((set, get) => ({
   season: 'spring',
   hourOfDay: 8,
   cameraMode: 'perspective',
+  cameraZoom: tForDistance(Math.hypot(16, 13, 16)),
+  cameraFollow: false,
+  cameraCommand: null,
+  playerPos: null,
+  cursor: 'default',
   hudExpanded: false,
   needs: [],
   mood: 50,
@@ -317,6 +380,44 @@ export const useGameStore = create<GameUiState>()((set, get) => ({
   },
   toggleCameraMode: () =>
     set((s) => ({ cameraMode: s.cameraMode === 'perspective' ? 'orthographic' : 'perspective' })),
+  setCameraZoom: (t) => {
+    const clamped = t < 0 ? 0 : t > 1 ? 1 : t
+    set({ cameraZoom: clamped, cameraCommand: { seq: ++cameraSeq, kind: 'zoom', t: clamped } })
+  },
+  reportCameraZoom: (t) => set({ cameraZoom: t }),
+  centerOnPlayer: () => {
+    const pos = get().playerPos
+    if (!pos) return
+    set({ cameraCommand: { seq: ++cameraSeq, kind: 'center', x: pos.x, z: pos.z } })
+  },
+  toggleCameraFollow: () =>
+    set((s) => {
+      const cameraFollow = !s.cameraFollow
+      // turning it on should snap to the sim immediately, not creep over
+      if (!cameraFollow || !s.playerPos) return { cameraFollow }
+      return {
+        cameraFollow,
+        cameraCommand: {
+          seq: ++cameraSeq,
+          kind: 'center' as const,
+          x: s.playerPos.x,
+          z: s.playerPos.z,
+        },
+      }
+    }),
+  setCursor: (cursor) => set((s) => (s.cursor === cursor ? {} : { cursor })),
+  hoverGround: (x, z) => {
+    const { created, buildMode, buyMode } = get()
+    if (!created || buildMode || buyMode) return
+    // reachability runs a real path query, so rate-limit it on top of the
+    // caller's distance throttle: a fast mouse sweep would otherwise fire
+    // dozens of recast queries a second
+    const now = performance.now()
+    if (now - lastHoverQuery < HOVER_QUERY_MS) return
+    lastHoverQuery = now
+    const next: CursorKind = reachablePoint(x, z) ? 'walk' : 'blocked'
+    set((s) => (s.cursor === next ? {} : { cursor: next }))
+  },
   openMenu: (menu) => set({ menu }),
   closeMenu: () => set({ menu: null }),
   pickInteraction: (interactionId) => {
@@ -324,9 +425,15 @@ export const useGameStore = create<GameUiState>()((set, get) => ({
     const runtime = rt()
     if (!menu || runtime.player === null) return
     const option = menu.options.find((o) => o.id === interactionId)
-    runtime.simWorld.queueInteraction(runtime.player, menu.objectEntity, interactionId.replace(/^drive:/, ''), 'player', {
-      drive: option?.drive ?? false,
-    })
+    runtime.simWorld.queueInteraction(
+      runtime.player,
+      menu.objectEntity,
+      interactionId.replace(/^drive:/, ''),
+      'player',
+      {
+        drive: option?.drive ?? false,
+      },
+    )
     audio.uiClick()
     set({ menu: null })
   },
@@ -339,7 +446,9 @@ export const useGameStore = create<GameUiState>()((set, get) => ({
     const hasCar = runtime.simWorld.findCar() !== null
     const options = def.interactions.flatMap((i) => {
       const walk = { id: i.id, label: i.label }
-      return hasCar ? [walk, { id: `drive:${i.id}`, label: `🚗 Drive: ${i.label}`, drive: true }] : [walk]
+      return hasCar
+        ? [walk, { id: `drive:${i.id}`, label: `🚗 Drive: ${i.label}`, drive: true }]
+        : [walk]
     })
     set({ menu: { objectEntity: entity, title: def.name, options, x, y }, socialMenu: null })
   },
@@ -355,7 +464,9 @@ export const useGameStore = create<GameUiState>()((set, get) => ({
       return
     }
     if (get().buildMode || runtime.player === null) return
-    const snapped = runtime.nav.closestPoint({ x, z, y })
+    // out-of-bounds clicks are refused outright rather than snapped halfway
+    // across town — the cursor already told the player this spot was off-limits
+    const snapped = reachablePoint(x, z, y)
     if (snapped) runtime.simWorld.queueGoHere(runtime.player, snapped)
   },
 
@@ -397,8 +508,10 @@ export const useGameStore = create<GameUiState>()((set, get) => ({
         wallCovering,
       )
     } else if (buildTool === 'floor') {
-      const [xa, xb] = wallDraft.x1 <= wallDraft.x2 ? [wallDraft.x1, wallDraft.x2] : [wallDraft.x2, wallDraft.x1]
-      const [za, zb] = wallDraft.z1 <= wallDraft.z2 ? [wallDraft.z1, wallDraft.z2] : [wallDraft.z2, wallDraft.z1]
+      const [xa, xb] =
+        wallDraft.x1 <= wallDraft.x2 ? [wallDraft.x1, wallDraft.x2] : [wallDraft.x2, wallDraft.x1]
+      const [za, zb] =
+        wallDraft.z1 <= wallDraft.z2 ? [wallDraft.z1, wallDraft.z2] : [wallDraft.z2, wallDraft.z1]
       for (let x = xa; x < Math.max(xb, xa + 1); x++) {
         for (let z = za; z < Math.max(zb, za + 1); z++) {
           runtime.build.setTile(activeFloor, x, z, get().floorFinish)
