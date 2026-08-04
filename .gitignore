@@ -7,3 +7,4 @@ playwright-report/
 tools/screenshots/out/
 *.local
 .DS_Store
+.claude/
