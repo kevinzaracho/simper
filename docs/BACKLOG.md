@@ -33,7 +33,7 @@ parking-space object), and obey the road graph. Widen roads if needed.
    town used to invade the player's house.
 2. **Emergencies.** Accidents and fires; NPC responders (paramedics, fire
    crews) who actually attend. Police chases exist on foot only.
-4. **Interiors for every building**, navigable and interactive, with the wall
+3. **Interiors for every building**, navigable and interactive, with the wall
    cutaway toggle applying town-wide rather than to the player's lot only.
    Going to work or shopping should mean entering and doing something, not
    standing at the door.

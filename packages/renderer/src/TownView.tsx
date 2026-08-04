@@ -314,63 +314,6 @@ function Streetlights({ lights, lit }: { lights: Array<{ x: number; z: number }>
   )
 }
 
-/** Two ambient cars looping the main roads — pure visual flavor. */
-function TrafficCars() {
-  const carA = useRef<THREE.Group>(null)
-  const carB = useRef<THREE.Group>(null)
-  // loop: Main St west→east on the south lane, back on Market Rd
-  const LOOP: Array<[number, number]> = [
-    [-78, 15.5],
-    [74, 15.5],
-    [74, -24.5],
-    [-78, -24.5],
-  ]
-  const total = 2 * (152 + 40)
-
-  useFrame((state) => {
-    const place = (g: THREE.Group | null, offset: number, speed: number) => {
-      if (!g) return
-      let d = (state.clock.elapsedTime * speed + offset) % total
-      for (let i = 0; i < LOOP.length; i++) {
-        const a = LOOP[i]!
-        const b = LOOP[(i + 1) % LOOP.length]!
-        const seg = Math.hypot(b[0] - a[0], b[1] - a[1])
-        if (d <= seg) {
-          const t = d / seg
-          g.position.set(a[0] + (b[0] - a[0]) * t, 0.05, a[1] + (b[1] - a[1]) * t)
-          g.rotation.y = Math.atan2(b[0] - a[0], b[1] - a[1])
-          return
-        }
-        d -= seg
-      }
-    }
-    place(carA.current, 0, 9)
-    place(carB.current, total / 2, 7)
-  })
-
-  return (
-    <>
-      <AmbientCar color={PALETTE.softBlue} refObj={carA} />
-      <AmbientCar color={PALETTE.sunshine} refObj={carB} />
-    </>
-  )
-}
-
-function AmbientCar({ color, refObj }: { color: string; refObj: React.Ref<THREE.Group> }) {
-  return (
-    <group ref={refObj}>
-      <mesh position={[0, 0.45, 0]} castShadow>
-        <boxGeometry args={[1.7, 0.65, 3.6]} />
-        <Mat color={color} />
-      </mesh>
-      <mesh position={[0, 0.95, -0.2]} castShadow>
-        <boxGeometry args={[1.5, 0.55, 1.9]} />
-        <meshStandardMaterial color="#bcdcec" roughness={0.3} />
-      </mesh>
-    </group>
-  )
-}
-
 /** Pulsing objective marker (duty targets, dispatch scenes). */
 export function Beacon({
   x,
@@ -493,7 +436,6 @@ export function TownView({
         <NpcHome key={i} home={home} occupant={occupant} />
       ))}
       <Streetlights lights={town.streetlights} lit={lit} />
-      <TrafficCars />
     </group>
   )
 }
