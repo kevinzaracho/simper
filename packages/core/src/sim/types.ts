@@ -55,7 +55,18 @@ export interface MemoryEntry {
   day: number
   timeLabel: string
   kind: string
+  /**
+   * The memory as an English sentence. Kept as the wire format so saves
+   * written before memories became translatable still read back.
+   */
   text: string
+  /**
+   * Translatable form: a template like `'Met {name}'` plus its values.
+   * The presentation layer runs these through the dictionary; `text` is the
+   * fallback when a save predates them.
+   */
+  template?: string
+  params?: Record<string, string>
 }
 
 export interface InteractionDefinition {
@@ -151,6 +162,17 @@ export type ObjectSlot = 'floor' | 'wall' | 'surface'
 export interface ObjectDefinition {
   id: string
   name: string
+  /**
+   * How the name was composed, for catalogue entries the pipeline builds out
+   * of parts — `'Deluxe {base}'`, `'{base} ({tint})'`.
+   *
+   * A tiered, tinted catalogue multiplies: 26 base objects become 78 names,
+   * and translating each one separately would mean re-translating "Deluxe" 26
+   * times. The presentation layer translates the template and the parts
+   * instead. `name` stays the finished English string.
+   */
+  nameTemplate?: string
+  nameParams?: Record<string, string>
   price: number
   category: string
   footprint: { w: number; d: number }

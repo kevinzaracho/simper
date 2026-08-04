@@ -1,5 +1,6 @@
 import type { CSSProperties } from 'react'
 import type { SaveSlotInfo } from './CreationScreen'
+import { useT } from './i18n'
 
 export interface SaveMenuProps {
   open: boolean
@@ -65,11 +66,12 @@ const smallButton: CSSProperties = {
 
 /** Save/load panel: three manual slots plus the nightly autosave. */
 export function SaveMenu({ open, slots, onToggle, onSave, onLoad, onDelete }: SaveMenuProps) {
+  const t = useT()
   const bySlot = new Map(slots.map((s) => [s.slotId, s]))
   return (
     <>
       <button type="button" style={buttonStyle} data-testid="save-toggle" onClick={onToggle}>
-        💾 save
+        💾 {t('save')}
       </button>
       {open && (
         <div style={panelStyle} data-testid="save-menu">
@@ -87,8 +89,8 @@ export function SaveMenu({ open, slots, onToggle, onSave, onLoad, onDelete }: Sa
                   }}
                 >
                   {slot
-                    ? `${slot.simName ?? slot.label} · day ${slot.day} ${slot.timeLabel}`
-                    : `Slot ${i + 1} — empty`}
+                    ? `${slot.simName ?? t(slot.label)} · ${t('day')} ${slot.day} ${slot.timeLabel}`
+                    : t('Slot {n} — empty', { n: i + 1 })}
                 </span>
                 <button
                   type="button"
@@ -96,7 +98,7 @@ export function SaveMenu({ open, slots, onToggle, onSave, onLoad, onDelete }: Sa
                   data-testid={`save-to-${slotId}`}
                   onClick={() => onSave(slotId)}
                 >
-                  save
+                  {t('save')}
                 </button>
                 {slot && (
                   <>
@@ -106,7 +108,7 @@ export function SaveMenu({ open, slots, onToggle, onSave, onLoad, onDelete }: Sa
                       data-testid={`load-${slotId}`}
                       onClick={() => onLoad(slotId)}
                     >
-                      load
+                      {t('load')}
                     </button>
                     <button
                       type="button"
@@ -124,7 +126,8 @@ export function SaveMenu({ open, slots, onToggle, onSave, onLoad, onDelete }: Sa
           {bySlot.has('autosave') && (
             <div style={rowStyle} data-testid="save-row-autosave">
               <span style={{ flex: 1 }}>
-                autosave · day {bySlot.get('autosave')!.day} {bySlot.get('autosave')!.timeLabel}
+                {t('autosave')} · {t('day')} {bySlot.get('autosave')!.day}{' '}
+                {bySlot.get('autosave')!.timeLabel}
               </span>
               <button
                 type="button"
@@ -132,7 +135,7 @@ export function SaveMenu({ open, slots, onToggle, onSave, onLoad, onDelete }: Sa
                 data-testid="load-autosave"
                 onClick={() => onLoad('autosave')}
               >
-                load
+                {t('load')}
               </button>
             </div>
           )}

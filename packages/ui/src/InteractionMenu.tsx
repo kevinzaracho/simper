@@ -1,13 +1,21 @@
 import type { CSSProperties } from 'react'
-import { useT } from './i18n'
+import { useName, useT } from './i18n'
+import type { ComposedName } from './i18n'
 
 export interface InteractionOption {
   id: string
   label: string
+  /**
+   * Values for the label's `{placeholders}`. Every one of them is a catalogue
+   * term (an interaction name, an object name), so they are translated too —
+   * building the label by concatenation instead would leave half of it English.
+   */
+  params?: Record<string, string>
 }
 
 export interface InteractionMenuProps {
-  title: string
+  /** A plain phrase, or a catalogue name to compose (an object's variant). */
+  title: string | ComposedName
   options: InteractionOption[]
   /** Screen-space anchor in px. */
   x: number
@@ -33,6 +41,8 @@ const menuStyle = (x: number, y: number): CSSProperties => ({
 /** Object interaction popup (Sims pie menu, list edition). */
 export function InteractionMenu({ title, options, x, y, onPick, onClose }: InteractionMenuProps) {
   const t = useT()
+  const name = useName()
+  const heading = typeof title === 'string' ? t(title) : name(title)
   return (
     <>
       <div
@@ -41,7 +51,7 @@ export function InteractionMenu({ title, options, x, y, onPick, onClose }: Inter
         style={{ position: 'fixed', inset: 0, zIndex: 19 }}
       />
       <div style={menuStyle(x, y)} data-testid="interaction-menu">
-        <div style={{ fontWeight: 700, padding: '4px 8px 8px', color: '#f5d98f' }}>{t(title)}</div>
+        <div style={{ fontWeight: 700, padding: '4px 8px 8px', color: '#f5d98f' }}>{heading}</div>
         {options.map((option) => (
           <button
             key={option.id}
@@ -62,7 +72,11 @@ export function InteractionMenu({ title, options, x, y, onPick, onClose }: Inter
               fontSize: 13,
             }}
           >
-            {t(option.label)}
+            {t(
+              option.label,
+              option.params &&
+                Object.fromEntries(Object.entries(option.params).map(([k, v]) => [k, t(v)])),
+            )}
           </button>
         ))}
       </div>

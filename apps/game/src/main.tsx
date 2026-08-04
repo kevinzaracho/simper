@@ -1,6 +1,7 @@
 import { Component } from 'react'
 import type { ErrorInfo, ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
+import { storedLocale, translate } from '@simper/ui'
 import { App } from './App'
 
 class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | null }> {
@@ -16,6 +17,9 @@ class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | 
 
   override render() {
     if (this.state.error) {
+      // React is already unwound by the time this renders, so there is no
+      // provider to read from — go straight to the stored locale
+      const t = (source: string) => translate(storedLocale(), source)
       return (
         <div
           data-testid="error-screen"
@@ -35,7 +39,7 @@ class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | 
           }}
         >
           <div style={{ fontSize: 34 }}>😵</div>
-          <div style={{ fontSize: 18, fontWeight: 700 }}>The simulation hiccuped</div>
+          <div style={{ fontSize: 18, fontWeight: 700 }}>{t('The simulation hiccuped')}</div>
           <div style={{ fontSize: 12, opacity: 0.7, maxWidth: 480 }}>
             {this.state.error.message}
           </div>
@@ -54,7 +58,7 @@ class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | 
               cursor: 'pointer',
             }}
           >
-            Reload the neighborhood
+            {t('Reload the neighborhood')}
           </button>
         </div>
       )

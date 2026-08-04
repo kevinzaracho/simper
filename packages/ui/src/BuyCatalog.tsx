@@ -1,9 +1,14 @@
 import { useMemo, useState } from 'react'
 import type { CSSProperties } from 'react'
+import { useName, useT } from './i18n'
+import type { ComposedName } from './i18n'
 
 export interface CatalogItem {
   id: string
   name: string
+  /** Set for pipeline-generated variants; see `translateName`. */
+  nameTemplate?: string
+  nameParams?: Record<string, string>
   price: number
   qualityTier: number
   category: string
@@ -62,37 +67,46 @@ export function BuyCatalog({
   onToggle,
   onSelect,
 }: BuyCatalogProps) {
+  const t = useT()
+  const name = useName()
   const [search, setSearch] = useState('')
   const [category, setCategory] = useState<string | null>(null)
   const [tierFilter, setTierFilter] = useState<number | null>(null)
 
   const categories = useMemo(() => [...new Set(items.map((i) => i.category))].sort(), [items])
   const visible = useMemo(
-    () =>
-      items
+    () => {
+      const needle = search.toLowerCase()
+      return items
         .filter((i) => !category || i.category === category)
         .filter((i) => !tierFilter || i.qualityTier === tierFilter)
-        .filter((i) => i.name.toLowerCase().includes(search.toLowerCase()))
-        .sort((a, b) => a.price - b.price),
-    [items, category, tierFilter, search],
+        // both spellings match: the player searches for what the panel shows
+        // them ("heladera"), not for the English name underneath it
+        .filter(
+          (i) =>
+            i.name.toLowerCase().includes(needle) || name(i).toLowerCase().includes(needle),
+        )
+        .sort((a, b) => a.price - b.price)
+    },
+    [items, category, tierFilter, search, name],
   )
 
   return (
     <>
       <button style={toggleStyle(open)} data-testid="buy-toggle" onClick={onToggle}>
-        🛋 buy
+        🛋 {t('buy')}
       </button>
       {open && (
         <div style={panelStyle} data-testid="buy-catalog">
           <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 700 }}>
-            <span>Catalog ({visible.length})</span>
+            <span>{t('Catalog ({n})', { n: visible.length })}</span>
             <span data-testid="funds" style={{ color: '#8fd18c' }}>
               Ƶ{funds.toLocaleString('en-US')}
             </span>
           </div>
           <input
             data-testid="buy-search"
-            placeholder="search…"
+            placeholder={t('search…')}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             style={{
@@ -105,7 +119,7 @@ export function BuyCatalog({
           />
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
             <FilterChip
-              label="all"
+              label={t('all')}
               active={!category}
               onClick={() => setCategory(null)}
               testid="cat-all"
@@ -113,7 +127,7 @@ export function BuyCatalog({
             {categories.map((c) => (
               <FilterChip
                 key={c}
-                label={c}
+                label={t(c)}
                 active={category === c}
                 onClick={() => setCategory(c)}
                 testid={`cat-${c}`}
@@ -155,7 +169,7 @@ export function BuyCatalog({
                 }}
               >
                 <span style={{ flex: 1 }}>
-                  {item.name}
+                  {name(item)}
                   <span style={{ opacity: 0.6, marginLeft: 4 }}>{stars(item.qualityTier)}</span>
                 </span>
                 <span
@@ -168,7 +182,7 @@ export function BuyCatalog({
           </div>
           {selectedId && (
             <div style={{ fontSize: 11, opacity: 0.75 }} data-testid="buy-hint">
-              click the lot to place · R rotates · Esc cancels
+              {t('click the lot to place · R rotates · Esc cancels')}
             </div>
           )}
         </div>
@@ -209,7 +223,7 @@ function FilterChip({
 }
 
 export interface SellMenuProps {
-  name: string
+  name: string | ComposedName
   resale: number
   x: number
   y: number
@@ -218,6 +232,9 @@ export interface SellMenuProps {
 }
 
 export function SellMenu({ name, resale, x, y, onSell, onClose }: SellMenuProps) {
+  const t = useT()
+  const composed = useName()
+  const label = typeof name === 'string' ? t(name) : composed(name)
   return (
     <>
       <div onClick={onClose} style={{ position: 'fixed', inset: 0, zIndex: 19 }} />
@@ -236,7 +253,7 @@ export function SellMenu({ name, resale, x, y, onSell, onClose }: SellMenuProps)
           zIndex: 20,
         }}
       >
-        <div style={{ fontWeight: 700, marginBottom: 8, color: '#f5d98f' }}>{name}</div>
+        <div style={{ fontWeight: 700, marginBottom: 8, color: '#f5d98f' }}>{label}</div>
         <button
           data-testid="sell-button"
           onClick={onSell}
@@ -251,7 +268,7 @@ export function SellMenu({ name, resale, x, y, onSell, onClose }: SellMenuProps)
             color: '#2b3140',
           }}
         >
-          Sell for Ƶ{resale}
+          {t('Sell for')} Ƶ{resale}
         </button>
       </div>
     </>

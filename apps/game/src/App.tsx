@@ -28,6 +28,7 @@ import {
   SellMenu,
   SettingsPanel,
   TimeControls,
+  translate,
 } from '@simper/ui'
 import { useEffect, useMemo, useState } from 'react'
 import type { WebGLRenderer } from 'three'
@@ -61,6 +62,9 @@ function isSoftwareRenderer(gl: WebGLRenderer): boolean {
 export function App() {
   const ready = useGameStore((s) => s.ready)
   const setReady = useGameStore((s) => s.setReady)
+  // the loading screen renders before <I18nProvider> exists, so it translates
+  // against the stored locale directly rather than through the context
+  const locale = useGameStore((s) => s.locale)
 
   useEffect(() => {
     let cancelled = false
@@ -94,7 +98,7 @@ export function App() {
           SIMPER
         </div>
         <div style={{ fontSize: 13, animation: 'simper-pulse 1.4s ease-in-out infinite' }}>
-          building the neighborhood…
+          {translate(locale, 'building the neighborhood…')}
         </div>
       </div>
     )
@@ -211,6 +215,8 @@ function Game() {
       runtime.simWorld.listCatalog().map((def) => ({
         id: def.id,
         name: def.name,
+        nameTemplate: def.nameTemplate,
+        nameParams: def.nameParams,
         price: def.price,
         qualityTier: def.qualityTier ?? 2,
         category: def.category,

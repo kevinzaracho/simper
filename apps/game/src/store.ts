@@ -6,24 +6,21 @@ import { deleteSlot, listSlots, readSlot, writeSlot } from '@simper/save'
 import type { SlotMeta } from '@simper/save'
 import type {
   BuildTool,
+  ComposedName,
   CursorKind,
   Locale,
   GraphicsPreset,
+  MemoryRow,
   MoodletInfo,
   NeedInfo,
   QueueChip,
 } from '@simper/ui'
+import { LOCALE_STORAGE_KEY, storedLocale } from '@simper/ui'
 import { create } from 'zustand'
 import { audio } from '@simper/audio'
 import { rt } from './game'
 
 const GRAPHICS_KEY = 'simper-graphics'
-const LOCALE_KEY = 'simper-locale'
-
-function loadLocale(): Locale {
-  if (typeof localStorage === 'undefined') return 'en'
-  return localStorage.getItem(LOCALE_KEY) === 'es' ? 'es' : 'en'
-}
 
 function loadGraphics(): GraphicsPreset {
   if (typeof localStorage === 'undefined') return 'high'
@@ -31,10 +28,32 @@ function loadGraphics(): GraphicsPreset {
   return raw === 'low' || raw === 'medium' || raw === 'high' ? raw : 'high'
 }
 
+/**
+ * Pull the translatable name out of a catalogue definition.
+ *
+ * Passing `def.name` alone would hand the UI "Deluxe Cloudpuff Sofa" with no
+ * way back to the parts it was built from, and no way to translate it.
+ */
+export const composedName = (def: {
+  name: string
+  nameTemplate?: string
+  nameParams?: Record<string, string>
+}): ComposedName => ({
+  name: def.name,
+  nameTemplate: def.nameTemplate,
+  nameParams: def.nameParams,
+})
+
 export interface MenuState {
   objectEntity: number
-  title: string
-  options: Array<{ id: string; label: string; drive?: boolean }>
+  /** The object's catalogue name, kept composable so it can be translated. */
+  title: ComposedName
+  options: Array<{
+    id: string
+    label: string
+    params?: Record<string, string>
+    drive?: boolean
+  }>
   x: number
   y: number
 }
@@ -67,7 +86,7 @@ export interface BuyGhost {
 
 export interface SellMenuState {
   entity: number
-  name: string
+  name: ComposedName
   resale: number
   x: number
   y: number
@@ -153,7 +172,7 @@ interface GameUiState {
   socialMenu: SocialMenuState | null
   relPanelOpen: boolean
   relationships: Array<{ name: string; friendship: number; romance: number }>
-  memories: string[]
+  memories: MemoryRow[]
   billPending: number
   jobLabel: string | null
   weather: { kind: string; intensity: number; snowCover: number; wetness: number; airTemp: number }
@@ -333,7 +352,7 @@ export const useGameStore = create<GameUiState>()((set, get) => ({
   slots: [],
   settingsOpen: false,
   graphics: loadGraphics(),
-  locale: loadLocale(),
+  locale: storedLocale(),
   volumes: audio.settings,
   weather: { kind: 'clear', intensity: 0, snowCover: 0, wetness: 0, airTemp: 18 },
   groceries: 0,
@@ -373,7 +392,7 @@ export const useGameStore = create<GameUiState>()((set, get) => ({
   },
   setLocale: (locale) => {
     try {
-      localStorage.setItem(LOCALE_KEY, locale)
+      localStorage.setItem(LOCALE_STORAGE_KEY, locale)
     } catch {
       /* private mode */
     }
@@ -486,10 +505,21 @@ export const useGameStore = create<GameUiState>()((set, get) => ({
     const options = def.interactions.flatMap((i) => {
       const walk = { id: i.id, label: i.label }
       return hasCar
-        ? [walk, { id: `drive:${i.id}`, label: `🚗 Drive: ${i.label}`, drive: true }]
+        ? [
+            walk,
+            {
+              id: `drive:${i.id}`,
+              label: '🚗 Drive: {what}',
+              params: { what: i.label },
+              drive: true,
+            },
+          ]
         : [walk]
     })
-    set({ menu: { objectEntity: entity, title: def.name, options, x, y }, socialMenu: null })
+    set({
+      menu: { objectEntity: entity, title: composedName(def), options, x, y },
+      socialMenu: null,
+    })
   },
   cancelAction: (id) => {
     const runtime = rt()
@@ -673,7 +703,13 @@ export const useGameStore = create<GameUiState>()((set, get) => ({
     const data = runtime.simWorld.listObjects().find((o) => o.entity === entity)
     if (!data) return
     set({
-      sellMenu: { entity, name: data.def.name, resale: runtime.simWorld.resaleFor(entity), x, y },
+      sellMenu: {
+        entity,
+        name: composedName(data.def),
+        resale: runtime.simWorld.resaleFor(entity),
+        x,
+        y,
+      },
     })
   },
   closeSellMenu: () => set({ sellMenu: null }),

@@ -5,7 +5,7 @@ import { Character, MoodHalo, ObjectMesh } from '@simper/renderer'
 import { useRef } from 'react'
 import type * as THREE from 'three'
 import { NPC_COLORS, rt } from './game'
-import { useGameStore } from './store'
+import { composedName, useGameStore } from './store'
 
 const damp = (a: number, b: number, dt: number, speed = 14) =>
   a + (b - a) * (1 - Math.exp(-speed * dt))
@@ -136,7 +136,7 @@ export function ObjectsView() {
     if (!def || def.interactions.length === 0) return
     openMenu({
       objectEntity: entity,
-      title: def.name,
+      title: composedName(def),
       options: def.interactions.map((i) => ({ id: i.id, label: i.label })),
       x: e.nativeEvent.clientX,
       y: e.nativeEvent.clientY,

@@ -8,6 +8,20 @@ export const LOCALES: Array<{ id: Locale; label: string }> = [
   { id: 'es', label: 'Español' },
 ]
 
+export const LOCALE_STORAGE_KEY = 'simper-locale'
+
+/**
+ * The player's saved language.
+ *
+ * Lives here rather than in the store because the two screens that render
+ * outside React's provider tree — the boot screen and the crash screen — still
+ * have to come up in the right language.
+ */
+export function storedLocale(): Locale {
+  if (typeof localStorage === 'undefined') return 'en'
+  return localStorage.getItem(LOCALE_STORAGE_KEY) === 'es' ? 'es' : 'en'
+}
+
 /**
  * Translations keyed by the English source string, gettext-style.
  *
@@ -33,6 +47,7 @@ const ES: Record<string, string> = {
   friends: 'vínculos',
   buy: 'comprar',
   build: 'construir',
+  BUILD: 'CONSTRUIR',
   day: 'día',
   Mood: 'Ánimo',
   mood: 'ánimo',
@@ -41,6 +56,16 @@ const ES: Record<string, string> = {
   'Nobody yet. Go say hi!': 'Todavía nadie. ¡Andá a saludar!',
   Friendship: 'Amistad',
   Romance: 'Romance',
+  load: 'cargar',
+  autosave: 'autoguardado',
+  'Slot {n} — empty': 'Ranura {n} — vacía',
+
+  // ── debug overlay ───────────────────────────────────────────────────────
+  debug: 'debug',
+  'tick {n}': 'tick {n}',
+  'fps {n}': 'fps {n}',
+  'entities {n}': 'entidades {n}',
+  'sim 20 ticks/s': 'sim 20 ticks/s',
 
   // ── camera ──────────────────────────────────────────────────────────────
   'Zoom in': 'Acercar',
@@ -57,6 +82,7 @@ const ES: Record<string, string> = {
   // ── ground / interaction menus ──────────────────────────────────────────
   Spot: 'Lugar',
   '🚶 Go here': '🚶 Ir acá',
+  '🚗 Drive: {what}': '🚗 Ir en auto: {what}',
   '🎥 Look here': '🎥 Mirar acá',
   '🏠 Invite in': '🏠 Invitar a pasar',
   '🚪 Ask to leave': '🚪 Pedirle que se vaya',
@@ -93,6 +119,10 @@ const ES: Record<string, string> = {
   'walls: full': 'paredes: enteras',
   'walls: cutaway': 'paredes: cortadas',
   'walls: down': 'paredes: bajas',
+  // the bare mode names, for places that print them next to their own label
+  full: 'enteras',
+  cutaway: 'cortadas',
+  down: 'bajas',
   'roof: gable': 'techo: a dos aguas',
   'roof: flat': 'techo: plano',
   'roof: none': 'techo: sin techo',
@@ -104,6 +134,30 @@ const ES: Record<string, string> = {
   tile: 'cerámica',
   carpet: 'alfombra',
   concrete: 'cemento',
+  'floor {n}': 'piso {n}',
+
+  // ── buy catalog ─────────────────────────────────────────────────────────
+  'Catalog ({n})': 'Catálogo ({n})',
+  'search…': 'buscar…',
+  all: 'todo',
+  'click the lot to place · R rotates · Esc cancels':
+    'clic en el terreno para colocar · R rota · Esc cancela',
+  'Sell for': 'Vender por',
+  // catalogue categories
+  appliances: 'electrodomésticos',
+  comfort: 'confort',
+  decor: 'decoración',
+  electronics: 'electrónica',
+  kitchen: 'cocina',
+  lighting: 'iluminación',
+  memorial: 'memorial',
+  misc: 'varios',
+  plumbing: 'sanitarios',
+  storage: 'guardado',
+  study: 'estudio',
+  surfaces: 'superficies',
+  vehicles: 'vehículos',
+  venue: 'lugares',
 
   // ── settings ────────────────────────────────────────────────────────────
   Settings: 'Ajustes',
@@ -118,6 +172,18 @@ const ES: Record<string, string> = {
   master: 'general',
   sfx: 'efectos',
   ambience: 'ambiente',
+  keybinds: 'controles',
+  drag: 'arrastrar',
+  wheel: 'rueda',
+  'drive the camera': 'mover la cámara',
+  'pan the ground / draw walls': 'desplazar el suelo / dibujar paredes',
+  'zoom camera': 'zoom de cámara',
+  'rotate object (buy mode)': 'rotar objeto (modo comprar)',
+  'cancel selection': 'cancelar selección',
+
+  // ── crash screen ────────────────────────────────────────────────────────
+  'The simulation hiccuped': 'La simulación se trabó',
+  'Reload the neighborhood': 'Recargar el barrio',
 
   // ── saves ───────────────────────────────────────────────────────────────
   Save: 'Guardar',
@@ -135,13 +201,24 @@ const ES: Record<string, string> = {
   'Head to the scene': 'Ir a la escena',
   'Arrest the suspect': 'Arrestar al sospechoso',
   'Clock out': 'Fichar salida',
+  'arrests:': 'arrestos:',
 
   // ── game over ───────────────────────────────────────────────────────────
   'forgot that fridges exist': 'se olvidó de que existen las heladeras',
   'stayed out in the cold too long': 'se quedó demasiado tiempo en el frío',
   'melted under the summer sun': 'se derritió bajo el sol del verano',
+  '{name} has died': '{name} murió',
+  '{cause} on day {day}.': '{cause}, el día {day}.',
+  'The Grim Reaper sends his regards — the funeral is tomorrow at 10:00.':
+    'La Muerte manda saludos — el velorio es mañana a las 10:00.',
+  'Move a new sim into town': 'Mudar un sim nuevo al pueblo',
 
   // ── object names ────────────────────────────────────────────────────────
+  // Composed by the catalogue pipeline: the adjective trails the noun in
+  // Spanish, which is exactly why these are templates and not concatenation.
+  'Budget {base}': '{base} (económica)',
+  'Deluxe {base}': '{base} de lujo',
+  '{base} ({tint})': '{base} ({tint})',
   'Boomvox Stereo': 'Equipo Boomvox',
   'Bubbles Aquarium': 'Acuario Burbujas',
   'Canvas No. 5': 'Cuadro N.º 5',
@@ -217,6 +294,33 @@ const ES: Record<string, string> = {
   'Sky Blue': 'Celeste',
   Sunset: 'Atardecer',
 
+  // ── town venues ─────────────────────────────────────────────────────────
+  // Proper nouns get a Spanish-sounding equivalent rather than a literal
+  // gloss: "Simperton Park" is a place in this town, not a description of one.
+  'Zimbo-Mart Supermarket': 'Supermercado Zimbo-Mart',
+  'Shop for Groceries (Ƶ120)': 'Hacer las compras (Ƶ120)',
+  'The Hungry Simper Diner': 'Parrilla El Simper Hambriento',
+  'Eat Out (Ƶ40)': 'Comer afuera (Ƶ40)',
+  'Pump & Go Gas Station': 'Estación de servicio Pump & Go',
+  'Refuel the Car': 'Cargar nafta',
+  'First Chapel of Simperton': 'Primera Capilla de Simperton',
+  'Attend Service': 'Ir a misa',
+  'Simperton Park': 'Parque de Simperton',
+  'Take a Stroll': 'Dar una vuelta',
+  // map pins
+  'Zimbo-Mart': 'Zimbo-Mart',
+  Diner: 'Parrilla',
+  'Pump & Go': 'Pump & Go',
+  Chapel: 'Capilla',
+  Park: 'Parque',
+  Clinic: 'Clínica',
+  Police: 'Comisaría',
+  'Fire Dept.': 'Bomberos',
+  School: 'Escuela',
+  Offices: 'Oficinas',
+  Shops: 'Comercios',
+  Cemetery: 'Cementerio',
+
   // ── socials ─────────────────────────────────────────────────────────────
   Argue: 'Discutir',
   'Arrest!': '¡Arrestar!',
@@ -247,6 +351,21 @@ const ES: Record<string, string> = {
   Stinky: 'Con olor',
   Sweltering: 'Achicharrado',
   'Well Rested': 'Descansado',
+
+  // ── memories ────────────────────────────────────────────────────────────
+  // Written in the second person: the panel only ever shows the player their
+  // own memories, and "Conociste a X" reads far better than a bare infinitive.
+  'Met {name}': 'Conociste a {name}',
+  'Became good friends with {name}': 'Te hiciste muy amigo de {name}',
+  'Argued with {name}': 'Te peleaste con {name}',
+  'Shared a spark with {name}': 'Saltó una chispa con {name}',
+  'Arrested {name}': 'Arrestaste a {name}',
+  'Lost {name}': 'Perdiste a {name}',
+  'Got a job: {title}': 'Conseguiste trabajo: {title}',
+  'Promoted: {title}': 'Te ascendieron: {title}',
+  'Missed a shift': 'Faltaste a un turno',
+  'Finished a shift (1 arrest)': 'Terminaste el turno (1 arresto)',
+  'Finished a shift ({n} arrests)': 'Terminaste el turno ({n} arrestos)',
 
   // ── careers ─────────────────────────────────────────────────────────────
   Business: 'Empresarial',
@@ -283,14 +402,62 @@ const ES: Record<string, string> = {
 
 const DICTIONARIES: Record<Locale, Record<string, string>> = { en: {}, es: ES }
 
-/** Translate a source string, falling back to the English source itself. */
-export function translate(locale: Locale, source: string): string {
-  return DICTIONARIES[locale][source] ?? source
+/** Values spliced into a translated string's `{placeholders}`. */
+export type TranslationParams = Record<string, string | number>
+
+/**
+ * Translate a source string, falling back to the English source itself.
+ *
+ * Placeholders are named (`{n}`, `{name}`) rather than positional so a
+ * translation is free to reorder them — Spanish routinely does.
+ */
+export function translate(locale: Locale, source: string, params?: TranslationParams): string {
+  const text = DICTIONARIES[locale][source] ?? source
+  if (!params) return text
+  return text.replace(/\{(\w+)\}/g, (whole, key: string) =>
+    key in params ? String(params[key]) : whole,
+  )
 }
 
-export type Translator = (source: string) => string
+/**
+ * Whether `source` has a real entry for `locale`, as opposed to falling back
+ * to English. `en` is trivially complete — the source strings *are* English.
+ *
+ * Exists for the coverage tests: "everything is translated" is a property the
+ * suite can check, and the only way it stays true as strings are added.
+ */
+export function isTranslated(locale: Locale, source: string): boolean {
+  return locale === 'en' || source in DICTIONARIES[locale]
+}
 
-const I18nContext = createContext<Translator>((s) => s)
+export type Translator = (source: string, params?: TranslationParams) => string
+
+/** A catalogue name, either whole or as the parts it was composed from. */
+export interface ComposedName {
+  name: string
+  nameTemplate?: string
+  nameParams?: Record<string, string>
+}
+
+/**
+ * Translate a catalogue name.
+ *
+ * A whole-name entry always wins, so any composition that reads badly in a
+ * language can be overridden by spelling it out in the dictionary. Otherwise
+ * the template and each of its parts are translated separately — they are all
+ * catalogue terms, so translating the parts is always right here.
+ */
+export function translateName(locale: Locale, def: ComposedName): string {
+  if (isTranslated(locale, def.name) || !def.nameTemplate) return translate(locale, def.name)
+  const params = def.nameParams
+    ? Object.fromEntries(
+        Object.entries(def.nameParams).map(([key, value]) => [key, translate(locale, value)]),
+      )
+    : undefined
+  return translate(locale, def.nameTemplate, params)
+}
+
+const I18nContext = createContext<Locale>('en')
 
 /**
  * Locale for the presentational layer.
@@ -299,10 +466,23 @@ const I18nContext = createContext<Translator>((s) => s)
  * this carries no simulation data — only which language to render in.
  */
 export function I18nProvider({ locale, children }: { locale: Locale; children: ReactNode }) {
-  const t = useMemo<Translator>(() => (source: string) => translate(locale, source), [locale])
-  return <I18nContext.Provider value={t}>{children}</I18nContext.Provider>
+  return <I18nContext.Provider value={locale}>{children}</I18nContext.Provider>
+}
+
+export function useLocale(): Locale {
+  return useContext(I18nContext)
 }
 
 export function useT(): Translator {
-  return useContext(I18nContext)
+  const locale = useLocale()
+  return useMemo<Translator>(
+    () => (source: string, params?: TranslationParams) => translate(locale, source, params),
+    [locale],
+  )
+}
+
+/** `useT` for catalogue names composed from a template and its parts. */
+export function useName(): (def: ComposedName) => string {
+  const locale = useLocale()
+  return useMemo(() => (def: ComposedName) => translateName(locale, def), [locale])
 }

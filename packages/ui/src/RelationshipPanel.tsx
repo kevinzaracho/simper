@@ -1,4 +1,5 @@
 import type { CSSProperties } from 'react'
+import { useT } from './i18n'
 
 export interface RelationshipRow {
   name: string
@@ -6,10 +7,21 @@ export interface RelationshipRow {
   romance: number
 }
 
+/**
+ * A memory as the sim recorded it: a translatable template plus its values,
+ * rather than a pre-built sentence. `params.title` is looked up in the
+ * dictionary (job titles are game terms); `params.name` never is.
+ */
+export interface MemoryRow {
+  template: string
+  params?: Record<string, string>
+  day: number
+}
+
 export interface RelationshipPanelProps {
   open: boolean
   rows: RelationshipRow[]
-  memories: string[]
+  memories: MemoryRow[]
   onToggle: () => void
 }
 
@@ -48,15 +60,16 @@ const panelStyle: CSSProperties = {
 const slug = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, '-')
 
 export function RelationshipPanel({ open, rows, memories, onToggle }: RelationshipPanelProps) {
+  const t = useT()
   return (
     <>
       <button style={toggleStyle(open)} data-testid="rel-toggle" onClick={onToggle}>
-        ☺ friends
+        ☺ {t('friends')}
       </button>
       {open && (
         <div style={panelStyle} data-testid="rel-panel">
-          <div style={{ fontWeight: 700, marginBottom: 8 }}>Relationships</div>
-          {rows.length === 0 && <div style={{ opacity: 0.6 }}>Nobody yet. Go say hi!</div>}
+          <div style={{ fontWeight: 700, marginBottom: 8 }}>{t('Relationships')}</div>
+          {rows.length === 0 && <div style={{ opacity: 0.6 }}>{t('Nobody yet. Go say hi!')}</div>}
           {rows.map((row) => (
             <div
               key={row.name}
@@ -92,12 +105,19 @@ export function RelationshipPanel({ open, rows, memories, onToggle }: Relationsh
           ))}
           {memories.length > 0 && (
             <>
-              <div style={{ fontWeight: 700, margin: '10px 0 6px' }}>Memories</div>
-              {memories.map((memory, i) => (
-                <div key={i} data-testid="memory-item" style={{ opacity: 0.8, marginBottom: 3 }}>
-                  · {memory}
-                </div>
-              ))}
+              <div style={{ fontWeight: 700, margin: '10px 0 6px' }}>{t('Memories')}</div>
+              {memories.map((memory, i) => {
+                // job titles are catalogue terms and do get translated; a sim's
+                // name is a name in every language and is spliced in as-is
+                const params = memory.params
+                  ? { ...memory.params, ...(memory.params.title ? { title: t(memory.params.title) } : {}) }
+                  : undefined
+                return (
+                  <div key={i} data-testid="memory-item" style={{ opacity: 0.8, marginBottom: 3 }}>
+                    · {t(memory.template, params)} ({t('day')} {memory.day})
+                  </div>
+                )
+              })}
             </>
           )}
         </div>

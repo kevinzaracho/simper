@@ -1,4 +1,5 @@
 import type { CSSProperties } from 'react'
+import { useT } from './i18n'
 
 export interface DebugHudProps {
   ticks: number
@@ -36,21 +37,22 @@ const buttonStyle: CSSProperties = {
 
 /** Dev overlay proving the sim → Zustand → React bridge, plus the perf readout. */
 export function DebugHud({ ticks, entityCount, fps, expanded, onToggle }: DebugHudProps) {
+  const t = useT()
   return (
     <div style={hudStyle} data-testid="debug-hud">
       <button style={buttonStyle} data-testid="hud-toggle" onClick={onToggle}>
-        SIMPER debug {expanded ? '▾' : '▸'}
+        SIMPER {t('debug')} {expanded ? '▾' : '▸'}
       </button>
       <div>
-        <span data-testid="tick-counter">tick {ticks}</span>{' '}
+        <span data-testid="tick-counter">{t('tick {n}', { n: ticks })}</span>{' '}
         <span data-testid="fps" style={{ opacity: 0.85 }}>
-          fps {fps}
+          {t('fps {n}', { n: fps })}
         </span>
       </div>
       {expanded && (
         <div data-testid="hud-details">
-          <div data-testid="entity-count">entities {entityCount}</div>
-          <div>sim 20 ticks/s</div>
+          <div data-testid="entity-count">{t('entities {n}', { n: entityCount })}</div>
+          <div>{t('sim 20 ticks/s')}</div>
         </div>
       )}
     </div>

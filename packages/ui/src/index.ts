@@ -1,5 +1,16 @@
-export { I18nProvider, LOCALES, translate, useT } from './i18n'
-export type { Locale, Translator } from './i18n'
+export {
+  I18nProvider,
+  LOCALES,
+  LOCALE_STORAGE_KEY,
+  isTranslated,
+  storedLocale,
+  translate,
+  translateName,
+  useLocale,
+  useName,
+  useT,
+} from './i18n'
+export type { ComposedName, Locale, TranslationParams, Translator } from './i18n'
 export { DebugHud } from './DebugHud'
 export type { DebugHudProps } from './DebugHud'
 export { CameraToggle, TimeControls } from './TimeControls'
@@ -23,7 +34,7 @@ export type { BuyCatalogProps, CatalogItem, SellMenuProps } from './BuyCatalog'
 export { DutyPanel } from './DutyPanel'
 export type { DutyPanelProps } from './DutyPanel'
 export { RelationshipPanel } from './RelationshipPanel'
-export type { RelationshipPanelProps, RelationshipRow } from './RelationshipPanel'
+export type { MemoryRow, RelationshipPanelProps, RelationshipRow } from './RelationshipPanel'
 export { GameOverOverlay } from './GameOverOverlay'
 export type { GameOverOverlayProps } from './GameOverOverlay'
 export { SaveMenu } from './SaveMenu'

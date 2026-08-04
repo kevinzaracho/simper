@@ -1,4 +1,5 @@
 import type { CSSProperties } from 'react'
+import { useT } from './i18n'
 
 export type BuildTool = 'wall' | 'floor' | 'door' | 'window' | 'stairs' | 'delete'
 export type CutawaySetting = 'full' | 'cutaway' | 'down'
@@ -46,13 +47,14 @@ function SwatchRow({
   selected: string
   onPick: (id: string) => void
 }) {
+  const t = useT()
   return (
     <div style={{ display: 'flex', gap: 5, justifyContent: 'center' }}>
       {swatches.map((s) => (
         <button
           key={s.id}
           data-testid={`swatch-${s.id}`}
-          title={s.id}
+          title={t(s.id)}
           onClick={() => onPick(s.id)}
           style={{
             width: 22,
@@ -112,6 +114,16 @@ const CUTAWAY_LABEL: Record<CutawaySetting, string> = {
   down: 'walls: down',
 }
 
+/**
+ * Spelled out rather than built as `roof: ${style}`: a template splits the
+ * sentence in two, and neither half survives translation on its own.
+ */
+const ROOF_LABEL: Record<RoofSetting, string> = {
+  gable: 'roof: gable',
+  flat: 'roof: flat',
+  none: 'roof: none',
+}
+
 export function BuildBar({
   buildMode,
   tool,
@@ -129,20 +141,21 @@ export function BuildBar({
   onWallCovering,
   onFloorFinish,
 }: BuildBarProps) {
+  const t = useT()
   return (
     <div style={panelStyle} data-testid="build-bar">
       <button style={buttonStyle(buildMode)} data-testid="build-toggle" onClick={onToggleBuild}>
-        {buildMode ? '🔨 BUILD' : '🔨 build'}
+        🔨 {buildMode ? t('BUILD') : t('build')}
       </button>
       {buildMode &&
-        TOOLS.map((t) => (
+        TOOLS.map((entry) => (
           <button
-            key={t.id}
-            style={buttonStyle(tool === t.id)}
-            data-testid={`tool-${t.id}`}
-            onClick={() => onSelectTool(t.id)}
+            key={entry.id}
+            style={buttonStyle(tool === entry.id)}
+            data-testid={`tool-${entry.id}`}
+            onClick={() => onSelectTool(entry.id)}
           >
-            {t.label}
+            {t(entry.label)}
           </button>
         ))}
       {buildMode && tool === 'wall' && (
@@ -153,7 +166,7 @@ export function BuildBar({
       )}
       {buildMode && (
         <button style={buttonStyle(false)} data-testid="roof-toggle" onClick={onCycleRoof}>
-          roof: {roofStyle}
+          {t(ROOF_LABEL[roofStyle])}
         </button>
       )}
       <div style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
@@ -166,7 +179,7 @@ export function BuildBar({
           ▼
         </button>
         <span data-testid="floor-indicator" style={{ flex: 1, textAlign: 'center' }}>
-          fl {activeFloor}
+          {t('floor {n}', { n: activeFloor })}
         </span>
         <button
           style={buttonStyle(false)}
@@ -178,7 +191,7 @@ export function BuildBar({
         </button>
       </div>
       <button style={buttonStyle(false)} data-testid="cutaway-toggle" onClick={onCycleCutaway}>
-        {CUTAWAY_LABEL[cutaway]}
+        {t(CUTAWAY_LABEL[cutaway])}
       </button>
     </div>
   )

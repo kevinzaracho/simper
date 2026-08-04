@@ -221,7 +221,9 @@ export function SimDriver() {
         .getMemories(player)
         .slice(-8)
         .reverse()
-        .map((m) => `${m.text} (day ${m.day})`),
+        // `template` is absent on memories restored from a pre-i18n save; the
+        // English sentence it already carries is the fallback
+        .map((m) => ({ template: m.template ?? m.text, params: m.params, day: m.day })),
       billPending: simWorld.billing.pending,
       groceries: simWorld.groceries,
       duty: (() => {

@@ -635,14 +635,31 @@ export class SimWorld {
     return this.world.getComponent(sim, Memories)?.entries ?? []
   }
 
-  private remember(sim: Entity, kind: string, text: string): void {
+  /**
+   * Record a memory from a translatable template.
+   *
+   * The template is the English sentence with `{named}` holes; `text` is that
+   * sentence already filled in, so anything reading a memory without a
+   * dictionary still gets a readable line.
+   */
+  private remember(
+    sim: Entity,
+    kind: string,
+    template: string,
+    params?: Record<string, string>,
+  ): void {
     const memories = this.world.getComponent(sim, Memories)
     if (!memories) return
+    const text = params
+      ? template.replace(/\{(\w+)\}/g, (whole, key: string) => params[key] ?? whole)
+      : template
     const memory: MemoryEntry = {
       day: this.clock.day,
       timeLabel: this.clock.timeLabel,
       kind,
       text,
+      template,
+      ...(params ? { params } : {}),
     }
     memories.entries.push(memory)
     if (memories.entries.length > 24) memories.entries.shift()
@@ -796,20 +813,20 @@ export class SimWorld {
     const simName = this.simName(sim)
     const targetName = this.simName(target)
     if (rel.interactions === 1) {
-      this.remember(sim, 'met', `Met ${targetName}`)
-      this.remember(target, 'met', `Met ${simName}`)
+      this.remember(sim, 'met', 'Met {name}', { name: targetName })
+      this.remember(target, 'met', 'Met {name}', { name: simName })
     }
     if (before < 50 && rel.friendship >= 50) {
-      this.remember(sim, 'friends', `Became good friends with ${targetName}`)
-      this.remember(target, 'friends', `Became good friends with ${simName}`)
+      this.remember(sim, 'friends', 'Became good friends with {name}', { name: targetName })
+      this.remember(target, 'friends', 'Became good friends with {name}', { name: simName })
     }
     if (friendshipDelta < 0) {
-      this.remember(sim, 'argument', `Argued with ${targetName}`)
-      this.remember(target, 'argument', `Argued with ${simName}`)
+      this.remember(sim, 'argument', 'Argued with {name}', { name: targetName })
+      this.remember(target, 'argument', 'Argued with {name}', { name: simName })
     }
     if (romanceDelta > 0) {
-      this.remember(sim, 'romance', `Shared a spark with ${targetName}`)
-      this.remember(target, 'romance', `Shared a spark with ${simName}`)
+      this.remember(sim, 'romance', 'Shared a spark with {name}', { name: targetName })
+      this.remember(target, 'romance', 'Shared a spark with {name}', { name: simName })
     }
 
     this.releasePartner(sim, target)
@@ -825,7 +842,7 @@ export class SimWorld {
     if (action.interactionId === 'arrest' && this.world.getComponent(target, Criminal)) {
       const duty = this.world.getComponent(sim, Duty)
       if (duty) duty.score++
-      this.remember(sim, 'career', `Arrested ${targetName}`)
+      this.remember(sim, 'career', 'Arrested {name}', { name: targetName })
       this.world.destroyEntity(target)
       this.bus.emit('arrestMade', { sim, criminal: target })
     }
@@ -1395,7 +1412,9 @@ export class SimWorld {
       atWork: false,
       lastWorkedDay: 0,
     })
-    this.remember(sim, 'career', `Got a job: ${def.levels[0]?.title ?? def.name}`)
+    this.remember(sim, 'career', 'Got a job: {title}', {
+      title: def.levels[0]?.title ?? def.name,
+    })
     this.bus.emit('careerAssigned', { sim, careerId: id })
     return def
   }
@@ -1520,7 +1539,7 @@ export class SimWorld {
             career.performance = 55
             this.addTimedMoodlet(sim, 'promoted')
             const title = def.levels[career.level]?.title ?? def.name
-            this.remember(sim, 'career', `Promoted: ${title}`)
+            this.remember(sim, 'career', 'Promoted: {title}', { title })
             this.bus.emit('careerPromoted', { sim, careerId: career.careerId, level: career.level })
           }
         }
@@ -1861,10 +1880,13 @@ export class SimWorld {
           this.world.destroyEntity(duty.criminal)
         }
         this.world.removeComponent(sim, Duty)
+        // one template per plural form: Spanish and English disagree on where
+        // the "s" goes, and a template can't be pluralised after the fact
         this.remember(
           sim,
           'career',
-          `Finished a shift (${duty.score} arrest${duty.score === 1 ? '' : 's'})`,
+          duty.score === 1 ? 'Finished a shift (1 arrest)' : 'Finished a shift ({n} arrests)',
+          { n: String(duty.score) },
         )
         this.bus.emit('dutyCompleted', { sim, score: duty.score, pay })
         this.bus.emit('paycheck', { sim, amount: pay })
@@ -1930,7 +1952,7 @@ export class SimWorld {
       if (Math.abs(data.friendship) > 10 && this.world.isAlive(other)) {
         mourners.push(other)
         this.addTimedMoodlet(other, 'mourning')
-        this.remember(other, 'loss', `Lost ${name}`)
+        this.remember(other, 'loss', 'Lost {name}', { name })
       }
     }
     this.funerals.push({

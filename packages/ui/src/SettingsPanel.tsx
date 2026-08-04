@@ -58,10 +58,11 @@ const sectionTitle: CSSProperties = {
 }
 
 const KEYBINDS: Array<[string, string]> = [
+  ['WASD', 'drive the camera'],
+  ['drag', 'pan the ground / draw walls'],
+  ['wheel', 'zoom camera'],
   ['R', 'rotate object (buy mode)'],
   ['Esc', 'cancel selection'],
-  ['drag', 'draw walls / floors'],
-  ['wheel', 'zoom camera'],
 ]
 
 /** Settings: graphics presets, camera, cutaway and synthesized-audio volumes. */
@@ -203,11 +204,11 @@ export function SettingsPanel({
             </button>
           </div>
 
-          <div style={sectionTitle}>keybinds</div>
+          <div style={sectionTitle}>{t('keybinds')}</div>
           {KEYBINDS.map(([key, what]) => (
             <div key={key} style={{ display: 'flex', gap: 10, marginBottom: 3, opacity: 0.85 }}>
-              <span style={{ width: 46, fontWeight: 700 }}>{key}</span>
-              <span>{what}</span>
+              <span style={{ width: 52, fontWeight: 700 }}>{t(key)}</span>
+              <span>{t(what)}</span>
             </div>
           ))}
         </div>

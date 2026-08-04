@@ -22,6 +22,21 @@ export const TIERS: Record<TierKey, TierSpec> = {
   lux: { priceFactor: 2.4, effectFactor: 1.4, prefix: 'Deluxe', tier: 3 },
 }
 
+/**
+ * Name templates, one per way of composing a variant's name.
+ *
+ * Spanish puts the adjective after the noun ("Cama económica", not "Económica
+ * cama"), so the word order has to belong to the translation rather than to
+ * this concatenation.
+ */
+const TIER_NAME: Record<TierKey, string> = {
+  cheap: 'Budget {base}',
+  standard: '{base}',
+  lux: 'Deluxe {base}',
+}
+
+const TINT_NAME = '{base} ({tint})'
+
 export interface TintSpec {
   suffix: string
   label: string
@@ -89,6 +104,8 @@ export function expandBase(base: BaseObjectSpec): ObjectDefinition[] {
       ...shared,
       id: key === 'standard' ? base.id : `${base.id}-${key}`,
       name: spec.prefix ? `${spec.prefix} ${base.name}` : base.name,
+      nameTemplate: TIER_NAME[key],
+      nameParams: { base: base.name },
       price: Math.round(base.price * spec.priceFactor),
       qualityTier: spec.tier,
       interactions: base.interactions.map((i) => scaleInteraction(i, spec.effectFactor)),
@@ -99,6 +116,8 @@ export function expandBase(base: BaseObjectSpec): ObjectDefinition[] {
       ...shared,
       id: `${base.id}-${tint.suffix}`,
       name: `${base.name} (${tint.label})`,
+      nameTemplate: TINT_NAME,
+      nameParams: { base: base.name, tint: tint.label },
       price: base.price,
       qualityTier: 2,
       tint: tint.tint,

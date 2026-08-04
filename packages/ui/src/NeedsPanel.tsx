@@ -46,7 +46,7 @@ export function NeedsPanel({ needs, mood, moodlets }: NeedsPanelProps) {
           {moodEmoji(mood)}
         </span>
         <span style={{ fontWeight: 700 }}>
-          mood <span data-testid="mood-value">{Math.round(mood)}</span>
+          {t('mood')} <span data-testid="mood-value">{Math.round(mood)}</span>
         </span>
       </div>
       {needs.map((need) => (

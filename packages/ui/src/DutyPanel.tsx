@@ -1,4 +1,5 @@
 import type { CSSProperties } from 'react'
+import { useT } from './i18n'
 
 export interface DutyPanelProps {
   taskLabel: string
@@ -25,14 +26,15 @@ const style: CSSProperties = {
 
 /** On-duty HUD for playable careers: current objective + shift score. */
 export function DutyPanel({ taskLabel, score }: DutyPanelProps) {
+  const t = useT()
   return (
     <div style={style} data-testid="duty-panel">
       <span style={{ fontSize: 16 }}>🚨</span>
       <span data-testid="duty-task" style={{ fontWeight: 700 }}>
-        {taskLabel}
+        {t(taskLabel)}
       </span>
       <span data-testid="duty-score" style={{ opacity: 0.85 }}>
-        arrests: {score}
+        {t('arrests:')} {score}
       </span>
     </div>
   )
