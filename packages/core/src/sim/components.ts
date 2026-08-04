@@ -125,9 +125,35 @@ export interface CarTripData {
   rider: Entity
 }
 
+/**
+ * Who somebody is in the village: how old, and what they do with their day.
+ *
+ * One component rather than an `Age` and a `Student`, because every system
+ * that cares about one cares about the other: the school wants the children,
+ * the shifts want the workers, and asking "is this a child" should not mean
+ * reading an age from one store and a flag from another.
+ *
+ * Optional on a sim. Old saves have none, and the player has none until they
+ * take a job — absence means "nothing scheduled", not "age zero".
+ */
+export interface ResidentData {
+  /** Years. Fixed at spawn; birthdays are not simulated yet. */
+  age: number
+  /**
+   * What their day is built around.
+   *
+   * `student` goes to school, `worker` goes to their career's building,
+   * `homemaker` stays around the house, `retired` pleases themselves.
+   */
+  role: 'student' | 'worker' | 'homemaker' | 'retired'
+  /** The household they belong to; matches `IdentityData.household`. */
+  household: string
+}
+
 export const Position = defineComponent<PositionData>('Position')
 export const Movement = defineComponent<MovementData>('Movement')
 export const Identity = defineComponent<IdentityData>('Identity')
+export const Resident = defineComponent<ResidentData>('Resident')
 export const NeedsC = defineComponent<Needs>('Needs')
 /**
  * An incident in progress: a building on fire, or somebody hurt.

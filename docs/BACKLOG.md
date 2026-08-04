@@ -32,8 +32,11 @@ with no identity, no daily life, and animation that is only raised arms.
       (`b8aafd2`).
 - [x] **E3 · Interiors** — furniture generated from each building's own walls;
       a bed and a chair per resident.
-- [ ] **E4 · Padrón** — 51 residents with age, household and occupation;
-      `Age` and `Student` components. `households.ts` already fixes the sizes.
+- [x] **E4 · Padrón** — 51 residents with age, household and occupation, dealt
+      from `households.ts`; one `Resident` component rather than an `Age` and a
+      `Student`, since every system that wants one wants the other.
+      **Costs frames: 52 sims took the town view from ~55 fps to 33.** E11 owns
+      the fix (the obvious one is not ticking sims nobody can see).
 - [ ] **E5 · Routines** — shifts, school hours, siesta, sleeping in one's own
       bed.
 - [ ] **E6 · Action chains** — cook → plate → carry → sit → eat, progressively.

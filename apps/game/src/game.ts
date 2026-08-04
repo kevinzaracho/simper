@@ -162,6 +162,9 @@ async function buildRuntime(): Promise<AppRuntime> {
       },
       { ...home },
       { homeSpot: home, sleepHour: spec.sleepHour, wakeHour: spec.wakeHour },
+      // age and role travel with the sim, so the school can ask for the
+      // children and the shifts can ask for the workers
+      { age: spec.age, role: spec.role, household: house?.id ?? spec.household },
     )
     if (spec.careerId) simWorld.assignCareer(sim, spec.careerId)
   }

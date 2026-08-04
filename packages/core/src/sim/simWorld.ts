@@ -20,6 +20,7 @@ import {
   Guest,
   Injured,
   Identity,
+  Resident,
   Memories,
   Moodlets,
   Mortality,
@@ -37,6 +38,7 @@ import type {
   PositionData,
   CareerData,
   IdentityData,
+  ResidentData,
   NpcData,
   SkillsData,
   WorldObjectData,
@@ -344,9 +346,12 @@ export class SimWorld {
     identity: Omit<IdentityData, 'isPlayer'>,
     position: Vec2,
     npc: Omit<NpcData, 'dormant'>,
+    /** Age and role, for the residents who have a place in the village. */
+    resident?: ResidentData,
   ): Entity {
     const e = this.spawnSim({ ...identity, isPlayer: false }, position)
     this.world.addComponent(e, Npc, { ...npc, homeSpot: { ...npc.homeSpot }, dormant: false })
+    if (resident) this.world.addComponent(e, Resident, { ...resident })
     return e
   }
 

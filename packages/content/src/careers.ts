@@ -7,7 +7,7 @@ import type { CareerDef } from '@simper/core'
 export const CAREERS: CareerDef[] = [
   {
     id: 'business',
-    workplaceId: 'venue-office',
+    workplaceId: 'venue-hall',
     name: 'Business',
     startHour: 9,
     endHour: 17,
@@ -52,7 +52,7 @@ export const CAREERS: CareerDef[] = [
   // empty — buildings nobody worked in. These put sims inside them.
   {
     id: 'medicine',
-    workplaceId: 'venue-hospital',
+    workplaceId: 'venue-clinic',
     name: 'Medicine',
     // hospitals run early and long; the pay ladder is the steepest in town
     startHour: 7,
