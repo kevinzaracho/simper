@@ -116,6 +116,15 @@ export function SimDriver() {
         phase: queueData.current.phase,
       })
     }
+    // the ambient companion runs alongside the current action, so it belongs
+    // right next to it rather than at the back of the queue
+    if (queueData?.companion) {
+      queue.push({
+        id: queueData.companion.id,
+        label: simWorld.labelFor(queueData.companion),
+        phase: 'performing',
+      })
+    }
     for (const action of queueData?.queue ?? []) {
       queue.push({ id: action.id, label: simWorld.labelFor(action), phase: 'queued' })
     }

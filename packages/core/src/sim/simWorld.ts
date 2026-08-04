@@ -299,7 +299,12 @@ export class SimWorld {
     this.world.addComponent(e, Position, { ...position, y: 0, facing: 0 })
     const needs = Object.fromEntries(NEED_IDS.map((n) => [n, 80])) as Needs
     this.world.addComponent(e, NeedsC, needs)
-    this.world.addComponent(e, ActionQueue, { current: null, queue: [], nextActionId: 1 })
+    this.world.addComponent(e, ActionQueue, {
+      current: null,
+      companion: null,
+      queue: [],
+      nextActionId: 1,
+    })
     this.world.addComponent(e, Moodlets, { active: [] })
     this.world.addComponent(e, Autonomy, { enabled: true, idleTicks: 0, playerCommandMinutes: [] })
     this.world.addComponent(e, Memories, { entries: [] })
@@ -529,8 +534,10 @@ export class SimWorld {
     const def = this.catalog.get(object.defId)
     const interaction = def?.interactions.find((i) => i.id === interactionId)
     if (!interaction) return false
-    if (queue.queue.length >= this.balance.maxQueuedActions) return false
     if (interaction.cost !== undefined && this.funds < interaction.cost) return false
+    // sit AND watch TV: an ambient interaction rides alongside a posture one
+    if (this.tryCompanion(sim, queue, objectEntity, object, interaction, source)) return true
+    if (queue.queue.length >= this.balance.maxQueuedActions) return false
     const car = options.drive ? this.findCar() : null
     queue.queue.push({
       id: queue.nextActionId++,
@@ -573,6 +580,10 @@ export class SimWorld {
     if (!queue) return
     if (queue.current?.id === actionId) {
       queue.current.cancelRequested = true
+      return
+    }
+    if (queue.companion?.id === actionId) {
+      queue.companion.cancelRequested = true
       return
     }
     const index = queue.queue.findIndex((a) => a.id === actionId)
@@ -953,6 +964,7 @@ export class SimWorld {
 
   private tickActions(): void {
     for (const [sim, queue] of this.world.query(ActionQueue)) {
+      this.tickCompanion(sim, queue)
       if (!queue.current) {
         const next = queue.queue.shift()
         if (next) this.startAction(sim, queue, next)
@@ -1189,6 +1201,74 @@ export class SimWorld {
         action.returnSpot = { x: pos.x, z: pos.z }
         pos.x = object.position.x
         pos.z = object.position.z
+      }
+    }
+  }
+
+  /** How far an ambient interaction reaches from where the sim is sitting. */
+  private static readonly AMBIENT_REACH = 6
+
+  /**
+   * Install an 'ambient' interaction alongside a running 'posture' one.
+   *
+   * Sitting down and watching television are not the same activity, and making
+   * them compete for one slot meant picking either the sofa or the TV. The
+   * ambient action starts where the sim already is — no walking, no second
+   * stand offset — provided the object is within sight.
+   */
+  private tryCompanion(
+    sim: Entity,
+    queue: ActionQueueData,
+    objectEntity: Entity,
+    object: WorldObjectData,
+    interaction: InteractionDefinition,
+    source: ActionSource,
+  ): boolean {
+    if (interaction.concurrency !== 'ambient') return false
+    if (queue.companion) return false
+    const current = queue.current
+    if (!current || current.phase !== 'performing') return false
+    const posture = this.interactionFor(current)
+    if (posture?.concurrency !== 'posture') return false
+    if (object.inUseBy !== null && object.inUseBy !== sim) return false
+    const pos = this.world.getComponent(sim, Position)
+    if (!pos) return false
+    const reach = Math.hypot(object.position.x - pos.x, object.position.z - pos.z)
+    if (reach > SimWorld.AMBIENT_REACH) return false
+
+    object.inUseBy = sim
+    queue.companion = {
+      id: queue.nextActionId++,
+      interactionId: interaction.id,
+      objectEntity,
+      phase: 'performing',
+      // it lasts as long as the posture does, not a fixed duration
+      remainingTicks: 0,
+      totalTicks: 0,
+      cancelRequested: false,
+      source,
+    }
+    this.bus.emit('actionStarted', { sim, action: queue.companion })
+    return true
+  }
+
+  /** Apply an ambient companion's effects; ends with the posture it rides on. */
+  private tickCompanion(sim: Entity, queue: ActionQueueData): void {
+    const action = queue.companion
+    if (!action) return
+    const interaction = this.interactionFor(action)
+    const needs = this.world.getComponent(sim, NeedsC)
+    const postureGone = !queue.current || queue.current.phase !== 'performing'
+    if (!interaction || !needs || postureGone || action.cancelRequested) {
+      this.releaseObject(sim, action)
+      queue.companion = null
+      return
+    }
+    if (interaction.perMinute) {
+      for (const [need, delta] of Object.entries(interaction.perMinute)) {
+        needs[need as keyof Needs] = clamp01to100(
+          needs[need as keyof Needs] + delta * this.minutesPerTick,
+        )
       }
     }
   }

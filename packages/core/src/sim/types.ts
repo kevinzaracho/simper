@@ -77,6 +77,14 @@ export interface InteractionDefinition {
   pose: SimPose
   /** Object-local spot the sim walks to (rotated with the object). */
   standOffset: Vec2
+  /**
+   * How this interaction shares the sim's attention.
+   *  - 'posture'  occupies the body (sitting, lying down)
+   *  - 'ambient'  occupies attention only (watching, listening)
+   * One of each may run at once, so a sim can sit AND watch TV. Undefined
+   * means exclusive: it takes the sim whole, like cooking or showering.
+   */
+  concurrency?: 'posture' | 'ambient'
   /** Where the sim's body is while performing. */
   performSpot: 'stand' | 'on-object'
   /** What autonomy believes this restores (may exaggerate, like real ads). */

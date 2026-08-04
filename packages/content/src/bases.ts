@@ -233,6 +233,7 @@ export const BASES: BaseObjectSpec[] = [
     interactions: [
       act({
         id: 'sit-relax',
+        concurrency: 'posture',
         label: 'Sit & Relax',
         durationMinutes: 45,
         perMinute: { fun: 0.5 },
@@ -254,6 +255,7 @@ export const BASES: BaseObjectSpec[] = [
     interactions: [
       act({
         id: 'sit-relax',
+        concurrency: 'posture',
         label: 'Sit & Relax',
         durationMinutes: 30,
         perMinute: { fun: 0.35 },
@@ -275,6 +277,7 @@ export const BASES: BaseObjectSpec[] = [
     interactions: [
       act({
         id: 'sit',
+        concurrency: 'posture',
         label: 'Sit',
         durationMinutes: 20,
         perMinute: { fun: 0.1 },
@@ -326,6 +329,7 @@ export const BASES: BaseObjectSpec[] = [
     interactions: [
       act({
         id: 'watch-tv',
+        concurrency: 'ambient',
         label: 'Watch TV',
         durationMinutes: 90,
         perMinute: { fun: 1.4 },
@@ -336,6 +340,7 @@ export const BASES: BaseObjectSpec[] = [
       }),
       act({
         id: 'watch-news',
+        concurrency: 'ambient',
         label: 'Watch the News',
         durationMinutes: 60,
         perMinute: { fun: 0.7 },
@@ -366,6 +371,7 @@ export const BASES: BaseObjectSpec[] = [
     interactions: [
       act({
         id: 'listen-music',
+        concurrency: 'ambient',
         label: 'Listen to Music',
         durationMinutes: 45,
         perMinute: { fun: 1.1 },
@@ -485,6 +491,7 @@ export const BASES: BaseObjectSpec[] = [
     interactions: [
       act({
         id: 'watch-fish',
+        concurrency: 'ambient',
         label: 'Watch the Fish',
         durationMinutes: 12,
         perMinute: { fun: 0.8 },

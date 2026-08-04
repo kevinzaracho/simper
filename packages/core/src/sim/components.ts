@@ -39,6 +39,12 @@ export interface IdentityData {
 
 export interface ActionQueueData {
   current: ActionInstance | null
+  /**
+   * A second action running alongside `current` — an 'ambient' interaction
+   * paired with a 'posture' one. Optional so saves written before concurrency
+   * existed load unchanged.
+   */
+  companion?: ActionInstance | null
   queue: ActionInstance[]
   nextActionId: number
 }
