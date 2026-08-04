@@ -93,8 +93,48 @@ lastAutosaveDay(ref, starts 0)` — after loading a day-N save it autosaves
   gated to the 'high' preset. Headless CI is SwiftShader — never gate a test
   on effects being on.
 
+## Ownership & navigation reachability
+
+- **Nav obstacles are solid boxes, so recast builds walkable polygons on TOP of
+  them** — the surface of the lake and the river, and every roof in town.
+  `closestPoint` snaps onto those islands with ~0 lateral error, which made open
+  water look clickable and queued walk orders no sim could ever complete.
+  Proximity is not reachability: ask `findPath`, which already returns null when
+  the route cannot reach the goal. [enforced: `store.ts` `reachablePoint`]
+- **`placeObject(..., household)` takes `null` for public property, never
+  `undefined`.** A default parameter treats an explicit `undefined` as "not
+  supplied" and hands the object to the player's household — which quietly
+  deeded every venue and gravestone to the player. [enforced:
+  `testkit/household.test.ts`]
+- **Autonomy must go through `mayUse()`.** The player's house holds the only
+  furniture in the world, so any code path that scores objects without an
+  ownership check sends the whole town in to sleep in the player's bed. The
+  severe-temperature shelter instinct was a second such path — it sent every
+  sim into `this.build`, which is the player's house.
+- **`Guest` is an ECS component on purpose.** Per-sim state added to
+  `SimWorldSave` needs a schema bump and a migration; a component serializes
+  through the registry and old saves just load with nobody invited.
+
 ## Rendering
 
+- **Wall segments are exactly 1.0 long and butt-jointed.** They were 1.1 on a
+  1.0 grid, so every neighbouring pair overlapped by 10 cm — two coplanar boxes
+  fighting for the same pixels, visible as flicker along every wall and around
+  every door and window. Corners are closed by de-duplicated `WallPosts`, never
+  by overlapping geometry. Stacking two posts in one spot re-creates the bug.
+- **Weather particles follow the camera's ground focus.** A volume parked at the
+  world origin only ever rains over the player's lot; anywhere else in the
+  ±130 m town it rains audibly and invisibly. Frustum culling is off there
+  because the bounding sphere is computed once while positions are rewritten
+  every frame.
+- **The atmosphere is eased in the frame loop, not derived from props.**
+  `hourOfDay` arrives in 0.15 s steps and jumps outright on any weather change
+  or debug clock move, so declarative sky/fog/lights snapped. Anything new that
+  reacts to the clock belongs in `Atmosphere`, not in fresh JSX props.
+- **Doorways separate rooms for lighting.** `roomsOf` treats every wall as a
+  boundary including doors — light does not pour through a doorway, and
+  treating doors as passable merges the bathroom into the living room and
+  leaves it dark.
 - **Invisible click-catchers must use `transparent opacity={0}`**, never
   `material.visible={false}` (visible=false skips raycast entirely). The
   ground catcher sits at y 0.03 (above the dirt path mesh, which otherwise

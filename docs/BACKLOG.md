@@ -3,6 +3,45 @@
 Ordered by priority. Locate your task here before coding (add it if missing);
 move items to "Done" with the commit hash when finished.
 
+## Owner requests — the standing wish list
+
+Raised during play-testing on 2026-08-04 and agreed in this order. Everything
+above the line is done and on `main`; everything below is open.
+
+Done: camera (pan/WASD/zoom rail/follow), horizon and fog, buildings ghosting
+when entered, town-wide ground clicks, water and roofs no longer clickable,
+walk speed, mood halo, visible rain, confirmed movement, rolling autosave,
+household ownership + guest invitations, the smooth day/night and weather
+cycle, personal space, wall z-fighting, the shifted front door, interior
+lighting, and English/Spanish i18n.
+
+Open, in the agreed order:
+
+1. **Simultaneous actions.** Sit _and_ watch TV; cook _and_ talk to someone in
+   range. Needs a companion slot on `ActionQueueData` plus a concurrency tag on
+   interactions (`posture` / `ambient` / `social`) in content, and a rule that
+   admits at most one of each. `ActionQueueData` is an ECS component, so an
+   optional field is save-safe.
+2. **Missing sound effects.** The shower is silent, and so is most of the
+   catalogue. `@simper/audio` synthesizes everything — no asset files — so each
+   one is a new synth voice keyed off `actionStarted`.
+3. **Real simulated cars.** Delete `TrafficCars` in `TownView.tsx`: it is two
+   boxes interpolating a hard-coded rectangle off the render clock, with no sim
+   inside, no ECS entity, no road graph and no save presence. Replace with sims
+   who actually drive, park at the kerb or in a marked car park (a real
+   parking-space object), and obey the road graph. Widen roads if needed.
+4. **NPC daily lives and town institutions.** School, hospital, fire station;
+   NPCs with homes, jobs and routines. NPC homes are currently empty shells —
+   this is the root cause behind several complaints, including why the whole
+   town used to invade the player's house.
+5. **Emergencies.** Accidents and fires; NPC responders (paramedics, fire
+   crews) who actually attend. Police chases exist on foot only.
+6. **More playable careers** (see P2 below — the framework is pure content).
+7. **Interiors for every building**, navigable and interactive, with the wall
+   cutaway toggle applying town-wide rather than to the player's lot only.
+   Going to work or shopping should mean entering and doing something, not
+   standing at the door.
+
 ## P1 — known bugs / risks
 
 - **Cemetery overflow after 12 deaths.** `bury()` assigns plots round-robin
@@ -65,4 +104,4 @@ move items to "Done" with the commit hash when finished.
 - The git worktree `.claude/worktrees/simper-plan` (branch
   `worktree-simper-plan`) duplicates `main` — safe to
   `git worktree remove` + delete the branch once nothing references it.
-- No git remote is configured; nothing has ever been pushed.
+- Remote is `github.com/kvnzrch/simper`; `main` is pushed and current.
