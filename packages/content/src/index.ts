@@ -16,6 +16,17 @@ export type { LotDefinition, LotObjectPlacement, NavObstacleBox } from './lot'
 
 /** The full purchasable catalog (grows massively in M4). */
 export { OBJECTS as objectCatalog } from './objects'
+export {
+  ARROYO,
+  HOUSE_LOTS,
+  LOTS,
+  ROAD_GRAPH,
+  STREETS,
+  TOWN_EXTENT,
+  VENUE_LOTS,
+  lotById,
+} from './townPlan'
+export type { LotKind, LotTier, PlannedLot, PlannedStreet } from './townPlan'
 export { TOWN, VENUE_DEFS, townNavObstacles } from './town'
 export type {
   RoadSegment,
