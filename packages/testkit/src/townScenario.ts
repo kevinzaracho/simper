@@ -1,0 +1,133 @@
+import {
+  BALANCE,
+  CALENDAR,
+  CAREERS,
+  MOODLETS,
+  NPCS,
+  OBJECTS,
+  SOCIALS,
+  STARTER_LOT,
+  TOWN,
+  VENUE_DEFS,
+  collectNavObstacles,
+  createStarterBuild,
+  crimeSpots,
+  funeralSpots,
+  policeDutyScript,
+  townNavObstacles,
+} from '@simper/content'
+import { SimWorld } from '@simper/core'
+import type { BuildState, Entity } from '@simper/core'
+import { CompositeNav, LotNavMesh, RoadGraph } from '@simper/nav'
+
+/**
+ * The whole town, headless.
+ *
+ * `createStarterScenario` is the player's lot and nothing else, which is the
+ * right harness for needs and interactions but cannot see anything about the
+ * town: whether the clinic has a nurse in it, whether a neighbour walks home
+ * when they get hungry, whether a car reaches a kerb. This boots what the app
+ * boots — the same venues, the same residents, the same navmesh — so the
+ * things the owner actually complains about are testable without a browser.
+ *
+ * It costs a few seconds to build two recast meshes, so reach for the starter
+ * lot unless the town itself is what is under test.
+ */
+
+export interface TownScenario {
+  simWorld: SimWorld
+  player: Entity
+  /** Residents in `NPCS` order. */
+  npcs: Entity[]
+  nav: CompositeNav
+  build: BuildState
+  /** Venue entity by definition id. */
+  venues: Map<string, Entity>
+  dispose(): void
+}
+
+export interface TownScenarioOptions {
+  seed?: number
+  /** Give residents the jobs their spec names (default true). */
+  withCareers?: boolean
+  deathEnabled?: boolean
+}
+
+export async function createTownScenario(
+  options: TownScenarioOptions = {},
+): Promise<TownScenario> {
+  const { seed = 20260804, withCareers = true, deathEnabled = false } = options
+  const build = createStarterBuild()
+
+  const simWorld = new SimWorld({
+    calendar: CALENDAR,
+    balance: BALANCE,
+    catalog: [...OBJECTS, ...VENUE_DEFS],
+    moodlets: MOODLETS,
+    socials: SOCIALS,
+    careers: CAREERS,
+    carpoolSpot: { x: 0.5, z: 12 },
+    workplaces: Object.fromEntries(TOWN.venues.map((v) => [v.id, { ...v.door }])),
+    roadRouter: new RoadGraph(TOWN.roadNodes, TOWN.roadEdges),
+    dutyScripts: { 'law-enforcement': policeDutyScript(TOWN) },
+    crimeSpots: crimeSpots(TOWN),
+    funeralSpots: funeralSpots(TOWN),
+    seed,
+    deathEnabled,
+    build,
+    halfExtent: TOWN.halfExtent,
+  })
+
+  const venues = new Map<string, Entity>()
+  for (const venue of TOWN.venues) {
+    if (simWorld.getDefinition(venue.id)) {
+      venues.set(venue.id, simWorld.placeObject(venue.id, { ...venue.door }, 0, null))
+    }
+  }
+  for (const placement of STARTER_LOT.objects) {
+    simWorld.placeObject(placement.defId, { x: placement.x, z: placement.z }, placement.rotation)
+  }
+
+  const homeNav = await LotNavMesh.create({
+    halfExtent: STARTER_LOT.halfExtent,
+    obstacles: collectNavObstacles(STARTER_LOT, OBJECTS),
+    build: build.snapshot(),
+  })
+  const townMesh = await LotNavMesh.create(
+    { halfExtent: TOWN.halfExtent, obstacles: townNavObstacles(TOWN), build: build.snapshot() },
+    { cs: 0.35 },
+  )
+  const nav = new CompositeNav(homeNav, townMesh, 28, { x: 0.5, z: 12 })
+  simWorld.pathFinder = nav
+
+  const player = simWorld.spawnSim(
+    { firstName: 'Bella', lastName: 'Prueba', isPlayer: true },
+    STARTER_LOT.spawn,
+  )
+  const npcs = NPCS.map((spec) => {
+    const home = TOWN.npcHomes[spec.homeIndex]?.door ?? spec.homeSpot
+    const sim = simWorld.spawnNpc(
+      {
+        firstName: spec.firstName,
+        lastName: spec.lastName,
+        household: `home-${spec.homeIndex}`,
+      },
+      { ...home },
+      { homeSpot: home, sleepHour: spec.sleepHour, wakeHour: spec.wakeHour },
+    )
+    if (withCareers && spec.careerId) simWorld.assignCareer(sim, spec.careerId)
+    return sim
+  })
+
+  return {
+    simWorld,
+    player,
+    npcs,
+    nav,
+    build,
+    venues,
+    dispose: () => {
+      nav.dispose()
+    },
+  }
+}

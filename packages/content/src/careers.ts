@@ -7,6 +7,7 @@ import type { CareerDef } from '@simper/core'
 export const CAREERS: CareerDef[] = [
   {
     id: 'business',
+    workplaceId: 'venue-office',
     name: 'Business',
     startHour: 9,
     endHour: 17,
@@ -20,6 +21,7 @@ export const CAREERS: CareerDef[] = [
   },
   {
     id: 'culinary',
+    workplaceId: 'venue-restaurant',
     name: 'Culinary',
     startHour: 14,
     endHour: 22,
@@ -33,6 +35,7 @@ export const CAREERS: CareerDef[] = [
   },
   {
     id: 'law-enforcement',
+    workplaceId: 'venue-police',
     name: 'Law Enforcement',
     startHour: 8,
     endHour: 16,
@@ -49,6 +52,7 @@ export const CAREERS: CareerDef[] = [
   // empty — buildings nobody worked in. These put sims inside them.
   {
     id: 'medicine',
+    workplaceId: 'venue-hospital',
     name: 'Medicine',
     // hospitals run early and long; the pay ladder is the steepest in town
     startHour: 7,
@@ -63,6 +67,7 @@ export const CAREERS: CareerDef[] = [
   },
   {
     id: 'fire-service',
+    workplaceId: 'venue-fire',
     name: 'Fire Service',
     // long shifts, fewer of them — three on, four off
     startHour: 8,
@@ -77,6 +82,7 @@ export const CAREERS: CareerDef[] = [
   },
   {
     id: 'education',
+    workplaceId: 'venue-school',
     name: 'Education',
     // school hours: the shortest day and the lightest pay, but every weekday
     startHour: 8,

@@ -118,6 +118,8 @@ async function buildRuntime(): Promise<AppRuntime> {
     socials: SOCIALS,
     careers: CAREERS,
     carpoolSpot: { x: 0.5, z: 12 },
+    // each career reports to its own building instead of one shared kerb
+    workplaces: Object.fromEntries(TOWN.venues.map((v) => [v.id, { ...v.door }])),
     roadRouter: new RoadGraph(TOWN.roadNodes, TOWN.roadEdges),
     dutyScripts: { 'law-enforcement': policeDutyScript(TOWN) },
     crimeSpots: crimeSpots(TOWN),
@@ -133,13 +135,20 @@ async function buildRuntime(): Promise<AppRuntime> {
       venueEntities.set(venue.id, simWorld.placeObject(venue.id, { ...venue.door }, 0, null))
     }
   }
-  for (const [i, spec] of NPCS.entries()) {
-    const home = TOWN.npcHomes[i]?.door ?? spec.homeSpot
-    simWorld.spawnNpc(
-      { firstName: spec.firstName, lastName: spec.lastName },
+  for (const spec of NPCS) {
+    const home = TOWN.npcHomes[spec.homeIndex]?.door ?? spec.homeSpot
+    const sim = simWorld.spawnNpc(
+      {
+        firstName: spec.firstName,
+        lastName: spec.lastName,
+        // housemates share a household, so their things are theirs and not
+        // the whole town's — the same rule that keeps them out of your kitchen
+        household: `home-${spec.homeIndex}`,
+      },
       { ...home },
       { homeSpot: home, sleepHour: spec.sleepHour, wakeHour: spec.wakeHour },
     )
+    if (spec.careerId) simWorld.assignCareer(sim, spec.careerId)
   }
 
   const homeNav = await LotNavMesh.create({
@@ -327,7 +336,14 @@ declare global {
       queueByDefId: (defId: string, interactionId: string) => boolean
       setNeed: (need: NeedId, value: number) => void
       setAutonomy: (enabled: boolean) => void
-      getSims: () => Array<{ name: string; x: number; z: number; dormant: boolean }>
+      getSims: () => Array<{
+        name: string
+        x: number
+        z: number
+        dormant: boolean
+        atWork: boolean
+        job: string | null
+      }>
       moveSim: (firstName: string, x: number, z: number) => boolean
       getFriendship: (firstName: string) => number
       queueSocialByName: (firstName: string, socialId: string) => boolean
@@ -360,6 +376,7 @@ declare global {
         unlocked: boolean
         ambienceKind: string
         activityKind: string | null
+        lastCue: string | null
         volumes: { master: number; sfx: number; ambience: number }
       }
     }
@@ -478,13 +495,16 @@ function installDebugApi(runtime: AppRuntime): void {
       if (runtime.player !== null) simWorld.setAutonomyEnabled(runtime.player, enabled)
     },
     getSims: () =>
-      simWorld.listSims().map(({ entity, identity, dormant }) => {
+      simWorld.listSims().map(({ entity, identity, dormant, atWork }) => {
         const pos = simWorld.world.getComponent(entity, Position)
+        const career = simWorld.getCareer(entity)
         return {
           name: `${identity.firstName} ${identity.lastName}`,
           x: pos?.x ?? 0,
           z: pos?.z ?? 0,
           dormant,
+          atWork,
+          job: career ? (career.def.levels[career.data.level]?.title ?? career.def.name) : null,
         }
       }),
     moveSim: (firstName, x, z) => {

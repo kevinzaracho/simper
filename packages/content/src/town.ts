@@ -478,10 +478,17 @@ export const TOWN: TownDefinition = {
     N(66, 11),
     N(66, -23),
   ],
+  // Eight houses for ten neighbours: two of them are couples, which is what
+  // makes the place read as a town rather than a row of identical singles.
   npcHomes: [
     { x: -34, z: -12, color: '#cfe0c3', door: { x: -34, z: -5.5 } },
     { x: 22, z: 4, color: '#f4e9d4', door: { x: 22, z: 10.5 } },
     { x: -34, z: 34, color: '#e8cba8', door: { x: -34, z: 27.5 } },
+    { x: -34, z: 54, color: '#dcd0e8', door: { x: -34, z: 47.5 } },
+    { x: 22, z: -16, color: '#f5cfc4', door: { x: 22, z: -9.5 } },
+    { x: 22, z: 44, color: '#cbd9e8', door: { x: 22, z: 50.5 } },
+    { x: -34, z: -44, color: '#e3e0c8', door: { x: -34, z: -37.5 } },
+    { x: 22, z: -46, color: '#c8e0dc', door: { x: 22, z: -39.5 } },
   ],
   homeCurb: { x: 2, z: 10 },
   halfExtent: 130,

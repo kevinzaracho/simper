@@ -134,6 +134,15 @@ export interface CareerDef {
   workDays: number[]
   /** Playable careers run in-world duty shifts instead of rabbit-holing. */
   playable?: boolean
+  /**
+   * Where the job actually is.
+   *
+   * Without this every worker in town converged on one carpool spot and
+   * vanished, which is why the hospital, the school and the fire station stood
+   * empty all day. With it, sims walk to their own building and disappear
+   * inside it — the town visibly empties in the morning and refills at night.
+   */
+  workplaceId?: string
 }
 
 /** One step of an in-world duty shift (playable careers). */

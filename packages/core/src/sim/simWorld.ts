@@ -130,6 +130,14 @@ export interface SimWorldOptions {
   careers?: CareerDef[]
   /** Where working sims catch their ride (lot edge). */
   carpoolSpot?: Vec2
+  /**
+   * Where each workplace is, by the id careers reference.
+   *
+   * Passed in rather than derived: core has no idea a town exists, and the
+   * doors these point at live in content alongside the buildings themselves.
+   * A career with no entry here falls back to the carpool spot.
+   */
+  workplaces?: Record<string, Vec2>
   /** Car routing over the town's roads. */
   roadRouter?: RoadRouter
   /** Duty-shift scripts for playable careers, by career id. */
@@ -167,6 +175,7 @@ export class SimWorld {
   private readonly whileMoodletIds = new Set<string>()
   private readonly relationships = new Map<string, RelationshipData>()
   private readonly carpoolSpot: Vec2
+  private readonly workplaces: Record<string, Vec2>
   private readonly minutesPerTick: number
 
   /** Household billing: one bill at a time, consequences when it goes stale. */
@@ -216,6 +225,7 @@ export class SimWorld {
     for (const def of options.socials ?? []) this.socialDefs.set(def.id, def)
     for (const def of options.careers ?? []) this.careerDefs.set(def.id, def)
     this.carpoolSpot = options.carpoolSpot ?? { x: 0.5, z: 12 }
+    this.workplaces = options.workplaces ?? {}
     this.roadRouter = options.roadRouter ?? null
     this.dutyScripts = options.dutyScripts ?? {}
     this.crimeSpots = options.crimeSpots ?? []
@@ -864,6 +874,19 @@ export class SimWorld {
 
   // ── NPC daily life ───────────────────────────────────────────────────────
 
+  /**
+   * A need this low sends an NPC home.
+   *
+   * The town has exactly one furnished building — the player's — so an NPC
+   * with nowhere to eat either starved or moved into the player's kitchen.
+   * Their own front door is a rabbit hole, the same way the diner and the
+   * school are, and going through it is what a neighbour would actually do.
+   */
+  private static readonly NPC_ERRAND_NEED = 28
+
+  /** …and they stay in until everything is back above this. */
+  private static readonly NPC_SATED_NEED = 72
+
   private tickNpcs(): void {
     const hour = this.clock.hourOfDay
     for (const [e, npc, pos, queue, needs] of this.world.query(
@@ -872,6 +895,8 @@ export class SimWorld {
       ActionQueue,
       NeedsC,
     )) {
+      // a shift overrides everything: tickCareers owns them until it ends
+      if (this.world.getComponent(e, Career)?.atWork) continue
       const night =
         npc.sleepHour > npc.wakeHour
           ? hour >= npc.sleepHour || hour < npc.wakeHour
@@ -881,7 +906,21 @@ export class SimWorld {
         for (const need of NEED_IDS) {
           needs[need] = clamp01to100(needs[need] + 0.6 * this.minutesPerTick)
         }
-        if (!night) npc.dormant = false
+        const rested = NEED_IDS.every((need) => needs[need] >= SimWorld.NPC_SATED_NEED)
+        if (!night && rested) npc.dormant = false
+        continue
+      }
+      // daytime errand home: hungry, bursting or filthy, and not at work
+      if (!night && NEED_IDS.some((need) => needs[need] < SimWorld.NPC_ERRAND_NEED)) {
+        const distHome = Math.hypot(npc.homeSpot.x - pos.x, npc.homeSpot.z - pos.z)
+        if (distHome < 1.5) {
+          npc.dormant = true
+          queue.current = null
+          queue.queue.length = 0
+          this.world.removeComponent(e, Movement)
+        } else if (!queue.current && queue.queue.length === 0) {
+          this.queueGoHere(e, npc.homeSpot, 'autonomy')
+        }
         continue
       }
       if (night) {
@@ -1670,6 +1709,15 @@ export class SimWorld {
     }
   }
 
+  /**
+   * The door a career reports to. Falls back to the carpool spot, which keeps
+   * every existing scenario — and any career with no building — working.
+   */
+  private workplaceFor(def: CareerDef): Vec2 {
+    const spot = def.workplaceId ? this.workplaces[def.workplaceId] : undefined
+    return spot ?? this.carpoolSpot
+  }
+
   private tickCareers(): void {
     for (const [sim, career, pos, queue] of this.world.query(Career, Position, ActionQueue)) {
       const def = this.careerDefs.get(career.careerId)
@@ -1680,11 +1728,14 @@ export class SimWorld {
       const hour = this.clock.hourOfDay
       const workday = def.workDays.includes((day - 1) % 7)
 
+      const workplace = this.workplaceFor(def)
+
       if (career.atWork) {
         if (hour >= def.endHour || !workday) {
           career.atWork = false
-          pos.x = this.carpoolSpot.x
-          pos.z = this.carpoolSpot.z
+          // they come back out of the door they went in through
+          pos.x = workplace.x
+          pos.z = workplace.z
           pos.y = 0
           const mood = this.getMood(sim)
           career.performance = Math.max(
@@ -1692,7 +1743,9 @@ export class SimWorld {
             Math.min(100, career.performance + (mood >= 55 ? 3 : mood >= 30 ? 1 : -2)),
           )
           const pay = Math.round(level.dailyPay * (0.7 + career.performance / 200))
-          this.funds += pay
+          // only the played household has a wallet on screen; an NPC earning
+          // a wage used to deposit it straight into the player's account
+          if (this.householdOf(sim) === PLAYER_HOUSEHOLD) this.funds += pay
           this.bus.emit('paycheck', { sim, amount: pay })
           if (career.performance >= 85 && career.level + 1 < def.levels.length) {
             career.level++
@@ -1730,15 +1783,18 @@ export class SimWorld {
           this.remember(sim, 'career', 'Missed a shift')
           continue
         }
-        const dist = Math.hypot(this.carpoolSpot.x - pos.x, this.carpoolSpot.z - pos.z)
-        if (dist < 1.5) {
+        const dist = Math.hypot(workplace.x - pos.x, workplace.z - pos.z)
+        if (dist < 2.5) {
           career.atWork = true
           career.lastWorkedDay = day
           queue.current = null
           queue.queue.length = 0
           this.world.removeComponent(sim, Movement)
         } else if (!queue.current && queue.queue.length === 0) {
-          this.queueGoHere(sim, this.carpoolSpot, 'autonomy')
+          // a shift gets you out of bed: an NPC resting at home wakes for it
+          const npc = this.world.getComponent(sim, Npc)
+          if (npc) npc.dormant = false
+          this.queueGoHere(sim, workplace, 'autonomy')
         }
       }
     }
@@ -2024,7 +2080,9 @@ export class SimWorld {
 
       const endShift = (completed: boolean) => {
         const pay = Math.round(level.dailyPay * (0.7 + duty.score * 0.25 + (completed ? 0.1 : 0)))
-        this.funds += pay
+        // same rule as the rabbit-hole shift: an NPC officer earns their own
+        // wage, and it does not appear in the player's account
+        if (this.householdOf(sim) === PLAYER_HOUSEHOLD) this.funds += pay
         career.performance = Math.max(
           0,
           Math.min(100, career.performance + (duty.score > 0 ? 6 : completed ? 2 : -4)),
