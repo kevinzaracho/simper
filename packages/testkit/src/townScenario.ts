@@ -16,6 +16,7 @@ import {
   funeralSpots,
   npcParkingSpots,
   policeDutyScript,
+  venueFurniture,
   townNavObstacles,
 } from '@simper/content'
 import { SimWorld } from '@simper/core'
@@ -89,6 +90,9 @@ export async function createTownScenario(
   }
   for (const placement of STARTER_LOT.objects) {
     simWorld.placeObject(placement.defId, { x: placement.x, z: placement.z }, placement.rotation)
+  }
+  for (const item of venueFurniture(TOWN)) {
+    simWorld.placeObject(item.defId, { x: item.x, z: item.z }, item.rotation, null)
   }
   // a car per household, parked outside its own door, exactly as the app does
   const parking = npcParkingSpots(TOWN)

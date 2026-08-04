@@ -74,6 +74,8 @@ export type {
   WallEdge,
   WallOpening,
 } from './sim/build'
+export { DOORWAY, WALL_THICKNESS, buildingShell } from './sim/buildings'
+export type { WallSlab } from './sim/buildings'
 export type {
   ActionInstance,
   ActionPhase,

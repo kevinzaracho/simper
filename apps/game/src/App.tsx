@@ -288,6 +288,7 @@ function Game() {
               town={TOWN}
               hourOfDay={hourOfDay}
               occupant={playerPos}
+              mode={buildMode ? 'cutaway' : cutaway}
               onVenuePointerOver={
                 created && !buildMode && !buyMode ? () => setCursor('action') : undefined
               }

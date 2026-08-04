@@ -1,3 +1,4 @@
+import { buildingShell } from '@simper/core'
 import type { DutyTaskDef, InteractionDefinition, ObjectDefinition, Vec2 } from '@simper/core'
 
 /**
@@ -303,15 +304,110 @@ export interface TownNavObstacle {
   h: number
 }
 
-/** Solid blockers for the coarse town navmesh (parks/cemetery stay walkable). */
+/**
+ * How tall each kind of building stands. Shared by the navmesh and the
+ * renderer so a shell is never drawn at one height and blocked at another.
+ */
+export const VENUE_HEIGHT = 4
+export const TALL_VENUE_HEIGHT = 7
+export const HOME_HEIGHT = 3
+/** NPC houses are all the same size; only their position and colour differ. */
+export const HOME_FOOTPRINT = { w: 7, d: 6 }
+
+export interface VenueFurnishing {
+  defId: string
+  /** Offset from the venue centre, in metres. */
+  dx: number
+  dz: number
+  rotation: number
+}
+
+/**
+ * What is inside each kind of building.
+ *
+ * Walking into an empty shell is barely better than standing outside it, so
+ * every venue gets a few things a sim can actually use. Kept sparse and hard
+ * against the back wall on purpose: these are nav obstacles, and a shop full
+ * of furniture is a shop nobody can get into.
+ */
+const VENUE_INTERIORS: Record<string, VenueFurnishing[]> = {
+  supermarket: [
+    { defId: 'counter', dx: -3, dz: -2, rotation: 0 },
+    { defId: 'counter', dx: -1.5, dz: -2, rotation: 0 },
+    { defId: 'fridge-basic', dx: 3, dz: -2, rotation: 0 },
+    { defId: 'trash-can', dx: 3.5, dz: 2, rotation: 0 },
+  ],
+  restaurant: [
+    { defId: 'table-dining', dx: -2, dz: 1, rotation: 0 },
+    { defId: 'chair-dining', dx: -2, dz: 2.2, rotation: 0 },
+    { defId: 'chair-dining', dx: -2, dz: -0.2, rotation: 2 },
+    { defId: 'stove-basic', dx: 3, dz: -2, rotation: 0 },
+  ],
+  hospital: [
+    { defId: 'bed-basic', dx: -4, dz: -2, rotation: 0 },
+    { defId: 'bed-basic', dx: -1, dz: -2, rotation: 0 },
+    { defId: 'sink-basic', dx: 4, dz: -3, rotation: 0 },
+    { defId: 'chair-dining', dx: 4, dz: 2, rotation: 2 },
+  ],
+  police: [
+    { defId: 'desk', dx: -3, dz: -1.5, rotation: 0 },
+    { defId: 'chair-dining', dx: -3, dz: -0.3, rotation: 2 },
+    { defId: 'bookcase-basic', dx: 3, dz: -3, rotation: 0 },
+  ],
+  fire: [
+    { defId: 'sofa-basic', dx: -3, dz: 2, rotation: 2 },
+    { defId: 'tv-basic', dx: -3, dz: -3, rotation: 0 },
+    { defId: 'sink-basic', dx: 4, dz: -3, rotation: 0 },
+  ],
+  school: [
+    { defId: 'desk', dx: -6, dz: -3, rotation: 0 },
+    { defId: 'desk', dx: -2, dz: -3, rotation: 0 },
+    { defId: 'desk', dx: 2, dz: -3, rotation: 0 },
+    { defId: 'bookcase-basic', dx: 7, dz: -3, rotation: 0 },
+  ],
+  office: [
+    { defId: 'desk', dx: -5, dz: -4, rotation: 0 },
+    { defId: 'computer', dx: -5, dz: -4, rotation: 0 },
+    { defId: 'desk', dx: 0, dz: -4, rotation: 0 },
+    { defId: 'coffee-table', dx: 5, dz: 3, rotation: 0 },
+  ],
+  church: [
+    { defId: 'chair-dining', dx: -2, dz: 2, rotation: 0 },
+    { defId: 'chair-dining', dx: 2, dz: 2, rotation: 0 },
+    { defId: 'chair-dining', dx: -2, dz: 0, rotation: 0 },
+    { defId: 'chair-dining', dx: 2, dz: 0, rotation: 0 },
+  ],
+  gas: [{ defId: 'counter', dx: -2, dz: -2, rotation: 0 }],
+}
+
+/** Absolute placements for everything inside the town's buildings. */
+export function venueFurniture(
+  town: TownDefinition,
+): Array<{ defId: string; x: number; z: number; rotation: number }> {
+  const out: Array<{ defId: string; x: number; z: number; rotation: number }> = []
+  for (const venue of town.venues) {
+    for (const item of VENUE_INTERIORS[venue.kind] ?? []) {
+      out.push({
+        defId: item.defId,
+        x: venue.x + item.dx,
+        z: venue.z + item.dz,
+        rotation: item.rotation,
+      })
+    }
+  }
+  return out
+}
+
+/** Blockers for the coarse town navmesh (parks/cemetery stay walkable). */
 export function townNavObstacles(town: TownDefinition): TownNavObstacle[] {
   const out: TownNavObstacle[] = []
   for (const v of town.venues) {
     if (v.kind === 'park' || v.kind === 'cemetery') continue
-    out.push({ x: v.x, z: v.z, w: v.w, d: v.d, h: 4 })
+    out.push(...buildingShell(v.x, v.z, v.w, v.d, v.door, VENUE_HEIGHT))
   }
   for (const home of town.npcHomes) {
-    out.push({ x: home.x, z: home.z, w: 7, d: 6, h: 3 })
+    const { w, d } = HOME_FOOTPRINT
+    out.push(...buildingShell(home.x, home.z, w, d, home.door, HOME_HEIGHT))
   }
   // river with gaps at the bridges
   const { river, bridges } = town

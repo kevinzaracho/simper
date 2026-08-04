@@ -1,7 +1,8 @@
 import { useFrame } from '@react-three/fiber'
 import type { ThreeEvent } from '@react-three/fiber'
-import { useLayoutEffect, useRef } from 'react'
+import { useLayoutEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
+import { WALL_THICKNESS, buildingShell } from '@simper/core'
 import { PALETTE } from './palette'
 
 /** Structural mirrors of content's town types (renderer stays decoupled). */
@@ -33,7 +34,7 @@ export interface TownLike {
   lake: { x: number; z: number; radius: number }
   bridges: Array<{ x: number; z: number; w: number; d: number }>
   streetlights: Array<{ x: number; z: number }>
-  npcHomes: Array<{ x: number; z: number; color: string }>
+  npcHomes: Array<{ x: number; z: number; color: string; door?: { x: number; z: number } }>
 }
 
 const Mat = ({ color, opacity = 1 }: { color: string; opacity?: number }) => (
@@ -48,6 +49,82 @@ const Mat = ({ color, opacity = 1 }: { color: string; opacity?: number }) => (
   />
 )
 
+/**
+ * How much of a building's walls to draw.
+ *
+ * The same three settings the player's own house has had all along; the build
+ * bar drives them town-wide now, so "walls: cutaway" means every building, not
+ * just the one on the starter lot.
+ */
+export type ShellMode = 'full' | 'cutaway' | 'down'
+
+/**
+ * Wall height per mode, as a fraction of the building's real height.
+ *
+ * `cutaway` keeps the walls standing and takes the roof off — you look down
+ * into a building from above, and the town still has a skyline. Cutting every
+ * wall in town by default turned the place into a floor plan. `down` is the
+ * setting that flattens everything, which is the town-wide view the owner
+ * asked for; it is a deliberate choice, not the state you boot into.
+ */
+const SHELL_HEIGHT: Record<ShellMode, number> = { full: 1, cutaway: 1, down: 0.28 }
+
+/** A building the player is standing in always opens up, whatever the mode. */
+const OCCUPIED_HEIGHT = 0.34
+
+/**
+ * A building drawn as four walls with its doorway open.
+ *
+ * The wall slabs come from `buildingShell` in core — the very same call the
+ * navmesh uses. Computing them twice is how you get a doorway that is drawn
+ * open and blocked on the mesh, or a wall you can see and walk through.
+ */
+function Shell({
+  w,
+  d,
+  door,
+  height,
+  color,
+  mode,
+  occupied,
+}: {
+  w: number
+  d: number
+  door: { x: number; z: number }
+  height: number
+  color: string
+  mode: ShellMode
+  /** Someone is inside: open it up regardless of the global setting. */
+  occupied: boolean
+}) {
+  const walls = useMemo(
+    () => buildingShell(0, 0, w, d, { x: door.x, z: door.z }, height),
+    [w, d, door.x, door.z, height],
+  )
+  const wallHeight = height * (occupied ? OCCUPIED_HEIGHT : SHELL_HEIGHT[mode])
+  const solid = mode === 'full' && !occupied
+  return (
+    <>
+      {/* the floor, so an interior reads as a room and not as a hole */}
+      <mesh position={[0, 0.04, 0]} rotation-x={-Math.PI / 2} receiveShadow>
+        <planeGeometry args={[w - WALL_THICKNESS, d - WALL_THICKNESS]} />
+        <Mat color="#cbbfa8" />
+      </mesh>
+      {walls.map((wall, i) => (
+        <mesh
+          key={i}
+          position={[wall.x, wallHeight / 2, wall.z]}
+          castShadow={solid}
+          receiveShadow
+        >
+          <boxGeometry args={[wall.w, wallHeight, wall.d]} />
+          <Mat color={color} />
+        </mesh>
+      ))}
+    </>
+  )
+}
+
 /** Is `point` standing inside this footprint (with a small doorway margin)? */
 function isInside(
   point: { x: number; z: number } | null | undefined,
@@ -59,9 +136,6 @@ function isInside(
   if (!point) return false
   return Math.abs(point.x - cx) <= w / 2 + 0.6 && Math.abs(point.z - cz) <= d / 2 + 0.6
 }
-
-/** Opacity for a building the player has walked into. */
-const GHOSTED = 0.18
 
 function Road({ road }: { road: TownRoad }) {
   const len = Math.hypot(road.x2 - road.x1, road.z2 - road.z1)
@@ -102,16 +176,17 @@ function VenueBuilding({
   onClick,
   onPointerOver,
   occupant,
+  mode,
 }: {
   venue: TownVenue
   onClick?: ((venue: TownVenue, e: ThreeEvent<MouseEvent>) => void) | undefined
   onPointerOver?: (() => void) | undefined
-  /** Player position; the shell ghosts out while they're inside. */
+  /** Player position; the shell opens up while they're inside. */
   occupant?: { x: number; z: number } | null
+  mode: ShellMode
 }) {
   const height = venue.tall ? 7 : 4
   const open = isInside(occupant, venue.x, venue.z, venue.w, venue.d)
-  const shell = open ? GHOSTED : 1
   if (venue.kind === 'park') {
     return (
       <group
@@ -177,40 +252,41 @@ function VenueBuilding({
       onClick={onClick ? (e) => onClick(venue, e) : undefined}
       onPointerOver={onPointerOver}
     >
-      <mesh position={[0, height / 2, 0]} castShadow={!open} receiveShadow>
-        <boxGeometry args={[venue.w, height, venue.d]} />
-        <Mat color={venue.color} opacity={shell} />
-      </mesh>
-      {/* the roof lifts away entirely once you're in, Sims-style */}
-      {!open && (
+      <Shell
+        w={venue.w}
+        d={venue.d}
+        door={{ x: venue.door.x - venue.x, z: venue.door.z - venue.z }}
+        height={height}
+        color={venue.color}
+        mode={mode}
+        occupied={open}
+      />
+      {/* the roof lifts away entirely once the walls come down, Sims-style */}
+      {mode === 'full' && !open && (
         <mesh position={[0, height + 0.25, 0]} castShadow>
           <boxGeometry args={[venue.w + 0.8, 0.5, venue.d + 0.8]} />
           <Mat color={PALETTE.roofSlate} />
         </mesh>
       )}
-      {open && (
-        // a plain interior floor so the sim reads as standing in a room
-        <mesh position={[0, 0.04, 0]} rotation-x={-Math.PI / 2} receiveShadow>
-          <planeGeometry args={[venue.w - 0.3, venue.d - 0.3]} />
-          <Mat color="#cbbfa8" />
+      {/* The door leaf, only while the walls are up: with them cut down it
+          has nothing to hang in and reads as a slab floating in mid-air. */}
+      {mode === 'full' && !open && (
+        <mesh
+          position={[
+            venue.door.x - venue.x !== 0
+              ? Math.sign(venue.door.x - venue.x) * (venue.w / 2 + 0.02)
+              : 0,
+            1.1,
+            venue.door.z - venue.z !== 0
+              ? Math.sign(venue.door.z - venue.z) * (venue.d / 2 + 0.02)
+              : 0,
+          ]}
+          rotation-y={venue.door.x - venue.x !== 0 ? Math.PI / 2 : 0}
+        >
+          <planeGeometry args={[1.6, 2.2]} />
+          <meshStandardMaterial color="#4a3f36" side={THREE.DoubleSide} />
         </mesh>
       )}
-      {/* door on the door-facing side */}
-      <mesh
-        position={[
-          venue.door.x - venue.x !== 0
-            ? Math.sign(venue.door.x - venue.x) * (venue.w / 2 + 0.02)
-            : 0,
-          1.1,
-          venue.door.z - venue.z !== 0
-            ? Math.sign(venue.door.z - venue.z) * (venue.d / 2 + 0.02)
-            : 0,
-        ]}
-        rotation-y={venue.door.x - venue.x !== 0 ? Math.PI / 2 : 0}
-      >
-        <planeGeometry args={[1.6, 2.2]} />
-        <meshStandardMaterial color="#4a3f36" side={THREE.DoubleSide} />
-      </mesh>
       {/* sign board */}
       <mesh
         position={[
@@ -239,19 +315,28 @@ function VenueBuilding({
 function NpcHome({
   home,
   occupant,
+  mode,
 }: {
-  home: { x: number; z: number; color: string }
+  home: { x: number; z: number; color: string; door?: { x: number; z: number } }
   occupant?: { x: number; z: number } | null
+  mode: ShellMode
 }) {
   const open = isInside(occupant, home.x, home.z, 7, 6)
-  const shell = open ? GHOSTED : 1
+  // older callers passed homes without a door; the front is the sensible guess
+  const door = home.door ?? { x: home.x, z: home.z + 6.5 }
+  const roofed = mode === 'full' && !open
   return (
     <group position={[home.x, 0, home.z]}>
-      <mesh position={[0, 1.4, 0]} castShadow={!open} receiveShadow>
-        <boxGeometry args={[7, 2.8, 6]} />
-        <Mat color={home.color} opacity={shell} />
-      </mesh>
-      {!open &&
+      <Shell
+        w={7}
+        d={6}
+        door={{ x: door.x - home.x, z: door.z - home.z }}
+        height={2.8}
+        color={home.color}
+        mode={mode}
+        occupied={open}
+      />
+      {roofed &&
         [1, -1].map((side) => (
           <mesh
             key={side}
@@ -263,16 +348,6 @@ function NpcHome({
             <Mat color={PALETTE.roofCoral} />
           </mesh>
         ))}
-      {open && (
-        <mesh position={[0, 0.04, 0]} rotation-x={-Math.PI / 2} receiveShadow>
-          <planeGeometry args={[6.7, 5.7]} />
-          <Mat color="#cbbfa8" />
-        </mesh>
-      )}
-      <mesh position={[0, 1, 3.02]}>
-        <planeGeometry args={[1.1, 2]} />
-        <meshStandardMaterial color="#4a3f36" transparent={open} opacity={shell} />
-      </mesh>
     </group>
   )
 }
@@ -374,6 +449,12 @@ export interface TownViewProps {
    * drops its roof, so the sim stays visible indoors instead of vanishing.
    */
   occupant?: { x: number; z: number } | null
+  /**
+   * Wall cutaway for the whole town, not just the player's lot. The owner
+   * asked for the toggle to mean what it says: with walls down you can see
+   * inside the shop as well as inside your kitchen.
+   */
+  mode?: ShellMode
 }
 
 /** Simperton: roads, water, venues, homes, lights and ambient traffic. */
@@ -383,6 +464,7 @@ export function TownView({
   onVenueClick,
   onVenuePointerOver,
   occupant = null,
+  mode = 'full',
 }: TownViewProps) {
   const lit = hourOfDay < 6.5 || hourOfDay > 18.5
   return (
@@ -430,10 +512,11 @@ export function TownView({
           onClick={onVenueClick}
           onPointerOver={onVenuePointerOver}
           occupant={occupant}
+          mode={mode}
         />
       ))}
       {town.npcHomes.map((home, i) => (
-        <NpcHome key={i} home={home} occupant={occupant} />
+        <NpcHome key={i} home={home} occupant={occupant} mode={mode} />
       ))}
       <Streetlights lights={town.streetlights} lit={lit} />
     </group>

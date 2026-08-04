@@ -93,14 +93,19 @@ describe('daily life in Simperton', () => {
 
     runSimMinutes(simWorld, 6 * 60)
 
-    // she is either home behind her own door, or on her way there
-    const home = npc.homeSpot
-    const distHome = Math.hypot(pos.x - home.x, pos.z - home.z)
-    const distPlayerHouse = Math.hypot(pos.x - 0, pos.z - -1)
-    expect(
-      npc.dormant || distHome < distPlayerHouse,
-      'the hungry neighbour headed for the player house, not her own',
-    ).toBe(true)
+    // The check is not "did she go home" — the diner and the shop are hers to
+    // use too, and eating out is a perfectly good answer. It is that she is
+    // not standing in the player's kitchen helping herself, which is the
+    // thing that was actually happening.
+    const insidePlayerHouse = Math.abs(pos.x) < 5 && pos.z > -5 && pos.z < 3
+    expect(insidePlayerHouse, 'the hungry neighbour let herself into the player house').toBe(
+      false,
+    )
+    // and nothing of the player's is in her hands
+    for (const { def, data } of simWorld.listObjects()) {
+      if (data.inUseBy !== yaya) continue
+      expect(data.household, `she is using the player's ${def.name}`).not.toBe('player')
+    }
     town.dispose()
   })
 

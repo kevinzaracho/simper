@@ -1558,7 +1558,12 @@ export class SimWorld {
       }
     }
     if (interaction.grantsMoodlet) this.addTimedMoodlet(sim, interaction.grantsMoodlet)
-    if (interaction.cost !== undefined) this.funds = Math.max(0, this.funds - interaction.cost)
+    // only the played household spends from the wallet on screen. Furnishing
+    // the town's buildings put public fridges and stoves in the world, and
+    // every neighbour who ate from one was billing the player for it.
+    if (interaction.cost !== undefined && this.householdOf(sim) === PLAYER_HOUSEHOLD) {
+      this.funds = Math.max(0, this.funds - interaction.cost)
+    }
   }
 
   /**
@@ -1612,7 +1617,9 @@ export class SimWorld {
       action.remainingTicks <= 0 || (fullNeed !== undefined && needs[fullNeed] >= 100) || critical
     if (!done) return
     this.applyCompletion(sim, interaction, needs)
-    if (interaction.consumesGrocery) {
+    // the larder and the emergency delivery charge are the player household's;
+    // a neighbour cooking at the diner is not eating out of their fridge
+    if (interaction.consumesGrocery && this.householdOf(sim) === PLAYER_HOUSEHOLD) {
       if (this.groceries > 0) this.groceries--
       else {
         this.funds = Math.max(0, this.funds - (this.balance.economy.groceryDeliveryCost ?? 10))

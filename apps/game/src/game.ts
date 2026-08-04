@@ -15,6 +15,7 @@ import {
   funeralSpots,
   npcParkingSpots,
   policeDutyScript,
+  venueFurniture,
   townNavObstacles,
 } from '@simper/content'
 import type { LotDefinition, LotObjectPlacement } from '@simper/content'
@@ -137,6 +138,11 @@ async function buildRuntime(): Promise<AppRuntime> {
       // venues are public: any sim may walk up and use them
       venueEntities.set(venue.id, simWorld.placeObject(venue.id, { ...venue.door }, 0, null))
     }
+  }
+  // furnish the town's buildings: walking into an empty shell is barely
+  // better than standing outside it. Public property — anyone may use them.
+  for (const item of venueFurniture(TOWN)) {
+    simWorld.placeObject(item.defId, { x: item.x, z: item.z }, item.rotation, null)
   }
   // one car per household, parked outside its own front door. Ten neighbours
   // sharing a single hatchback is what the old world-wide `findCar` meant.
