@@ -114,6 +114,27 @@ lastAutosaveDay(ref, starts 0)` — after loading a day-N save it autosaves
 - **`Guest` is an ECS component on purpose.** Per-sim state added to
   `SimWorldSave` needs a schema bump and a migration; a component serializes
   through the registry and old saves just load with nobody invited.
+- **Anything that earns or spends must check the household first.**
+  `this.funds` is the played household's wallet and there is exactly one of
+  them, so every unguarded `this.funds +=` or `-=` bills the player for
+  somebody else's life. This has now been three separate bugs: a neighbour's
+  wage, an NPC officer's duty pay, and every meal a neighbour ate from a
+  public fridge. Guard with `householdOf(sim) === PLAYER_HOUSEHOLD`.
+  [enforced: `testkit/townLife.test.ts`]
+
+## Buildings
+
+- **A building's walls come from `buildingShell()` in core, and only from
+  there.** Both the town navmesh and `TownView` call it. Two copies of that
+  geometry is how you get a doorway drawn open and blocked on the mesh, or a
+  wall you can see through and not walk through. Content owns where buildings
+  are and how big; core owns what "a building with a door in it" means.
+- **Wall slabs must be at least `WALL_THICKNESS` (0.9 m) thick.** The town
+  navmesh voxelises at `cs: 0.35`; anything much thinner is not reliably
+  blocked, and the wall exists in the data but not on the mesh.
+- **Venue furniture is a nav obstacle.** Keep interiors sparse and against the
+  back wall — a shop furnished to taste is a shop nobody can walk into.
+  [enforced: `testkit/interiors.test.ts`]
 
 ## Rendering
 
@@ -150,6 +171,21 @@ lastAutosaveDay(ref, starts 0)` — after loading a day-N save it autosaves
 
 ## Tests
 
+- **New content fails the coverage tests until it is finished, on purpose.**
+  A new object, career, moodlet or venue must have a Spanish entry
+  (`apps/game/src/i18n-content.test.ts`) and a sound
+  (`apps/game/src/sound.test.ts`). Both were added because things shipped
+  without them and nobody noticed: whole panels in English, and "Binge
+  Streamflix" keyed under `binge` when its id is `watch-stream`, so the longest
+  activity in the game played in silence for a release.
+- **Don't assert on a `CarTrip` component from a polling loop.** A car covers
+  44 m per tick, so a cross-town drive is over in two ticks and any practical
+  poll lands either side of it. Assert on what it leaves behind: the car
+  moved, it recorded `parkedAt`, the tank went down.
+- **Don't measure emergency timings on the wall clock.** Incidents roll on
+  their own every couple of sim-hours, so an unrelated one resolving nearby
+  makes "how long did that take" meaningless. Measure the scene's own
+  `workLeft`.
 - **Playwright viewport must be set AFTER `...devices['Desktop Chrome']`**
   in `apps/game/playwright.config.ts` — the spread resets it to 1280×720 and
   all viewport-relative clicks land wrong.

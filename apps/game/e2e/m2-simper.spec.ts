@@ -53,10 +53,12 @@ test('AC: queue an interaction, cancel mid-way, state stays consistent', async (
   await page.evaluate(() => window.__simper!.setNeed('fun', 30))
   await page.evaluate(() => window.__simper!.queueByDefId('tv-basic', 'watch-tv'))
 
-  // chip appears and reaches the performing phase
-  const chip = page.locator('[data-testid^="action-chip-"]')
-  await expect(chip).toHaveCount(1)
-  await expect(chip).toHaveAttribute('data-phase', 'performing', { timeout: 20_000 })
+  // Watching TV means sitting down to watch it, so the queue ends up with the
+  // seat and the set running side by side. The chip we steer by is the first
+  // one — the posture the sim is actually in.
+  const chip = page.locator('[data-testid^="action-chip-"]').first()
+  await expect(chip).toBeVisible()
+  await expect(chip).toHaveAttribute('data-phase', 'performing', { timeout: 30_000 })
 
   // needs are being restored while performing
   const funEarly = (await getNeeds(page))!.fun

@@ -65,7 +65,7 @@ test('AC: build a 2-floor annex with stairs; the sim walks both floors', async (
 
   // upstairs: switch to floor 1 and lay a slab over the room
   await page.getByTestId('floor-up').click()
-  await expect(page.getByTestId('floor-indicator')).toHaveText('fl 1')
+  await expect(page.getByTestId('floor-indicator')).toHaveText('floor 1')
   await page.getByTestId('tool-floor').click()
   await dragWorld(page, [7, 3.1, -6], [13, 3.1, 0])
   const afterSlab = await buildCounts(page)

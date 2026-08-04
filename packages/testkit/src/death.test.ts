@@ -97,4 +97,56 @@ describe('M10 acceptance: death, funerals and gravestones', () => {
     expect(simWorld.world.isAlive(player)).toBe(false)
     nav.dispose()
   })
+
+  it('graves past the last plot start a new row instead of stacking', async () => {
+    // `plots[n % plots.length]` buried the run past the end on top of the
+    // start: two headstones in one square metre, one of them unreadable. The
+    // lot harness has three plots, so five funerals is enough to prove it —
+    // and cheap, where thirteen full funeral days is not.
+    const { simWorld, npcs, nav } = await createStarterScenario({ seed: 69 })
+
+    for (let i = 0; i < 5; i++) {
+      const victim = simWorld.spawnSim(
+        { firstName: `Sim${i}`, lastName: 'Difunto', isPlayer: false },
+        { x: 2, z: 2 },
+      )
+      simWorld.killSim(victim, 'starvation')
+      runSimMinutes(simWorld, 26 * 60)
+    }
+
+    const graves = simWorld.listObjects().filter(({ def }) => def.id === 'gravestone')
+    expect(graves.length, 'not enough funerals ran to prove anything').toBeGreaterThan(3)
+    for (let i = 0; i < graves.length; i++) {
+      for (let j = i + 1; j < graves.length; j++) {
+        const a = graves[i]!.data.position
+        const b = graves[j]!.data.position
+        expect(
+          Math.hypot(a.x - b.x, a.z - b.z),
+          `${graves[i]!.data.inscription} was buried on top of ${graves[j]!.data.inscription}`,
+        ).toBeGreaterThan(0.5)
+      }
+    }
+    void npcs
+    nav.dispose()
+  })
+
+  it('a save taken during game over restores the game-over screen', async () => {
+    // Untested until now: `captureSlot` handles a dead player in theory, and
+    // "in theory" is where save bugs live.
+    const { simWorld, player, nav } = await createStarterScenario({ seed: 70 })
+    simWorld.setAutonomyEnabled(player, false)
+    simWorld.killSim(player, 'freezing')
+    expect(simWorld.gameOver, 'the player did not actually die').not.toBeNull()
+
+    // the player entity is gone, which is the whole point of the case
+    const snapshot = captureSave(simWorld, null)
+    const { simWorld: reloaded, nav: nav2 } = await createStarterScenario({ seed: 71 })
+    applySave(reloaded, snapshot)
+
+    expect(reloaded.gameOver, 'the game-over state was lost across a save').not.toBeNull()
+    expect(reloaded.gameOver!.cause).toBe('freezing')
+    expect(reloaded.gameOver!.name).toBe('Bella Prueba')
+    nav.dispose()
+    nav2.dispose()
+  })
 })

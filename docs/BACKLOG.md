@@ -3,56 +3,32 @@
 Ordered by priority. Locate your task here before coding (add it if missing);
 move items to "Done" with the commit hash when finished.
 
-## Owner requests — the standing wish list
+## Owner requests — all delivered
 
-Raised during play-testing on 2026-08-04 and agreed in this order. Everything
-above the line is done and on `main`; everything below is open.
+Raised during play-testing on 2026-08-04 and worked through in the agreed
+order. **Nothing here is open.** Kept as a record of what was asked for, so a
+future change that quietly undoes one of them is recognisable as a regression.
 
-Done: camera (pan/WASD/zoom rail/follow), horizon and fog, buildings ghosting
-when entered, town-wide ground clicks, water and roofs no longer clickable,
-walk speed, mood halo, visible rain, confirmed movement, rolling autosave,
-household ownership + guest invitations, the smooth day/night and weather
-cycle, personal space, wall z-fighting, the shifted front door, interior
-lighting, English/Spanish i18n, simultaneous actions (sit + watch TV), and
-activity sound effects, and three new careers (medicine, fire service,
-education) staffing the hospital, fire station and school.
-
-Open, in the agreed order:
-
--1. **Missing sound effects.** The shower is silent, and so is most of the
-catalogue. `@simper/audio` synthesizes everything — no asset files — so each
-one is a new synth voice keyed off `actionStarted`. 0. **Real simulated cars.** Delete `TrafficCars` in `TownView.tsx`: it is two
-boxes interpolating a hard-coded rectangle off the render clock, with no sim
-inside, no ECS entity, no road graph and no save presence. Replace with sims
-who actually drive, park at the kerb or in a marked car park (a real
-parking-space object), and obey the road graph. Widen roads if needed.
-
-1. **NPC daily lives and town institutions.** School, hospital, fire station;
-   NPCs with homes, jobs and routines. NPC homes are currently empty shells —
-   this is the root cause behind several complaints, including why the whole
-   town used to invade the player's house.
-2. **Emergencies.** Accidents and fires; NPC responders (paramedics, fire
-   crews) who actually attend. Police chases exist on foot only.
-3. **Interiors for every building**, navigable and interactive, with the wall
-   cutaway toggle applying town-wide rather than to the player's lot only.
-   Going to work or shopping should mean entering and doing something, not
-   standing at the door.
+Camera (pan/WASD/zoom rail/follow), horizon and fog, town-wide ground clicks,
+water and roofs no longer clickable, walk speed, the mood halo, visible rain,
+confirmed movement, rolling autosave, household ownership + guest invitations,
+the smooth day/night and weather cycle, personal space, wall z-fighting, the
+shifted front door, interior lighting, English/Spanish i18n across every panel
+and every catalogue string, automatic simultaneous actions, sound on the whole
+catalogue, ten residents with jobs and routines staffing every institution,
+real traffic with parking, emergencies with responders, and buildings that can
+be entered and are furnished — with the wall toggle applying town-wide.
 
 ## P1 — known bugs / risks
 
-- **Cemetery overflow after 12 deaths.** `bury()` assigns plots round-robin
-  (`gravesPlaced % plots.length`, `simWorld.ts`), so grave #13 lands on top of
-  grave #1. Repro: `window.__simper.killSimByName(...)` ×13, fast-forward each
-  funeral. Fix idea: generate extra plot rows procedurally from the cemetery
-  venue rect in `funeralSpots()` (content), or offset stacked graves.
-- **Saving while in the game-over state is untested.** `captureSlot` handles
-  a dead player (simName null, gameOver serialized) and restore re-raises the
-  overlay in theory, but no test covers save→load spanning the game-over
-  screen. Add a testkit case + E2E before trusting it.
+- **Lighthouse mobile score is 0.34** (desktop 0.97): the synchronous recast
+  WASM navmesh boot dominates TBT under 4× CPU throttle. Real fix is the
+  worker navmesh below; acceptable for a desktop-first game meanwhile.
 - **Perf specs flake when run in parallel with each other** (two headed GPU
-  contexts). Full suite usually passes with workers:2 by luck. Cheap fix:
-  move `m1-perf`/`m8-perf` into a dedicated Playwright project with
-  `workers: 1` / `fullyParallel: false`.
+  contexts), and under load the build specs can time out clicking a button
+  that is demonstrably clickable when the machine is idle. Cheap fix: move
+  `m1-perf`/`m8-perf` into a dedicated Playwright project with `workers: 1` /
+  `fullyParallel: false`.
 - **Lighthouse mobile score is 0.34** (desktop 0.97): the synchronous recast
   WASM navmesh boot dominates TBT under 4× CPU throttle. Real fix below
   (worker navmesh); acceptable for a desktop-first game meanwhile.

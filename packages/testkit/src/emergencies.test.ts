@@ -119,9 +119,13 @@ describe('emergencies', () => {
     const started: string[] = []
     simWorld.bus.on('emergencyStarted', (e) => started.push(e.kind))
 
-    runSimMinutes(simWorld, 5 * 24 * 60)
+    // Three days is ~36 rolls at a combined 12% each, so a dry run means the
+    // dice are not being rolled at all rather than bad luck. Five days was
+    // the same signal at nearly twice the cost — this harness ticks eleven
+    // sims, their cars and the weather.
+    runSimMinutes(simWorld, 3 * 24 * 60)
 
-    expect(started.length, 'five days passed without a single incident').toBeGreaterThan(0)
+    expect(started.length, 'three days passed without a single incident').toBeGreaterThan(0)
     // and nothing is left smouldering: everything that started got dealt with
     expect(simWorld.listEmergencies().length).toBeLessThanOrEqual(2)
     void firefighter

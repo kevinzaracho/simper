@@ -2550,11 +2550,33 @@ export class SimWorld {
     }
   }
 
+  /**
+   * Where the nth grave goes.
+   *
+   * The authored plots are used first; after that the cemetery grows in fresh
+   * rows behind them. It used to be `plots[n % plots.length]`, so the
+   * thirteenth funeral buried someone on top of the first — two headstones in
+   * one square metre, one of them unreadable.
+   */
+  private plotFor(index: number, plots: readonly Vec2[]): Vec2 {
+    const first = plots[0] ?? { x: 0, z: 0 }
+    if (index < plots.length) return plots[index] ?? first
+    // step back in rows the same shape as the authored block
+    const columns = Math.max(1, new Set(plots.map((p) => p.x)).size)
+    const spacing = 3
+    const overflow = index - plots.length
+    const deepest = plots.reduce((max, p) => Math.max(max, p.z), first.z)
+    return {
+      x: first.x + (overflow % columns) * spacing,
+      z: deepest + spacing * (1 + Math.floor(overflow / columns)),
+    }
+  }
+
   private bury(funeral: FuneralState): void {
     funeral.stage = 'done'
     if (!this.catalog.has('gravestone')) return
     const plots = this.funeralSpots?.plots ?? [{ x: 0, z: 0 }]
-    const plot = plots[this.gravesPlaced % plots.length] ?? { x: 0, z: 0 }
+    const plot = this.plotFor(this.gravesPlaced, plots)
     this.gravesPlaced++
     // a public cemetery plot, not household property
     const grave = this.placeObject('gravestone', plot, 0, null)
