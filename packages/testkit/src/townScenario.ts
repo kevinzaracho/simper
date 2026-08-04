@@ -54,17 +54,42 @@ export interface TownScenarioOptions {
   /** Give residents the jobs their spec names (default true). */
   withCareers?: boolean
   deathEnabled?: boolean
+  /**
+   * Let the dice start fires and injuries of their own (default true).
+   *
+   * Switch it off when the test is about what happens at *one* scene. A stray
+   * second incident is not a bug — the responders correctly stay out for it —
+   * but it makes "after three hours they are home again" a coin toss.
+   */
+  randomIncidents?: boolean
 }
 
 export async function createTownScenario(
   options: TownScenarioOptions = {},
 ): Promise<TownScenario> {
-  const { seed = 20260804, withCareers = true, deathEnabled = false } = options
+  const {
+    seed = 20260804,
+    withCareers = true,
+    deathEnabled = false,
+    randomIncidents = true,
+  } = options
   const build = createStarterBuild()
+
+  const balance = randomIncidents
+    ? BALANCE
+    : {
+        ...BALANCE,
+        emergencies: {
+          ...BALANCE.emergencies,
+          rollIntervalMinutes: 1e9,
+          fireChance: 0,
+          injuryChance: 0,
+        },
+      }
 
   const simWorld = new SimWorld({
     calendar: CALENDAR,
-    balance: BALANCE,
+    balance,
     catalog: [...OBJECTS, ...VENUE_DEFS],
     moodlets: MOODLETS,
     socials: SOCIALS,
@@ -142,6 +167,8 @@ export async function createTownScenario(
       },
     )
     if (withCareers && spec.careerId) simWorld.assignCareer(sim, spec.careerId)
+    // the brigade list, exactly as the app enrols it
+    if (spec.volunteer) simWorld.enlistVolunteer(sim, spec.volunteer)
     return sim
   })
 

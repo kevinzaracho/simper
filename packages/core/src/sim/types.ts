@@ -323,6 +323,21 @@ export interface EmergencyBalance {
   injuryCooldownMinutes: number
   /** How close a responder has to be to count as working the scene. */
   workRadius: number
+  /**
+   * Hands a scene wants before it stops ringing round.
+   *
+   * The paid crew is smaller than this on purpose: reaching past the payroll
+   * is what makes the volunteer list mean anything.
+   */
+  crewTarget: number
+  /** Turnout pay for a volunteer, per call actually attended. */
+  volunteerStipend: number
+  /** Energy a call costs the person who answered it. */
+  volunteerEnergyCost: number
+  /** Longest a volunteer is held at a scene before they are sent home. */
+  maxCallMinutes: number
+  /** How long a volunteer stays off the list after being sent home. */
+  volunteerRestMinutes: number
 }
 
 export interface SimBalance {
@@ -415,6 +430,8 @@ export interface SimWorldEvents {
   actionFailed: { sim: Entity; action: ActionInstance; reason: string }
   emergencyStarted: { entity: Entity; kind: 'fire' | 'injury'; at: Vec2 }
   emergencyResolved: { kind: 'fire' | 'injury'; at: Vec2; minutes: number }
+  /** Somebody was pulled off whatever they were doing to attend a scene. */
+  calledOut: { sim: Entity }
   moodletAdded: { sim: Entity; defId: string }
   objectPurchased: { entity: Entity; defId: string; price: number }
   objectSold: { defId: string; refund: number }

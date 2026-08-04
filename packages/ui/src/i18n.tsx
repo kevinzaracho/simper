@@ -385,6 +385,7 @@ const ES: Record<string, string> = {
   Mourning: 'De duelo',
   Hurt: 'Lastimado',
   'Patched Up': 'Curado',
+  'Answered the Call': 'Acudió al llamado',
   'News Brain-rot': 'Cerebro frito por las noticias',
   Overheating: 'Recalentado',
   'Promoted!': '¡Ascendido!',
@@ -408,6 +409,8 @@ const ES: Record<string, string> = {
   'Promoted: {title}': 'Te ascendieron: {title}',
   'Missed a shift': 'Faltaste a un turno',
   'Was patched up after an accident': 'Te curaron después de un accidente',
+  'Turned out for a fire': 'Saliste a apagar un incendio',
+  'Turned out to help someone hurt': 'Saliste a asistir a un herido',
   'Finished a shift (1 arrest)': 'Terminaste el turno (1 arresto)',
   'Finished a shift ({n} arrests)': 'Terminaste el turno ({n} arrestos)',
 

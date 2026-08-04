@@ -26,6 +26,14 @@ export interface Resident {
   careerId?: string
   /** What they do, in words, for the roster panel. */
   occupation: string
+  /**
+   * A second role, over the top of the day job.
+   *
+   * The village pays two firefighters and two nurses. That is not a watch —
+   * on any given day one of them is off, asleep, or is the person who got
+   * hurt. The rest of the brigade is neighbours who drop the saw and go.
+   */
+  volunteer?: 'fire' | 'medical'
   sleepHour: number
   wakeHour: number
   colors: { skin: string; shirt: string; pants: string; hair: string }
@@ -153,7 +161,48 @@ function buildRoll(): Resident[] {
   return out
 }
 
+/**
+ * The brigade list: who answers the bell on top of their own trade.
+ *
+ * Read as "the first two sawyers, the mechanic, and so on". Nobody who already
+ * answers it for a living is on here — a paid firefighter does not volunteer
+ * to be a firefighter — and the shortfall is deliberate: `crewTarget` in
+ * balance is higher than the payroll, so an ordinary fire reaches this list.
+ *
+ * Trades that are already out of doors and holding a tool go on the fire list.
+ * The medical list is the ones a village would actually trust with a
+ * first-aid box: the teacher, the shopkeepers, one of the dairymen.
+ */
+const BRIGADE: Array<{ occupation: string; role: 'fire' | 'medical'; count: number }> = [
+  { occupation: 'Sawyer', role: 'fire', count: 2 },
+  { occupation: 'Mechanic', role: 'fire', count: 1 },
+  { occupation: 'Brickmaker', role: 'fire', count: 2 },
+  { occupation: 'Farmhand', role: 'fire', count: 2 },
+  { occupation: 'Teacher', role: 'medical', count: 1 },
+  { occupation: 'Shopkeeper', role: 'medical', count: 2 },
+  { occupation: 'Dairyman', role: 'medical', count: 1 },
+]
+
+function enlistBrigade(roll: Resident[]): void {
+  for (const entry of BRIGADE) {
+    const eligible = roll.filter((r) => r.occupation === entry.occupation && r.role === 'worker')
+    // A count that cannot be filled means the trade was renamed or resized and
+    // the brigade quietly shrank. Say so at import rather than shipping a
+    // village where the bell rings and three people are listed to answer it.
+    if (eligible.length < entry.count) {
+      throw new Error(
+        `padron: the brigade wants ${entry.count} × ${entry.occupation}, the village has ${eligible.length}`,
+      )
+    }
+    for (let i = 0; i < entry.count; i++) eligible[i]!.volunteer = entry.role
+  }
+}
+
 export const PADRON: Resident[] = buildRoll()
+enlistBrigade(PADRON)
+
+/** Everyone on a volunteer list, for the roster panel and for tests. */
+export const BRIGADE_MEMBERS = PADRON.filter((r) => r.volunteer !== undefined)
 
 export const STUDENTS = PADRON.filter((r) => r.role === 'student')
 export const WORKERS = PADRON.filter((r) => r.role === 'worker')

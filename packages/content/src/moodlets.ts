@@ -25,6 +25,8 @@ export const MOODLETS: MoodletDefinition[] = [
   // sore for a while afterwards, but glad somebody came
   { id: 'hurt', label: 'Hurt', weight: -22, durationMinutes: 240 },
   { id: 'patched-up', label: 'Patched Up', weight: 6, durationMinutes: 360 },
+  // worth more than the stipend, and lasts longer than the soot
+  { id: 'answered-the-call', label: 'Answered the Call', weight: 14, durationMinutes: 480 },
   { id: 'food-coma', label: 'Food Coma', weight: -6, durationMinutes: 120 },
   { id: 'chilly', label: 'Chilly', weight: -8 },
   { id: 'freezing', label: 'Freezing', weight: -25 },

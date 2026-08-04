@@ -72,6 +72,25 @@ export const BALANCE: SimBalance = {
     injuryWork: 25,
     injuryCooldownMinutes: 600,
     workRadius: 6,
+    // How many hands a scene wants. The village pays for two firefighters and
+    // two nurses, and on any given day one of them is off, asleep or already
+    // hurt — so a call almost always reaches past the payroll, which is the
+    // whole reason a village keeps a volunteer list.
+    crewTarget: 3,
+    // Turnout pay, per call actually attended. Deliberately small: a volunteer
+    // is not doing this for the money, and if it paid like a shift the
+    // sensible move would be to stand around waiting for fires.
+    volunteerStipend: 45,
+    // Answering a call costs you the evening. Applied on stand-down.
+    volunteerEnergyCost: 14,
+    // Four hours is a long turnout for somebody who has a sawmill to get back
+    // to. It is also the guard rail: a volunteer on a call has autonomy
+    // switched off, so without a ceiling a run of overlapping incidents keeps
+    // them out past dinner, bed, and eventually the starvation clock.
+    maxCallMinutes: 240,
+    // And then they are off the list for half a day, which is what makes the
+    // ceiling stick — otherwise the next tick calls them straight back out.
+    volunteerRestMinutes: 720,
   },
   // Metres per sim-minute; at x1 a sim-minute is a real second, so this is
   // also metres per second on screen. 7 read as a blur (a sprinting car does

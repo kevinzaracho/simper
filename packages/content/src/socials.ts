@@ -90,6 +90,8 @@ export interface NpcSpawnSpec {
   occupation: string
   /** The household they belong to — the lot id, not the array index. */
   household: string
+  /** A second role worn over the day job: which bell they answer, if any. */
+  volunteer?: 'fire' | 'medical'
 }
 
 /**
@@ -117,4 +119,5 @@ export const NPCS: NpcSpawnSpec[] = PADRON.map((person) => ({
   role: person.role,
   occupation: person.occupation,
   household: person.household,
+  volunteer: person.volunteer,
 }))

@@ -201,8 +201,59 @@ export interface InjuredData {
   autonomyWas: boolean
 }
 
+/**
+ * A second role, worn over a day job.
+ *
+ * A village of fifty cannot pay a full watch. It pays two firefighters and one
+ * nurse, and behind them stands a list of neighbours — the sawyer, the
+ * mechanic, a farmhand — who drop what they are doing when the bell goes.
+ * That is the whole point: the sim this sits on already has a `Career`, and
+ * answering a call means *leaving* it.
+ *
+ * A standing fact about a person. What happens during one call lives in
+ * `OnCall`, which is transient and applies to the paid crew too.
+ */
+export interface VolunteerData {
+  /** Which bell they answer. */
+  role: 'fire' | 'medical'
+  /** Lifetime count, for the roster. */
+  callsAnswered: number
+  /**
+   * Sim-minute they are available again. 0 means now.
+   *
+   * Being on a call switches autonomy off, so a volunteer held at one scene
+   * while the dice light another never eats and never sleeps. Two overlapping
+   * incidents are enough to see it. A volunteer goes home after
+   * `maxCallMinutes` and is off the list until this passes; the paid crew has
+   * no such limit, because for them it is the shift.
+   */
+  restUntilMinutes: number
+}
+
+/**
+ * Turned out right now — on anyone attending a scene, paid or volunteer.
+ *
+ * `wasAtWork` is the half that was already wrong before volunteers existed.
+ * Pulling a responder out of the station set `atWork = false`, and
+ * `tickCareers` then skipped them for the rest of the day (`lastWorkedDay` is
+ * already today), so a firefighter who answered a call was never paid for that
+ * shift and never went back inside. They walk back now, and the shift resumes.
+ */
+export interface OnCallData {
+  /** Put back on shift when the call clears. */
+  wasAtWork: boolean
+  /** They reached the scene — turnout pay is for turning out, not for being listed. */
+  arrived: boolean
+  /** The call is over and they are walking back to work. */
+  returning: boolean
+  /** Sim-minute the bell went, so a call cannot last forever. */
+  calledAtMinutes: number
+}
+
 export const Emergency = defineComponent<EmergencyData>('Emergency')
 export const Injured = defineComponent<InjuredData>('Injured')
+export const Volunteer = defineComponent<VolunteerData>('Volunteer')
+export const OnCall = defineComponent<OnCallData>('OnCall')
 
 export const ActionQueue = defineComponent<ActionQueueData>('ActionQueue')
 export const Moodlets = defineComponent<MoodletsData>('Moodlets')

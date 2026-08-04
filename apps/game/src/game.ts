@@ -175,6 +175,9 @@ async function buildRuntime(): Promise<AppRuntime> {
       { age: spec.age, role: spec.role, household: house?.id ?? spec.household },
     )
     if (spec.careerId) simWorld.assignCareer(sim, spec.careerId)
+    // the second role goes on over the first: the sawyer keeps sawing until
+    // the bell goes, and `tickOnCall` puts them back at the sawmill after
+    if (spec.volunteer) simWorld.enlistVolunteer(sim, spec.volunteer)
   }
 
   const homeNav = await LotNavMesh.create({

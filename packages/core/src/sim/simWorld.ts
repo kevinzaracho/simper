@@ -19,6 +19,8 @@ import {
   Emergency,
   Guest,
   Injured,
+  Volunteer,
+  OnCall,
   Carrying,
   Identity,
   Resident,
@@ -36,6 +38,8 @@ import {
 import type {
   ActionQueueData,
   EmergencyData,
+  OnCallData,
+  VolunteerData,
   PositionData,
   CareerData,
   IdentityData,
@@ -1022,6 +1026,9 @@ export class SimWorld {
       // is not autonomy: it kept sending a sim with a broken leg home for a
       // sandwich, or to school, while the ambulance was on its way.
       if (this.world.hasComponent(e, Injured)) continue
+      // Same for a call: the brigade owns them until the scene clears and
+      // they are back through the door of wherever they were pulled from.
+      if (this.world.hasComponent(e, OnCall)) continue
       const night =
         npc.sleepHour > npc.wakeHour
           ? hour >= npc.sleepHour || hour < npc.wakeHour
@@ -2021,6 +2028,10 @@ export class SimWorld {
       if (!def) continue
       const level = def.levels[Math.min(career.level, def.levels.length - 1)]
       if (!level) continue
+      // A call beats a shift, and getting them back to it is `tickOnCall`'s
+      // job. Without this, a volunteer called out an hour before their shift
+      // was sent to the sawmill from the middle of a fire.
+      if (this.world.hasComponent(sim, OnCall)) continue
       const day = this.clock.day
       const hour = this.clock.hourOfDay
       const workday = def.workDays.includes((day - 1) % 7)
@@ -2526,6 +2537,9 @@ export class SimWorld {
       }
     }
 
+    // everyone a live scene still needs; anybody else out on a call is done
+    const stillWanted = new Set<Entity>()
+
     for (const [entity, scene] of this.world.query(Emergency)) {
       // an injury whose victim died or vanished is nobody's emergency
       if (scene.kind === 'injury' && (scene.victim === undefined || !this.world.isAlive(scene.victim))) {
@@ -2535,11 +2549,14 @@ export class SimWorld {
 
       let working = 0
       for (const responder of this.respondersFor(scene)) {
+        stillWanted.add(responder)
         const pos = this.world.getComponent(responder, Position)
         if (!pos) continue
         const distance = Math.hypot(pos.x - scene.x, pos.z - scene.z)
         if (distance <= balance.workRadius) {
           working++
+          const onCall = this.world.getComponent(responder, OnCall)
+          if (onCall) onCall.arrived = true
           continue
         }
         // not there yet — send them, unless they are already on their way
@@ -2557,6 +2574,14 @@ export class SimWorld {
       if (scene.workLeft > 0) continue
       this.resolveEmergency(entity, scene)
     }
+
+    this.tickOnCall(stillWanted)
+  }
+
+  /** Which volunteer list answers which kind of call. */
+  private static readonly VOLUNTEER_ROLE: Record<'fire' | 'injury', 'fire' | 'medical'> = {
+    fire: 'fire',
+    injury: 'medical',
   }
 
   /**
@@ -2564,25 +2589,193 @@ export class SimWorld {
    *
    * On-shift responders first — that is what the shift is for — and if none
    * are on duty, anyone qualified who is awake, because a fire at midnight
-   * still needs putting out.
+   * still needs putting out. Anyone already turned out stays turned out: on
+   * the second tick they no longer read as `atWork`, and an either/or between
+   * on-duty and off-duty would have quietly dropped them mid-walk the moment
+   * a colleague clocked on.
+   *
+   * If that does not muster a crew, the bell goes for the volunteers.
    */
   private respondersFor(scene: EmergencyData): Entity[] {
     const wanted = SimWorld.RESPONDER_CAREER[scene.kind]
+    const already: Entity[] = []
     const onDuty: Entity[] = []
     const offDuty: Entity[] = []
     for (const [sim, career] of this.world.query(Career)) {
       if (career.careerId !== wanted) continue
-      if (!this.world.isAlive(sim)) continue
-      if (this.world.hasComponent(sim, Injured)) continue
-      if (scene.victim === sim) continue
-      ;(career.atWork ? onDuty : offDuty).push(sim)
+      if (!this.canRespond(sim, scene)) continue
+      if (this.world.hasComponent(sim, OnCall)) already.push(sim)
+      else if (career.atWork) onDuty.push(sim)
+      else offDuty.push(sim)
     }
-    // atWork responders are inside the station; pull them out to attend
-    for (const sim of onDuty) {
+    const crew = [...already, ...(onDuty.length > 0 ? onDuty : offDuty)]
+
+    // The payroll is two firefighters and two nurses, and on any given day one
+    // of them is asleep, off-shift or the person who got hurt. This is where
+    // the sawyer and the mechanic come in.
+    const target = this.balance.emergencies.crewTarget
+    if (crew.length < target) {
+      const role = SimWorld.VOLUNTEER_ROLE[scene.kind]
+      for (const [sim, volunteer] of this.world.query(Volunteer)) {
+        if (crew.length >= target) break
+        if (volunteer.role !== role) continue
+        if (crew.includes(sim)) continue
+        if (!this.canRespond(sim, scene)) continue
+        crew.push(sim)
+      }
+    }
+
+    for (const sim of crew) this.callOut(sim)
+    return crew
+  }
+
+  /** Fit to attend: alive, not hurt, not the person lying on the floor, not resting. */
+  private canRespond(sim: Entity, scene: EmergencyData): boolean {
+    if (!this.world.isAlive(sim)) return false
+    if (this.world.hasComponent(sim, Injured)) return false
+    if (scene.victim === sim) return false
+    const volunteer = this.world.getComponent(sim, Volunteer)
+    if (volunteer && this.clock.totalMinutes < volunteer.restUntilMinutes) return false
+    return true
+  }
+
+  /**
+   * Take somebody off whatever they were doing and point them at the scene.
+   *
+   * Idempotent — it runs every tick for as long as the thing burns, and only
+   * the first call records whether there is a shift waiting to be given back.
+   */
+  private callOut(sim: Entity): void {
+    if (this.world.hasComponent(sim, OnCall)) return
+    const career = this.world.getComponent(sim, Career)
+    const wasAtWork = career?.atWork ?? false
+    // out of the station, out of the sawmill, out of bed
+    if (career) career.atWork = false
+    const npc = this.world.getComponent(sim, Npc)
+    if (npc) npc.dormant = false
+    const queue = this.world.getComponent(sim, ActionQueue)
+    if (queue) {
+      queue.current = null
+      queue.queue.length = 0
+      queue.companion = null
+    }
+    this.world.removeComponent(sim, Movement)
+    this.world.addComponent(sim, OnCall, {
+      wasAtWork,
+      arrived: false,
+      returning: false,
+      calledAtMinutes: this.clock.totalMinutes,
+    })
+    this.bus.emit('calledOut', { sim })
+  }
+
+  /**
+   * Everyone who turned out, and what becomes of them.
+   *
+   * Standing down is a recomputation rather than a message: a responder is
+   * released the moment no live scene still wants them. Two fires at once
+   * therefore cannot strand somebody at the second because the first went out.
+   */
+  private tickOnCall(stillWanted: Set<Entity>): void {
+    for (const [sim, onCall] of this.world.query(OnCall)) {
+      if (!this.world.isAlive(sim)) {
+        this.world.removeComponent(sim, OnCall)
+        continue
+      }
+      if (!onCall.returning) {
+        // A volunteer goes home eventually even if the town is still burning.
+        // Being on a call switches autonomy off, and two overlapping incidents
+        // were enough to hold somebody out past their own dinner and bed.
+        const volunteer = this.world.getComponent(sim, Volunteer)
+        const heldTooLong =
+          volunteer !== undefined &&
+          this.clock.totalMinutes - onCall.calledAtMinutes >=
+            this.balance.emergencies.maxCallMinutes
+        if (stillWanted.has(sim) && !heldTooLong) continue
+        if (heldTooLong && volunteer) {
+          volunteer.restUntilMinutes =
+            this.clock.totalMinutes + this.balance.emergencies.volunteerRestMinutes
+        }
+        this.standDown(sim, onCall)
+      }
+
+      // Walking back. A shift interrupted is a shift owed: without this, the
+      // responder stayed out for the rest of the day and was never paid,
+      // because `lastWorkedDay` already said they had been in today.
       const career = this.world.getComponent(sim, Career)
-      if (career) career.atWork = false
+      const def = career && this.careerDefs.get(career.careerId)
+      const pos = this.world.getComponent(sim, Position)
+      const queue = this.world.getComponent(sim, ActionQueue)
+      if (!onCall.wasAtWork || !career || !def || !pos || !queue) {
+        this.world.removeComponent(sim, OnCall)
+        continue
+      }
+      // the shift may simply have ended while they were out
+      const workday = def.workDays.includes((this.clock.day - 1) % 7)
+      if (!workday || this.clock.hourOfDay >= def.endHour) {
+        this.world.removeComponent(sim, OnCall)
+        continue
+      }
+      const workplace = this.workplaceFor(def)
+      if (Math.hypot(workplace.x - pos.x, workplace.z - pos.z) < 2.5) {
+        career.atWork = true
+        career.lastWorkedDay = this.clock.day
+        queue.current = null
+        queue.queue.length = 0
+        this.world.removeComponent(sim, Movement)
+        this.world.removeComponent(sim, OnCall)
+      } else if (!queue.current && queue.queue.length === 0) {
+        this.queueGoHere(sim, workplace, 'autonomy', { drive: true })
+      }
     }
-    return onDuty.length > 0 ? onDuty : offDuty
+  }
+
+  /**
+   * The call is over: pay them, thank them, and tire them out.
+   *
+   * Only for those who actually reached it. Turnout pay is for turning out,
+   * not for appearing on a list, and a volunteer whose fire was put out before
+   * they got their boots on has not earned a moodlet about it.
+   */
+  private standDown(sim: Entity, onCall: OnCallData): void {
+    onCall.returning = true
+    if (!onCall.arrived) return
+
+    const volunteer = this.world.getComponent(sim, Volunteer)
+    if (volunteer) {
+      volunteer.callsAnswered++
+      const stipend = this.balance.emergencies.volunteerStipend
+      // the same rule as every other wage in this file: an NPC's money is
+      // their own, and there is exactly one wallet on screen
+      if (this.householdOf(sim) === PLAYER_HOUSEHOLD) this.funds += stipend
+      this.bus.emit('paycheck', { sim, amount: stipend })
+      this.remember(
+        sim,
+        'career',
+        volunteer.role === 'fire' ? 'Turned out for a fire' : 'Turned out to help someone hurt',
+      )
+    }
+    this.addTimedMoodlet(sim, 'answered-the-call')
+    const needs = this.world.getComponent(sim, NeedsC)
+    if (needs) {
+      needs.energy = clamp01to100(needs.energy - this.balance.emergencies.volunteerEnergyCost)
+    }
+  }
+
+  /** Who is out on a call right now, for the HUD and for tests. */
+  listOnCall(): Array<{ entity: Entity; data: OnCallData }> {
+    const out: Array<{ entity: Entity; data: OnCallData }> = []
+    for (const [entity, data] of this.world.query(OnCall)) out.push({ entity, data })
+    return out
+  }
+
+  /** Enrol a sim on a volunteer list. Their day job is unaffected. */
+  enlistVolunteer(sim: Entity, role: 'fire' | 'medical'): void {
+    this.world.addComponent(sim, Volunteer, { role, callsAnswered: 0, restUntilMinutes: 0 })
+  }
+
+  getVolunteer(sim: Entity): VolunteerData | undefined {
+    return this.world.getComponent(sim, Volunteer)
   }
 
   private resolveEmergency(entity: Entity, scene: EmergencyData): void {
