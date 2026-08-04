@@ -27,15 +27,30 @@ interface Keyframe {
  */
 const KEYFRAMES: Keyframe[] = [
   { hour: 0, sky: '#1b2440', fog: '#1b2440', sun: '#a8bde8', sunIntensity: 0.18, ambient: 0.22 },
-  { hour: 5, sky: '#1f2a4a', fog: '#232c4a', sun: '#a8bde8', sunIntensity: 0.2, ambient: 0.24 },
-  { hour: 6.5, sky: '#f2c7a0', fog: '#e8bfa5', sun: '#ffd2a8', sunIntensity: 0.85, ambient: 0.4 },
-  { hour: 8.5, sky: '#aee3f5', fog: '#cfe8f0', sun: '#fff2dd', sunIntensity: 1.6, ambient: 0.55 },
+  { hour: 4.2, sky: '#1d2646', fog: '#212a4a', sun: '#a8bde8', sunIntensity: 0.19, ambient: 0.23 },
+  { hour: 5.4, sky: '#2f3a63', fog: '#36406a', sun: '#b9c6e8', sunIntensity: 0.28, ambient: 0.27 },
+  { hour: 6.2, sky: '#7d7796', fog: '#8a8298', sun: '#e8bda8', sunIntensity: 0.5, ambient: 0.33 },
+  { hour: 6.9, sky: '#f2c7a0', fog: '#e8bfa5', sun: '#ffd2a8', sunIntensity: 0.85, ambient: 0.4 },
+  { hour: 7.8, sky: '#cfdcef', fog: '#dbe6ef', sun: '#ffeacd', sunIntensity: 1.25, ambient: 0.48 },
+  { hour: 8.8, sky: '#aee3f5', fog: '#cfe8f0', sun: '#fff2dd', sunIntensity: 1.6, ambient: 0.55 },
   { hour: 15.5, sky: '#aee3f5', fog: '#cfe8f0', sun: '#fff2dd', sunIntensity: 1.6, ambient: 0.55 },
   { hour: 17.5, sky: '#e8cba8', fog: '#e0bfa4', sun: '#ffd9a8', sunIntensity: 1.1, ambient: 0.48 },
-  { hour: 19.2, sky: '#e89a78', fog: '#d99a85', sun: '#ffb98a', sunIntensity: 0.6, ambient: 0.36 },
-  { hour: 20.5, sky: '#242f52', fog: '#28304f', sun: '#a8bde8', sunIntensity: 0.2, ambient: 0.24 },
+  { hour: 18.6, sky: '#eeb187', fog: '#e3ab90', sun: '#ffc79a', sunIntensity: 0.82, ambient: 0.42 },
+  { hour: 19.4, sky: '#e89a78', fog: '#d99a85', sun: '#ffb98a', sunIntensity: 0.55, ambient: 0.36 },
+  { hour: 20.1, sky: '#9c7280', fog: '#977383', sun: '#d9a8b0', sunIntensity: 0.36, ambient: 0.3 },
+  { hour: 20.9, sky: '#4a4468', fog: '#4b4667', sun: '#b2b6da', sunIntensity: 0.25, ambient: 0.26 },
+  { hour: 21.8, sky: '#242f52', fog: '#28304f', sun: '#a8bde8', sunIntensity: 0.2, ambient: 0.24 },
   { hour: 24, sky: '#1b2440', fog: '#1b2440', sun: '#a8bde8', sunIntensity: 0.18, ambient: 0.22 },
 ]
+
+/** Cubic ease with zero slope at both ends. */
+const smoothstep = (t: number): number => t * t * (3 - 2 * t)
+
+/** Smoothstep between two edges, clamped outside them. */
+function smoothBetween(edge0: number, edge1: number, value: number): number {
+  const t = (value - edge0) / (edge1 - edge0)
+  return smoothstep(t < 0 ? 0 : t > 1 ? 1 : t)
+}
 
 export function computeSunState(hourOfDay: number): SunState {
   const hour = ((hourOfDay % 24) + 24) % 24
@@ -50,14 +65,30 @@ export function computeSunState(hourOfDay: number): SunState {
     }
   }
   const span = next.hour - prev.hour
-  const t = span === 0 ? 0 : (hour - prev.hour) / span
+  const raw = span === 0 ? 0 : (hour - prev.hour) / span
+  // Ease rather than lerp: straight linear interpolation is continuous in value
+  // but not in slope, so every keyframe showed up as a visible "kink" in the
+  // sky. Smoothstep flattens the rate of change at each one.
+  const t = smoothstep(raw)
 
-  // Sun travels east → west between 6:00 and 20:00; otherwise a dim "moon"
-  // from a fixed high angle keeps shadows stable at night.
+  // The sun rides an east→west arc between 06:00 and 20:00. Below the horizon a
+  // dim fixed "moon" keeps shadows stable — but the light used to *teleport*
+  // between the two the instant elevation crossed 0.02, snapping every shadow
+  // in the world at dawn and dusk. Blend across the crossing instead.
   const dayAngle = ((hour - 6) / 14) * Math.PI
   const elevation = Math.sin(dayAngle)
-  const sunPosition: [number, number, number] =
-    elevation > 0.02 ? [Math.cos(dayAngle) * 42, elevation * 34 + 3, 16] : [-18, 26, -14]
+  const NIGHT: [number, number, number] = [-18, 26, -14]
+  const day: [number, number, number] = [
+    Math.cos(dayAngle) * 42,
+    Math.max(elevation, 0) * 34 + 3,
+    16,
+  ]
+  const risen = smoothBetween(-0.16, 0.16, elevation)
+  const sunPosition: [number, number, number] = [
+    lerp(NIGHT[0], day[0], risen),
+    lerp(NIGHT[1], day[1], risen),
+    lerp(NIGHT[2], day[2], risen),
+  ]
 
   return {
     sunPosition,

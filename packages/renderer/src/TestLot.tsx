@@ -2,7 +2,7 @@ import { useFrame } from '@react-three/fiber'
 import { useLayoutEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import type { ReactNode } from 'react'
-import { lerpHex } from './color'
+import { lerp, lerpHex } from './color'
 import { PALETTE } from './palette'
 import { computeSunState } from './sun'
 
@@ -287,10 +287,23 @@ export function LotScene({
   terrainSize = 90,
   children,
 }: LotSceneProps) {
+  return (
+    <>
+      <Atmosphere hourOfDay={hourOfDay} weather={weather} />
+      <Terrain size={terrainSize} season={season} weather={weather} />
+      <Trees points={treePoints} season={season} />
+      {weather && <WeatherParticles weather={weather} />}
+      {children}
+    </>
+  )
+}
+
+/** The sky/fog/light target for a given hour and weather, before easing. */
+function atmosphereTarget(hourOfDay: number, weather?: WeatherView) {
   const sun = computeSunState(hourOfDay)
   let sky = sun.skyColor
-  // Clear-weather haze is the SKY colour, not the old separate fog tint: the
-  // ground has to melt into the horizon, otherwise distant terrain reads as a
+  // Clear-weather haze is the SKY colour, not a separate fog tint: the ground
+  // has to melt into the horizon, otherwise distant terrain reads as a
   // mismatched slab of "sky on the floor".
   let fogColor = lerpHex(sun.fogColor, sky, 0.75)
   // The town spans ~±130 m, so haze must start well beyond it or the player is
@@ -298,45 +311,107 @@ export function LotScene({
   let fogNear = 110
   let fogFar = 560
   let sunIntensity = sun.sunIntensity
+  // Weather eases in with its own intensity, so a shower that is just starting
+  // does not darken the sky as hard as one in full swing.
+  const w = weather ? Math.max(0.35, Math.min(1, weather.intensity)) : 0
   if (weather) {
     if (weather.kind === 'fog') {
-      sky = lerpHex(sky, '#aab4bc', 0.75)
-      fogColor = lerpHex(fogColor, '#aab4bc', 0.85)
+      sky = lerpHex(sky, '#aab4bc', 0.75 * w)
+      fogColor = lerpHex(fogColor, '#aab4bc', 0.85 * w)
       // moody, but you can still see across your own neighbourhood
-      fogNear = 34
-      fogFar = 190
-      sunIntensity *= 0.5
+      fogNear = lerp(fogNear, 34, w)
+      fogFar = lerp(fogFar, 190, w)
+      sunIntensity *= 1 - 0.5 * w
     } else if (weather.kind === 'rain') {
-      sky = lerpHex(sky, '#8795a3', 0.6)
-      fogColor = lerpHex(fogColor, '#8795a3', 0.5)
-      fogNear = 70
-      fogFar = 360
-      sunIntensity *= 0.55
+      sky = lerpHex(sky, '#8795a3', 0.6 * w)
+      fogColor = lerpHex(fogColor, '#8795a3', 0.5 * w)
+      fogNear = lerp(fogNear, 70, w)
+      fogFar = lerp(fogFar, 360, w)
+      sunIntensity *= 1 - 0.45 * w
     } else if (weather.kind === 'snow') {
-      sky = lerpHex(sky, '#c3ccd6', 0.55)
-      fogColor = lerpHex(fogColor, '#c3ccd6', 0.55)
-      fogNear = 60
-      fogFar = 320
-      sunIntensity *= 0.65
+      sky = lerpHex(sky, '#c3ccd6', 0.55 * w)
+      fogColor = lerpHex(fogColor, '#c3ccd6', 0.55 * w)
+      fogNear = lerp(fogNear, 60, w)
+      fogFar = lerp(fogFar, 320, w)
+      sunIntensity *= 1 - 0.35 * w
     } else if (weather.kind === 'heatwave') {
-      sky = lerpHex(sky, '#f5d8a8', 0.35)
-      fogColor = lerpHex(fogColor, '#f5d8a8', 0.35)
+      sky = lerpHex(sky, '#f5d8a8', 0.35 * w)
+      fogColor = lerpHex(fogColor, '#f5d8a8', 0.35 * w)
     }
   }
+  return { sun, sky, fogColor, fogNear, fogFar, sunIntensity }
+}
+
+/**
+ * Sky, fog and lights, eased toward their target every frame.
+ *
+ * These used to be plain declarative props recomputed from `hourOfDay`, which
+ * arrives in 0.15 s steps and jumps outright whenever the weather changes or a
+ * debug hook moves the clock — so dawn, dusk and every weather change landed as
+ * a visible snap. Easing imperatively also keeps React out of the per-frame
+ * path: nothing here re-renders.
+ */
+function Atmosphere({ hourOfDay, weather }: { hourOfDay: number; weather?: WeatherView }) {
+  const background = useRef<THREE.Color>(null)
+  const fog = useRef<THREE.Fog>(null)
+  const sunLight = useRef<THREE.DirectionalLight>(null)
+  const ambient = useRef<THREE.AmbientLight>(null)
+  const hemisphere = useRef<THREE.HemisphereLight>(null)
+  const settled = useRef(false)
+  const skyColor = useRef(new THREE.Color('#aee3f5'))
+  const hazeColor = useRef(new THREE.Color('#cfe8f0'))
+  const eased = useRef({ near: 110, far: 560, sunIntensity: 1.6, ambient: 0.55 })
+  const sunPos = useRef(new THREE.Vector3(20, 30, 16))
+
+  useFrame((_, dt) => {
+    const target = atmosphereTarget(hourOfDay, weather)
+    // First frame snaps; after that ~0.6 s to close the gap. Fast-forwarding
+    // the clock still looks continuous because the sim only moves minutes per
+    // frame even at x3.
+    const k = settled.current ? 1 - Math.exp(-1.8 * Math.min(dt, 0.1)) : 1
+    settled.current = true
+    const e = eased.current
+
+    skyColor.current.lerp(TMP_COLOR.set(target.sky), k)
+    hazeColor.current.lerp(TMP_COLOR.set(target.fogColor), k)
+    e.near += (target.fogNear - e.near) * k
+    e.far += (target.fogFar - e.far) * k
+    e.sunIntensity += (target.sunIntensity - e.sunIntensity) * k
+    e.ambient += (target.sun.ambientIntensity - e.ambient) * k
+    sunPos.current.lerp(
+      TMP_VEC.set(target.sun.sunPosition[0], target.sun.sunPosition[1], target.sun.sunPosition[2]),
+      k,
+    )
+
+    if (background.current) background.current.copy(skyColor.current)
+    if (fog.current) {
+      fog.current.color.copy(hazeColor.current)
+      fog.current.near = e.near
+      fog.current.far = e.far
+    }
+    if (sunLight.current) {
+      sunLight.current.position.copy(sunPos.current)
+      sunLight.current.intensity = e.sunIntensity
+      sunLight.current.color.lerp(TMP_COLOR.set(target.sun.sunColor), k)
+    }
+    if (ambient.current) ambient.current.intensity = e.ambient
+    if (hemisphere.current) {
+      hemisphere.current.intensity = e.ambient * 0.6
+      hemisphere.current.color.copy(skyColor.current)
+    }
+  })
+
   return (
     <>
-      <color attach="background" args={[sky]} />
-      <fog attach="fog" args={[fogColor, fogNear, fogFar]} />
-      <ambientLight intensity={sun.ambientIntensity} color="#fff6e8" />
-      <hemisphereLight
-        intensity={sun.ambientIntensity * 0.6}
-        color={sky}
-        groundColor={PALETTE.grass}
-      />
+      {/* initial values only — the frame loop owns these from here on */}
+      <color ref={background} attach="background" args={['#aee3f5']} />
+      <fog ref={fog} attach="fog" args={['#cfe8f0', 110, 560]} />
+      <ambientLight ref={ambient} intensity={0.55} color="#fff6e8" />
+      <hemisphereLight ref={hemisphere} intensity={0.33} groundColor={PALETTE.grass} />
       <directionalLight
-        position={sun.sunPosition}
-        intensity={sunIntensity}
-        color={sun.sunColor}
+        ref={sunLight}
+        position={[20, 30, 16]}
+        intensity={1.6}
         castShadow
         shadow-mapSize-width={2048}
         shadow-mapSize-height={2048}
@@ -347,10 +422,10 @@ export function LotScene({
         shadow-camera-far={160}
         shadow-bias={-0.0004}
       />
-      <Terrain size={terrainSize} season={season} weather={weather} />
-      <Trees points={treePoints} season={season} />
-      {weather && <WeatherParticles weather={weather} />}
-      {children}
     </>
   )
 }
+
+/** Scratch objects so the frame loop never allocates. */
+const TMP_COLOR = new THREE.Color()
+const TMP_VEC = new THREE.Vector3()
