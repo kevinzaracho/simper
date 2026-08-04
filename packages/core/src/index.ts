@@ -7,7 +7,7 @@ export { SimClock, createClockSystem } from './clock'
 export type { CalendarConfig } from './clock'
 export { Rng } from './rng'
 export { EventBus } from './events'
-export { GO_HERE, SOCIAL_PARTNER, SimWorld, rotateOffset } from './sim/simWorld'
+export { GO_HERE, PLAYER_HOUSEHOLD, SOCIAL_PARTNER, SimWorld, rotateOffset } from './sim/simWorld'
 export type { SimWorldOptions, SimWorldSave } from './sim/simWorld'
 export {
   ActionQueue,
@@ -17,6 +17,7 @@ export {
   CarTrip,
   Criminal,
   Duty,
+  Guest,
   Identity,
   Outfit,
   Memories,
@@ -32,6 +33,7 @@ export type {
   ActionQueueData,
   AutonomyData,
   CareerData,
+  GuestData,
   IdentityData,
   MemoriesData,
   MoodletsData,

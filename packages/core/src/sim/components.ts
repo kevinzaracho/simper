@@ -29,6 +29,12 @@ export interface IdentityData {
   firstName: string
   lastName: string
   isPlayer: boolean
+  /**
+   * Household this sim belongs to; matches `WorldObjectData.household`.
+   * Undefined on saves written before ownership existed — treated as the
+   * player household for the player and as "no household" for NPCs.
+   */
+  household?: string
 }
 
 export interface ActionQueueData {
@@ -77,6 +83,12 @@ export interface WorldObjectData {
   heading?: number
   /** Gravestones carry the departed's name. */
   inscription?: string
+  /**
+   * Which household owns this. Undefined = public property (venues, street
+   * furniture) that anyone may use. Autonomy refuses to route a sim to someone
+   * else's belongings unless they have been invited in.
+   */
+  household?: string
 }
 
 export interface CarTripData {
@@ -95,6 +107,20 @@ export const Moodlets = defineComponent<MoodletsData>('Moodlets')
 export const Autonomy = defineComponent<AutonomyData>('Autonomy')
 export const WorldObject = defineComponent<WorldObjectData>('WorldObject')
 export const Npc = defineComponent<NpcData>('Npc')
+
+export interface GuestData {
+  /** Household they have been invited into. */
+  household: string
+  /** Clock minute the welcome runs out. */
+  untilMinutes: number
+}
+
+/**
+ * A standing invitation into someone's home. Kept as a component (not a field
+ * on SimWorldSave) so it serializes through the component registry and old
+ * saves simply load with nobody invited, no migration required.
+ */
+export const Guest = defineComponent<GuestData>('Guest')
 export const Memories = defineComponent<MemoriesData>('Memories')
 
 export interface SkillsData {

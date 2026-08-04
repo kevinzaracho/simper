@@ -52,6 +52,11 @@ describe('M7 acceptance: winter is dangerous when underdressed', () => {
     const pos = simWorld.world.getComponent(inside, (await import('@simper/core')).Position)!
     pos.x = 0
     pos.z = 0 // inside the house
+    // "parked" means parked: drop any walk order still queued from the cold
+    // snap above, or the NPC strolls back out into the snow mid-assert
+    const parkedQueue = simWorld.getQueue(inside)!
+    parkedQueue.current = null
+    parkedQueue.queue.length = 0
     const before = simWorld.getBodyTemp(inside)
     runSimMinutes(simWorld, 240)
     expect(simWorld.getBodyTemp(inside)).toBeGreaterThan(-35)

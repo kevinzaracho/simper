@@ -329,6 +329,8 @@ export interface SimWorldEvents {
     romanceDelta: number
   }
   memoryAdded: { sim: Entity; memory: MemoryEntry }
+  guestInvited: { sim: Entity; household: string }
+  guestShownOut: { sim: Entity }
   billIssued: { amount: number; day: number }
   billsPaid: { amount: number }
   utilitiesCut: Record<string, never>

@@ -16,6 +16,7 @@ import {
   CarTrip,
   Criminal,
   Duty,
+  Guest,
   Identity,
   Memories,
   Moodlets,
@@ -67,6 +68,9 @@ import type {
 
 export const GO_HERE = '__go_here'
 export const SOCIAL_PARTNER = '__social_partner'
+
+/** Household id for the player's own home and belongings. */
+export const PLAYER_HOUSEHOLD = 'player'
 
 /** Rotate an object-local offset by quarter-turns around Y. */
 export function rotateOffset(offset: Vec2, quarterTurns: number): Vec2 {
@@ -281,7 +285,13 @@ export class SimWorld {
 
   spawnSim(identity: IdentityData, position: Vec2): Entity {
     const e = this.world.createEntity()
-    this.world.addComponent(e, Identity, { ...identity })
+    this.world.addComponent(e, Identity, {
+      ...identity,
+      // the player's sim owns the starter home unless told otherwise
+      ...(identity.household === undefined && identity.isPlayer
+        ? { household: PLAYER_HOUSEHOLD }
+        : {}),
+    })
     this.world.addComponent(e, Position, { ...position, y: 0, facing: 0 })
     const needs = Object.fromEntries(NEED_IDS.map((n) => [n, 80])) as Needs
     this.world.addComponent(e, NeedsC, needs)
@@ -341,7 +351,20 @@ export class SimWorld {
     return id ? `${id.firstName} ${id.lastName}` : `sim ${sim}`
   }
 
-  placeObject(defId: string, position: Vec2, rotation = 0): Entity {
+  /**
+   * @param household Owner of the new object. Defaults to the player's
+   * household — everything placed on the lot is theirs. Pass `null` for public
+   * fixtures (gravestones, venue anchors) any sim may walk up to and use.
+   * It is `null` and not `undefined` on purpose: a default parameter treats an
+   * explicit `undefined` as "not supplied" and would silently hand every
+   * public fixture to the player.
+   */
+  placeObject(
+    defId: string,
+    position: Vec2,
+    rotation = 0,
+    household: string | null = PLAYER_HOUSEHOLD,
+  ): Entity {
     const def = this.catalog.get(defId)
     if (!def) throw new Error(`unknown object definition: ${defId}`)
     const e = this.world.createEntity()
@@ -351,9 +374,63 @@ export class SimWorld {
       rotation,
       inUseBy: null,
       condition: 1,
+      ...(household === null ? {} : { household }),
       ...(def.category === 'vehicles' ? { fuel: 100, heading: 0 } : {}),
     })
     return e
+  }
+
+  /** Household this sim belongs to, or undefined for a drifter/visitor. */
+  householdOf(sim: Entity): string | undefined {
+    const id = this.world.getComponent(sim, Identity)
+    if (!id) return undefined
+    return id.household ?? (id.isPlayer ? PLAYER_HOUSEHOLD : undefined)
+  }
+
+  /**
+   * May this sim help themselves to that object? Public fixtures are fair game;
+   * a household's belongings are not, unless the sim lives there or is a
+   * currently-welcome guest.
+   */
+  mayUse(sim: Entity, object: WorldObjectData): boolean {
+    if (object.household === undefined) return true
+    if (this.householdOf(sim) === object.household) return true
+    const guest = this.world.getComponent(sim, Guest)
+    return (
+      guest !== undefined &&
+      guest.household === object.household &&
+      guest.untilMinutes > this.clock.totalMinutes
+    )
+  }
+
+  /** Welcome a sim into a household for a while; they may use its things. */
+  inviteGuest(sim: Entity, household = PLAYER_HOUSEHOLD, hours = 6): void {
+    this.world.addComponent(sim, Guest, {
+      household,
+      untilMinutes: this.clock.totalMinutes + hours * 60,
+    })
+    this.bus.emit('guestInvited', { sim, household })
+  }
+
+  /**
+   * Revoke any welcome and send them on their way. Also works on an
+   * uninvited sim who simply wandered onto the lot.
+   */
+  showGuestOut(sim: Entity): void {
+    if (this.world.hasComponent(sim, Guest)) this.world.removeComponent(sim, Guest)
+    const queue = this.world.getComponent(sim, ActionQueue)
+    if (queue) {
+      queue.current = null
+      queue.queue.length = 0
+    }
+    const npc = this.world.getComponent(sim, Npc)
+    if (npc) this.queueGoHere(sim, npc.homeSpot, 'autonomy')
+    this.bus.emit('guestShownOut', { sim })
+  }
+
+  isGuest(sim: Entity): boolean {
+    const guest = this.world.getComponent(sim, Guest)
+    return guest !== undefined && guest.untilMinutes > this.clock.totalMinutes
   }
 
   /** The household car, if any. */
@@ -1482,9 +1559,27 @@ export class SimWorld {
         const queue = this.world.getComponent(sim, ActionQueue)
         const auto = this.world.getComponent(sim, Autonomy)
         if (queue && auto?.enabled && !queue.current && queue.queue.length === 0) {
-          const tile = this.build.snapshot().tiles.find((t) => t.floor === 0)
-          if (tile) {
-            this.queueGoHere(sim, { x: tile.x + 0.5, z: tile.z + 0.5 }, 'autonomy')
+          // Everyone used to pile into the player's house, because it is the
+          // only `build` in the world. Neighbours shelter at their own home —
+          // and once they reach it they go dormant, exactly like the nightly
+          // routine, so they are genuinely sheltered rather than shivering on
+          // their own doorstep (their homes have no interior to walk into yet).
+          const npc = this.world.getComponent(sim, Npc)
+          if (npc && !this.isGuest(sim)) {
+            const distHome = Math.hypot(npc.homeSpot.x - pos.x, npc.homeSpot.z - pos.z)
+            if (distHome < 1.5) {
+              npc.dormant = true
+              queue.current = null
+              queue.queue.length = 0
+              this.world.removeComponent(sim, Movement)
+            } else {
+              this.queueGoHere(sim, npc.homeSpot, 'autonomy')
+            }
+          } else {
+            const tile = this.build.snapshot().tiles.find((t) => t.floor === 0)
+            if (tile) {
+              this.queueGoHere(sim, { x: tile.x + 0.5, z: tile.z + 0.5 }, 'autonomy')
+            }
           }
         }
       }
@@ -1759,7 +1854,8 @@ export class SimWorld {
     const plots = this.funeralSpots?.plots ?? [{ x: 0, z: 0 }]
     const plot = plots[this.gravesPlaced % plots.length] ?? { x: 0, z: 0 }
     this.gravesPlaced++
-    const grave = this.placeObject('gravestone', plot)
+    // a public cemetery plot, not household property
+    const grave = this.placeObject('gravestone', plot, 0, null)
     const data = this.world.getComponent(grave, WorldObject)
     if (data) data.inscription = `R.I.P. ${funeral.name}`
     this.bus.emit('funeralHeld', { name: funeral.name, grave })
@@ -1857,6 +1953,10 @@ export class SimWorld {
       let best: { object: Entity; interactionId: string; score: number } | null = null
       for (const [objectEntity, object] of this.world.query(WorldObject)) {
         if (object.inUseBy !== null) continue
+        // Nobody helps themselves to someone else's fridge, bed or bathroom.
+        // Without this every NPC in town treated the player's house as a public
+        // amenity — it holds the only furniture in the world.
+        if (!this.mayUse(sim, object)) continue
         const def = this.catalog.get(object.defId)
         if (!def) continue
         const distance = Math.hypot(object.position.x - pos.x, object.position.z - pos.z)

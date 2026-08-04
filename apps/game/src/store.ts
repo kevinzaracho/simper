@@ -679,11 +679,25 @@ export const useGameStore = create<GameUiState>()((set, get) => ({
     const isCriminal = runtime.simWorld
       .listSims()
       .some((s) => s.entity === targetEntity && s.criminal)
+    const onMyLot = (() => {
+      const pos = runtime.simWorld.world.getComponent(targetEntity, Position)
+      return pos !== undefined && Math.abs(pos.x) < 16 && Math.abs(pos.z) < 16
+    })()
     const options = isCriminal
       ? [{ id: 'arrest', label: '🚨 Arrest!' }]
-      : runtime.simWorld
-          .listSocials(runtime.player, targetEntity)
-          .map((s) => ({ id: s.id, label: s.label }))
+      : [
+          ...runtime.simWorld
+            .listSocials(runtime.player, targetEntity)
+            .map((s) => ({ id: s.id, label: s.label })),
+          // Who gets to use your home is your call: without an invitation a
+          // neighbour can stand on the lawn but not raid the fridge or the bed.
+          runtime.simWorld.isGuest(targetEntity)
+            ? { id: '__show-out', label: '🚪 Ask to leave' }
+            : { id: '__invite-in', label: '🏠 Invite in' },
+          ...(onMyLot && !runtime.simWorld.isGuest(targetEntity)
+            ? [{ id: '__shoo', label: '🙅 Off my lawn' }]
+            : []),
+        ]
     set({
       socialMenu: {
         targetEntity,
@@ -700,7 +714,14 @@ export const useGameStore = create<GameUiState>()((set, get) => ({
     const { socialMenu } = get()
     const runtime = rt()
     if (!socialMenu || runtime.player === null) return
-    runtime.simWorld.queueSocial(runtime.player, socialMenu.targetEntity, socialId)
+    // household options are not social interactions — they change permissions
+    if (socialId === '__invite-in') {
+      runtime.simWorld.inviteGuest(socialMenu.targetEntity)
+    } else if (socialId === '__show-out' || socialId === '__shoo') {
+      runtime.simWorld.showGuestOut(socialMenu.targetEntity)
+    } else {
+      runtime.simWorld.queueSocial(runtime.player, socialMenu.targetEntity, socialId)
+    }
     audio.uiClick()
     set({ socialMenu: null })
   },

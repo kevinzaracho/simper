@@ -129,7 +129,8 @@ async function buildRuntime(): Promise<AppRuntime> {
   const venueEntities = new Map<string, Entity>()
   for (const venue of TOWN.venues) {
     if (simWorld.getDefinition(venue.id)) {
-      venueEntities.set(venue.id, simWorld.placeObject(venue.id, { ...venue.door }))
+      // venues are public: any sim may walk up and use them
+      venueEntities.set(venue.id, simWorld.placeObject(venue.id, { ...venue.door }, 0, null))
     }
   }
   for (const [i, spec] of NPCS.entries()) {
