@@ -22,6 +22,9 @@ export const MOODLETS: MoodletDefinition[] = [
   { id: 'brain-rot', label: 'News Brain-rot', weight: -6, durationMinutes: 120 },
   { id: 'repo-man', label: 'Repossessed!', weight: -12, durationMinutes: 480 },
   { id: 'mourning', label: 'Mourning', weight: -20, durationMinutes: 2880 },
+  // sore for a while afterwards, but glad somebody came
+  { id: 'hurt', label: 'Hurt', weight: -22, durationMinutes: 240 },
+  { id: 'patched-up', label: 'Patched Up', weight: 6, durationMinutes: 360 },
   { id: 'food-coma', label: 'Food Coma', weight: -6, durationMinutes: 120 },
   { id: 'chilly', label: 'Chilly', weight: -8 },
   { id: 'freezing', label: 'Freezing', weight: -25 },

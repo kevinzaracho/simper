@@ -57,6 +57,16 @@ const balance: SimBalance = {
     mildThreshold: 35,
     severeThreshold: 68,
   },
+  // nothing catches fire in the unit fixtures: these switch it off
+  emergencies: {
+    rollIntervalMinutes: 1e9,
+    fireChance: 0,
+    injuryChance: 0,
+    fireWork: 40,
+    injuryWork: 25,
+    injuryCooldownMinutes: 600,
+    workRadius: 6,
+  },
   walkSpeed: 10,
   abandonMinutes: 0.8,
   maxQueuedActions: 6,

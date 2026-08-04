@@ -16,7 +16,9 @@ import {
   CarTrip,
   Criminal,
   Duty,
+  Emergency,
   Guest,
+  Injured,
   Identity,
   Memories,
   Moodlets,
@@ -31,6 +33,7 @@ import {
 } from './components'
 import type {
   ActionQueueData,
+  EmergencyData,
   PositionData,
   CareerData,
   IdentityData,
@@ -144,6 +147,11 @@ export interface SimWorldOptions {
   dutyScripts?: Record<string, (rng: Rng) => DutyTaskDef[]>
   /** Where scripted crimes can break out (venue doors). */
   crimeSpots?: Vec2[]
+  /**
+   * Buildings that can catch fire. Same shape as `crimeSpots` and for the same
+   * reason: core knows nothing about the town's layout.
+   */
+  fireSpots?: Vec2[]
   /** Death is real by default; scenarios can turn it off. */
   deathEnabled?: boolean
   /** Where funerals happen and graves go. */
@@ -192,6 +200,7 @@ export class SimWorld {
   roadRouter: RoadRouter | null
   private readonly dutyScripts: Record<string, (rng: Rng) => DutyTaskDef[]>
   private readonly crimeSpots: Vec2[]
+  private readonly fireSpots: Vec2[]
   readonly deathEnabled: boolean
   private readonly funeralSpots: { church: Vec2; plots: Vec2[] } | null
   readonly funerals: FuneralState[] = []
@@ -229,6 +238,7 @@ export class SimWorld {
     this.roadRouter = options.roadRouter ?? null
     this.dutyScripts = options.dutyScripts ?? {}
     this.crimeSpots = options.crimeSpots ?? []
+    this.fireSpots = options.fireSpots ?? []
     this.deathEnabled = options.deathEnabled ?? true
     this.funeralSpots = options.funeralSpots ?? null
 
@@ -246,6 +256,7 @@ export class SimWorld {
     this.world.addSystem({ name: 'body-temp', update: () => this.tickBodyTemp() })
     this.world.addSystem({ name: 'cars', update: () => this.tickCars() })
     this.world.addSystem({ name: 'duty', update: () => this.tickDuty() })
+    this.world.addSystem({ name: 'emergencies', update: () => this.tickEmergencies() })
     this.world.addSystem({ name: 'mortality', update: () => this.tickMortality() })
     this.world.addSystem({ name: 'funerals', update: () => this.tickFunerals() })
     this.world.addSystem({ name: 'moodlets', update: () => this.tickMoodlets() })
@@ -2169,6 +2180,182 @@ export class SimWorld {
     }
     this.bus.emit('crimeReported', { scene: { ...spot }, criminal })
     return criminal
+  }
+
+  // ── Emergencies ──────────────────────────────────────────────────────────
+
+  /** Sim-minute of the last incident roll, and of the last injury. */
+  private lastEmergencyRoll = 0
+  private lastInjuryMinutes = -Infinity
+
+  /** Every incident currently running, for the HUD and for tests. */
+  listEmergencies(): Array<{ entity: Entity; data: EmergencyData }> {
+    const out: Array<{ entity: Entity; data: EmergencyData }> = []
+    for (const [entity, data] of this.world.query(Emergency)) out.push({ entity, data })
+    return out
+  }
+
+  /**
+   * Start an incident. Exposed so the debug API and tests can cause one
+   * without waiting for the dice.
+   */
+  startEmergency(kind: 'fire' | 'injury', at?: Vec2, victim?: Entity): Entity | null {
+    const balance = this.balance.emergencies
+    let spot = at
+    let hurt = victim
+
+    if (kind === 'injury' && hurt === undefined) {
+      // whoever is out and about; sims tucked up at home do not fall over
+      const candidates: Entity[] = []
+      for (const { entity, dormant, atWork, isNpc } of this.listSims()) {
+        if (dormant || atWork || !isNpc) continue
+        if (this.world.hasComponent(entity, Injured)) continue
+        candidates.push(entity)
+      }
+      if (candidates.length === 0) return null
+      hurt = this.rng.fork(`injury-${this.clock.totalMinutes}`).pick(candidates)
+    }
+    if (hurt !== undefined && spot === undefined) {
+      const pos = this.world.getComponent(hurt, Position)
+      if (!pos) return null
+      spot = { x: pos.x, z: pos.z }
+    }
+    if (kind === 'fire' && spot === undefined) {
+      if (this.fireSpots.length === 0) return null
+      spot = this.rng.fork(`fire-${this.clock.totalMinutes}`).pick(this.fireSpots)
+    }
+    if (!spot) return null
+
+    const work = kind === 'fire' ? balance.fireWork : balance.injuryWork
+    const entity = this.world.createEntity()
+    this.world.addComponent(entity, Emergency, {
+      kind,
+      x: spot.x,
+      z: spot.z,
+      ...(hurt !== undefined ? { victim: hurt } : {}),
+      workLeft: work,
+      workTotal: work,
+      startedMinutes: this.clock.totalMinutes,
+    })
+
+    if (kind === 'injury' && hurt !== undefined) {
+      // a hurt sim stops running their own life until somebody sees to them
+      const autonomy = this.world.getComponent(hurt, Autonomy)
+      this.world.addComponent(hurt, Injured, { autonomyWas: autonomy?.enabled ?? true })
+      this.setAutonomyEnabled(hurt, false)
+      const queue = this.world.getComponent(hurt, ActionQueue)
+      if (queue) {
+        queue.current = null
+        queue.queue.length = 0
+        queue.companion = null
+      }
+      this.world.removeComponent(hurt, Movement)
+      this.addTimedMoodlet(hurt, 'hurt')
+      this.lastInjuryMinutes = this.clock.totalMinutes
+    }
+
+    this.bus.emit('emergencyStarted', { entity, kind, at: { x: spot.x, z: spot.z } })
+    return entity
+  }
+
+  /** Which career answers which kind of call. */
+  private static readonly RESPONDER_CAREER: Record<'fire' | 'injury', string> = {
+    fire: 'fire-service',
+    injury: 'medicine',
+  }
+
+  private tickEmergencies(): void {
+    const balance = this.balance.emergencies
+    const now = this.clock.totalMinutes
+
+    if (now - this.lastEmergencyRoll >= balance.rollIntervalMinutes) {
+      this.lastEmergencyRoll = now
+      const roll = this.rng.fork(`emergency-${Math.floor(now)}`)
+      if (roll.float(0, 1) < balance.fireChance) this.startEmergency('fire')
+      if (
+        roll.float(0, 1) < balance.injuryChance &&
+        now - this.lastInjuryMinutes >= balance.injuryCooldownMinutes
+      ) {
+        this.startEmergency('injury')
+      }
+    }
+
+    for (const [entity, scene] of this.world.query(Emergency)) {
+      // an injury whose victim died or vanished is nobody's emergency
+      if (scene.kind === 'injury' && (scene.victim === undefined || !this.world.isAlive(scene.victim))) {
+        this.world.destroyEntity(entity)
+        continue
+      }
+
+      let working = 0
+      for (const responder of this.respondersFor(scene)) {
+        const pos = this.world.getComponent(responder, Position)
+        if (!pos) continue
+        const distance = Math.hypot(pos.x - scene.x, pos.z - scene.z)
+        if (distance <= balance.workRadius) {
+          working++
+          continue
+        }
+        // not there yet — send them, unless they are already on their way
+        const queue = this.world.getComponent(responder, ActionQueue)
+        if (queue && !queue.current && queue.queue.length === 0) {
+          const npc = this.world.getComponent(responder, Npc)
+          if (npc) npc.dormant = false
+          this.queueGoHere(responder, { x: scene.x, z: scene.z }, 'autonomy', { drive: true })
+        }
+      }
+
+      if (working === 0) continue
+      // a crew works in parallel: two firefighters clear a fire twice as fast
+      scene.workLeft -= working * this.minutesPerTick
+      if (scene.workLeft > 0) continue
+      this.resolveEmergency(entity, scene)
+    }
+  }
+
+  /**
+   * Who turns out for this call.
+   *
+   * On-shift responders first — that is what the shift is for — and if none
+   * are on duty, anyone qualified who is awake, because a fire at midnight
+   * still needs putting out.
+   */
+  private respondersFor(scene: EmergencyData): Entity[] {
+    const wanted = SimWorld.RESPONDER_CAREER[scene.kind]
+    const onDuty: Entity[] = []
+    const offDuty: Entity[] = []
+    for (const [sim, career] of this.world.query(Career)) {
+      if (career.careerId !== wanted) continue
+      if (!this.world.isAlive(sim)) continue
+      if (this.world.hasComponent(sim, Injured)) continue
+      if (scene.victim === sim) continue
+      ;(career.atWork ? onDuty : offDuty).push(sim)
+    }
+    // atWork responders are inside the station; pull them out to attend
+    for (const sim of onDuty) {
+      const career = this.world.getComponent(sim, Career)
+      if (career) career.atWork = false
+    }
+    return onDuty.length > 0 ? onDuty : offDuty
+  }
+
+  private resolveEmergency(entity: Entity, scene: EmergencyData): void {
+    if (scene.kind === 'injury' && scene.victim !== undefined) {
+      const injured = this.world.getComponent(scene.victim, Injured)
+      if (injured) {
+        this.setAutonomyEnabled(scene.victim, injured.autonomyWas)
+        this.world.removeComponent(scene.victim, Injured)
+      }
+      this.addTimedMoodlet(scene.victim, 'patched-up')
+      this.remember(scene.victim, 'injury', 'Was patched up after an accident')
+    }
+    const minutes = Math.round(this.clock.totalMinutes - scene.startedMinutes)
+    this.bus.emit('emergencyResolved', {
+      kind: scene.kind,
+      at: { x: scene.x, z: scene.z },
+      minutes,
+    })
+    this.world.destroyEntity(entity)
   }
 
   private tickDuty(): void {

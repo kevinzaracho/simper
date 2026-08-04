@@ -1,7 +1,13 @@
 import type { BuildSnapshot, GameSpeed, SimPose, StairData, WallData } from '@simper/core'
 import { MAX_FLOOR, Position } from '@simper/core'
 import { tForDistance } from '@simper/renderer'
-import type { CameraCommand, CameraMode, CutawayMode, RoofStyle } from '@simper/renderer'
+import type {
+  CameraCommand,
+  CameraMode,
+  CutawayMode,
+  EmergencyView,
+  RoofStyle,
+} from '@simper/renderer'
 import { deleteSlot, listSlots, readSlot, writeSlot } from '@simper/save'
 import type { SlotMeta } from '@simper/save'
 import type {
@@ -175,6 +181,8 @@ interface GameUiState {
   memories: MemoryRow[]
   billPending: number
   jobLabel: string | null
+  /** Live incidents, for the scene markers and the alert banner. */
+  emergencies: EmergencyView[]
   weather: { kind: string; intensity: number; snowCover: number; wetness: number; airTemp: number }
   duty: { taskLabel: string; score: number; target: { x: number; z: number } | null } | null
   gameOver: { name: string; cause: string; day: number } | null
@@ -205,6 +213,8 @@ interface GameUiState {
   /** Rig → slider, after wheel or mode change. Never issues a command. */
   reportCameraZoom: (t: number) => void
   centerOnPlayer: () => void
+  /** Point the camera at an arbitrary spot — an incident, usually. */
+  focusOn: (x: number, z: number) => void
   toggleCameraFollow: () => void
   setCursor: (cursor: CursorKind) => void
   /** Ground hover: shows the go-here cursor, or not-allowed off the navmesh. */
@@ -354,6 +364,7 @@ export const useGameStore = create<GameUiState>()((set, get) => ({
   graphics: loadGraphics(),
   locale: storedLocale(),
   volumes: audio.settings,
+  emergencies: [],
   weather: { kind: 'clear', intensity: 0, snowCover: 0, wetness: 0, airTemp: 18 },
   groceries: 0,
   duty: null,
@@ -447,6 +458,11 @@ export const useGameStore = create<GameUiState>()((set, get) => ({
     const pos = get().playerPos
     if (!pos) return
     set({ cameraCommand: { seq: ++cameraSeq, kind: 'center', x: pos.x, z: pos.z } })
+  },
+  focusOn: (x, z) => {
+    // jumping to an incident means leaving the sim, so the follow lock has to
+    // let go — otherwise the camera snaps straight back on the next sync
+    set({ cameraFollow: false, cameraCommand: { seq: ++cameraSeq, kind: 'center', x, z } })
   },
   toggleCameraFollow: () =>
     set((s) => {

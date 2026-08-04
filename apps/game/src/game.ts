@@ -11,6 +11,7 @@ import {
   VENUE_DEFS,
   createStarterBuild,
   crimeSpots,
+  fireSpots,
   funeralSpots,
   npcParkingSpots,
   policeDutyScript,
@@ -124,6 +125,7 @@ async function buildRuntime(): Promise<AppRuntime> {
     roadRouter: new RoadGraph(TOWN.roadNodes, TOWN.roadEdges),
     dutyScripts: { 'law-enforcement': policeDutyScript(TOWN) },
     crimeSpots: crimeSpots(TOWN),
+    fireSpots: fireSpots(TOWN),
     funeralSpots: funeralSpots(TOWN),
     seed: WORLD_SEED,
     build,
@@ -377,6 +379,13 @@ declare global {
         target: { x: number; z: number } | null
       } | null
       forceCrime: () => boolean
+      forceEmergency: (kind: 'fire' | 'injury', x?: number, z?: number) => boolean
+      getEmergencies: () => Array<{
+        kind: 'fire' | 'injury'
+        x: number
+        z: number
+        workLeft: number
+      }>
       walkTo: (x: number, z: number) => boolean
       killSimByName: (
         firstName: string,
@@ -595,6 +604,16 @@ function installDebugApi(runtime: AppRuntime): void {
       }
     },
     forceCrime: () => simWorld.triggerCrime() !== null,
+    forceEmergency: (kind, x, z) =>
+      simWorld.startEmergency(kind, x !== undefined && z !== undefined ? { x, z } : undefined) !==
+      null,
+    getEmergencies: () =>
+      simWorld.listEmergencies().map(({ data }) => ({
+        kind: data.kind,
+        x: data.x,
+        z: data.z,
+        workLeft: data.workLeft,
+      })),
     walkTo: (x, z) => {
       if (runtime.player === null) return false
       const snapped = runtime.nav.closestPoint({ x, z })

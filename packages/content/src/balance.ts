@@ -61,6 +61,18 @@ export const BALANCE: SimBalance = {
     mildThreshold: 35,
     severeThreshold: 68,
   },
+  emergencies: {
+    // A roll every two sim-hours, so an incident lands somewhere in town
+    // most days without the place feeling like a disaster film.
+    rollIntervalMinutes: 120,
+    fireChance: 0.05,
+    injuryChance: 0.07,
+    // One firefighter needs 40 sim-minutes on a fire; a crew of two, twenty.
+    fireWork: 40,
+    injuryWork: 25,
+    injuryCooldownMinutes: 600,
+    workRadius: 6,
+  },
   // Metres per sim-minute; at x1 a sim-minute is a real second, so this is
   // also metres per second on screen. 7 read as a blur (a sprinting car does
   // ~8 m/s). Measured floor via testkit: at 1.4 the career test fails — the

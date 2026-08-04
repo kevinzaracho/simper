@@ -4,6 +4,7 @@ import {
   Beacon,
   BuildView,
   CameraRig,
+  Emergencies,
   InteriorLights,
   LightingEffects,
   LotScene,
@@ -11,6 +12,7 @@ import {
 } from '@simper/renderer'
 import {
   ActionQueueBar,
+  AlertBanner,
   BuildBar,
   BuyCatalog,
   CameraBar,
@@ -127,6 +129,7 @@ function Game() {
   const setCameraZoom = useGameStore((s) => s.setCameraZoom)
   const reportCameraZoom = useGameStore((s) => s.reportCameraZoom)
   const centerOnPlayer = useGameStore((s) => s.centerOnPlayer)
+  const focusOn = useGameStore((s) => s.focusOn)
   const toggleCameraFollow = useGameStore((s) => s.toggleCameraFollow)
   const setCursor = useGameStore((s) => s.setCursor)
   const hudExpanded = useGameStore((s) => s.hudExpanded)
@@ -197,6 +200,7 @@ function Game() {
   const jobLabel = useGameStore((s) => s.jobLabel)
   const weather = useGameStore((s) => s.weather)
   const duty = useGameStore((s) => s.duty)
+  const emergencies = useGameStore((s) => s.emergencies)
   const selectedBuyItem = useGameStore((s) => s.selectedBuyItem)
   const sellMenu = useGameStore((s) => s.sellMenu)
   const toggleBuyMode = useGameStore((s) => s.toggleBuyMode)
@@ -320,6 +324,7 @@ function Game() {
               />
             )}
             {buildSnapshot && <InteriorLights snapshot={buildSnapshot} hourOfDay={hourOfDay} />}
+            <Emergencies scenes={emergencies} />
             <ObjectsView />
             <GroundClickCatcher />
             {duty?.target && (
@@ -406,6 +411,19 @@ function Game() {
           />
         )}
 
+        {created && (
+          <AlertBanner
+            alerts={emergencies.map((e) => ({
+              id: e.entity,
+              kind: e.kind,
+              progress: e.progress,
+            }))}
+            onFocus={(id) => {
+              const scene = emergencies.find((e) => e.entity === id)
+              if (scene) focusOn(scene.x, scene.z)
+            }}
+          />
+        )}
         {created && <NeedsPanel needs={needs} mood={mood} moodlets={moodlets} />}
         {duty && <DutyPanel taskLabel={duty.taskLabel} score={duty.score} />}
         {created && <ActionQueueBar actions={queue} onCancel={cancelAction} />}

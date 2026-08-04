@@ -192,6 +192,11 @@ const ES: Record<string, string> = {
   Autosave: 'Autoguardado',
   'Empty slot': 'Ranura vacía',
 
+  // ── emergencies ─────────────────────────────────────────────────────────
+  'Fire in town!': '¡Incendio en el pueblo!',
+  'Somebody is hurt!': '¡Hay alguien lastimado!',
+  'go there': 'ir',
+
   // ── duty ────────────────────────────────────────────────────────────────
   'On duty': 'De servicio',
   Score: 'Puntaje',
@@ -342,6 +347,8 @@ const ES: Record<string, string> = {
   Lonely: 'Solo',
   'Missed Work': 'Faltó al trabajo',
   Mourning: 'De duelo',
+  Hurt: 'Lastimado',
+  'Patched Up': 'Curado',
   'News Brain-rot': 'Cerebro frito por las noticias',
   Overheating: 'Recalentado',
   'Promoted!': '¡Ascendido!',
@@ -364,6 +371,7 @@ const ES: Record<string, string> = {
   'Got a job: {title}': 'Conseguiste trabajo: {title}',
   'Promoted: {title}': 'Te ascendieron: {title}',
   'Missed a shift': 'Faltaste a un turno',
+  'Was patched up after an accident': 'Te curaron después de un accidente',
   'Finished a shift (1 arrest)': 'Terminaste el turno (1 arresto)',
   'Finished a shift ({n} arrests)': 'Terminaste el turno ({n} arrestos)',
 

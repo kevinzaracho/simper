@@ -152,6 +152,13 @@ export function SimDriver() {
       fps: Math.round(fpsEma.current),
       placedObjects,
       funds: simWorld.funds,
+      emergencies: simWorld.listEmergencies().map(({ entity, data }) => ({
+        entity,
+        kind: data.kind,
+        x: data.x,
+        z: data.z,
+        progress: data.workTotal > 0 ? 1 - data.workLeft / data.workTotal : 0,
+      })),
       weather: {
         kind: simWorld.weather.kind,
         intensity: simWorld.weather.intensity,

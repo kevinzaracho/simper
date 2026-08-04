@@ -256,6 +256,20 @@ export function crimeSpots(town: TownDefinition): Vec2[] {
     .map((v) => ({ ...v.door }))
 }
 
+/**
+ * Buildings that can catch fire: the houses people cook in, plus the two
+ * venues with kitchens. Not the fire station, which would be embarrassing,
+ * and not the chapel, which would be worse.
+ */
+export function fireSpots(town: TownDefinition): Vec2[] {
+  return [
+    ...town.npcHomes.map((h) => ({ ...h.door })),
+    ...town.venues
+      .filter((v) => ['restaurant', 'supermarket', 'school', 'office'].includes(v.kind))
+      .map((v) => ({ ...v.door })),
+  ]
+}
+
 /** The police duty shift: report in, patrol, dispatch, chase, return. */
 export function policeDutyScript(town: TownDefinition) {
   const station = town.venues.find((v) => v.kind === 'police')

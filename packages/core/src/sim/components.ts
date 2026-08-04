@@ -129,6 +129,36 @@ export const Position = defineComponent<PositionData>('Position')
 export const Movement = defineComponent<MovementData>('Movement')
 export const Identity = defineComponent<IdentityData>('Identity')
 export const NeedsC = defineComponent<Needs>('Needs')
+/**
+ * An incident in progress: a building on fire, or somebody hurt.
+ *
+ * Lives on its own entity rather than on the thing affected, because an
+ * emergency outlives what caused it — a fire keeps burning after the sim who
+ * left the stove on has walked away, and the crew is responding to the fire.
+ */
+export interface EmergencyData {
+  kind: 'fire' | 'injury'
+  x: number
+  z: number
+  /** The sim who is hurt, for injuries. */
+  victim?: Entity
+  /** Responder-minutes still needed to clear it. */
+  workLeft: number
+  /** Total needed, so the UI can show progress. */
+  workTotal: number
+  /** Sim-minute it started, for "how long has this been burning". */
+  startedMinutes: number
+}
+
+/** A sim who has hurt themselves and is waiting to be treated. */
+export interface InjuredData {
+  /** Restored when a medic finishes with them. */
+  autonomyWas: boolean
+}
+
+export const Emergency = defineComponent<EmergencyData>('Emergency')
+export const Injured = defineComponent<InjuredData>('Injured')
+
 export const ActionQueue = defineComponent<ActionQueueData>('ActionQueue')
 export const Moodlets = defineComponent<MoodletsData>('Moodlets')
 export const Autonomy = defineComponent<AutonomyData>('Autonomy')

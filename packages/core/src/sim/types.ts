@@ -290,11 +290,33 @@ export interface WeatherBalance {
   severeThreshold: number
 }
 
+/** How often the town catches fire, and how long putting it out takes. */
+export interface EmergencyBalance {
+  /** Sim-minutes between rolls for a new incident. */
+  rollIntervalMinutes: number
+  /** Chance per roll that a fire starts somewhere. */
+  fireChance: number
+  /** Chance per roll that somebody hurts themselves. */
+  injuryChance: number
+  /**
+   * Responder-minutes of work each kind needs.
+   *
+   * Two firefighters halve a fire, which is the point of sending a crew.
+   */
+  fireWork: number
+  injuryWork: number
+  /** Nobody is hurt twice in this window, so one bad day is not a massacre. */
+  injuryCooldownMinutes: number
+  /** How close a responder has to be to count as working the scene. */
+  workRadius: number
+}
+
 export interface SimBalance {
   needs: NeedsBalance
   autonomy: AutonomyBalance
   economy: EconomyBalance
   weather: WeatherBalance
+  emergencies: EmergencyBalance
   /** Walk speed in meters per sim-minute. */
   walkSpeed: number
   /** Length of the abandon transition when an action is cancelled. */
@@ -369,6 +391,8 @@ export interface SimWorldEvents {
   actionCompleted: { sim: Entity; action: ActionInstance }
   actionCancelled: { sim: Entity; action: ActionInstance }
   actionFailed: { sim: Entity; action: ActionInstance; reason: string }
+  emergencyStarted: { entity: Entity; kind: 'fire' | 'injury'; at: Vec2 }
+  emergencyResolved: { kind: 'fire' | 'injury'; at: Vec2; minutes: number }
   moodletAdded: { sim: Entity; defId: string }
   objectPurchased: { entity: Entity; defId: string; price: number }
   objectSold: { defId: string; refund: number }
