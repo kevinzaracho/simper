@@ -1,6 +1,14 @@
 import { Canvas } from '@react-three/fiber'
 import { TOWN } from '@simper/content'
-import { Beacon, BuildView, CameraRig, LightingEffects, LotScene, TownView } from '@simper/renderer'
+import {
+  Beacon,
+  BuildView,
+  CameraRig,
+  InteriorLights,
+  LightingEffects,
+  LotScene,
+  TownView,
+} from '@simper/renderer'
 import {
   ActionQueueBar,
   BuildBar,
@@ -293,6 +301,7 @@ function Game() {
               }
             />
           )}
+          {buildSnapshot && <InteriorLights snapshot={buildSnapshot} hourOfDay={hourOfDay} />}
           <ObjectsView />
           <GroundClickCatcher />
           {duty?.target && (

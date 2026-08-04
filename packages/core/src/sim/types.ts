@@ -306,6 +306,12 @@ export interface MoodletInstance {
 /** Interface the nav package implements; core stays dependency-free. */
 export interface PathFinder {
   findPath(from: PathPoint, to: PathPoint): PathPoint[] | null
+  /**
+   * Snap a point onto walkable ground. Optional so lightweight test fakes can
+   * implement `findPath` alone; body separation falls back to an unclamped
+   * nudge when it is missing.
+   */
+  closestPoint?(point: PathPoint): PathPoint | null
 }
 
 /** Routes along the town's road graph (cars). */

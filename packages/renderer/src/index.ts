@@ -21,6 +21,8 @@ export type { CharacterColors, CharacterPose, CharacterProps } from './Character
 export { ObjectMesh } from './ObjectMesh'
 export type { ObjectMeshProps } from './ObjectMesh'
 export { LightingEffects } from './Effects'
+export { InteriorLights, lampStrength, roomsOf } from './InteriorLights'
+export type { InteriorLightsProps, Room } from './InteriorLights'
 export { Beacon, TownView } from './TownView'
 export type { TownLike, TownRoad, TownVenue, TownViewProps } from './TownView'
 export { computeSunState } from './sun'

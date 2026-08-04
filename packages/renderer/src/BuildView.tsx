@@ -23,6 +23,18 @@ const WALL_T = 0.14
 const wallHeightFor = (mode: CutawayMode): number =>
   mode === 'full' ? 2.85 : mode === 'cutaway' ? 1.05 : 0.14
 
+/**
+ * Wall segments are exactly one grid cell long.
+ *
+ * They used to be 1.1 on a 1.0 grid, so every neighbouring pair overlapped by
+ * 10 cm — two coplanar boxes fighting for the same pixels, which is the flicker
+ * you saw along walls and around every door and window. Butt-jointed segments
+ * only ever touch face-to-face, and a coincident pair of faces is a backface
+ * from either side, so nothing z-fights. Corners are closed by explicit posts
+ * (see `WallPosts`) instead of by overlapping the segments.
+ */
+const SEG_LEN = 1
+
 const Mat = ({ color }: { color: string }) => (
   <meshStandardMaterial color={color} roughness={0.95} flatShading />
 )
@@ -39,7 +51,7 @@ function WallMesh({ wall, height, onClick }: WallProps) {
   const horizontal = edge.dir === 'h'
   const cx = horizontal ? edge.x + 0.5 : edge.x
   const cz = horizontal ? edge.z : edge.z + 0.5
-  const len = 1.1
+  const len = SEG_LEN
   const color = WALL_COLORS[wall.covering] ?? PALETTE.wallCream
   const size = (l: number, h: number): [number, number, number] =>
     horizontal ? [l, h, WALL_T] : [WALL_T, h, l]
@@ -51,7 +63,7 @@ function WallMesh({ wall, height, onClick }: WallProps) {
     const postH = height
     return (
       <group position={[cx, baseY, cz]} onClick={handle}>
-        {[-0.47, 0.47].map((d) => {
+        {[-0.42, 0.42].map((d) => {
           const o = offset(d)
           return (
             <mesh key={d} position={[o[0], postH / 2, o[2]]} castShadow>
@@ -101,6 +113,49 @@ function WallMesh({ wall, height, onClick }: WallProps) {
         <Mat color={color} />
       </mesh>
     </group>
+  )
+}
+
+/**
+ * Corner posts at every wall endpoint.
+ *
+ * Butt-jointed segments leave a WALL_T × WALL_T notch wherever two walls meet
+ * at an angle — the gap the old 1.1-long segments papered over by overlapping.
+ * Posts fill it properly. Endpoints are de-duplicated through a Set: two posts
+ * stacked in the same place would be coincident geometry, i.e. exactly the
+ * z-fighting we are getting rid of.
+ */
+function WallPosts({ walls, height }: { walls: WallData[]; height: number }) {
+  const nodes = new Map<string, { x: number; z: number; floor: number }>()
+  for (const { edge } of walls) {
+    const ends =
+      edge.dir === 'h'
+        ? [
+            { x: edge.x, z: edge.z },
+            { x: edge.x + 1, z: edge.z },
+          ]
+        : [
+            { x: edge.x, z: edge.z },
+            { x: edge.x, z: edge.z + 1 },
+          ]
+    for (const end of ends) {
+      nodes.set(`${end.x}|${end.z}|${edge.floor}`, { ...end, floor: edge.floor })
+    }
+  }
+  return (
+    <>
+      {[...nodes.entries()].map(([key, node]) => (
+        <mesh
+          key={key}
+          position={[node.x, node.floor * LEVEL_HEIGHT + 0.1 + height / 2, node.z]}
+          castShadow
+          receiveShadow
+        >
+          <boxGeometry args={[WALL_T, height, WALL_T]} />
+          <Mat color={PALETTE.wallCream} />
+        </mesh>
+      ))}
+    </>
   )
 }
 
@@ -288,6 +343,12 @@ export function BuildView({
           />
         )
       })}
+      {/* posts close the corners the butt-jointed segments leave open */}
+      <WallPosts
+        walls={snapshot.walls.filter((w) => w.edge.floor === activeFloor)}
+        height={wallHeight}
+      />
+      <WallPosts walls={snapshot.walls.filter((w) => w.edge.floor < activeFloor)} height={2.85} />
       {snapshot.tiles.map((tile) => {
         if (tile.floor > activeFloor) return null
         const color = FLOOR_COLORS[tile.finish] ?? '#e2cba4'

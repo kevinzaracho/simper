@@ -61,8 +61,13 @@ export function Terrain({
           />
         </mesh>
       )}
-      {/* Dirt path from the lot edge to the front door */}
-      <mesh position={[0, 0.03, 6.2]} rotation-x={-Math.PI / 2} receiveShadow>
+      {/*
+        Dirt path from the lot edge to the front door. Centred on x = 0.5, not
+        0: the door occupies the grid cell spanning x 0→1, so a path centred on
+        the origin ran half a metre off to one side of its own doorway — which
+        is what made the entrance look shifted. The spawn point agrees at 0.5.
+      */}
+      <mesh position={[0.5, 0.03, 6.2]} rotation-x={-Math.PI / 2} receiveShadow>
         <planeGeometry args={[1.4, 7]} />
         <meshStandardMaterial color={PALETTE.dirt} roughness={1} />
       </mesh>

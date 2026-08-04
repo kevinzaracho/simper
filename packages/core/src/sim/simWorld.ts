@@ -31,6 +31,7 @@ import {
 } from './components'
 import type {
   ActionQueueData,
+  PositionData,
   CareerData,
   IdentityData,
   NpcData,
@@ -224,6 +225,9 @@ export class SimWorld {
     this.world.addSystem(createClockSystem(this.clock))
     this.world.addSystem({ name: 'needs-decay', update: () => this.tickNeedsDecay() })
     this.world.addSystem({ name: 'movement', update: () => this.tickMovement() })
+    // after movement, before actions: actions measure distances, so bodies must
+    // already have been nudged out of each other
+    this.world.addSystem({ name: 'personal-space', update: () => this.tickPersonalSpace() })
     this.world.addSystem({ name: 'actions', update: () => this.tickActions() })
     this.world.addSystem({ name: 'npcs', update: () => this.tickNpcs() })
     this.world.addSystem({ name: 'careers', update: () => this.tickCareers() })
@@ -1038,6 +1042,68 @@ export class SimWorld {
     this.world.addComponent(sim, Movement, { path, nextIndex: 0 })
     queue.current = action
     this.bus.emit('actionStarted', { sim, action })
+  }
+
+  /**
+   * Soft body separation, so sims never occupy the same square centimetre.
+   *
+   * Several sims routinely target the identical spot — the same `standOffset`
+   * of a queued object, the same go-here click, the same bathroom door — and
+   * with nothing pushing them apart they stacked into one flickering pile.
+   * This nudges any overlapping pair apart along the line between them and
+   * snaps the result back onto the navmesh so nobody is shoved through a wall.
+   * Sims are few (the town runs on sim-LOD), so the O(n²) sweep is free.
+   */
+  private tickPersonalSpace(): void {
+    const RADIUS = 0.62
+    const bodies: Array<[Entity, PositionData]> = []
+    for (const [e, pos] of this.world.query(Position)) {
+      // dormant/at-work sims are not really on the map
+      if (this.world.getComponent(e, Npc)?.dormant) continue
+      if (this.world.getComponent(e, Career)?.atWork) continue
+      if (!this.world.hasComponent(e, Identity)) continue
+      bodies.push([e, pos])
+    }
+    for (let i = 0; i < bodies.length; i++) {
+      for (let j = i + 1; j < bodies.length; j++) {
+        const a = bodies[i]![1]
+        const b = bodies[j]![1]
+        if (Math.abs(a.y - b.y) > 1.2) continue // different floors
+        let dx = b.x - a.x
+        let dz = b.z - a.z
+        let dist = Math.hypot(dx, dz)
+        if (dist >= RADIUS) continue
+        if (dist < 1e-4) {
+          // exactly coincident: break the tie deterministically, never randomly
+          const spread = ((bodies[i]![0] + bodies[j]![0]) % 8) / 8
+          dx = Math.cos(spread * Math.PI * 2)
+          dz = Math.sin(spread * Math.PI * 2)
+          dist = 1
+        }
+        const push = ((RADIUS - dist) / dist) * 0.5
+        const ox = dx * push
+        const oz = dz * push
+        this.nudge(a, -ox, -oz)
+        this.nudge(b, ox, oz)
+      }
+    }
+  }
+
+  /** Shift a body, keeping it on walkable ground. */
+  private nudge(pos: PositionData, dx: number, dz: number): void {
+    const x = pos.x + dx
+    const z = pos.z + dz
+    const snap = this.pathFinder.closestPoint?.bind(this.pathFinder)
+    if (!snap) {
+      pos.x = x
+      pos.z = z
+      return
+    }
+    const snapped = snap({ x, y: pos.y, z })
+    // refuse the nudge rather than push someone through a wall
+    if (!snapped || Math.hypot(snapped.x - x, snapped.z - z) > 0.35) return
+    pos.x = snapped.x
+    pos.z = snapped.z
   }
 
   private tickMovingPhase(sim: Entity, queue: ActionQueueData, action: ActionInstance): void {
