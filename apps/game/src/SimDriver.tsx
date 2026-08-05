@@ -239,6 +239,7 @@ export function SimDriver() {
         isPlayer: !isNpc && identity.isPlayer,
         criminal,
         pose: simWorld.getPose(entity),
+        anim: simWorld.getAnimation(entity),
       }))
 
     useGameStore.setState({

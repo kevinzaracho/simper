@@ -27,6 +27,50 @@ export interface PathPoint extends Vec2 {
 export type SimPose =
   'idle' | 'walking' | 'standing-use' | 'sitting' | 'lying' | 'eating' | 'talking'
 
+/**
+ * What the legs and hips are doing.
+ *
+ * Split from the activity because a sim is nearly always doing two things at
+ * once and one pose word cannot say both. Eating at a table was drawn
+ * `sitting`, so the arms hung at the sides while the plate went cold; the
+ * `eating` clip stood the sim up. Neither was a lie about the simulation — it
+ * was a lie about which half of the body the word described.
+ */
+export type SimPosture = 'standing' | 'walking' | 'sitting' | 'lying'
+
+/**
+ * What the hands are doing.
+ *
+ * Free to combine with any posture, which is where the clip count comes from:
+ * reading is the same arms whether you are in a chair or on your feet, and
+ * the renderer blends the two halves rather than storing every pair.
+ */
+export type SimActivity =
+  | 'none'
+  | 'using'
+  | 'cooking'
+  | 'washing'
+  | 'scrubbing'
+  | 'eating'
+  | 'reading'
+  | 'typing'
+  | 'watching'
+  | 'talking'
+  | 'sleeping'
+  | 'carrying'
+  | 'driving'
+  | 'grooming'
+  | 'tidying'
+  | 'working'
+
+/** Everything the renderer needs to animate one sim this frame. */
+export interface SimAnimation {
+  posture: SimPosture
+  activity: SimActivity
+  /** What is in their hands, if anything — `Carrying.kind`. */
+  carrying?: string
+}
+
 /** Sim-to-sim interactions (chat, joke, flirt…). */
 export interface SocialInteractionDefinition {
   id: string
@@ -86,6 +130,15 @@ export interface InteractionDefinition {
   /** Moodlet active while performing (e.g. Comfy on a sofa). */
   whileMoodlet?: string
   pose: SimPose
+  /**
+   * What the hands do while this runs.
+   *
+   * Optional: without it the posture is read off `pose` and the hands fall
+   * back to the generic `using`, which is what every interaction looked like
+   * before — one raised-arms clip for cooking, scrubbing, reading and paying
+   * the bills alike.
+   */
+  activity?: SimActivity
   /** Object-local spot the sim walks to (rotated with the object). */
   standOffset: Vec2
   /**

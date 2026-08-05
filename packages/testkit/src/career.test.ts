@@ -5,7 +5,13 @@ import { createStarterScenario, runSimMinutes } from './scenario'
 describe('M6 acceptance: jobs and bills', () => {
   it(
     'a working sim stays financially afloat over 2 sim-weeks (paying bills)',
-    { timeout: 120_000 },
+    // Two sim-weeks of full simulation is the longest single test in the repo,
+    // and its wall-clock is the host's, not the code's: the same commit has
+    // measured 89 s idle and 152 s with a browser suite running beside it. A
+    // 120 s budget sat inside that spread, so the suite failed on load rather
+    // than on anything it was testing. This is the clock, not the assertions —
+    // the balance margin that BACKLOG warns about reads "hunger collapsed".
+    { timeout: 420_000 },
     async () => {
       const { simWorld, player, nav } = await createStarterScenario({ seed: 2026 })
       simWorld.assignCareer(player, 'business')

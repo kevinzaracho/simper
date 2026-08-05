@@ -29,6 +29,7 @@ export const BASES: BaseObjectSpec[] = [
     interactions: [
       act({
         id: 'sleep',
+        activity: 'sleeping',
         label: 'Sleep',
         durationMinutes: 600,
         perMinute: { energy: 0.35 },
@@ -51,6 +52,7 @@ export const BASES: BaseObjectSpec[] = [
     interactions: [
       act({
         id: 'sleep',
+        activity: 'sleeping',
         label: 'Sleep',
         durationMinutes: 600,
         perMinute: { energy: 0.4 },
@@ -74,6 +76,7 @@ export const BASES: BaseObjectSpec[] = [
     interactions: [
       act({
         id: 'grab-snack',
+        activity: 'eating',
         label: 'Grab a Snack',
         durationMinutes: 12,
         onComplete: { hunger: 28 },
@@ -84,6 +87,7 @@ export const BASES: BaseObjectSpec[] = [
       act({
         // questionable lifestyle choice #1
         id: 'midnight-feast',
+        activity: 'eating',
         label: 'Midnight Feast',
         durationMinutes: 20,
         onComplete: { hunger: 60, fun: 8, hygiene: -8 },
@@ -106,6 +110,7 @@ export const BASES: BaseObjectSpec[] = [
         // there. Now it makes a meal: the plate goes in their hands and they
         // carry it to a table. The hunger comes from eating it.
         id: 'cook-meal',
+        activity: 'cooking',
         label: 'Cook a Meal',
         durationMinutes: 22,
         onComplete: { fun: 4 },
@@ -127,6 +132,7 @@ export const BASES: BaseObjectSpec[] = [
     interactions: [
       act({
         id: 'heat-snack',
+        activity: 'cooking',
         label: 'Heat a Snack',
         durationMinutes: 8,
         onComplete: { hunger: 20 },
@@ -156,6 +162,7 @@ export const BASES: BaseObjectSpec[] = [
     interactions: [
       act({
         id: 'wash-hands',
+        activity: 'washing',
         label: 'Wash Hands',
         durationMinutes: 4,
         perMinute: { hygiene: 3 },
@@ -173,6 +180,7 @@ export const BASES: BaseObjectSpec[] = [
     interactions: [
       act({
         id: 'use-toilet',
+        activity: 'none',
         label: 'Use Toilet',
         durationMinutes: 6,
         perMinute: { bladder: 18 },
@@ -192,6 +200,7 @@ export const BASES: BaseObjectSpec[] = [
     interactions: [
       act({
         id: 'take-shower',
+        activity: 'grooming',
         label: 'Take a Shower',
         durationMinutes: 15,
         perMinute: { hygiene: 7 },
@@ -212,6 +221,7 @@ export const BASES: BaseObjectSpec[] = [
     interactions: [
       act({
         id: 'bubble-bath',
+        activity: 'grooming',
         label: 'Bubble Bath',
         durationMinutes: 30,
         perMinute: { hygiene: 4, fun: 0.6 },
@@ -236,6 +246,7 @@ export const BASES: BaseObjectSpec[] = [
     interactions: [
       act({
         id: 'sit-relax',
+        activity: 'none',
         concurrency: 'posture',
         label: 'Sit & Relax',
         durationMinutes: 45,
@@ -258,6 +269,7 @@ export const BASES: BaseObjectSpec[] = [
     interactions: [
       act({
         id: 'sit-relax',
+        activity: 'none',
         concurrency: 'posture',
         label: 'Sit & Relax',
         durationMinutes: 30,
@@ -280,6 +292,7 @@ export const BASES: BaseObjectSpec[] = [
     interactions: [
       act({
         id: 'sit',
+        activity: 'none',
         concurrency: 'posture',
         label: 'Sit',
         durationMinutes: 20,
@@ -310,6 +323,7 @@ export const BASES: BaseObjectSpec[] = [
         // chair, sits, and then eats, a mouthful at a time, instead of
         // arriving full. It is off the menu unless there is a plate in hand.
         id: 'eat-meal',
+        activity: 'eating',
         label: 'Eat the Meal',
         // Eighteen minutes at four points a minute, not twenty-five at 2.4.
         // Splitting cooking from eating nearly doubled the time between "I am
@@ -358,6 +372,7 @@ export const BASES: BaseObjectSpec[] = [
     interactions: [
       act({
         id: 'watch-tv',
+        activity: 'watching',
         concurrency: 'ambient',
         label: 'Watch TV',
         durationMinutes: 90,
@@ -369,6 +384,7 @@ export const BASES: BaseObjectSpec[] = [
       }),
       act({
         id: 'watch-news',
+        activity: 'watching',
         concurrency: 'ambient',
         label: 'Watch the News',
         durationMinutes: 60,
@@ -381,6 +397,7 @@ export const BASES: BaseObjectSpec[] = [
       }),
       act({
         id: 'watch-stream',
+        activity: 'watching',
         concurrency: 'ambient',
         label: 'Binge Streamflix',
         durationMinutes: 90,
@@ -401,6 +418,7 @@ export const BASES: BaseObjectSpec[] = [
     interactions: [
       act({
         id: 'listen-music',
+        activity: 'none',
         concurrency: 'ambient',
         label: 'Listen to Music',
         durationMinutes: 45,
@@ -421,6 +439,7 @@ export const BASES: BaseObjectSpec[] = [
     interactions: [
       act({
         id: 'play-games',
+        activity: 'typing',
         label: 'Play Games',
         durationMinutes: 60,
         perMinute: { fun: 1.6 },
@@ -432,6 +451,7 @@ export const BASES: BaseObjectSpec[] = [
       }),
       act({
         id: 'find-job',
+        activity: 'typing',
         label: 'Find a Job',
         durationMinutes: 15,
         special: 'find-job',
@@ -442,6 +462,7 @@ export const BASES: BaseObjectSpec[] = [
       act({
         // questionable lifestyle choice #2
         id: 'doomscroll',
+        activity: 'typing',
         label: 'Doomscroll All Night',
         durationMinutes: 120,
         perMinute: { fun: 0.9, energy: -0.25 },
@@ -463,6 +484,7 @@ export const BASES: BaseObjectSpec[] = [
     interactions: [
       act({
         id: 'play-console',
+        activity: 'typing',
         concurrency: 'ambient',
         label: 'Play Console',
         durationMinutes: 50,
@@ -483,6 +505,7 @@ export const BASES: BaseObjectSpec[] = [
     interactions: [
       act({
         id: 'chat',
+        activity: 'talking',
         label: 'Chat',
         durationMinutes: 20,
         perMinute: { social: 1.2, fun: 0.3 },
@@ -502,6 +525,7 @@ export const BASES: BaseObjectSpec[] = [
     interactions: [
       act({
         id: 'read-book',
+        activity: 'reading',
         concurrency: 'ambient',
         label: 'Read a Book',
         durationMinutes: 60,
@@ -523,6 +547,7 @@ export const BASES: BaseObjectSpec[] = [
     interactions: [
       act({
         id: 'watch-fish',
+        activity: 'watching',
         concurrency: 'ambient',
         label: 'Watch the Fish',
         durationMinutes: 12,
@@ -542,6 +567,7 @@ export const BASES: BaseObjectSpec[] = [
     interactions: [
       act({
         id: 'tidy-up',
+        activity: 'tidying',
         label: 'Tidy Up',
         durationMinutes: 5,
         standOffset: { x: 0, z: 0.6 },
@@ -569,6 +595,7 @@ export const BASES: BaseObjectSpec[] = [
     interactions: [
       act({
         id: 'pay-bills',
+        activity: 'typing',
         label: 'Pay Bills',
         durationMinutes: 5,
         special: 'pay-bills',
@@ -587,6 +614,7 @@ export const BASES: BaseObjectSpec[] = [
     interactions: [
       act({
         id: 'pay-respects',
+        activity: 'none',
         label: 'Pay Respects',
         durationMinutes: 10,
         perMinute: { social: 0.5 },
@@ -605,6 +633,7 @@ export const BASES: BaseObjectSpec[] = [
     interactions: [
       act({
         id: 'dress-everyday',
+        activity: 'grooming',
         label: 'Wear Everyday Clothes',
         durationMinutes: 4,
         special: 'outfit-everyday',
@@ -613,6 +642,7 @@ export const BASES: BaseObjectSpec[] = [
       }),
       act({
         id: 'dress-cold',
+        activity: 'grooming',
         label: 'Bundle Up (Winterwear)',
         durationMinutes: 4,
         special: 'outfit-cold',
@@ -621,6 +651,7 @@ export const BASES: BaseObjectSpec[] = [
       }),
       act({
         id: 'dress-hot',
+        activity: 'grooming',
         label: 'Dress Light (Summerwear)',
         durationMinutes: 4,
         special: 'outfit-hot',

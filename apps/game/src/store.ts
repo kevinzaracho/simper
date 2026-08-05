@@ -1,4 +1,11 @@
-import type { BuildSnapshot, GameSpeed, SimPose, StairData, WallData } from '@simper/core'
+import type {
+  BuildSnapshot,
+  GameSpeed,
+  SimAnimation,
+  SimPose,
+  StairData,
+  WallData,
+} from '@simper/core'
 import { MAX_FLOOR, Position } from '@simper/core'
 import { tForDistance } from '@simper/renderer'
 import type {
@@ -119,6 +126,14 @@ export interface SimView {
   isPlayer: boolean
   criminal: boolean
   pose: SimPose
+  /**
+   * What to draw: legs from one action, hands from the other.
+   *
+   * `pose` is kept alongside because the debug API and the E2E specs read it,
+   * and because one word is the right amount of detail for a test assertion
+   * even when it is not enough to animate from.
+   */
+  anim: SimAnimation
 }
 
 export interface GroundMenuState {

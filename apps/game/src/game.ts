@@ -20,7 +20,15 @@ import {
 } from '@simper/content'
 import type { LotDefinition, LotObjectPlacement } from '@simper/content'
 import { Carrying, FixedLoop, Position, SimWorld } from '@simper/core'
-import type { BuildState, Entity, GameSpeed, NeedId, Needs, SimPose } from '@simper/core'
+import type {
+  BuildState,
+  Entity,
+  GameSpeed,
+  NeedId,
+  Needs,
+  SimAnimation,
+  SimPose,
+} from '@simper/core'
 import { CompositeNav, LotNavMesh, RoadGraph } from '@simper/nav'
 import { applySave, captureSave } from '@simper/save'
 import type { SlotRecord } from '@simper/save'
@@ -356,6 +364,8 @@ declare global {
       isCreated: () => boolean
       getNeeds: () => Needs | null
       getPose: () => SimPose | null
+      /** Legs and hands separately — what the rig is actually told to draw. */
+      getAnimation: () => SimAnimation | null
       /** What the player is holding — `meal` while carrying dinner to a table. */
       getCarrying: () => string | null
       getQueue: () => Array<{ id: number; interactionId: string; phase: string }>
@@ -485,6 +495,7 @@ function installDebugApi(runtime: AppRuntime): void {
     isCreated: () => runtime.player !== null,
     getNeeds: () => (runtime.player !== null ? { ...simWorld.getNeeds(runtime.player)! } : null),
     getPose: () => (runtime.player !== null ? simWorld.getPose(runtime.player) : null),
+    getAnimation: () => (runtime.player !== null ? simWorld.getAnimation(runtime.player) : null),
     getCarrying: () =>
       runtime.player !== null
         ? (simWorld.world.getComponent(runtime.player, Carrying)?.kind ?? null)

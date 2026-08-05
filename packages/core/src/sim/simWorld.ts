@@ -69,6 +69,9 @@ import type {
   RoadRouter,
   SimBalance,
   SimPose,
+  SimPosture,
+  SimActivity,
+  SimAnimation,
   SimWorldEvents,
   SocialInteractionDefinition,
   OutfitKind,
@@ -1133,6 +1136,59 @@ export class SimWorld {
     if (current.targetSim !== undefined) return 'talking'
     const interaction = this.interactionFor(current)
     return interaction?.pose ?? 'standing-use'
+  }
+
+  /** A `SimPose` read as what the legs are doing. */
+  private static readonly POSTURE_OF: Record<SimPose, SimPosture> = {
+    idle: 'standing',
+    walking: 'walking',
+    'standing-use': 'standing',
+    sitting: 'sitting',
+    lying: 'lying',
+    eating: 'standing',
+    talking: 'standing',
+  }
+
+  /**
+   * What to draw: legs from one action, hands from the other.
+   *
+   * A sim is nearly always doing two things — sitting *and* eating, sitting
+   * *and* watching — and `getPose` can only name one of them. It named the
+   * posture, so a sim at the dinner table sat with their arms at their sides
+   * while the meal went cold.
+   *
+   * The posture comes from `current`, which is the action that owns the body.
+   * The hands come from `companion` when there is one, because that is the
+   * half that is actually doing something.
+   */
+  getAnimation(sim: Entity): SimAnimation {
+    const carried = this.world.getComponent(sim, Carrying)?.kind
+    const queue = this.world.getComponent(sim, ActionQueue)
+    const current = queue?.current
+    const carrying = carried !== undefined ? { carrying: carried } : {}
+
+    if (!current || current.phase === 'abandoning') {
+      return { posture: 'standing', activity: carried ? 'carrying' : 'none', ...carrying }
+    }
+    if (current.phase === 'moving') {
+      return { posture: 'walking', activity: carried ? 'carrying' : 'none', ...carrying }
+    }
+    if (current.targetSim !== undefined) {
+      return { posture: 'standing', activity: 'talking', ...carrying }
+    }
+
+    const interaction = this.interactionFor(current)
+    const posture = SimWorld.POSTURE_OF[interaction?.pose ?? 'standing-use']
+
+    // The companion is the ambient half — watching, eating, listening — and it
+    // is the one with something in its hands. Falling back to `current` covers
+    // every exclusive interaction, which is most of the catalogue.
+    const companion = queue?.companion ?? null
+    const hands = companion ? this.interactionFor(companion) : interaction
+    const activity: SimActivity =
+      hands?.activity ?? (hands?.pose === 'eating' ? 'eating' : 'using')
+
+    return { posture, activity, ...carrying }
   }
 
   interactionFor(action: ActionInstance): InteractionDefinition | undefined {

@@ -116,6 +116,9 @@ export type {
   RoadRouter,
   SimBalance,
   SimPose,
+  SimPosture,
+  SimActivity,
+  SimAnimation,
   SimWorldEvents,
   Vec2,
 } from './sim/types'

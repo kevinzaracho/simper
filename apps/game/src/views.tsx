@@ -1,6 +1,7 @@
 import { useFrame } from '@react-three/fiber'
 import type { ThreeEvent } from '@react-three/fiber'
 import { Position } from '@simper/core'
+import type { SimAnimation } from '@simper/core'
 import { Character, MoodHalo, ObjectMesh } from '@simper/renderer'
 import { useRef } from 'react'
 import type * as THREE from 'three'
@@ -20,7 +21,7 @@ const dampAngle = (a: number, b: number, dt: number) => {
 
 function SimView({
   entity,
-  pose,
+  anim,
   colors,
   onClick,
   onPointerOver,
@@ -28,7 +29,7 @@ function SimView({
   mood,
 }: {
   entity: number
-  pose: Parameters<typeof Character>[0]['pose']
+  anim: SimAnimation
   colors?: Parameters<typeof Character>[0]['colors']
   onClick?: (e: ThreeEvent<MouseEvent>) => void
   onPointerOver?: (e: ThreeEvent<PointerEvent>) => void
@@ -51,7 +52,15 @@ function SimView({
 
   return (
     <group ref={group} onClick={onClick} onPointerOver={onPointerOver} onPointerOut={onPointerOut}>
-      <Character pose={pose} colors={colors} />
+      <Character
+        posture={anim.posture}
+        activity={anim.activity}
+        carrying={anim.carrying}
+        // the entity id is the seed: stable across a reload, and enough to
+        // stop fifty-two neighbours breathing on the same beat
+        seed={entity}
+        colors={colors}
+      />
       {mood !== undefined && <MoodHalo mood={mood} />}
     </group>
   )
@@ -74,7 +83,7 @@ export function SimsView() {
           <SimView
             key={sim.entity}
             entity={sim.entity}
-            pose={sim.pose}
+            anim={sim.anim}
             mood={sim.isPlayer ? mood : undefined}
             colors={
               sim.criminal
