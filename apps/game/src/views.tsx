@@ -4,7 +4,7 @@ import { Position } from '@simper/core'
 import type { SimAnimation } from '@simper/core'
 import { Character, MoodHalo, ObjectMesh } from '@simper/renderer'
 import { useRef } from 'react'
-import type * as THREE from 'three'
+import * as THREE from 'three'
 import { NPC_COLORS, rt } from './game'
 import { composedName, useGameStore } from './store'
 
@@ -76,7 +76,7 @@ export function SimsView() {
   const mood = useGameStore((s) => s.mood)
 
   return (
-    <>
+    <group name="sims">
       {sims.map((sim) => {
         const talkable = !sim.isPlayer && !buildMode && !buyMode
         return (
@@ -105,7 +105,7 @@ export function SimsView() {
           />
         )
       })}
-    </>
+    </group>
   )
 }
 
@@ -153,7 +153,7 @@ export function ObjectsView() {
   }
 
   return (
-    <>
+    <group name="objects">
       {placedObjects.map((obj) => (
         <CulledObject
           key={obj.entity}
@@ -167,7 +167,7 @@ export function ObjectsView() {
           <ObjectMesh defId={obj.meshId} tint={obj.tint} inUse={obj.inUse} />
         </CulledObject>
       ))}
-    </>
+    </group>
   )
 }
 
@@ -180,10 +180,20 @@ export function ObjectsView() {
  * frame nothing is outside the frustum, so every wardrobe in every bedroom in
  * the village was drawn — and drawn again into the shadow map.
  *
- * Chosen to comfortably outrun the closest camera: at full zoom the eye is
- * about 18 m out, so nothing that could be resolved is ever culled.
+ * Two tests, not one. Distance first — at the far zoom stop the camera is
+ * 190 m out and nothing indoors is worth a draw call. Then the frustum, which
+ * is the test that actually pays indoors: the camera sits back from what it
+ * looks at, so a plain radius from the camera clipped the far half of the very
+ * room the player was standing in.
  */
-const OBJECT_DRAW_DISTANCE = 46
+const OBJECT_DRAW_DISTANCE = 95
+
+/**
+ * One vector, reused by every object's visibility test.
+ *
+ * Five hundred `new Vector3()` a frame is five hundred allocations a frame.
+ */
+const ndc = new THREE.Vector3()
 
 /**
  * One placed object, drawn only when it is close enough to make out.
@@ -216,9 +226,26 @@ function CulledObject({
     if (!g) return
     const cam = state.camera.position
     const dx = cam.x - x
+    const dy = cam.y - (0.1 + y)
     const dz = cam.z - z
-    const near = dx * dx + dz * dz < OBJECT_DRAW_DISTANCE * OBJECT_DRAW_DISTANCE
-    if (g.visible !== near) g.visible = near
+    // Height counts. This test used to be flat — x and z only — which meant
+    // that a camera a hundred metres in the air still counted every wardrobe
+    // in the village as "within 46 metres" and drew it. Measured: 733 visible
+    // object meshes in the town-wide view, i.e. the cull was doing nothing in
+    // precisely the view it was written for.
+    if (dx * dx + dy * dy + dz * dz > OBJECT_DRAW_DISTANCE * OBJECT_DRAW_DISTANCE) {
+      if (g.visible) g.visible = false
+      return
+    }
+    // …and then, off-screen. Distance alone is the wrong shape for the job:
+    // the camera sits back from what it is looking at, so at a normal indoor
+    // zoom it is already ~39 m away and a plain radius clipped the far half of
+    // the room the player was standing in. Projecting is exact at every zoom,
+    // and it is the test that actually pays: most of what is in range at close
+    // quarters is behind you.
+    ndc.set(x, 0.1 + y, z).project(state.camera)
+    const onScreen = Math.abs(ndc.x) < 1.2 && Math.abs(ndc.y) < 1.25 && ndc.z < 1
+    if (g.visible !== onScreen) g.visible = onScreen
   })
 
   return (

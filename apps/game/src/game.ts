@@ -15,6 +15,8 @@ import {
   funeralSpots,
   npcParkingSpots,
   policeDutyScript,
+  schoolDay,
+  workplaces,
   TOWN_FURNITURE,
   townNavObstacles,
 } from '@simper/content'
@@ -129,16 +131,11 @@ async function buildRuntime(): Promise<AppRuntime> {
     socials: SOCIALS,
     careers: CAREERS,
     carpoolSpot: { x: 0.5, z: 12 },
-    // each career reports to its own building instead of one shared kerb
-    workplaces: Object.fromEntries(TOWN.venues.map((v) => [v.id, { ...v.door }])),
+    // each career reports to its own building instead of one shared kerb, and
+    // carries that building's floor so a shift can find its own tools on it
+    workplaces: workplaces(TOWN),
     // the children's day, so the school is a place with a class in it
-    school: {
-      venueId: 'venue-school',
-      interactionId: 'attend-class',
-      door: { ...(TOWN.venues.find((v) => v.id === 'venue-school')?.door ?? { x: 0, z: 0 }) },
-      startHour: 8,
-      endHour: 13,
-    },
+    school: schoolDay(TOWN),
     roadRouter: new RoadGraph(TOWN.roadNodes, TOWN.roadEdges),
     dutyScripts: { 'law-enforcement': policeDutyScript(TOWN) },
     crimeSpots: crimeSpots(TOWN),
@@ -386,6 +383,15 @@ declare global {
       } | null
       screenPos: (defId: string) => { x: number; y: number } | null
       screenPosAt: (x: number, y: number, z: number) => { x: number; y: number } | null
+      /** Draw calls, triangles and object count for the last rendered frame. */
+      getRenderStats: () => {
+        calls: number
+        triangles: number
+        objects: number
+        /** Visible meshes per named group — where the draw calls really are. */
+        drawn: Record<string, number>
+        camera: { x: number; y: number; z: number } | null
+      } | null
       queueByDefId: (defId: string, interactionId: string) => boolean
       setNeed: (need: NeedId, value: number) => void
       setAutonomy: (enabled: boolean) => void
@@ -552,6 +558,26 @@ function installDebugApi(runtime: AppRuntime): void {
       return project(placed.placement.x, 0.6, placed.placement.z)
     },
     screenPosAt: (x, y, z) => project(x, y, z),
+    getRenderStats: () => {
+      const { calls, triangles } = cameraHolderModule.cameraHolder.render
+      // Which groups are actually drawing. Twice now a plausible guess about
+      // where the draw calls went has been wrong, and each wrong guess cost a
+      // round of "optimising" something that was never the problem.
+      const drawn: Record<string, number> = {}
+      const scene = cameraHolderModule.cameraHolder.scene
+      scene?.traverse((o) => {
+        if (!(o as { isMesh?: boolean }).isMesh) return
+        for (let n: typeof o | null = o; n; n = n.parent) if (!n.visible) return
+        let label = 'unlabelled'
+        for (let n: typeof o | null = o; n; n = n.parent) {
+          if (n.name) { label = n.name; break }
+        }
+        drawn[label] = (drawn[label] ?? 0) + 1
+      })
+      const cam = cameraHolderModule.cameraHolder.camera
+      const camera = cam ? { x: +cam.position.x.toFixed(1), y: +cam.position.y.toFixed(1), z: +cam.position.z.toFixed(1) } : null
+      return { calls, triangles, objects: simWorld.listObjects().length, drawn, camera }
+    },
     queueByDefId: (defId, interactionId) => {
       if (runtime.player === null) return false
       const placed = runtime.objects.find((o) => o.placement.defId === defId)

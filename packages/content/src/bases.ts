@@ -18,6 +18,392 @@ const COMMON_TINTS = [
   { suffix: 'sage', label: 'Sage', tint: '#a8c9a0' },
 ]
 
+/**
+ * A tool of the trade: one building, one job, one thing to do at it.
+ *
+ * Everything these have in common is forced here rather than repeated twenty
+ * times, so a new trade cannot quietly ship a station that is advertised to
+ * autonomy (the whole village queueing to fire the kiln) or one that pays no
+ * career performance (a day's work worth nothing).
+ */
+function station(spec: {
+  id: string
+  name: string
+  price: number
+  footprint: { w: number; d: number }
+  work: {
+    id: string
+    label: string
+    activity: NonNullable<InteractionDefinition['activity']>
+    durationMinutes: number
+    /**
+     * Career performance per minute. Left alone, a full shift on the tools is
+     * worth about four points — roughly a promotion a working week, with the
+     * end-of-day mood bonus on top.
+     */
+    rate?: number
+    perMinute?: InteractionDefinition['perMinute']
+    skillGain?: Record<string, number>
+    standOffset?: { x: number; z: number }
+  }
+  providesSurface?: boolean
+  surfaceHeight?: number
+}): BaseObjectSpec {
+  const { work } = spec
+  return {
+    id: spec.id,
+    name: spec.name,
+    price: spec.price,
+    category: 'trade',
+    footprint: spec.footprint,
+    tiers: ['standard'],
+    ...(spec.providesSurface === true ? { providesSurface: true } : {}),
+    ...(spec.surfaceHeight === undefined ? {} : { surfaceHeight: spec.surfaceHeight }),
+    interactions: [
+      act({
+        id: work.id,
+        label: work.label,
+        activity: work.activity,
+        durationMinutes: work.durationMinutes,
+        careerPerformance: work.rate ?? 0.01,
+        // A day's work costs a little of the body; it is not meant to be
+        // ruinous, but it is why the break-room and the staff toilet exist.
+        perMinute: work.perMinute ?? { energy: -0.05, hygiene: -0.04 },
+        ...(work.skillGain ? { skillGain: work.skillGain } : {}),
+        standOffset: work.standOffset ?? { x: 0, z: 0.8 },
+        // Never advertised. A job is somewhere you are sent, not something the
+        // neighbours wander in off the street to have a go at.
+        advertised: {},
+      }),
+    ],
+  }
+}
+
+function tradeStations(): BaseObjectSpec[] {
+  return [
+    // ── sawmill ──
+    station({
+      id: 'saw-bench',
+      name: 'Ripsaw Bench',
+      price: 1400,
+      footprint: { w: 1.9, d: 0.9 },
+      work: {
+        id: 'mill-timber',
+        label: 'Mill Timber',
+        activity: 'working',
+        durationMinutes: 40,
+        skillGain: { handiness: 1.1 },
+        perMinute: { energy: -0.08, hygiene: -0.07 },
+      },
+    }),
+    station({
+      id: 'log-stack',
+      name: 'Log Stack',
+      price: 320,
+      footprint: { w: 2.2, d: 1 },
+      work: {
+        id: 'stack-timber',
+        label: 'Stack Timber',
+        activity: 'carrying',
+        durationMinutes: 30,
+        perMinute: { energy: -0.1, hygiene: -0.06 },
+      },
+    }),
+    station({
+      id: 'lumber-rack',
+      name: 'Lumber Rack',
+      price: 420,
+      footprint: { w: 1.6, d: 0.6 },
+      work: {
+        id: 'sort-lumber',
+        label: 'Sort the Lumber',
+        activity: 'tidying',
+        durationMinutes: 25,
+      },
+    }),
+    // ── brickworks ──
+    station({
+      id: 'brick-kiln',
+      name: 'Brick Kiln',
+      price: 2200,
+      footprint: { w: 2, d: 1.6 },
+      work: {
+        id: 'fire-kiln',
+        label: 'Fire the Kiln',
+        activity: 'working',
+        durationMinutes: 45,
+        skillGain: { handiness: 1 },
+        // the hottest job in the village, and it shows on whoever does it
+        perMinute: { energy: -0.09, hygiene: -0.11 },
+      },
+    }),
+    station({
+      id: 'clay-press',
+      name: 'Clay Press',
+      price: 1100,
+      footprint: { w: 1.4, d: 0.9 },
+      work: {
+        id: 'press-bricks',
+        label: 'Press the Bricks',
+        activity: 'working',
+        durationMinutes: 35,
+        skillGain: { handiness: 0.8 },
+        perMinute: { energy: -0.08, hygiene: -0.1 },
+      },
+    }),
+    // ── dairy ──
+    station({
+      id: 'milking-stall',
+      name: 'Milking Stall',
+      price: 900,
+      footprint: { w: 1.8, d: 1.2 },
+      work: {
+        id: 'milk-herd',
+        label: 'Milk the Herd',
+        activity: 'working',
+        durationMinutes: 35,
+        perMinute: { energy: -0.07, hygiene: -0.09 },
+      },
+    }),
+    station({
+      id: 'milk-churn',
+      name: 'Milk Churn',
+      price: 700,
+      footprint: { w: 0.9, d: 0.9 },
+      work: {
+        id: 'churn-butter',
+        label: 'Churn the Butter',
+        activity: 'working',
+        durationMinutes: 30,
+        skillGain: { cooking: 0.9 },
+      },
+    }),
+    // ── the shop ──
+    station({
+      id: 'shop-shelf',
+      name: 'Shop Shelving',
+      price: 480,
+      footprint: { w: 1.8, d: 0.5 },
+      work: {
+        id: 'stock-shelves',
+        label: 'Stock the Shelves',
+        activity: 'tidying',
+        durationMinutes: 30,
+      },
+    }),
+    station({
+      id: 'shop-till',
+      name: 'Shop Till',
+      price: 640,
+      footprint: { w: 1.2, d: 0.7 },
+      providesSurface: true,
+      surfaceHeight: 1,
+      work: {
+        id: 'serve-customers',
+        label: 'Serve the Customers',
+        activity: 'talking',
+        durationMinutes: 40,
+        skillGain: { charisma: 1 },
+        // standing behind a till all day is tiring, not dirty
+        perMinute: { energy: -0.05, social: 0.06 },
+      },
+    }),
+    // ── the garage ──
+    station({
+      id: 'repair-bay',
+      name: 'Repair Bay',
+      price: 1800,
+      footprint: { w: 2.2, d: 1.4 },
+      work: {
+        id: 'repair-engine',
+        label: 'Repair an Engine',
+        activity: 'working',
+        durationMinutes: 45,
+        skillGain: { handiness: 1.3 },
+        perMinute: { energy: -0.07, hygiene: -0.12 },
+      },
+    }),
+    station({
+      id: 'tool-board',
+      name: 'Tool Board',
+      price: 380,
+      footprint: { w: 1.4, d: 0.3 },
+      work: {
+        id: 'sharpen-tools',
+        label: 'Sharpen the Tools',
+        activity: 'working',
+        durationMinutes: 25,
+        skillGain: { handiness: 0.7 },
+      },
+    }),
+    // ── the school ──
+    station({
+      id: 'blackboard',
+      name: 'Blackboard',
+      price: 340,
+      footprint: { w: 2.2, d: 0.2 },
+      work: {
+        id: 'teach-lesson',
+        label: 'Teach a Lesson',
+        activity: 'talking',
+        durationMinutes: 45,
+        skillGain: { charisma: 1.2 },
+        perMinute: { energy: -0.06, social: 0.08 },
+      },
+    }),
+    // ── the clinic ──
+    station({
+      id: 'exam-couch',
+      name: 'Examination Couch',
+      price: 1200,
+      footprint: { w: 1.9, d: 0.8 },
+      work: {
+        id: 'see-patient',
+        label: 'See a Patient',
+        activity: 'working',
+        durationMinutes: 40,
+        skillGain: { logic: 1.1 },
+        perMinute: { energy: -0.06, social: 0.05 },
+      },
+    }),
+    station({
+      id: 'medicine-cabinet',
+      name: 'Medicine Cabinet',
+      price: 760,
+      footprint: { w: 1, d: 0.4 },
+      work: {
+        id: 'restock-medicine',
+        label: 'Restock the Medicine',
+        activity: 'tidying',
+        durationMinutes: 25,
+        skillGain: { logic: 0.6 },
+      },
+    }),
+    // ── the canteen kitchen ──
+    station({
+      id: 'prep-station',
+      name: 'Prep Station',
+      price: 980,
+      footprint: { w: 1.6, d: 0.8 },
+      providesSurface: true,
+      surfaceHeight: 0.95,
+      work: {
+        id: 'prep-service',
+        label: 'Prep for Service',
+        activity: 'cooking',
+        durationMinutes: 40,
+        skillGain: { cooking: 1.3 },
+        perMinute: { energy: -0.07, hygiene: -0.08 },
+      },
+    }),
+    station({
+      id: 'service-pass',
+      name: 'Service Pass',
+      price: 620,
+      footprint: { w: 1.6, d: 0.6 },
+      providesSurface: true,
+      surfaceHeight: 1.05,
+      work: {
+        id: 'plate-orders',
+        label: 'Plate the Orders',
+        activity: 'cooking',
+        durationMinutes: 30,
+        skillGain: { cooking: 0.8 },
+      },
+    }),
+    // ── the office and the station ──
+    station({
+      id: 'filing-cabinet',
+      name: 'Filing Cabinet',
+      price: 420,
+      footprint: { w: 0.9, d: 0.6 },
+      work: {
+        id: 'file-paperwork',
+        label: 'File the Paperwork',
+        activity: 'tidying',
+        durationMinutes: 35,
+        // the dullest job in the village, and priced accordingly in fun
+        perMinute: { energy: -0.05, fun: -0.06 },
+      },
+    }),
+    station({
+      id: 'case-board',
+      name: 'Case Board',
+      price: 540,
+      footprint: { w: 1.6, d: 0.2 },
+      work: {
+        id: 'review-cases',
+        label: 'Review the Cases',
+        activity: 'reading',
+        durationMinutes: 40,
+        skillGain: { logic: 1 },
+      },
+    }),
+    // ── the fire station ──
+    station({
+      id: 'hose-rack',
+      name: 'Hose Rack',
+      price: 700,
+      footprint: { w: 1.4, d: 0.5 },
+      work: {
+        id: 'check-equipment',
+        label: 'Check the Equipment',
+        activity: 'working',
+        durationMinutes: 30,
+        skillGain: { handiness: 0.9 },
+      },
+    }),
+    station({
+      id: 'kit-locker',
+      name: 'Kit Locker',
+      price: 560,
+      footprint: { w: 1.2, d: 0.6 },
+      work: {
+        id: 'drill-kit',
+        label: 'Run a Drill',
+        activity: 'working',
+        durationMinutes: 35,
+        perMinute: { energy: -0.11, hygiene: -0.06, fun: 0.04 },
+      },
+    }),
+    // ── the classroom's other half ──
+    //
+    // Not a trade: this is where the children go. It carries the school's own
+    // `attend-class`, which is why `freeStation` takes an interaction id — a
+    // desk full of nine-year-olds is not paying into anybody's career.
+    {
+      id: 'pupil-desk',
+      name: 'Pupil Desk',
+      price: 180,
+      category: 'trade',
+      // desk *and* the bench behind it. Sizing it to the desk alone put the
+      // bench outside the footprint, which means outside the collision box and
+      // outside the nav obstacle: a row of seats you could walk through.
+      footprint: { w: 1, d: 1.15 },
+      tiers: ['standard'],
+      providesSurface: true,
+      surfaceHeight: 0.68,
+      interactions: [
+        act({
+          id: 'attend-class',
+          label: 'Attend Class',
+          activity: 'reading',
+          durationMinutes: 55,
+          perMinute: { fun: -0.05, social: 0.08 },
+          skillGain: { logic: 1.1 },
+          pose: 'sitting',
+          // A desk is approached from behind, exactly like a dining chair
+          // (GOTCHAS, "A chair is approached from behind"): the front of it is
+          // where the desktop is, and there is a child's knees under that.
+          standOffset: { x: 0, z: -0.85 },
+          performSpot: 'on-object',
+          advertised: {},
+        }),
+      ],
+    },
+  ]
+}
+
 export const BASES: BaseObjectSpec[] = [
   // ── Sleep ────────────────────────────────────────────────────────────────
   {
@@ -775,4 +1161,21 @@ export const BASES: BaseObjectSpec[] = [
     tints: COMMON_TINTS,
     interactions: [],
   },
+  // ── The trades ───────────────────────────────────────────────────────────
+  //
+  // Every workplace in the village used to be furnished out of the house
+  // catalogue: the sawmill got a kitchen counter, two bookcases and a bin, and
+  // the owner walked into his own workplace and found nothing in it that had
+  // anything to do with timber. These are the tools of each trade, and a shift
+  // is a loop over them (`CareerDef.stations`).
+  //
+  // Rules that hold for all of them:
+  //  - one tier only. A kiln is not sold in budget, standard and deluxe.
+  //  - `advertised: {}` without exception. Nobody fires a kiln for fun, and an
+  //    advertised score would have the whole town wander in to have a go.
+  //  - `careerPerformance` is what makes the day count: turning up and doing
+  //    the work now climbs the ladder in the same currency studying pays in.
+  //  - work is tiring and dirty, which is why F3 put a staff toilet and a
+  //    break area in every one of these buildings.
+  ...tradeStations(),
 ]

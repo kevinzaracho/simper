@@ -16,6 +16,8 @@ import {
   funeralSpots,
   npcParkingSpots,
   policeDutyScript,
+  schoolDay,
+  workplaces,
   TOWN_FURNITURE,
   townNavObstacles,
 } from '@simper/content'
@@ -95,15 +97,10 @@ export async function createTownScenario(
     socials: SOCIALS,
     careers: CAREERS,
     carpoolSpot: { x: 0.5, z: 12 },
-    workplaces: Object.fromEntries(TOWN.venues.map((v) => [v.id, { ...v.door }])),
-    // the same school day the app runs, so a scenario can assert on it
-    school: {
-      venueId: 'venue-school',
-      interactionId: 'attend-class',
-      door: { ...(TOWN.venues.find((v) => v.id === 'venue-school')?.door ?? { x: 0, z: 0 }) },
-      startHour: 8,
-      endHour: 13,
-    },
+    // the same workplaces and the same school day the app runs, from the same
+    // expression — a scenario asserting on either is asserting on the game
+    workplaces: workplaces(TOWN),
+    school: schoolDay(TOWN),
     roadRouter: new RoadGraph(TOWN.roadNodes, TOWN.roadEdges),
     dutyScripts: { 'law-enforcement': policeDutyScript(TOWN) },
     crimeSpots: crimeSpots(TOWN),

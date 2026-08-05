@@ -80,6 +80,29 @@ export const ACTION_SOUNDS: Record<string, ActionSound> = {
   'dress-everyday': { start: 'doorThunk', loop: 'paper', end: 'rustle' },
   'dress-cold': { start: 'doorThunk', loop: 'paper', end: 'rustle' },
   'dress-hot': { start: 'doorThunk', loop: 'paper', end: 'rustle' },
+  // ── a shift, which used to be eight hours of silence ────────────────────
+  'mill-timber': { start: 'powerClick', loop: 'sawing', end: 'powerClick' },
+  'stack-timber': { loop: 'sweep', end: 'doorThunk' },
+  'sort-lumber': { loop: 'sweep', end: 'clink' },
+  'fire-kiln': { start: 'powerClick', loop: 'sizzle', end: 'ding' },
+  'press-bricks': { start: 'doorThunk', loop: 'machinery', end: 'doorThunk' },
+  'milk-herd': { loop: 'livestock', end: 'clink' },
+  'churn-butter': { loop: 'machinery', end: 'clink' },
+  'stock-shelves': { loop: 'sweep', end: 'clink' },
+  // the till is the one sound in the game that is unambiguously money
+  'serve-customers': { start: 'dialTone', loop: 'voices', end: 'cash' },
+  'repair-engine': { start: 'doorThunk', loop: 'machinery', end: 'clink' },
+  'sharpen-tools': { loop: 'sawing', end: 'clink' },
+  'teach-lesson': { loop: 'voices', end: 'chime' },
+  'attend-class': { start: 'creak', loop: 'paper', end: 'pageTurn' },
+  'see-patient': { loop: 'voices', end: 'chime' },
+  'restock-medicine': { start: 'doorThunk', loop: 'paper', end: 'clink' },
+  'prep-service': { loop: 'sizzle', end: 'clink' },
+  'plate-orders': { start: 'ding', loop: 'voices', end: 'clink' },
+  'file-paperwork': { loop: 'paper', end: 'rustle' },
+  'review-cases': { loop: 'paper', end: 'chime' },
+  'check-equipment': { loop: 'sweep', end: 'doorThunk' },
+  'drill-kit': { start: 'doorThunk', loop: 'sweep', end: 'doorThunk' },
 }
 
 /** The sound for whatever the sim is doing, current action or companion. */
@@ -107,11 +130,55 @@ function moodletInfos(player: Entity): MoodletInfo[] {
 }
 
 /**
+ * Below this, sustained, the machine is not keeping up and the picture is
+ * costing more than it is worth.
+ *
+ * Set just under the 50 fps the game targets, not at some "playable" floor.
+ * Measured on the owner's card with the whole village in frame: `high` holds
+ * 38 and `medium` holds 70. A floor of 30 would have sat there at 38 forever,
+ * technically above the threshold and permanently below the target, which is
+ * the worst of both — so the floor is the target.
+ */
+const QUALITY_FLOOR = 45
+
+/** How long it has to stay bad. Long enough that a navmesh rebuild or a
+ * load hitch cannot trigger it, short enough to notice within a few seconds. */
+const QUALITY_PATIENCE = 5
+
+/**
+ * Turn the picture down when the machine cannot hold a frame.
+ *
+ * Measured on the owner's card, town-wide: the `high` preset ran at 2 fps and
+ * `medium` at 12 — a six-fold difference, nearly all of it the ambient
+ * occlusion pass (see `Effects.tsx`). The game shipped defaulting to `high`
+ * for everybody, so on that machine it defaulted to a slideshow and left the
+ * player to find the settings panel and guess.
+ *
+ * One step at a time, never back up — oscillating between presets remounts
+ * the Canvas, which is far worse than either preset.
+ */
+function adaptQuality(fps: number, delta: number, sinceSlow: { current: number }): void {
+  if (fps >= QUALITY_FLOOR) {
+    sinceSlow.current = 0
+    return
+  }
+  sinceSlow.current += delta
+  if (sinceSlow.current < QUALITY_PATIENCE) return
+  sinceSlow.current = 0
+  const dropped = useGameStore.getState().downgradeGraphics()
+  // Nothing left to drop: stop counting rather than re-deciding every five
+  // seconds for the rest of the session.
+  if (!dropped) sinceSlow.current = -Infinity
+}
+
+/**
  * Lives inside the Canvas: advances the fixed-timestep loop every frame and
  * throttles state snapshots into the Zustand bridge.
  */
 export function SimDriver() {
   const fpsEma = useRef(60)
+  /** Seconds spent below `QUALITY_FLOOR`, reset by any good stretch. */
+  const sinceSlow = useRef(0)
   const sinceSync = useRef(0)
   const lastBuildVersion = useRef(-1)
   /** -1 = never saved this session, so the first sync always lays one down. */
@@ -119,11 +186,23 @@ export function SimDriver() {
 
   useFrame((state, delta) => {
     cameraHolder.camera = state.camera
+    // `info` auto-resets at the top of every `render()`, and a frame is three
+    // of them — shadow pass, scene, postprocessing. Left alone it therefore
+    // reports the last pass only, which is one fullscreen triangle, which is
+    // how the first version of this counter cheerfully answered "1 draw call"
+    // for the whole town. Turn the reset off and do it here, once a frame, so
+    // the number is the frame's total.
+    if (state.gl.info.autoReset) state.gl.info.autoReset = false
+    cameraHolder.render.calls = state.gl.info.render.calls
+    cameraHolder.render.triangles = state.gl.info.render.triangles
+    state.gl.info.reset()
+    cameraHolder.scene = state.scene
     cameraHolder.size = { width: state.size.width, height: state.size.height }
     cameraHolder.controls = state.controls as typeof cameraHolder.controls
     const runtime = rt()
     runtime.loop.advance(delta)
     if (delta > 0) fpsEma.current = fpsEma.current * 0.92 + (1 / delta) * 0.08
+    adaptQuality(fpsEma.current, delta, sinceSlow)
     sinceSync.current += delta
     if (sinceSync.current < SYNC_INTERVAL) return
     sinceSync.current = 0
@@ -248,7 +327,11 @@ export function SimDriver() {
     const today = (simWorld.clock.day - 1) % 7
     const sims = simWorld
       .listSims()
-      .filter((s) => !s.dormant && !s.atWork && !s.driving)
+      // `atWork` is deliberately not a reason to hide anybody any more. It used
+      // to be, and going to work meant watching your own sim evaporate on the
+      // doorstep while their needs kept draining and their menu kept working.
+      // A shift now happens in the building, in front of you.
+      .filter((s) => !s.dormant && !s.driving)
       .map(({ entity, identity, isNpc, criminal }) => ({
         entity,
         firstName: identity.firstName,

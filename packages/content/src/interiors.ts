@@ -369,6 +369,36 @@ class Room {
     })
   }
 
+  /**
+   * Rows of the same piece, all facing the same way.
+   *
+   * A classroom is a grid; that is what makes it a classroom and not a waiting
+   * room. The grid is still derived rather than typed: the spacing comes from
+   * the piece's own footprint and the count from how much floor is left after
+   * everything against the walls has gone in. Cells that collide with the door
+   * corridor or with a bookcase are simply skipped, so the rows break round
+   * the furniture the way real ones do.
+   */
+  rows(defId: string, count: number, rotation: number, opts: PlaceOptions = {}): FurnitureItem[] {
+    const f = footprintOf(defId)
+    const turned = Math.abs(Math.round(rotation)) % 2 === 1
+    const stepX = (turned ? f.d : f.w) + 0.65
+    // room to get in behind and sit down, which is what `needsBack` will check
+    const stepZ = (turned ? f.w : f.d) + 1.15
+    const out: FurnitureItem[] = []
+    const minX = this.inner.x - this.inner.w / 2 + CORNER
+    const maxX = this.inner.x + this.inner.w / 2 - CORNER
+    const minZ = this.inner.z - this.inner.d / 2 + CORNER
+    const maxZ = this.inner.z + this.inner.d / 2 - CORNER
+    for (let z = minZ; z <= maxZ && out.length < count; z += stepZ) {
+      for (let x = minX; x <= maxX && out.length < count; x += stepX) {
+        const placed = this.exactly(defId, x, z, rotation, opts)
+        if (placed) out.push(placed)
+      }
+    }
+    return out
+  }
+
   /** A seat placed to look at something, again by computing the line. */
   facingPiece(seatId: string, target: FurnitureItem, distance: number): FurnitureItem | null {
     const dir = facing(target.rotation)
@@ -435,60 +465,162 @@ function furnishHome(lot: PlannedLot, residents: number): FurnitureItem[] {
 
 // ── venues ─────────────────────────────────────────────────────────────────
 
-/** What each trade keeps indoors. Order matters: it groups the zones. */
-const EQUIPMENT: Record<string, string[]> = {
-  store: ['counter', 'counter', 'fridge-basic', 'fridge-basic', 'bookcase-basic', 'bookcase-basic', 'plant-potted', 'trash-can'],
-  restaurant: ['stove-basic', 'fridge-basic', 'counter', 'sink-basic', 'bookcase-basic', 'plant-potted', 'trash-can'],
-  gas: ['counter', 'fridge-basic', 'bookcase-basic', 'trash-can'],
-  church: ['bookcase-basic', 'lamp-floor', 'lamp-floor', 'plant-potted', 'painting'],
-  club: ['tv-basic', 'stereo', 'bookcase-basic', 'sofa-basic', 'plant-potted', 'trash-can'],
-  school: ['bookcase-basic', 'bookcase-basic', 'computer', 'plant-potted', 'painting', 'trash-can'],
-  clinic: ['bed-basic', 'bed-basic', 'sink-basic', 'bookcase-basic', 'plant-potted'],
-  police: ['desk', 'computer', 'bookcase-basic', 'plant-potted', 'trash-can'],
-  hall: ['desk', 'computer', 'bookcase-basic', 'painting', 'plant-potted'],
-  fire: ['tv-basic', 'sink-basic', 'bookcase-basic', 'sofa-basic', 'trash-can'],
-  dairy: ['sink-basic', 'counter', 'counter', 'fridge-basic', 'fridge-basic', 'trash-can'],
-  sawmill: ['counter', 'bookcase-basic', 'bookcase-basic', 'trash-can'],
-  brickworks: ['counter', 'bookcase-basic', 'trash-can'],
+/**
+ * What is in a building, by what happens in it.
+ *
+ * The old table was one flat equipment list per trade, drawn entirely from the
+ * house catalogue: the sawmill got a kitchen counter, two bookcases and a bin,
+ * and the owner walked into his own workplace, found nothing to do with timber
+ * in it, and asked — reasonably — how a sawmill can have no bathroom. So a
+ * building is now a programme of rooms rather than a pile of objects:
+ *
+ *  - `work`: the tools of the trade. Placed first, so they get the good walls,
+ *    and they are what `CareerDef.stations` sends a shift to use.
+ *  - `pupils`: rows of desks facing the board (the school, and only it).
+ *  - `seats`: places to sit at a table.
+ *  - `fittings`: everything else that makes it a room and not a warehouse.
+ *
+ * On top of all of that, unconditionally, every single building gets
+ * `STAFF_ROOM`. That is the owner's rule and it is worth stating plainly: a
+ * place where people spend nine hours has a lavatory in it.
+ */
+interface VenueProgram {
+  work?: string[]
+  pupils?: number
+  seats?: number
+  fittings?: string[]
 }
 
 /**
- * How many places to sit down at each kind of building.
+ * In every building in the village, no exceptions.
  *
- * The canteen seats a dozen because a room with one table in the middle of a
- * seventeen-metre floor reads as abandoned, which is what the owner was looking
- * at. The generator fills as many tables as the floor takes and stops.
+ * The break area matters as much as the plumbing: `tickShift` hands the tick
+ * back to autonomy whenever a worker's needs drop, and autonomy can only help
+ * them if there is something in the building to help them with. Without a sofa
+ * and a tap, a "break" is standing still in a workshop getting hungrier.
  */
-const TABLES: Record<string, number> = {
-  restaurant: 12,
-  club: 8,
-  school: 8,
-  church: 8,
-  clinic: 2,
-  hall: 2,
-  police: 2,
-  fire: 4,
+const STAFF_ROOM = ['toilet-basic', 'sink-basic', 'sofa-basic', 'trash-can']
+
+const PROGRAMME: Record<string, VenueProgram> = {
+  store: {
+    work: ['shop-till', 'shop-shelf', 'shop-shelf', 'shop-shelf'],
+    fittings: ['fridge-basic', 'fridge-basic', 'counter', 'plant-potted'],
+  },
+  restaurant: {
+    work: ['prep-station', 'service-pass', 'stove-basic', 'fridge-basic'],
+    seats: 12,
+    fittings: ['counter', 'sink-basic', 'plant-potted'],
+  },
+  gas: {
+    work: ['repair-bay', 'tool-board', 'shop-till'],
+    fittings: ['counter', 'fridge-basic', 'shop-shelf', 'bookcase-basic'],
+  },
+  church: {
+    seats: 8,
+    fittings: ['bookcase-basic', 'lamp-floor', 'lamp-floor', 'plant-potted', 'painting'],
+  },
+  club: {
+    seats: 8,
+    fittings: [
+      'tv-basic',
+      'stereo',
+      'game-console',
+      'bookcase-basic',
+      'sofa-basic',
+      'fridge-basic',
+      'plant-potted',
+    ],
+  },
+  school: {
+    work: ['blackboard', 'filing-cabinet'],
+    // more desks than there are children in the padrón, so the class is never
+    // the reason a child ends up standing on the step
+    pupils: 20,
+    fittings: ['bookcase-basic', 'bookcase-basic', 'computer', 'plant-potted', 'painting'],
+  },
+  clinic: {
+    work: ['exam-couch', 'exam-couch', 'medicine-cabinet'],
+    seats: 2,
+    fittings: ['bed-basic', 'bed-basic', 'sink-basic', 'bookcase-basic', 'plant-potted'],
+  },
+  police: {
+    work: ['case-board', 'filing-cabinet', 'filing-cabinet'],
+    seats: 2,
+    fittings: ['desk', 'computer', 'bookcase-basic', 'plant-potted'],
+  },
+  hall: {
+    work: ['filing-cabinet', 'filing-cabinet', 'filing-cabinet'],
+    seats: 2,
+    fittings: ['desk', 'computer', 'bookcase-basic', 'painting', 'plant-potted'],
+  },
+  fire: {
+    work: ['hose-rack', 'kit-locker', 'kit-locker'],
+    seats: 4,
+    fittings: ['tv-basic', 'bookcase-basic', 'fridge-basic', 'stove-basic'],
+  },
+  dairy: {
+    work: ['milking-stall', 'milking-stall', 'milk-churn', 'milk-churn'],
+    fittings: ['counter', 'counter', 'fridge-basic', 'fridge-basic'],
+  },
+  sawmill: {
+    work: ['saw-bench', 'saw-bench', 'log-stack', 'lumber-rack', 'lumber-rack'],
+    fittings: ['counter', 'bookcase-basic', 'plant-potted'],
+  },
+  brickworks: {
+    work: ['brick-kiln', 'clay-press', 'clay-press'],
+    fittings: ['counter', 'bookcase-basic', 'lumber-rack'],
+  },
 }
 
 function furnishVenue(lot: PlannedLot): FurnitureItem[] {
   const room = new Room(lot.id, { x: lot.x, z: lot.z, w: lot.w, d: lot.d }, lot.door, null)
-  for (const defId of EQUIPMENT[lot.kind] ?? []) room.anyWall(defId)
+  const plan = PROGRAMME[lot.kind] ?? {}
+  const [far, left, right] = room.wallSides() as [number, number, number]
 
-  // the school sits six pupils, the canteen four diners, the office one clerk
-  const seats = TABLES[lot.kind] ?? 0
+  /**
+   * Put this against the wall its zone belongs on, or anywhere rather than
+   * go without.
+   *
+   * The zone matters. `anyWall` alone walks the same wall until it is full,
+   * so a sawmill came out as twelve things in a row along the back and three
+   * bare walls — which reads, correctly, as an empty room with some clutter
+   * shoved in it. A workshop has its tools at the back, its break area down
+   * one side and its washroom down the other, and that is all this is.
+   */
+  const zone = (defId: string, side: number) =>
+    room.againstWall(defId, side) ?? room.anyWall(defId)
+
+  // The trade first, on the far wall — the one you see on walking in, which is
+  // where the thing the building is *for* belongs.
+  for (const defId of plan.work ?? []) zone(defId, far)
+
+  // Rows of pupils looking at the board. `facing(far)` points at the far wall,
+  // which is where the blackboard just went, so the class faces the teacher
+  // without either position being written down.
+  if (plan.pupils) {
+    room.rows('pupil-desk', plan.pupils, far, { needsAisle: false, needsBack: 0.7 })
+  }
+
+  // A place to sit down: the canteen a dozen, the office one clerk and a
+  // visitor. As many tables as the floor takes, then stop.
   let seated = 0
-  while (seated < seats) {
-    const want = Math.min(4, seats - seated)
+  while (seated < (plan.seats ?? 0)) {
+    const want = Math.min(4, (plan.seats ?? 0) - seated)
     let table: FurnitureItem
     try {
-      table = room.table(lot.kind === 'school' ? 'desk' : 'table-dining', 'chair-dining', want)
+      table = room.table('table-dining', 'chair-dining', want)
     } catch {
-      break // the room is full; the rest of the class stands
+      break // the room is full; the rest of the congregation stands
     }
     const placed = room.seat('chair-dining', table, want).length
     if (placed === 0) break
     seated += placed
   }
+
+  for (const defId of plan.fittings ?? []) zone(defId, left)
+  // Last, and down the other flank: the washroom is never the first thing you
+  // see from the door. Last, but never skipped — that is the whole point.
+  for (const defId of STAFF_ROOM) zone(defId, right)
   return room.items
 }
 

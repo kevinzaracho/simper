@@ -215,10 +215,34 @@ export interface CareerDef {
    *
    * Without this every worker in town converged on one carpool spot and
    * vanished, which is why the hospital, the school and the fire station stood
-   * empty all day. With it, sims walk to their own building and disappear
-   * inside it — the town visibly empties in the morning and refills at night.
+   * empty all day. With it, sims walk to their own building — and, since
+   * `stations`, they stay visible once they get there.
    */
   workplaceId?: string
+  /**
+   * The tools of the trade, by object def id.
+   *
+   * A shift is a loop over these: take a free one inside the workplace, use it,
+   * take another. Before this list existed the sim reached the door and
+   * `atWork` was set, which deleted them from the world for eight hours — they
+   * kept their needs and their menu and simply stopped being anywhere. The
+   * owner found it by walking to work and watching himself evaporate.
+   *
+   * Order is preference, not sequence; the nearest free one wins.
+   */
+  stations?: string[]
+}
+
+/**
+ * Where a trade reports for work.
+ *
+ * The door, plus the floor its tools stand on. The floor is what makes a shift
+ * possible: without it a sim at the sawmill would happily walk to the bookcase
+ * in the house next door, because "the nearest saw bench" over the whole town
+ * is not the same question as "a saw bench in this building".
+ */
+export interface WorkplaceSpot extends Vec2 {
+  area?: { x: number; z: number; w: number; d: number }
 }
 
 /** One step of an in-world duty shift (playable careers). */

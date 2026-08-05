@@ -726,6 +726,585 @@ function Rug({ accent }: { accent: string }) {
   )
 }
 
+// ── The trades ─────────────────────────────────────────────────────────────
+//
+// Workplaces used to be furnished from the house catalogue, so the sawmill was
+// a kitchen counter and two bookcases. These are the tools each trade actually
+// works at. `inUse` matters more here than it does indoors: a kiln that is not
+// lit and a saw that is not turning are what tell you, from across the street,
+// whether anybody is on shift.
+
+const STEEL = '#9aa3ad'
+const IRON = '#4a5058'
+
+function SawBench({ inUse }: { inUse: boolean }) {
+  return (
+    <group>
+      <mesh position={[0, 0.42, 0]} castShadow receiveShadow>
+        <boxGeometry args={[1.85, 0.12, 0.85]} />
+        <M color={PALETTE.woodWarm} />
+      </mesh>
+      {[-0.8, 0.8].map((x) =>
+        [-0.32, 0.32].map((z) => (
+          <mesh key={`${x}${z}`} position={[x, 0.18, z]} castShadow>
+            <boxGeometry args={[0.1, 0.36, 0.1]} />
+            <M color={IRON} />
+          </mesh>
+        )),
+      )}
+      {/* the blade, stood proud of the table and spun down to a disc in use */}
+      <mesh position={[0.1, 0.63, 0]} rotation-x={Math.PI / 2} castShadow>
+        <cylinderGeometry args={[0.3, 0.3, inUse ? 0.05 : 0.02, inUse ? 24 : 12]} />
+        <M color={inUse ? '#d9dde2' : STEEL} />
+      </mesh>
+      <mesh position={[-0.6, 0.52, 0]} castShadow>
+        <boxGeometry args={[0.5, 0.08, 0.5]} />
+        <M color="#d8b98c" />
+      </mesh>
+    </group>
+  )
+}
+
+function LogStack() {
+  return (
+    <group>
+      {[
+        [-0.6, 0.22, 0],
+        [0, 0.22, 0],
+        [0.6, 0.22, 0],
+        [-0.3, 0.62, 0],
+        [0.3, 0.62, 0],
+      ].map(([x, y, z]) => (
+        <mesh key={`${x}${y}`} position={[x!, y!, z!]} rotation-z={Math.PI / 2} castShadow>
+          <cylinderGeometry args={[0.2, 0.2, 1.9, 10]} />
+          <M color={PALETTE.woodWarm} />
+        </mesh>
+      ))}
+    </group>
+  )
+}
+
+function LumberRack() {
+  return (
+    <group>
+      {[-0.7, 0.7].map((x) => (
+        <mesh key={x} position={[x, 0.6, 0]} castShadow>
+          <boxGeometry args={[0.12, 1.2, 0.5]} />
+          <M color={IRON} />
+        </mesh>
+      ))}
+      {[0.35, 0.75, 1.15].map((y) => (
+        <mesh key={y} position={[0, y, 0]} castShadow>
+          <boxGeometry args={[1.5, 0.09, 0.45]} />
+          <M color="#d8b98c" />
+        </mesh>
+      ))}
+    </group>
+  )
+}
+
+function BrickKiln({ inUse }: { inUse: boolean }) {
+  return (
+    <group>
+      <mesh position={[0, 0.85, 0]} castShadow receiveShadow>
+        <boxGeometry args={[1.9, 1.7, 1.5]} />
+        <M color="#a8563f" />
+      </mesh>
+      {/* chimney */}
+      <mesh position={[0.6, 2, -0.4]} castShadow>
+        <boxGeometry args={[0.4, 0.9, 0.4]} />
+        <M color="#8f4634" />
+      </mesh>
+      {/* the mouth: dark when cold, glowing when it is being fired */}
+      <mesh position={[0, 0.55, 0.76]}>
+        <boxGeometry args={[0.75, 0.85, 0.04]} />
+        <M color={inUse ? '#ff8534' : '#241a16'} />
+      </mesh>
+    </group>
+  )
+}
+
+function ClayPress({ inUse }: { inUse: boolean }) {
+  return (
+    <group>
+      <mesh position={[0, 0.35, 0]} castShadow receiveShadow>
+        <boxGeometry args={[1.3, 0.7, 0.85]} />
+        <M color={IRON} />
+      </mesh>
+      <mesh position={[0, 0.75, 0]} castShadow>
+        <boxGeometry args={[1.1, 0.12, 0.7]} />
+        <M color="#8a6a52" />
+      </mesh>
+      {/* the ram, down while it is pressing */}
+      <mesh position={[0, inUse ? 0.95 : 1.2, 0]} castShadow>
+        <boxGeometry args={[0.5, 0.34, 0.5]} />
+        <M color={STEEL} />
+      </mesh>
+      <mesh position={[0, 1.45, 0]} castShadow>
+        <boxGeometry args={[0.9, 0.14, 0.6]} />
+        <M color={IRON} />
+      </mesh>
+      {[-0.4, 0.4].map((x) => (
+        <mesh key={x} position={[x, 1.15, 0]} castShadow>
+          <boxGeometry args={[0.09, 0.6, 0.09]} />
+          <M color={STEEL} />
+        </mesh>
+      ))}
+    </group>
+  )
+}
+
+function MilkingStall() {
+  return (
+    <group>
+      {/* the pen rails */}
+      {[-0.85, 0.85].map((x) => (
+        <mesh key={x} position={[x, 0.6, 0]} castShadow>
+          <boxGeometry args={[0.1, 1.2, 1.1]} />
+          <M color={PALETTE.woodWarm} />
+        </mesh>
+      ))}
+      {[0.5, 0.95].map((y) => (
+        <mesh key={y} position={[0, y, -0.5]} castShadow>
+          <boxGeometry args={[1.7, 0.09, 0.09]} />
+          <M color={PALETTE.woodWarm} />
+        </mesh>
+      ))}
+      <mesh position={[0, 0.06, 0]} receiveShadow>
+        <boxGeometry args={[1.75, 0.12, 1.15]} />
+        <M color="#b9bfc4" />
+      </mesh>
+      {/* the pail */}
+      <mesh position={[0.35, 0.28, 0.3]} castShadow>
+        <cylinderGeometry args={[0.19, 0.15, 0.32, 12]} />
+        <M color={STEEL} />
+      </mesh>
+    </group>
+  )
+}
+
+function MilkChurn() {
+  return (
+    <group>
+      <mesh position={[0, 0.5, 0]} castShadow receiveShadow>
+        <cylinderGeometry args={[0.34, 0.4, 1, 14]} />
+        <M color={STEEL} />
+      </mesh>
+      <mesh position={[0, 1.04, 0]} castShadow>
+        <cylinderGeometry args={[0.28, 0.34, 0.12, 14]} />
+        <M color={IRON} />
+      </mesh>
+      <mesh position={[0, 1.2, 0]} castShadow>
+        <boxGeometry args={[0.07, 0.26, 0.07]} />
+        <M color={PALETTE.woodWarm} />
+      </mesh>
+      {[0.35, 0.7].map((y) => (
+        <mesh key={y} position={[0, y, 0]}>
+          <cylinderGeometry args={[0.395, 0.395, 0.05, 14]} />
+          <M color={IRON} />
+        </mesh>
+      ))}
+    </group>
+  )
+}
+
+function ShopShelf() {
+  return (
+    <group>
+      <mesh position={[0, 0.9, -0.2]} castShadow receiveShadow>
+        <boxGeometry args={[1.75, 1.8, 0.1]} />
+        <M color="#d5d9dd" />
+      </mesh>
+      {[0.35, 0.8, 1.25, 1.65].map((y, row) => (
+        <group key={y}>
+          <mesh position={[0, y, 0]} castShadow>
+            <boxGeometry args={[1.75, 0.07, 0.42]} />
+            <M color="#e6eaee" />
+          </mesh>
+          {/* the goods: a different colour per shelf so it reads as stock */}
+          {[-0.6, -0.2, 0.2, 0.6].map((x) => (
+            <mesh key={x} position={[x, y + 0.16, 0]} castShadow>
+              <boxGeometry args={[0.26, 0.25, 0.26]} />
+              <M
+                color={
+                  [PALETTE.salmon, PALETTE.sunshine, PALETTE.softBlue, PALETTE.grass][row % 4]!
+                }
+              />
+            </mesh>
+          ))}
+        </group>
+      ))}
+    </group>
+  )
+}
+
+function ShopTill({ inUse }: { inUse: boolean }) {
+  return (
+    <group>
+      <mesh position={[0, 0.5, 0]} castShadow receiveShadow>
+        <boxGeometry args={[1.2, 1, 0.68]} />
+        <M color={PALETTE.woodWarm} />
+      </mesh>
+      <mesh position={[0, 1.02, 0]} castShadow>
+        <boxGeometry args={[1.28, 0.06, 0.74]} />
+        <M color="#e8e0d0" />
+      </mesh>
+      {/* the register, with its drawer out while somebody is being served */}
+      <mesh position={[0.28, 1.17, -0.05]} castShadow>
+        <boxGeometry args={[0.42, 0.24, 0.36]} />
+        <M color={IRON} />
+      </mesh>
+      <mesh position={[0.28, 1.1, inUse ? 0.3 : 0.13]} castShadow>
+        <boxGeometry args={[0.38, 0.1, 0.3]} />
+        <M color={STEEL} />
+      </mesh>
+    </group>
+  )
+}
+
+function RepairBay({ inUse }: { inUse: boolean }) {
+  return (
+    <group>
+      {/* the pit ramps */}
+      {[-0.62, 0.62].map((z) => (
+        <mesh key={z} position={[0, 0.16, z]} receiveShadow castShadow>
+          <boxGeometry args={[2.15, 0.32, 0.5]} />
+          <M color={IRON} />
+        </mesh>
+      ))}
+      <mesh position={[0, 0.04, 0]} receiveShadow>
+        <boxGeometry args={[2.15, 0.08, 1.35]} />
+        <M color="#3b3f45" />
+      </mesh>
+      {/* the engine hoist, lowered onto the job while it is being worked on */}
+      <mesh position={[-0.8, 1.1, 0]} castShadow>
+        <boxGeometry args={[0.14, 2.2, 0.14]} />
+        <M color={PALETTE.coral} />
+      </mesh>
+      <mesh position={[-0.1, 2.1, 0]} castShadow>
+        <boxGeometry args={[1.5, 0.14, 0.14]} />
+        <M color={PALETTE.coral} />
+      </mesh>
+      <mesh position={[0.5, inUse ? 0.95 : 1.55, 0]} castShadow>
+        <boxGeometry args={[0.42, 0.42, 0.42]} />
+        <M color={STEEL} />
+      </mesh>
+    </group>
+  )
+}
+
+function ToolBoard() {
+  const tools: Array<[number, number, number]> = [
+    [-0.5, 0.95, 0.34],
+    [-0.15, 0.9, 0.5],
+    [0.2, 0.98, 0.28],
+    [0.52, 0.88, 0.44],
+  ]
+  return (
+    <group>
+      <mesh position={[0, 0.95, -0.1]} castShadow receiveShadow>
+        <boxGeometry args={[1.4, 1.1, 0.08]} />
+        <M color="#b98b5e" />
+      </mesh>
+      {tools.map(([x, y, h]) => (
+        <mesh key={x} position={[x, y, 0]} castShadow>
+          <boxGeometry args={[0.07, h, 0.07]} />
+          <M color={STEEL} />
+        </mesh>
+      ))}
+    </group>
+  )
+}
+
+function Blackboard({ inUse }: { inUse: boolean }) {
+  return (
+    <group>
+      <mesh position={[0, 1.25, 0]} castShadow receiveShadow>
+        <boxGeometry args={[2.2, 1.3, 0.09]} />
+        <M color="#2f3a33" />
+      </mesh>
+      <mesh position={[0, 0.58, 0.02]} castShadow>
+        <boxGeometry args={[2.24, 0.12, 0.16]} />
+        <M color={PALETTE.woodWarm} />
+      </mesh>
+      {/* chalk marks appear when there is a lesson on */}
+      {inUse &&
+        [
+          [-0.6, 1.55, 1.1],
+          [-0.3, 1.25, 1.4],
+          [0.4, 0.95, 0.8],
+        ].map(([x, y, w]) => (
+          <mesh key={`${x}${y}`} position={[x!, y!, 0.05]}>
+            <boxGeometry args={[w!, 0.04, 0.01]} />
+            <M color="#e8eae0" />
+          </mesh>
+        ))}
+    </group>
+  )
+}
+
+function ExamCouch() {
+  return (
+    <group>
+      <mesh position={[0, 0.3, 0]} castShadow receiveShadow>
+        <boxGeometry args={[1.85, 0.14, 0.75]} />
+        <M color={IRON} />
+      </mesh>
+      <mesh position={[0, 0.48, 0]} castShadow>
+        <boxGeometry args={[1.85, 0.22, 0.75]} />
+        <M color="#8fb8de" />
+      </mesh>
+      {/* the raised head end */}
+      <mesh position={[-0.62, 0.63, 0]} rotation-z={-0.32} castShadow>
+        <boxGeometry args={[0.6, 0.2, 0.73]} />
+        <M color="#8fb8de" />
+      </mesh>
+      {[-0.8, 0.8].map((x) =>
+        [-0.28, 0.28].map((z) => (
+          <mesh key={`${x}${z}`} position={[x, 0.12, z]} castShadow>
+            <boxGeometry args={[0.07, 0.24, 0.07]} />
+            <M color={STEEL} />
+          </mesh>
+        )),
+      )}
+    </group>
+  )
+}
+
+function MedicineCabinet({ inUse }: { inUse: boolean }) {
+  return (
+    <group>
+      <mesh position={[0, 1.15, -0.1]} castShadow receiveShadow>
+        <boxGeometry args={[0.95, 1, 0.35]} />
+        <M color="#eef2f4" />
+      </mesh>
+      {[0.95, 1.35].map((y) => (
+        <mesh key={y} position={[0, y, -0.02]}>
+          <boxGeometry args={[0.8, 0.03, 0.28]} />
+          <M color="#c8d2d8" />
+        </mesh>
+      ))}
+      {/* the glass door, swung open while it is being restocked */}
+      <group position={[-0.46, 1.15, 0.09]} rotation-y={inUse ? -1.1 : 0}>
+        <mesh position={[0.46, 0, 0]}>
+          <boxGeometry args={[0.92, 0.96, 0.04]} />
+          <meshStandardMaterial color="#cfe6ef" transparent opacity={0.55} roughness={0.2} />
+        </mesh>
+      </group>
+      {/* the cross, so it reads as a clinic and not a kitchen cupboard */}
+      <mesh position={[0, 1.72, 0.02]}>
+        <boxGeometry args={[0.28, 0.08, 0.02]} />
+        <M color={PALETTE.coral} />
+      </mesh>
+      <mesh position={[0, 1.72, 0.02]}>
+        <boxGeometry args={[0.08, 0.28, 0.02]} />
+        <M color={PALETTE.coral} />
+      </mesh>
+    </group>
+  )
+}
+
+function PrepStation({ inUse }: { inUse: boolean }) {
+  return (
+    <group>
+      <mesh position={[0, 0.46, 0]} castShadow receiveShadow>
+        <boxGeometry args={[1.55, 0.92, 0.78]} />
+        <M color={STEEL} />
+      </mesh>
+      <mesh position={[0, 0.95, 0]} castShadow>
+        <boxGeometry args={[1.62, 0.07, 0.84]} />
+        <M color="#dfe4e8" />
+      </mesh>
+      {/* board and knife: the work in progress */}
+      <mesh position={[-0.3, 1.01, 0.05]} castShadow>
+        <boxGeometry args={[0.5, 0.05, 0.36]} />
+        <M color={PALETTE.woodWarm} />
+      </mesh>
+      {inUse &&
+        [-0.42, -0.3, -0.18].map((x) => (
+          <mesh key={x} position={[x, 1.06, 0.05]}>
+            <boxGeometry args={[0.06, 0.06, 0.2]} />
+            <M color={PALETTE.grass} />
+          </mesh>
+        ))}
+      <mesh position={[0.45, 1.03, 0]} castShadow>
+        <boxGeometry args={[0.32, 0.09, 0.32]} />
+        <M color="#e8e0d0" />
+      </mesh>
+    </group>
+  )
+}
+
+function ServicePass({ inUse }: { inUse: boolean }) {
+  return (
+    <group>
+      <mesh position={[0, 0.5, 0]} castShadow receiveShadow>
+        <boxGeometry args={[1.55, 1, 0.55]} />
+        <M color="#c8ccd4" />
+      </mesh>
+      <mesh position={[0, 1.04, 0]} castShadow>
+        <boxGeometry args={[1.62, 0.08, 0.62]} />
+        <M color={STEEL} />
+      </mesh>
+      {/* the heat lamp over the pass, on when there is food waiting */}
+      <mesh position={[0, 1.62, 0]} castShadow>
+        <boxGeometry args={[1.2, 0.1, 0.18]} />
+        <M color={IRON} />
+      </mesh>
+      <mesh position={[0, 1.54, 0]}>
+        <boxGeometry args={[1.1, 0.05, 0.12]} />
+        <M color={inUse ? '#ffb066' : '#5a5148'} />
+      </mesh>
+      {inUse &&
+        [-0.4, 0.1].map((x) => (
+          <mesh key={x} position={[x, 1.12, 0]} castShadow>
+            <cylinderGeometry args={[0.19, 0.19, 0.06, 14]} />
+            <M color="#f4f1ea" />
+          </mesh>
+        ))}
+    </group>
+  )
+}
+
+function FilingCabinet({ inUse }: { inUse: boolean }) {
+  return (
+    <group>
+      <mesh position={[0, 0.68, -0.05]} castShadow receiveShadow>
+        <boxGeometry args={[0.85, 1.36, 0.5]} />
+        <M color="#9fa8ae" />
+      </mesh>
+      {[0.28, 0.68, 1.08].map((y, i) => (
+        <group key={y} position={[0, y, i === 1 && inUse ? 0.42 : 0.24]}>
+          <mesh castShadow>
+            <boxGeometry args={[0.78, 0.34, 0.06]} />
+            <M color="#b6bec4" />
+          </mesh>
+          <mesh position={[0, 0, 0.05]}>
+            <boxGeometry args={[0.24, 0.05, 0.05]} />
+            <M color={IRON} />
+          </mesh>
+        </group>
+      ))}
+    </group>
+  )
+}
+
+function CaseBoard() {
+  const pins: Array<[number, number, string]> = [
+    [-0.5, 1.35, PALETTE.sunshine],
+    [-0.1, 1.15, '#f4f1ea'],
+    [0.35, 1.4, PALETTE.softBlue],
+    [0.55, 1.05, '#f4f1ea'],
+    [-0.25, 0.85, PALETTE.salmon],
+  ]
+  return (
+    <group>
+      <mesh position={[0, 1.2, -0.05]} castShadow receiveShadow>
+        <boxGeometry args={[1.6, 1.1, 0.07]} />
+        <M color="#c9a178" />
+      </mesh>
+      {pins.map(([x, y, color]) => (
+        <mesh key={`${x}${y}`} position={[x, y, 0.01]}>
+          <boxGeometry args={[0.22, 0.28, 0.01]} />
+          <M color={color} />
+        </mesh>
+      ))}
+    </group>
+  )
+}
+
+function HoseRack() {
+  return (
+    <group>
+      <mesh position={[0, 1, -0.15]} castShadow receiveShadow>
+        <boxGeometry args={[1.35, 1.5, 0.1]} />
+        <M color="#8a5b46" />
+      </mesh>
+      {/* coiled hose on two spools */}
+      {[-0.32, 0.32].map((x) =>
+        [0.65, 1.25].map((y) => (
+          <mesh key={`${x}${y}`} position={[x, y, 0.05]} rotation-x={Math.PI / 2} castShadow>
+            <torusGeometry args={[0.22, 0.07, 6, 16]} />
+            <M color={PALETTE.coral} />
+          </mesh>
+        )),
+      )}
+    </group>
+  )
+}
+
+function KitLocker({ inUse }: { inUse: boolean }) {
+  return (
+    <group>
+      <mesh position={[0, 0.95, -0.12]} castShadow receiveShadow>
+        <boxGeometry args={[1.15, 1.9, 0.5]} />
+        <M color="#b8352c" />
+      </mesh>
+      {/* two doors, the left one open while the crew is kitting up */}
+      {[-1, 1].map((side) => (
+        <group
+          key={side}
+          position={[side * 0.56, 0.95, 0.14]}
+          rotation-y={side < 0 && inUse ? 1.15 : 0}
+        >
+          <mesh position={[-side * 0.28, 0, 0]} castShadow>
+            <boxGeometry args={[0.55, 1.86, 0.06]} />
+            <M color="#c94a3c" />
+          </mesh>
+        </group>
+      ))}
+      {/* the helmet on the top shelf */}
+      <mesh position={[-0.28, 1.55, -0.05]} castShadow>
+        <sphereGeometry args={[0.17, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2]} />
+        <M color={PALETTE.sunshine} />
+      </mesh>
+    </group>
+  )
+}
+
+/**
+ * Desk and bench, with the bench *behind*.
+ *
+ * +z is the way a piece looks, and a pupil looks at the blackboard, so the
+ * desktop goes in front of the child and the seat goes behind them. Drawn the
+ * other way round the whole class had its back to the teacher and its knees
+ * in the aisle.
+ */
+function PupilDesk() {
+  return (
+    <group>
+      <mesh position={[0, 0.66, 0.28]} castShadow receiveShadow>
+        <boxGeometry args={[0.95, 0.06, 0.5]} />
+        <M color="#e3c793" />
+      </mesh>
+      {/* the lid's lip, so it reads as a school desk and not a side table */}
+      <mesh position={[0, 0.62, 0.5]} castShadow>
+        <boxGeometry args={[0.95, 0.09, 0.08]} />
+        <M color={PALETTE.woodWarm} />
+      </mesh>
+      {[-0.4, 0.4].map((x) =>
+        [0.1, 0.46].map((z) => (
+          <mesh key={`${x}${z}`} position={[x, 0.32, z]} castShadow>
+            <boxGeometry args={[0.06, 0.62, 0.06]} />
+            <M color={IRON} />
+          </mesh>
+        )),
+      )}
+      {/* the bench — a desk you cannot sit at is a table */}
+      <mesh position={[0, 0.42, -0.32]} castShadow>
+        <boxGeometry args={[0.9, 0.06, 0.3]} />
+        <M color="#e3c793" />
+      </mesh>
+      {[-0.36, 0.36].map((x) => (
+        <mesh key={x} position={[x, 0.2, -0.32]} castShadow>
+          <boxGeometry args={[0.05, 0.4, 0.05]} />
+          <M color={IRON} />
+        </mesh>
+      ))}
+    </group>
+  )
+}
+
 /** Renders the right procedural mesh for a catalog mesh id. */
 export function ObjectMesh({ defId, tint, inUse = false }: ObjectMeshProps) {
   // Venue anchors are keyed `sign-<trade>` so each place is identified by its
@@ -807,6 +1386,49 @@ export function ObjectMesh({ defId, tint, inUse = false }: ObjectMeshProps) {
       return <PottedPlant accent={tint ?? '#7cbb76'} />
     case 'rug':
       return <Rug accent={tint ?? PALETTE.salmon} />
+    // ── the trades ──
+    case 'saw-bench':
+      return <SawBench inUse={inUse} />
+    case 'log-stack':
+      return <LogStack />
+    case 'lumber-rack':
+      return <LumberRack />
+    case 'brick-kiln':
+      return <BrickKiln inUse={inUse} />
+    case 'clay-press':
+      return <ClayPress inUse={inUse} />
+    case 'milking-stall':
+      return <MilkingStall />
+    case 'milk-churn':
+      return <MilkChurn />
+    case 'shop-shelf':
+      return <ShopShelf />
+    case 'shop-till':
+      return <ShopTill inUse={inUse} />
+    case 'repair-bay':
+      return <RepairBay inUse={inUse} />
+    case 'tool-board':
+      return <ToolBoard />
+    case 'blackboard':
+      return <Blackboard inUse={inUse} />
+    case 'exam-couch':
+      return <ExamCouch />
+    case 'medicine-cabinet':
+      return <MedicineCabinet inUse={inUse} />
+    case 'prep-station':
+      return <PrepStation inUse={inUse} />
+    case 'service-pass':
+      return <ServicePass inUse={inUse} />
+    case 'filing-cabinet':
+      return <FilingCabinet inUse={inUse} />
+    case 'case-board':
+      return <CaseBoard />
+    case 'hose-rack':
+      return <HoseRack />
+    case 'kit-locker':
+      return <KitLocker inUse={inUse} />
+    case 'pupil-desk':
+      return <PupilDesk />
     default:
       return (
         <mesh position={[0, 0.4, 0]} castShadow>

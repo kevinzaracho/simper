@@ -8,6 +8,9 @@ export const CAREERS: CareerDef[] = [
   {
     id: 'business',
     workplaceId: 'venue-hall',
+    // an office job is paperwork; the computer next to it has no work
+    // interaction on it, so it would never be picked anyway
+    stations: ['filing-cabinet'],
     name: 'Business',
     startHour: 9,
     endHour: 17,
@@ -22,6 +25,7 @@ export const CAREERS: CareerDef[] = [
   {
     id: 'culinary',
     workplaceId: 'venue-restaurant',
+    stations: ['prep-station', 'service-pass'],
     name: 'Culinary',
     startHour: 14,
     endHour: 22,
@@ -36,6 +40,7 @@ export const CAREERS: CareerDef[] = [
   {
     id: 'law-enforcement',
     workplaceId: 'venue-police',
+    stations: ['case-board', 'filing-cabinet'],
     name: 'Law Enforcement',
     startHour: 8,
     endHour: 16,
@@ -53,6 +58,7 @@ export const CAREERS: CareerDef[] = [
   {
     id: 'medicine',
     workplaceId: 'venue-clinic',
+    stations: ['exam-couch', 'medicine-cabinet'],
     name: 'Medicine',
     // hospitals run early and long; the pay ladder is the steepest in town
     startHour: 7,
@@ -68,6 +74,7 @@ export const CAREERS: CareerDef[] = [
   {
     id: 'fire-service',
     workplaceId: 'venue-fire',
+    stations: ['hose-rack', 'kit-locker'],
     name: 'Fire Service',
     // long shifts, fewer of them — three on, four off
     startHour: 8,
@@ -89,6 +96,7 @@ export const CAREERS: CareerDef[] = [
   {
     id: 'dairy',
     workplaceId: 'venue-dairy',
+    stations: ['milking-stall', 'milk-churn'],
     name: 'Dairy',
     // cows do not keep office hours; up before everyone and done by lunch
     startHour: 5,
@@ -104,6 +112,7 @@ export const CAREERS: CareerDef[] = [
   {
     id: 'sawmill',
     workplaceId: 'venue-sawmill',
+    stations: ['saw-bench', 'log-stack', 'lumber-rack'],
     name: 'Sawmill',
     startHour: 7,
     endHour: 16,
@@ -118,6 +127,7 @@ export const CAREERS: CareerDef[] = [
   {
     id: 'brickworks',
     workplaceId: 'venue-brickworks',
+    stations: ['clay-press', 'brick-kiln'],
     name: 'Brickworks',
     startHour: 7,
     endHour: 16,
@@ -132,6 +142,7 @@ export const CAREERS: CareerDef[] = [
   {
     id: 'shopkeeping',
     workplaceId: 'venue-store',
+    stations: ['shop-till', 'shop-shelf'],
     name: 'Shopkeeping',
     // the longest day in town, because the shop is shut when nobody is in it
     startHour: 8,
@@ -147,6 +158,7 @@ export const CAREERS: CareerDef[] = [
   {
     id: 'mechanic',
     workplaceId: 'venue-gas',
+    stations: ['repair-bay', 'tool-board'],
     name: 'Garage',
     startHour: 8,
     endHour: 17,
@@ -161,6 +173,7 @@ export const CAREERS: CareerDef[] = [
   {
     id: 'education',
     workplaceId: 'venue-school',
+    stations: ['blackboard', 'filing-cabinet'],
     name: 'Education',
     // school hours: the shortest day and the lightest pay, but every weekday
     startHour: 8,

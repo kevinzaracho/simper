@@ -228,15 +228,23 @@ function Game() {
 
   const catalogItems = useMemo(
     () =>
-      runtime.simWorld.listCatalog().map((def) => ({
-        id: def.id,
-        name: def.name,
-        nameTemplate: def.nameTemplate,
-        nameParams: def.nameParams,
-        price: def.price,
-        qualityTier: def.qualityTier ?? 2,
-        category: def.category,
-      })),
+      runtime.simWorld
+        .listCatalog()
+        // The trades' equipment is village infrastructure, not something you
+        // buy for the living room. Leaving it in put a brick kiln and a
+        // milking stall in the shop, and gave the catalogue a fourteenth
+        // category chip which pushed the row wide enough that the filters at
+        // the end of it stopped being clickable.
+        .filter((def) => def.category !== 'trade')
+        .map((def) => ({
+          id: def.id,
+          name: def.name,
+          nameTemplate: def.nameTemplate,
+          nameParams: def.nameParams,
+          price: def.price,
+          qualityTier: def.qualityTier ?? 2,
+          category: def.category,
+        })),
     [runtime],
   )
 
@@ -285,7 +293,15 @@ function Game() {
           shadows={graphics === 'low' ? false : 'percentage'}
           dpr={graphics === 'low' ? 1 : graphics === 'medium' ? [1, 1.5] : undefined}
           onCreated={({ gl }) => {
-            if (isSoftwareRenderer(gl)) setEffectsOn(false)
+            if (!isSoftwareRenderer(gl)) return
+            setEffectsOn(false)
+            // …and stop the automatic quality step-down dead. On software GL
+            // the frame rate says nothing about the player's graphics card,
+            // there is no card, and turning the preset down cannot help. What
+            // it *can* do is remount the Canvas — twice, high → medium → low —
+            // in the middle of whatever is happening, which is what it did to
+            // twenty-one E2E specs the first time this shipped.
+            useGameStore.getState().disableAdaptiveQuality()
           }}
         >
           <SimDriver />

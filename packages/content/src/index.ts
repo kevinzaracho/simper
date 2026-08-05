@@ -39,6 +39,8 @@ export {
   fireSpots,
   npcParkingSpots,
   policeDutyScript,
+  schoolDay,
+  workplaces,
 } from './town'
 export { HOUSEHOLDS, VILLAGE_POPULATION, householdOf } from './households'
 export type { Household } from './households'

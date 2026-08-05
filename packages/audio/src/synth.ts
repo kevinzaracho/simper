@@ -49,6 +49,10 @@ export type ActivityKind =
   | 'sweep'
   | 'bubbles'
   | 'trickle'
+  // the working village: a mill, a kiln, a garage, a milking shed
+  | 'machinery'
+  | 'sawing'
+  | 'livestock'
 
 interface ActivityVoice {
   filter: BiquadFilterType
@@ -81,6 +85,14 @@ const ACTIVITY_VOICES: Record<ActivityKind, ActivityVoice> = {
   bubbles: { filter: 'bandpass', frequency: 700, q: 3.5, gain: 0.035 },
   // a toilet in use, and quieter than the shower for everyone's sake
   trickle: { filter: 'bandpass', frequency: 1500, q: 1.8, gain: 0.05 },
+  // A motor under load: low and narrow, so it reads as one machine working
+  // rather than as room tone. The press, the churn and the garage share it.
+  machinery: { filter: 'bandpass', frequency: 240, q: 5, gain: 0.06 },
+  // A blade through timber — the same rasp as `sweep` but higher and harder,
+  // because a saw is the loudest thing in the village and should sound it.
+  sawing: { filter: 'bandpass', frequency: 2000, q: 0.9, gain: 0.065 },
+  // The milking shed: broad and low, animals and straw rather than a machine.
+  livestock: { filter: 'lowpass', frequency: 340, q: 1.2, gain: 0.045 },
 }
 
 class AudioManager {

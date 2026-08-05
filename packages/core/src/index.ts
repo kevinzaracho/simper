@@ -96,6 +96,7 @@ export type {
   Needs,
   CareerDef,
   CareerLevelDef,
+  WorkplaceSpot,
   DeathCause,
   DutyState,
   DutyTaskDef,

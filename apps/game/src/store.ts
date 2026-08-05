@@ -39,6 +39,13 @@ const GRAPHICS_KEY = 'simper-graphics'
 /** Nothing claims your time until you have a job or a bell to answer. */
 const EMPTY_SCHEDULE: Schedule = { commitments: [], conflicts: [], freeHoursToday: 16 }
 
+/** Did the player ever choose a preset, or is this just the default? */
+function hasStoredGraphics(): boolean {
+  if (typeof localStorage === 'undefined') return false
+  const raw = localStorage.getItem(GRAPHICS_KEY)
+  return raw === 'low' || raw === 'medium' || raw === 'high'
+}
+
 function loadGraphics(): GraphicsPreset {
   if (typeof localStorage === 'undefined') return 'high'
   const raw = localStorage.getItem(GRAPHICS_KEY)
@@ -243,6 +250,14 @@ interface GameUiState {
   setReady: () => void
   toggleSettings: () => void
   setGraphics: (preset: GraphicsPreset) => void
+  /** Auto quality: drop one step. Returns false if it declined to. */
+  downgradeGraphics: () => boolean
+  /** Turn the automatic step-down off for good (software GL). */
+  disableAdaptiveQuality: () => void
+  /** Whether the frame rate is allowed to change the preset at all. */
+  adaptiveQuality: boolean
+  /** The player picked a preset themselves, so leave it alone. */
+  graphicsChosen: boolean
   setLocale: (locale: Locale) => void
   setVolume: (channel: 'master' | 'sfx' | 'ambience', value: number) => void
   createSim: (firstName: string, lastName: string) => void
@@ -425,6 +440,8 @@ export const useGameStore = create<GameUiState>()((set, get) => ({
   slots: [],
   settingsOpen: false,
   graphics: loadGraphics(),
+  graphicsChosen: hasStoredGraphics(),
+  adaptiveQuality: true,
   locale: storedLocale(),
   volumes: audio.settings,
   emergencies: [],
@@ -465,7 +482,23 @@ export const useGameStore = create<GameUiState>()((set, get) => ({
     } catch {
       /* private mode */
     }
-    set({ graphics: preset })
+    set({ graphics: preset, graphicsChosen: true })
+  },
+  /**
+   * Step the quality down one notch because the machine cannot hold a frame
+   * rate — see `useAdaptiveQuality`.
+   *
+   * Deliberately *not* remembered in localStorage and deliberately refused
+   * once the player has picked a preset themselves: an automatic downgrade is
+   * this session's opinion about this machine, not a setting, and silently
+   * overwriting somebody's explicit choice is worse than a slow frame.
+   */
+  disableAdaptiveQuality: () => set({ adaptiveQuality: false }),
+  downgradeGraphics: () => {
+    const { graphics, graphicsChosen, adaptiveQuality } = get()
+    if (!adaptiveQuality || graphicsChosen || graphics === 'low') return false
+    set({ graphics: graphics === 'high' ? 'medium' : 'low' })
+    return true
   },
   setLocale: (locale) => {
     try {

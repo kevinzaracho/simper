@@ -1,7 +1,8 @@
 import { useFrame } from '@react-three/fiber'
 import type { ThreeEvent } from '@react-three/fiber'
-import { useLayoutEffect, useMemo, useRef } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { WALL_THICKNESS, buildingShell } from '@simper/core'
 import { PALETTE } from './palette'
 
@@ -144,37 +145,262 @@ function isInside(
   return Math.abs(point.x - cx) <= w / 2 + 0.6 && Math.abs(point.z - cz) <= d / 2 + 0.6
 }
 
-function Road({ road }: { road: TownRoad }) {
-  const len = Math.hypot(road.x2 - road.x1, road.z2 - road.z1)
-  const cx = (road.x1 + road.x2) / 2
-  const cz = (road.z1 + road.z2) / 2
-  const horizontal = Math.abs(road.x2 - road.x1) > Math.abs(road.z2 - road.z1)
+// ── The village, in two draw calls ─────────────────────────────────────────
+//
+// Measured: the town view cost ~1000 draw calls to draw 29,000 triangles.
+// That is not a triangle problem, it is a *number of objects* problem — the
+// CPU spends the frame telling the GPU about boxes instead of drawing them.
+// Roughly 420 of those calls were building shells: fifteen venues and
+// thirty-six houses, each a little group of five walls, a floor and a roof,
+// and each of them drawn a second time into the shadow map.
+//
+// None of it moves. So none of it needs to be its own object: the whole
+// village merges into one geometry for walls and floors and one for roofs,
+// with the colour carried per vertex instead of per material.
+//
+// Two things are deliberately kept out of the merge:
+//  - the building the player is standing in, which ghosts its walls and drops
+//    its roof, and is therefore the one building that *does* change; and
+//  - the signs, because a sign is how you tell the sawmill from the dairy.
+
+interface Slab {
+  x: number
+  y: number
+  z: number
+  w: number
+  h: number
+  d: number
+  color: string
+  /** Roof panes are tilted; everything else is square to the world. */
+  tiltX?: number
+}
+
+/**
+ * One geometry from many boxes, each keeping its colour.
+ *
+ * `THREE.Color.set` converts to the renderer's working colour space, so these
+ * vertex colours match what `<meshStandardMaterial color=...>` would have
+ * produced for the same hex — merging must not quietly change the palette.
+ */
+function mergeSlabs(slabs: Slab[]): THREE.BufferGeometry | null {
+  if (slabs.length === 0) return null
+  const parts: THREE.BufferGeometry[] = []
+  const colour = new THREE.Color()
+  const matrix = new THREE.Matrix4()
+  for (const slab of slabs) {
+    const box = new THREE.BoxGeometry(slab.w, slab.h, slab.d)
+    matrix.makeRotationX(slab.tiltX ?? 0)
+    matrix.setPosition(slab.x, slab.y, slab.z)
+    box.applyMatrix4(matrix)
+    colour.set(slab.color)
+    const count = box.attributes.position!.count
+    const colors = new Float32Array(count * 3)
+    for (let i = 0; i < count; i++) {
+      colors[i * 3] = colour.r
+      colors[i * 3 + 1] = colour.g
+      colors[i * 3 + 2] = colour.b
+    }
+    box.setAttribute('color', new THREE.BufferAttribute(colors, 3))
+    parts.push(box)
+  }
+  const merged = mergeGeometries(parts)
+  for (const part of parts) part.dispose()
+  return merged
+}
+
+/** A building reduced to the boxes it is made of. */
+function shellSlabs(
+  b: { x: number; z: number; w: number; d: number; door: { x: number; z: number }; color: string },
+  height: number,
+  wallHeight: number,
+): Slab[] {
+  const walls = buildingShell(0, 0, b.w, b.d, { x: b.door.x - b.x, z: b.door.z - b.z }, height)
+  const slabs: Slab[] = walls.map((wall) => ({
+    x: b.x + wall.x,
+    y: wallHeight / 2,
+    z: b.z + wall.z,
+    w: wall.w,
+    h: wallHeight,
+    d: wall.d,
+    color: b.color,
+  }))
+  // the floor, so an interior reads as a room and not as a hole. A flat box
+  // rather than a plane: one geometry cannot mix box and plane attributes.
+  slabs.push({
+    x: b.x,
+    y: 0.04,
+    z: b.z,
+    w: b.w - WALL_THICKNESS,
+    h: 0.08,
+    d: b.d - WALL_THICKNESS,
+    color: '#cbbfa8',
+  })
+  return slabs
+}
+
+function MergedTown({
+  town,
+  mode,
+  occupiedId,
+  onVenueClick,
+  onVenuePointerOver,
+}: {
+  town: TownLike
+  mode: ShellMode
+  /** The one building left out of the merge, by id. */
+  occupiedId: string | null
+  onVenueClick?: ((venue: TownVenue, e: ThreeEvent<MouseEvent>) => void) | undefined
+  onVenuePointerOver?: (() => void) | undefined
+}) {
+  const roofed = mode === 'full'
+  const { shell, roofs } = useMemo(() => {
+    const shellSlabsAll: Slab[] = []
+    const roofSlabs: Slab[] = []
+    for (const venue of town.venues) {
+      if (venue.id === occupiedId) continue
+      if (venue.kind === 'park' || venue.kind === 'cemetery') continue
+      const height = venue.tall ? 7 : 4
+      shellSlabsAll.push(...shellSlabs(venue, height, height * SHELL_HEIGHT[mode]))
+      if (roofed) {
+        roofSlabs.push({
+          x: venue.x,
+          y: height + 0.25,
+          z: venue.z,
+          w: venue.w + 0.8,
+          h: 0.5,
+          d: venue.d + 0.8,
+          color: PALETTE.roofSlate,
+        })
+      }
+    }
+    for (const [i, home] of town.npcHomes.entries()) {
+      if (`home:${i}` === occupiedId) continue
+      const w = home.w ?? 7
+      const d = home.d ?? 6
+      const door = home.door ?? { x: home.x, z: home.z + d / 2 + 1.5 }
+      shellSlabsAll.push(
+        ...shellSlabs({ ...home, w, d, door }, 2.8, 2.8 * SHELL_HEIGHT[mode]),
+      )
+      if (roofed) {
+        const rise = 1.4
+        const eave = 0.3
+        for (const side of [1, -1]) {
+          roofSlabs.push({
+            x: home.x,
+            y: 2.8 + rise / 2,
+            z: home.z + (side * d) / 4,
+            w: w + 2 * eave,
+            h: 0.12,
+            d: Math.hypot(d / 2, rise) + eave,
+            tiltX: side * Math.atan2(rise, d / 2),
+            color: PALETTE.roofCoral,
+          })
+        }
+      }
+    }
+    return { shell: mergeSlabs(shellSlabsAll), roofs: mergeSlabs(roofSlabs) }
+  }, [town, mode, occupiedId, roofed])
+
+  // The merged geometries are rebuilt whenever the player crosses a threshold
+  // or the wall mode changes; the old ones have to go back to the GPU or the
+  // walk from the shop to the dairy leaks a village a time.
+  useEffect(() => {
+    return () => {
+      shell?.dispose()
+      roofs?.dispose()
+    }
+  }, [shell, roofs])
+
+  /**
+   * One mesh means one raycast hit for the whole village, so the venue is
+   * found from where the ray landed rather than from which object owns it.
+   */
+  const handleClick = useMemo(() => {
+    if (!onVenueClick) return undefined
+    return (e: ThreeEvent<MouseEvent>) => {
+      const hit = town.venues.find(
+        (v) =>
+          v.id !== occupiedId &&
+          Math.abs(e.point.x - v.x) <= v.w / 2 + 0.6 &&
+          Math.abs(e.point.z - v.z) <= v.d / 2 + 0.6,
+      )
+      if (hit) onVenueClick(hit, e)
+    }
+  }, [onVenueClick, town.venues, occupiedId])
+
+  const solid = mode === 'full'
   return (
-    <group position={[cx, 0.015, cz]} rotation-y={horizontal ? 0 : Math.PI / 2}>
-      <mesh rotation-x={-Math.PI / 2} receiveShadow>
-        <planeGeometry args={[len, road.width]} />
-        <meshStandardMaterial color={PALETTE.road} roughness={1} />
-      </mesh>
-      {/* sidewalks */}
-      {[-1, 1].map((side) => (
+    <group>
+      {shell && (
         <mesh
-          key={side}
-          position={[0, 0.002, (side * (road.width + 1.6)) / 2]}
-          rotation-x={-Math.PI / 2}
+          geometry={shell}
+          castShadow={solid}
           receiveShadow
+          onClick={handleClick}
+          onPointerOver={onVenuePointerOver}
         >
-          <planeGeometry args={[len, 1.6]} />
-          <meshStandardMaterial color="#b8bcc2" roughness={1} />
+          <meshStandardMaterial vertexColors roughness={0.95} flatShading />
         </mesh>
-      ))}
-      {/* dashed center line */}
-      {Array.from({ length: Math.floor(len / 6) }, (_, i) => (
-        <mesh key={i} position={[-len / 2 + 3 + i * 6, 0.003, 0]} rotation-x={-Math.PI / 2}>
-          <planeGeometry args={[2.2, 0.25]} />
-          <meshBasicMaterial color="#e8e4d8" />
+      )}
+      {roofs && (
+        <mesh geometry={roofs} castShadow receiveShadow>
+          <meshStandardMaterial vertexColors roughness={0.95} flatShading />
         </mesh>
-      ))}
+      )}
     </group>
+  )
+}
+
+/**
+ * Every road, kerb and centre-line dash in one geometry.
+ *
+ * Measured at 284 visible meshes for the town group, most of them the dashed
+ * centre lines: a road emits one dash every six metres, and the village has
+ * some long streets. Tarmac does not move either.
+ */
+function MergedRoads({ roads }: { roads: TownRoad[] }) {
+  const geometry = useMemo(() => {
+    const slabs: Slab[] = []
+    for (const road of roads) {
+      const len = Math.hypot(road.x2 - road.x1, road.z2 - road.z1)
+      const cx = (road.x1 + road.x2) / 2
+      const cz = (road.z1 + road.z2) / 2
+      const horizontal = Math.abs(road.x2 - road.x1) > Math.abs(road.z2 - road.z1)
+      /** Local (along, across) → world, for whichever way this street runs. */
+      const at = (along: number, across: number) =>
+        horizontal
+          ? { x: cx + along, z: cz + across }
+          : { x: cx - across, z: cz + along }
+      const span = (along: number, across: number, l: number, a: number, y: number, color: string) => {
+        const p = at(along, across)
+        slabs.push({
+          x: p.x,
+          y,
+          z: p.z,
+          w: horizontal ? l : a,
+          h: 0.02,
+          d: horizontal ? a : l,
+          color,
+        })
+      }
+      span(0, 0, len, road.width, 0.015, PALETTE.road)
+      for (const side of [-1, 1]) {
+        span(0, (side * (road.width + 1.6)) / 2, len, 1.6, 0.017, '#b8bcc2')
+      }
+      for (let i = 0; i < Math.floor(len / 6); i++) {
+        span(-len / 2 + 3 + i * 6, 0, 2.2, 0.25, 0.025, '#e8e4d8')
+      }
+    }
+    return mergeSlabs(slabs)
+  }, [roads])
+
+  useEffect(() => () => geometry?.dispose(), [geometry])
+
+  if (!geometry) return null
+  return (
+    <mesh geometry={geometry} receiveShadow>
+      <meshStandardMaterial vertexColors roughness={1} flatShading />
+    </mesh>
   )
 }
 
@@ -307,6 +533,49 @@ function VenueBuilding({
         ]}
         rotation-y={venue.door.x - venue.x !== 0 ? Math.PI / 2 : 0}
       >
+        <planeGeometry args={[Math.min(venue.w * 0.7, 8), 1.1]} />
+        <meshStandardMaterial
+          color="#2b3140"
+          emissive={venue.color}
+          emissiveIntensity={0.35}
+          side={THREE.DoubleSide}
+        />
+      </mesh>
+    </group>
+  )
+}
+
+/**
+ * The parts of a venue that cannot be merged: its sign and its door leaf.
+ *
+ * The walls come from `MergedTown`, but a sign is how you tell the sawmill
+ * from the dairy at a glance — merging fifteen of those into one grey mass
+ * would save fifteen draw calls and cost the town its identity, which was the
+ * whole point of stage E2.
+ */
+function VenueTrim({ venue, mode }: { venue: TownVenue; mode: ShellMode }) {
+  const height = venue.tall ? 7 : 4
+  const offX = venue.door.x - venue.x
+  const offZ = venue.door.z - venue.z
+  const faceX = offX !== 0 ? Math.sign(offX) * (venue.w / 2 + 0.05) : 0
+  const faceZ = offZ !== 0 ? Math.sign(offZ) * (venue.d / 2 + 0.05) : 0
+  const turn = offX !== 0 ? Math.PI / 2 : 0
+  return (
+    <group position={[venue.x, 0, venue.z]}>
+      {mode === 'full' && (
+        <mesh
+          position={[
+            offX !== 0 ? Math.sign(offX) * (venue.w / 2 + 0.02) : 0,
+            1.1,
+            offZ !== 0 ? Math.sign(offZ) * (venue.d / 2 + 0.02) : 0,
+          ]}
+          rotation-y={turn}
+        >
+          <planeGeometry args={[1.6, 2.2]} />
+          <meshStandardMaterial color="#4a3f36" side={THREE.DoubleSide} />
+        </mesh>
+      )}
+      <mesh position={[faceX, height - 0.8, faceZ]} rotation-y={turn}>
         <planeGeometry args={[Math.min(venue.w * 0.7, 8), 1.1]} />
         <meshStandardMaterial
           color="#2b3140"
@@ -481,11 +750,28 @@ export function TownView({
   mode = 'full',
 }: TownViewProps) {
   const lit = hourOfDay < 6.5 || hourOfDay > 18.5
+  /**
+   * Which single building the player is standing in, if any.
+   *
+   * Derived as an *id* rather than passed around as a position on purpose:
+   * the merged geometry is rebuilt whenever this changes, and the player's
+   * coordinates change every frame. Keyed on the id, it rebuilds twice per
+   * doorway instead of sixty times a second.
+   */
+  const occupiedHomeIndex = useMemo(() => {
+    const i = town.npcHomes.findIndex((h) =>
+      isInside(occupant, h.x, h.z, h.w ?? 7, h.d ?? 6),
+    )
+    return i === -1 ? null : i
+  }, [town.npcHomes, occupant])
+  const occupiedId = useMemo(() => {
+    const venue = town.venues.find((v) => isInside(occupant, v.x, v.z, v.w, v.d))
+    if (venue) return venue.id
+    return occupiedHomeIndex === null ? null : `home:${occupiedHomeIndex}`
+  }, [town.venues, occupant, occupiedHomeIndex])
   return (
-    <group>
-      {town.roads.map((road, i) => (
-        <Road key={i} road={road} />
-      ))}
+    <group name="town">
+      <MergedRoads roads={town.roads} />
       {/* river */}
       <mesh
         position={[town.river.x, 0.01, (town.river.z1 + town.river.z2) / 2]}
@@ -519,19 +805,34 @@ export function TownView({
           ))}
         </group>
       ))}
-      {town.venues.map((venue) => (
-        <VenueBuilding
-          key={venue.id}
-          venue={venue}
-          onClick={onVenueClick}
-          onPointerOver={onVenuePointerOver}
-          occupant={occupant}
-          mode={mode}
-        />
-      ))}
-      {town.npcHomes.map((home, i) => (
-        <NpcHome key={i} home={home} occupant={occupant} mode={mode} />
-      ))}
+      {/* Fifty-one buildings' worth of walls, floors and roofs, in two calls */}
+      <MergedTown
+        town={town}
+        mode={mode}
+        occupiedId={occupiedId}
+        onVenueClick={onVenueClick}
+        onVenuePointerOver={onVenuePointerOver}
+      />
+      {/* Signs, doors and the two places that are grounds rather than
+          buildings — a park is a lawn with a fountain on it, and merging it
+          into the walls would draw a chapel over the cemetery. */}
+      {town.venues.map((venue) =>
+        venue.kind === 'park' || venue.kind === 'cemetery' || venue.id === occupiedId ? (
+          <VenueBuilding
+            key={venue.id}
+            venue={venue}
+            onClick={onVenueClick}
+            onPointerOver={onVenuePointerOver}
+            occupant={occupant}
+            mode={mode}
+          />
+        ) : (
+          <VenueTrim key={venue.id} venue={venue} mode={mode} />
+        ),
+      )}
+      {occupiedHomeIndex !== null && town.npcHomes[occupiedHomeIndex] && (
+        <NpcHome home={town.npcHomes[occupiedHomeIndex]} occupant={occupant} mode={mode} />
+      )}
       <Streetlights lights={town.streetlights} lit={lit} />
     </group>
   )

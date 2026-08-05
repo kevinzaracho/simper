@@ -48,7 +48,8 @@ const streetRects = STREETS.map((s) =>
 )
 
 describe('parking', () => {
-  it('never hands two houses the same space', async () => {
+  // same story as interiors.test.ts: the budget is the import's, not the test's
+  it('never hands two houses the same space', { timeout: 60_000 }, async () => {
     const { TOWN, npcParkingSpots } = await import('./town')
     const spots = npcParkingSpots(TOWN)
     for (let i = 0; i < spots.length; i++) {

@@ -1,5 +1,11 @@
 import { buildingShell } from '@simper/core'
-import type { DutyTaskDef, InteractionDefinition, ObjectDefinition, Vec2 } from '@simper/core'
+import type {
+  DutyTaskDef,
+  InteractionDefinition,
+  ObjectDefinition,
+  Vec2,
+  WorkplaceSpot,
+} from '@simper/core'
 import { HOME_SHELL } from './interiors'
 
 /**
@@ -228,6 +234,41 @@ export function funeralSpots(town: TownDefinition): { church: Vec2; plots: Vec2[
     }
   }
   return { church: church?.door ?? { x: 0, z: 0 }, plots }
+}
+
+/**
+ * Where each trade reports, and the floor its tools stand on.
+ *
+ * Derived here rather than in the app because the app and the testkit build
+ * the same world from two copies of this expression, and the moment one of
+ * them gained the building's footprint the other would have gone on sending
+ * every shift to a bare door — with `stations` that means a sawyer walking to
+ * the nearest saw bench *in the whole town*, which is a different question.
+ */
+export function workplaces(town: TownDefinition): Record<string, WorkplaceSpot> {
+  return Object.fromEntries(
+    town.venues.map((v) => [v.id, { ...v.door, area: { x: v.x, z: v.z, w: v.w, d: v.d } }]),
+  )
+}
+
+/**
+ * The school day: where the class is, and what the children sit at.
+ *
+ * Same reason as `workplaces` — two copies of it drifted apart once already.
+ */
+export function schoolDay(town: TownDefinition) {
+  const school = town.venues.find((v) => v.id === 'venue-school')
+  return {
+    venueId: 'venue-school',
+    interactionId: 'attend-class',
+    door: { ...(school?.door ?? { x: 0, z: 0 }) },
+    startHour: 8,
+    endHour: 13,
+    stations: ['pupil-desk'],
+    ...(school
+      ? { area: { x: school.x, z: school.z, w: school.w, d: school.d } }
+      : {}),
+  }
 }
 
 /** Where dispatch calls can break out. */

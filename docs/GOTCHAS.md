@@ -150,8 +150,14 @@ no cheap enforcement yet, tread carefully.
   (0.15 s) in `SimDriver`. Never put per-frame data (positions) in the store —
   views read the ECS directly inside `useFrame`. Putting positions in React
   state was the difference between 60 fps and slideshow.
-- **`SimsView` filters `!dormant && !atWork && !driving`** — if a sim
-  "disappears" visually, check those flags before suspecting the renderer.
+- **`SimsView` filters `!dormant && !driving`** — if a sim "disappears"
+  visually, check those flags before suspecting the renderer. `atWork` used to
+  be in that list and was the single worst bug the game has shipped: walking to
+  your own job deleted your sim for eight hours while their needs drained and
+  their menu still worked. A shift is a real loop in a real room now
+  (`tickShift`); **never put a game-state flag back in this filter** — if a sim
+  should not be seen, it is because they are somewhere else, not because they
+  are invisible where they stand.
 - **`game.ts` runs at import in Node (vitest)** — anything touching `window`
   must stay behind `typeof window !== 'undefined'` / `import.meta.env.DEV`.
 - **The debug API (`window.__simper`) is dev-only.** Prod smoke tests must
@@ -213,6 +219,16 @@ lastAutosaveDay(ref, starts 0)` — after loading a day-N save it autosaves
 - **Venue furniture is a nav obstacle.** Keep interiors sparse and against the
   back wall — a shop furnished to taste is a shop nobody can walk into.
   [enforced: `testkit/interiors.test.ts`]
+- **…but only in the app.** `createTownScenario` builds its town mesh from
+  `townNavObstacles(TOWN)` alone, while `buildRuntime` adds
+  `liveNavObstacles(simWorld)` — the furniture. So an interior that is
+  unwalkable in the real game can be perfectly green headless. Anything that
+  adds furniture to a venue has to be looked at in a browser.
+- **A workplace needs a lavatory, and it is not decoration.** `tickShift`
+  hands the tick back to autonomy whenever a worker's need drops below
+  `SHIFT_BREAK_NEED`, and autonomy can only act on what is in the building. A
+  workshop with no toilet and nowhere to sit is a nine-hour shift nobody can
+  survive without walking home. [enforced: `content/interiors.test.ts`]
 
 ## Rendering
 
@@ -309,6 +325,31 @@ lastAutosaveDay(ref, starts 0)` — after loading a day-N save it autosaves
 
 ## Performance
 
+- **Check that the measurement measures what it says.** `m8-perf.spec.ts`
+  zoomed out with `page.mouse.wheel(0, 3000)` and asserted on "the whole town
+  view". Measured, that moved the camera eighty centimetres — from
+  `(16, 13, 16)` to `(16.8, 13.7, 16.8)`. Every frame-rate number this project
+  recorded before 2026-08-05 is a close-up of the player's lot under a
+  town-wide label. Drive the zoom through `setCameraZoom(0)`, the same store
+  action the camera bar's slider uses.
+- **A distance cull is only a LOD if the camera moves.** `CulledObject` and the
+  `Character` stand-in both measure distance from the camera *position*, and
+  in the view they were written for the camera had not moved, so they culled
+  nothing: 733 visible object meshes town-wide. The test must be 3-D — height
+  is most of the distance when you are looking down at a village.
+- **`gl.info` auto-resets at the top of every `render()`, and a frame is three
+  of them** (shadow, scene, postprocessing). Read from outside the loop it
+  reports the last pass: one fullscreen triangle. `SimDriver` sets
+  `autoReset = false` and resets once a frame so `getRenderStats` is the
+  frame's total.
+- **Ambient occlusion is the most expensive thing the renderer does.** On the
+  owner's RX 550, town-wide: `high` 2 fps, `medium` 12, `low` 19 — six times
+  the frame time for one screen-space pass, on a scene of 432 draw calls. Do
+  not optimise geometry before checking whether the pass is the cost.
+- **Frame rate on this host is worth a factor of two.** Identical builds
+  measured 19 and 11 fps in consecutive runs, and unmodified `main` measured 3
+  where the notes claimed 33. Draw calls and the visible-mesh census are
+  deterministic; fps is not. Conclude from the former.
 - **Measure before you optimise; the file you are reading can be wrong.**
   HANDOFF carried "52 sims took the town view from ~55 fps to 33, so stop
   ticking sims nobody can see" for a fortnight and it was believed. Measured,

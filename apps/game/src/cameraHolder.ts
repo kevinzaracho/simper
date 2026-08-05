@@ -9,4 +9,23 @@ export const cameraHolder: {
   camera: THREE.Camera | null
   size: { width: number; height: number } | null
   controls: { target: THREE.Vector3; update: () => void } | null
-} = { camera: null, size: null, controls: null }
+  /**
+   * Last frame's draw calls and triangles.
+   *
+   * Frames per second tell you *that* a scene is slow; these tell you *why*,
+   * and this project has now twice written the wrong culprit into its own
+   * handover notes for want of them. Sampled inside `useFrame` on purpose:
+   * `gl.info` auto-resets at the top of every render, so reading it from
+   * outside the loop — which is what the first attempt at this did — reports
+   * whatever the last stray pass drew, and answers "1".
+   */
+  render: { calls: number; triangles: number }
+  /** The scene, so the debug API can ask *which* groups are drawing. */
+  scene: THREE.Object3D | null
+} = {
+  camera: null,
+  size: null,
+  controls: null,
+  render: { calls: 0, triangles: 0 },
+  scene: null,
+}

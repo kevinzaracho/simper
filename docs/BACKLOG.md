@@ -123,6 +123,58 @@ all. Reproduce with
       worth three frames. It is E3's 517 placed objects. Two distance culls are
       in; the next three things to try, in order, are in HANDOFF.md.
 
+## Stage F — the owner played it (2026-08-05)
+
+Raised after taking the Yard Hand job at the sawmill and watching his own sim
+disappear on the doorstep.
+
+- [x] **F1 · Going to work deleted your sim.** `atWork` was in the renderer's
+      filter, so a shift was the *absence* of a sim: needs draining, menu
+      working, nobody there. Replaced with `CareerDef.stations` + `tickShift`,
+      a loop over the tools of the trade inside the building. The school had
+      the same bug — one door anchor, one child, fourteen on the step — and
+      now has twenty desks. Tests: `testkit/shifts.test.ts`.
+- [x] **F2 · Twenty-one trade objects**, each with a mesh, a work interaction,
+      a Spanish name and a sound.
+- [x] **F3 · A programme of rooms per building**, and a lavatory in every one
+      of them. The owner's question — "cómo un aserradero no va a tener un
+      baño?" — is now a test.
+- [x] **F4 · Performance — the 50 fps bar is met.** `m8-perf` passes three
+      runs in a row, in a town-wide view it had never actually reached: the
+      spec zoomed out with the mouse wheel and the camera moved eighty
+      centimetres, so every fps number this repo ever recorded was a close-up
+      of the player's lot. Both distance culls were therefore culling nothing
+      (733 visible object meshes town-wide; now 0). Draw calls 980 → 432 after
+      merging the village's walls, floors, roofs and roads into two geometries
+      each. The dominant cost is the ambient-occlusion pass, not geometry —
+      idle, whole village in frame: high 38, medium 70, low 65 — so quality
+      steps itself down to hold the target. Full account in HANDOFF.
+
+### Open
+
+- **The Playwright suite does not pass at `workers: 2` on this host.** It
+  passes serially. This is the P1 flakiness below ("two headed GPU contexts
+  starve each other"), now easier to hit because the scene is heavier in
+  software GL. Re-check `m4-buy > catalog search and quality filters`
+  (`buy-item-bathtub`) on a rested machine before assuming it is only load —
+  it is the one failure that did not clear serially every time.
+
+### Next, for whoever picks up F4
+
+1. **Fill rate.** 302 draw calls and 18k triangles with shadows *and*
+   postprocessing off should not be 9–19 fps on a discrete card. Suspect
+   overdraw — the river and lake are large transparent planes and
+   `WeatherParticles` runs with frustum culling deliberately off.
+2. **Name the remaining 119 `unlabelled` meshes** so `getRenderStats` can
+   attribute them. Unattributed is unmeasured.
+3. **Shadow camera** is still 160×160 m at 2048².
+4. **Instance the sims** — 147 meshes for 51 identical three-box stand-ins.
+5. **The interior generator got 4.5× slower at import** (~1 s → ~4.5 s cold)
+   because F3 roughly doubled the pieces and placement is a scan per piece.
+   It blew the 5 s default budget on two content tests under parallel load;
+   they carry 60 s now with a comment. Making the scan cheaper would be
+   better than the timeout.
+
 ## P1 — known bugs / risks
 
 - **Lighthouse mobile score is 0.34** (desktop 0.97): the synchronous recast

@@ -11,12 +11,22 @@ import { PALETTE } from './palette'
  * Beyond this, in metres, a sim is drawn as three boxes and stops animating.
  *
  * Fifty-two neighbours at fifteen shadow-casting meshes each is eight hundred
- * draw calls and eight hundred shadow-map draws, and pulling the camera out to
- * see the town took it from ~55 fps to 20. At this distance an elbow is under
- * a pixel: the joints are being computed, submitted and shadowed so that
- * nobody can see them.
+ * draw calls and eight hundred shadow-map draws. At the far zoom stop an elbow
+ * is well under a pixel: the joints would be computed, submitted and shadowed
+ * so that nobody can see them.
+ *
+ * **This is a distance from the camera, and the camera stands back from what
+ * it is looking at.** At 32 m it was cutting sims down to three boxes while
+ * the player watched them from across a room, because the eye is already ~39 m
+ * out at an ordinary indoor zoom.
+ *
+ * It is a balance, not a maximum. Every metre added here is another full rig —
+ * fifteen shadow-casting meshes against three — and at 70 m the headless test
+ * suite went from 147 visible sim meshes to 519, which software GL cannot
+ * carry: two dozen specs started timing out. Just past the indoor zoom is the
+ * right answer; the town view is nowhere near it either way.
  */
-const FAR_METRES = 32
+const FAR_METRES = 44
 
 /** Reused across every sim and every frame; allocating here would be 52/frame. */
 const scratch = new Vector3()

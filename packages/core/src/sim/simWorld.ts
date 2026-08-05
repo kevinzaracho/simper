@@ -76,6 +76,7 @@ import type {
   SocialInteractionDefinition,
   OutfitKind,
   Vec2,
+  WorkplaceSpot,
   WeatherKind,
   WeatherState,
 } from './types'
@@ -158,6 +159,16 @@ export interface SimWorldOptions {
     door: Vec2
     startHour: number
     endHour: number
+    /**
+     * Desks to sit at, and the classroom they stand in.
+     *
+     * The door anchor takes one child at a time, so a village of a dozen
+     * pupils queued one lesson and the other eleven stood on the step for five
+     * hours — which is precisely what the school looked like from outside.
+     * With desks, a class is a class.
+     */
+    stations?: string[]
+    area?: { x: number; z: number; w: number; d: number }
   }
   /**
    * Where each workplace is, by the id careers reference.
@@ -166,7 +177,7 @@ export interface SimWorldOptions {
    * doors these point at live in content alongside the buildings themselves.
    * A career with no entry here falls back to the carpool spot.
    */
-  workplaces?: Record<string, Vec2>
+  workplaces?: Record<string, WorkplaceSpot>
   /** Car routing over the town's roads. */
   roadRouter?: RoadRouter
   /** Duty-shift scripts for playable careers, by career id. */
@@ -209,7 +220,7 @@ export class SimWorld {
   private readonly whileMoodletIds = new Set<string>()
   private readonly relationships = new Map<string, RelationshipData>()
   private readonly carpoolSpot: Vec2
-  private readonly workplaces: Record<string, Vec2>
+  private readonly workplaces: Record<string, WorkplaceSpot>
   private readonly school: SimWorldOptions['school']
   /** Looked up once — the school's door anchor never moves. */
   private schoolAnchor: Entity | null = null
@@ -1057,15 +1068,27 @@ export class SimWorld {
         hour < this.school.endHour
       ) {
         if (!queue.current && queue.queue.length === 0) {
-          // The door anchor takes one child at a time. The rest walk to the
-          // school and stay there rather than standing at home all morning,
-          // which is what happened when a refused interaction queued nothing.
-          const desk = this.schoolEntity()
+          const school = this.school
+          // A desk each. The door anchor takes one child at a time, so a class
+          // of a dozen meant one lesson and eleven children stood on the step
+          // for five hours — which is exactly what the school looked like from
+          // the street. Desks first, the anchor only as a last resort.
+          const desk = this.freeStation(
+            school.stations ?? [],
+            { x: school.door.x, z: school.door.z, ...(school.area ? { area: school.area } : {}) },
+            pos,
+            school.interactionId,
+          )
           const attending =
-            desk !== null && this.queueInteraction(e, desk, this.school.interactionId, 'autonomy')
+            desk !== null && this.queueInteraction(e, desk.entity, desk.interactionId, 'autonomy')
           if (!attending) {
-            const distance = Math.hypot(this.school.door.x - pos.x, this.school.door.z - pos.z)
-            if (distance > 6) this.queueGoHere(e, this.school.door, 'autonomy')
+            const anchor = this.schoolEntity()
+            const queued =
+              anchor !== null && this.queueInteraction(e, anchor, school.interactionId, 'autonomy')
+            if (!queued) {
+              const distance = Math.hypot(school.door.x - pos.x, school.door.z - pos.z)
+              if (distance > 6) this.queueGoHere(e, school.door, 'autonomy')
+            }
           }
         }
         continue
@@ -2089,6 +2112,102 @@ export class SimWorld {
     return spot ?? this.carpoolSpot
   }
 
+  /**
+   * A need this low outranks the job.
+   *
+   * Below it the shift hands the tick back to autonomy, which sends them to
+   * the staff toilet or the break-room sofa. It has to be *above* the level
+   * where a sim starts dying, because a shift that never yields is a shift
+   * that starves people: the rabbit hole never had to answer for this because
+   * nobody inside one had a body.
+   */
+  private static readonly SHIFT_BREAK_NEED = 34
+
+  /**
+   * Is this spot inside the workplace?
+   *
+   * The one metre of slack lets a sim stand in the doorway to use something
+   * against the front wall. Without a floor to test against, fall back to a
+   * generous radius round the door — a scenario that passes bare doors still
+   * gets a working shift, just a sloppier one.
+   */
+  private static inWorkplace(workplace: WorkplaceSpot, p: Vec2): boolean {
+    const area = workplace.area
+    if (!area) return Math.hypot(p.x - workplace.x, p.z - workplace.z) <= 12
+    return Math.abs(p.x - area.x) <= area.w / 2 + 1 && Math.abs(p.z - area.z) <= area.d / 2 + 1
+  }
+
+  /**
+   * The nearest free tool of the trade, inside the right building.
+   *
+   * `inUseBy` is the same occupancy flag autonomy respects, so two sawyers
+   * never reach for the same bench. The building test is what keeps a shift
+   * within its own walls: the nearest "counter" to the sawmill is otherwise
+   * the one behind the till of the shop across the street.
+   */
+  private freeStation(
+    defIds: readonly string[],
+    workplace: WorkplaceSpot,
+    from: Vec2,
+    wantedInteraction?: string,
+  ): { entity: Entity; interactionId: string } | null {
+    if (defIds.length === 0) return null
+    const wanted = new Set(defIds)
+    let best: { entity: Entity; interactionId: string; distance: number } | null = null
+    for (const [entity, object] of this.world.query(WorldObject)) {
+      if (object.inUseBy !== null) continue
+      if (!wanted.has(object.defId)) continue
+      if (!SimWorld.inWorkplace(workplace, object.position)) continue
+      const def = this.catalog.get(object.defId)
+      // For a trade, the work interaction is the one that pays into the career
+      // — by definition, so there is no second list to keep in step with the
+      // first. A classroom names its lesson outright.
+      const interaction =
+        wantedInteraction === undefined
+          ? def?.interactions.find((i) => i.careerPerformance !== undefined)
+          : def?.interactions.find((i) => i.id === wantedInteraction)
+      if (!interaction) continue
+      const distance = Math.hypot(object.position.x - from.x, object.position.z - from.z)
+      if (!best || distance < best.distance) {
+        best = { entity, interactionId: interaction.id, distance }
+      }
+    }
+    return best === null ? null : { entity: best.entity, interactionId: best.interactionId }
+  }
+
+  /**
+   * One tick of actually being at work.
+   *
+   * A shift used to be the *absence* of a sim: reach the door, set `atWork`,
+   * and the renderer stopped drawing you for eight hours while your needs kept
+   * draining and your menu kept working. Now it is a loop — take a free tool
+   * inside the building, use it, take another — and each tool pays a little
+   * `careerPerformance`, so doing the work buys the promotion in the same
+   * currency studying does.
+   */
+  private tickShift(
+    sim: Entity,
+    def: CareerDef,
+    pos: Vec2,
+    queue: ActionQueueData,
+    workplace: WorkplaceSpot,
+  ): void {
+    if (queue.current || queue.queue.length > 0) return
+    // A shift is not a cage. Anyone whose body is shouting louder than their
+    // job gets the tick off and autonomy takes them to the staff toilet, which
+    // is why F3 gives every workplace one.
+    const needs = this.world.getComponent(sim, NeedsC)
+    if (needs && NEED_IDS.some((need) => needs[need] < SimWorld.SHIFT_BREAK_NEED)) return
+    const station = this.freeStation(def.stations ?? [], workplace, pos)
+    if (station) {
+      this.queueInteraction(sim, station.entity, station.interactionId, 'autonomy')
+      return
+    }
+    // Every bench taken. Yielding to autonomy is the whole fallback: the room
+    // is public, so it finds them a chair or a coffee rather than leaving them
+    // standing to attention in the doorway for the rest of the shift.
+  }
+
   private tickCareers(): void {
     for (const [sim, career, pos, queue] of this.world.query(Career, Position, ActionQueue)) {
       const def = this.careerDefs.get(career.careerId)
@@ -2106,30 +2225,32 @@ export class SimWorld {
       const workplace = this.workplaceFor(def)
 
       if (career.atWork) {
-        if (hour >= def.endHour || !workday) {
-          career.atWork = false
-          // they come back out of the door they went in through
-          pos.x = workplace.x
-          pos.z = workplace.z
-          pos.y = 0
-          const mood = this.getMood(sim)
-          career.performance = Math.max(
-            0,
-            Math.min(100, career.performance + (mood >= 55 ? 3 : mood >= 30 ? 1 : -2)),
-          )
-          const pay = Math.round(level.dailyPay * (0.7 + career.performance / 200))
-          // only the played household has a wallet on screen; an NPC earning
-          // a wage used to deposit it straight into the player's account
-          if (this.householdOf(sim) === PLAYER_HOUSEHOLD) this.funds += pay
-          this.bus.emit('paycheck', { sim, amount: pay })
-          if (career.performance >= 85 && career.level + 1 < def.levels.length) {
-            career.level++
-            career.performance = 55
-            this.addTimedMoodlet(sim, 'promoted')
-            const title = def.levels[career.level]?.title ?? def.name
-            this.remember(sim, 'career', 'Promoted: {title}', { title })
-            this.bus.emit('careerPromoted', { sim, careerId: career.careerId, level: career.level })
-          }
+        if (hour < def.endHour && workday) {
+          this.tickShift(sim, def, pos, queue, workplace)
+          continue
+        }
+        career.atWork = false
+        // They walk out of the building on their own legs now. The teleport
+        // that used to stand here was the other half of the rabbit hole: it
+        // put a sim back on the doorstep because there was no body inside to
+        // walk out. Leave them where the last task left them.
+        const mood = this.getMood(sim)
+        career.performance = Math.max(
+          0,
+          Math.min(100, career.performance + (mood >= 55 ? 3 : mood >= 30 ? 1 : -2)),
+        )
+        const pay = Math.round(level.dailyPay * (0.7 + career.performance / 200))
+        // only the played household has a wallet on screen; an NPC earning
+        // a wage used to deposit it straight into the player's account
+        if (this.householdOf(sim) === PLAYER_HOUSEHOLD) this.funds += pay
+        this.bus.emit('paycheck', { sim, amount: pay })
+        if (career.performance >= 85 && career.level + 1 < def.levels.length) {
+          career.level++
+          career.performance = 55
+          this.addTimedMoodlet(sim, 'promoted')
+          const title = def.levels[career.level]?.title ?? def.name
+          this.remember(sim, 'career', 'Promoted: {title}', { title })
+          this.bus.emit('careerPromoted', { sim, careerId: career.careerId, level: career.level })
         }
         continue
       }
@@ -2270,11 +2391,13 @@ export class SimWorld {
       ({ def }) => def.providesCooling && !this.billing.utilitiesCut,
     )
     for (const [sim, body, pos, outfit] of this.world.query(BodyTemp, Position, Outfit)) {
-      // rabbit holes are climate controlled
-      const atWork = this.world.getComponent(sim, Career)?.atWork ?? false
+      // Home is still a rabbit hole and still climate controlled. Work is not
+      // one any more: a sim at the sawmill has a body standing on a real floor,
+      // so `isIndoors` below is now the honest answer for them, and the
+      // `atWork` exemption that used to sit here would just be a lie.
       const dormantNpc = this.world.getComponent(sim, Npc)?.dormant ?? false
       let target = 0
-      if (!atWork && !dormantNpc) {
+      if (!dormantNpc) {
         if (air < 16) target = (air - 16) * 5
         else if (air > 27) target = (air + (this.weather.kind === 'heatwave' ? 2 : 0) - 27) * 6
         // clothing
@@ -2311,7 +2434,6 @@ export class SimWorld {
       if (
         Math.abs(body.value) >= cfg.severeThreshold &&
         !this.isIndoors(pos) &&
-        !atWork &&
         !dormantNpc
       ) {
         const queue = this.world.getComponent(sim, ActionQueue)
