@@ -306,3 +306,63 @@ lastAutosaveDay(ref, starts 0)` — after loading a day-N save it autosaves
   there.
 - **`pnpm check`** = turbo typecheck+test then root `eslint .` — it's the
   single gate; run it after every change.
+
+## Performance
+
+- **Measure before you optimise; the file you are reading can be wrong.**
+  HANDOFF carried "52 sims took the town view from ~55 fps to 33, so stop
+  ticking sims nobody can see" for a fortnight and it was believed. Measured,
+  the sims are worth three frames. It is E3's **517 placed objects**: with the
+  whole map in frame nothing falls outside the frustum, so every wardrobe in
+  every bedroom in the village is drawn, and drawn again into the shadow map.
+- **Cull by toggling `visible` inside one shared `useFrame`, never by React
+  state.** Re-rendering five hundred groups as the camera moves costs more than
+  the draw calls it saves. `CulledObject` (views.tsx, 46 m) and the stand-in
+  body (Character.tsx, 32 m) both work this way. An invisible object is skipped
+  by the shadow pass too, which is half the win.
+- **A per-frame `new Vector3()` is 52 allocations a frame.** `Character.tsx`
+  keeps one module-level scratch vector for the distance test.
+
+## Animation
+
+- **A pose is one word for a body doing two things.** `getPose` names the
+  posture, so a sim at the dinner table sat with their arms at their sides.
+  `getAnimation` returns a posture (from `current`, the action that owns the
+  body) and an activity (from `companion`, the one that owns the attention).
+  Add `activity` to an interaction; `pose` still drives the legs.
+- **Holding something must not override what the hands are doing.** Drawing
+  `carrying` unconditionally rendered a sim eating dinner as a sim ferrying a
+  plate. It only wins when the activity would otherwise be `none`.
+- **Sitting drops the root by 0.2 m.** Anything positioned in torso space —
+  a held plate, a prop — is then below a 0.755 m tabletop, i.e. inside the
+  furniture. `HeldProp` takes a `seated` flag for exactly this.
+- **The knee is load-bearing.** Without it a seated sim's legs go straight
+  through the table; `POSTURES.sitting` folds the hip forward and the knee back
+  by nearly the same amount, and `clips.test.ts` holds that pair.
+
+## Emergencies and second roles
+
+- **`atWork = false` is not "off shift".** Pulling a responder out of the
+  station used to set it, and `tickCareers` then skipped them for the rest of
+  the day because `lastWorkedDay` already said they had been in: they stayed
+  out and were never paid. `OnCall` carries `wasAtWork` and walks them back.
+- **Being on a call switches autonomy off, so it must have a ceiling.** Two
+  overlapping incidents held a volunteer at a scene indefinitely — through
+  dinner, through bed, and eventually into the starvation clock.
+  `maxCallMinutes` sends them home and `restUntilMinutes` keeps the next tick
+  from calling them straight back.
+- **Stand-down is a recomputation, not a message.** A responder is released
+  when no live scene still wants them, so two fires at once cannot strand
+  somebody at the second because the first went out.
+- **A test that stands somebody on a fire is not deterministic by default.**
+  The dice roll their own incidents every two sim-hours; a stray second one is
+  correct behaviour and makes "after three hours they are home" a coin toss.
+  Pass `randomIncidents: false` to `createTownScenario`.
+
+## Test budgets
+
+- **`career.test.ts` is the longest test in the repo and its wall-clock is the
+  host's.** The same commit measures 89 s idle and 152 s with a browser suite
+  running beside it. Its timeout is 420 s for that reason. If it fails with
+  *"hunger collapsed"* that is the balance margin BACKLOG warns about and is a
+  real signal; if it fails with *"Test timed out"* it is the machine.

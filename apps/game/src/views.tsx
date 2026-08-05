@@ -155,17 +155,82 @@ export function ObjectsView() {
   return (
     <>
       {placedObjects.map((obj) => (
-        <group
+        <CulledObject
           key={obj.entity}
-          position={[obj.x, 0.1 + obj.y, obj.z]}
-          rotation-y={(obj.rotation * Math.PI) / 2}
+          x={obj.x}
+          y={obj.y}
+          z={obj.z}
+          rotation={obj.rotation}
           onClick={handleClick(obj.entity, obj.defId)}
           onPointerOver={() => hoverCursor(obj.defId)}
         >
           <ObjectMesh defId={obj.meshId} tint={obj.tint} inUse={obj.inUse} />
-        </group>
+        </CulledObject>
       ))}
     </>
+  )
+}
+
+/**
+ * Beyond this, in metres, a placed object stops being drawn.
+ *
+ * Pulling the camera out to see the town measured 20 fps, and the fifty-two
+ * neighbours everyone blamed were worth three of it. The actual weight is the
+ * furniture: E3 put 471 pieces inside the buildings, and with the whole map in
+ * frame nothing is outside the frustum, so every wardrobe in every bedroom in
+ * the village was drawn — and drawn again into the shadow map.
+ *
+ * Chosen to comfortably outrun the closest camera: at full zoom the eye is
+ * about 18 m out, so nothing that could be resolved is ever culled.
+ */
+const OBJECT_DRAW_DISTANCE = 46
+
+/**
+ * One placed object, drawn only when it is close enough to make out.
+ *
+ * Visibility rather than unmounting, and one shared frame callback rather than
+ * React state: re-rendering five hundred groups as the camera moves would cost
+ * more than the draw calls it saved.
+ */
+function CulledObject({
+  x,
+  y,
+  z,
+  rotation,
+  onClick,
+  onPointerOver,
+  children,
+}: {
+  x: number
+  y: number
+  z: number
+  rotation: number
+  onClick: (e: ThreeEvent<MouseEvent>) => void
+  onPointerOver: () => void
+  children: React.ReactNode
+}) {
+  const group = useRef<THREE.Group>(null)
+
+  useFrame((state) => {
+    const g = group.current
+    if (!g) return
+    const cam = state.camera.position
+    const dx = cam.x - x
+    const dz = cam.z - z
+    const near = dx * dx + dz * dz < OBJECT_DRAW_DISTANCE * OBJECT_DRAW_DISTANCE
+    if (g.visible !== near) g.visible = near
+  })
+
+  return (
+    <group
+      ref={group}
+      position={[x, 0.1 + y, z]}
+      rotation-y={(rotation * Math.PI) / 2}
+      onClick={onClick}
+      onPointerOver={onPointerOver}
+    >
+      {children}
+    </group>
   )
 }
 

@@ -2,128 +2,98 @@
 
 Updated: 2026-08-05.
 
-## The village rebuild — E0 to E6 and E9 are on main
+## The village rebuild — all twelve stages have landed
 
-Seven of the twelve stages have landed. **E7, E8, E10 and E11 have not been
-started**; nothing about them is written except the plan in BACKLOG.md.
-
-A third play-testing pass opened a much larger front: the houses were empty
-shells, every commercial building showed the same blank board, the neighbours
-had no bed to sleep in, and one of them had a car parked inside the canteen.
-The agreed answer is a twelve-stage plan of work, listed in BACKLOG.md. Four
-stages have landed:
+E0 through E11 are on `main`. The plan of work in BACKLOG.md is finished, with
+one number still short of its target: see **Performance** below, which is the
+only thing anybody needs to pick up.
 
 - **E0 `9b0a805`** — save schema v2. An old save keeps its sims, needs,
   memories, relationships and money; the old town is dropped and a banner says
   so. `wasReplanned()` is what the UI reads.
-- **E1 `a9fcd0b`** — `packages/content/src/townPlan.ts` is now the source of
-  truth for the map: it allocates 36 lots along eight named streets, derives
-  every door, kerb and parking spot, and throws on import if two things
-  overlap. Eleven invariants are tested, including "no parking spot inside a
-  building" — the bug that put the car in the canteen.
+- **E1 `a9fcd0b`** — `packages/content/src/townPlan.ts` is the source of truth
+  for the map: it allocates 36 lots along eight named streets, derives every
+  door, kerb and parking spot, and throws on import if two things overlap.
 - **E2 `b8aafd2`** — all fifteen places have a definition and their own sign.
-  Seven of twelve had none at all and fell through to the fallback box: the
-  flat grey rectangle the owner saw outside every door.
 - **E3** — `interiors.ts` furnishes all 33 buildings from their own walls: 471
-  pieces, a bed and a seat at the table for each of the 51 residents, a
-  kitchen, a bathroom, a television with the sofa placed by reading the line
-  between them, and decoration. Nothing is hand-placed; a required piece that
-  will not fit throws rather than shipping a house with no bed.
+  pieces, a bed and a seat at the table for each of the 51 residents. Nothing
+  is hand-placed. **This is also where the frame rate went** — see below.
+- **E4** — the padrón: 51 residents with age, household and occupation.
+- **E5** — the school day. Children walk to class between 08:00 and 13:00.
+- **E6** — a meal is a thing: cook, carry the plate, sit, eat a mouthful at a
+  time. `Carrying` in core; `produces` / `requiresCarried` on an interaction.
+- **E7 `92d7ed8`** — the volunteer brigade. `Volunteer` is the standing fact
+  about a person; `OnCall` is the transient state, and it applies to the paid
+  crew too. `crewTarget` is deliberately larger than the payroll, so an
+  ordinary fire reaches past it to the neighbours.
+- **E8 `7855236`** — elbows, knees and a neck. `getAnimation` returns a posture
+  *and* an activity, blended independently, because a sim is nearly always
+  doing two things and one pose word can only name one of them.
+- **E9** — buy mode: R turns the ghost there and then, and the sell popup
+  offers "Reubicar".
+- **E10 `2580e2b`** — the player's own week. Five village trades became real
+  careers, studying buys the promotion, and `SchedulePanel` shows what claims
+  your week and where it does not fit.
+- **E11** — performance (below), plus the coverage that comes with new content.
 
-- **E4** — the padrón: 51 residents with age, household and occupation, dealt
-  from `households.ts`. One `Resident` component rather than an `Age` and a
-  `Student`. It also caught a live bug from E1: two careers still reported to
-  `venue-office` and `venue-hospital`, which the new plan had renamed.
-- **E5** — the school day. Children walk to class between 08:00 and 13:00;
-  adults do not. Three parking bugs fell out on the way.
-- **E6** — a meal is a thing now. Cooking leaves a plate in the cook's hands,
-  they carry it to a table, sit down, and eat a mouthful at a time. `Carrying`
-  in core; `produces` / `requiresCarried` on an interaction. The player's own
-  house finally has a table and two chairs.
-- **E9** — buy mode: R turns the ghost immediately, and the sell popup offers
-  "Reubicar" — lift, follow the cursor, R to turn, click to set down, Escape to
-  put it back.
+## Performance — measured, improved, still short
 
-**Next is E7** (volunteer firefighters as a second role over a day job), then
-E8 (animation: articulated limbs, per-action clips, held props — the plate in
-hand belongs there), E10 (the player's own timetable: village jobs with real
-hours, studying, a schedule panel) and E11 (performance — see below — sound,
-i18n, docs).
+**The one number that is not where it should be.** With the whole town in
+frame, `m8-perf.spec.ts` wants ≥50 fps.
 
-**Performance is the one number going the wrong way.** 52 sims took the town
-view from ~55 fps to 33. Nothing has been done about it; the obvious first move
-is not ticking sims nobody can see.
+| state | fps |
+| --- | --- |
+| before this session | 20 |
+| after sim LOD | 23 |
+| after culling placed objects | **33** |
 
-**Where the project stands.** SIMPER shipped its 13 planned milestones as
-v1.0.0. Everything since has come from the owner play-testing it and finding
-that the game _worked_ but did not _feel_ like a place. Two long passes have
-landed on `main`: the first fixed the camera, the world and the day/night
-cycle (`75930d2..381e800`); the second, below, closed out every remaining item
-on the owner's list.
+**The received wisdom was wrong and cost time.** This file used to say "52 sims
+took the town view from ~55 fps to 33", and the recorded next move was "do not
+tick sims nobody can see". Measured, the fifty-two neighbours are worth three
+frames of it. The weight is E3's furniture: 517 placed objects, and with the
+whole map in frame nothing falls outside the frustum, so every wardrobe in
+every bedroom was drawn — and drawn again into the shadow map.
 
-**The owner's request list is empty.** That was the goal, and it is met. What
-it took, in the order it landed:
+Two culls are in, both by distance and both by toggling `visible` inside one
+shared `useFrame` rather than by re-rendering:
 
-1. **`e785b4f` — i18n, properly.** Six panels never called the translator at
-   all, so half the Spanish build stayed English regardless of what was in the
-   dictionary. Three kinds of string needed a shape change rather than a
-   dictionary entry: memories (built in core as finished sentences), catalogue
-   variant names (concatenated — 78 names for 26 objects, with the adjective
-   in the English place), and menu labels built the same way. Three tests keep
-   it honest: every literal handed to `t()` exists, every component that
-   renders words is wired to the translator, and no bare words sit in the JSX
-   (parsed with the TypeScript parser — a regex cannot tell markup from an
-   arrow function, and reports half the codebase).
-2. **`871553c` — simultaneous actions, automatically.** Picking "Watch TV" on
-   your feet finds a seat, walks there, sits, and switches the set on. Two
-   live bugs surfaced while wiring it: a companion action skipped the
-   utilities check entirely, and applied per-minute needs but no skills,
-   moodlets or completion. Both paths share the effect functions now. Same
-   commit: a cue when an action starts, a loop while it runs, a cue when it
-   ends, so the whole catalogue makes noise.
-3. **`dfc0e0f` — residents with lives.** Ten of them in eight houses, nine
-   holding jobs that staff the clinic, school, fire station, police station,
-   diner and offices. Careers name their workplace, so the streets empty
-   around nine and refill from four. Neighbours duck home when a need drops
-   rather than moving into the player's kitchen.
-4. **`05753b7` — real traffic.** One car per household, parked outside its own
-   door. Long trips are driven; cars park where they arrive, and never two in
-   the same space.
-5. **`72c8d14` — emergencies.** Fires and injuries, with crews and medics who
-   turn out, work the scene in parallel and clear it. Flames, smoke, a pulsing
-   medical marker, and an alert banner that takes the camera there.
-6. **`d990a48` — buildings you can walk into.** Shells with a doorway instead
-   of solid boxes, furnished, with the wall toggle applying town-wide.
+- `CulledObject` in `apps/game/src/views.tsx`, 46 m.
+- The stand-in body in `Character.tsx`, 32 m: three boxes, one shadow, and the
+  joint maths is skipped entirely.
 
-Three wallet bugs of one family fell out along the way, none of them findable
-before NPCs had jobs and the town had public furniture: a neighbour's wage, an
-NPC officer's duty pay, and every meal a neighbour ate from a public fridge
-were all charged to the player. Income and costs are household-scoped now.
+**Where to look next, in order.** Nothing below has been tried, and the numbers
+above are the baseline to beat:
 
-**What to do first.** Nothing is outstanding from the owner. `docs/BACKLOG.md`
-holds only engineering work nobody has asked for — pick from P1 if you want
-something concrete, or ask what they want next. If you add content, expect the
-coverage tests to fail until it is translated and given a sound; that is
-deliberate.
+1. The 33 building shells. They are per-building meshes with `castShadow`;
+   merging the static ones into a single geometry is the obvious win, and the
+   walls already come from one function (`buildingShell`) so there is one place
+   to do it.
+2. The directional light's shadow camera is 160×160 m at 2048² — about 8 cm a
+   texel across the whole town. Cascades, or simply a tighter box that follows
+   the camera, would cut the shadow pass.
+3. Only then the sim tick. It has never been shown to matter.
+
+## What is left over
+
+`docs/BACKLOG.md` P1–P3 hold engineering work nobody has asked for. The owner's
+request list is empty and the plan of work is done.
 
 **Top traps** (full list in GOTCHAS.md):
 
 1. **Nav obstacles are solid boxes**, so recast generates walkable polygons on
-   _top_ of them — water surfaces, every roof. Proximity to the navmesh is not
-   reachability; use `findPath`.
-2. **`placeObject` takes `null`, not `undefined`, for public property.** A
-   default parameter treats an explicit `undefined` as "not supplied".
+   _top_ of them. Proximity to the navmesh is not reachability; use `findPath`.
+2. **`placeObject` takes `null`, not `undefined`, for public property.**
 3. **Saves serialize ECS components by NAME** — still the biggest landmine.
-   New components (`Guest`, `Emergency`, `Injured`) are the save-safe way to
+   New components (`Volunteer`, `OnCall`, `Carrying`) are the save-safe way to
    add state.
 4. **Anything that earns or spends must be household-scoped.** `this.funds` is
-   the player's wallet and there is exactly one of them. Three separate bugs
-   have now been this same mistake.
+   the player's wallet and there is exactly one of them. Four separate bugs
+   have now been this same mistake; the volunteer stipend was nearly the fifth.
 5. **A building's walls come from `buildingShell` in core**, called by both the
-   navmesh and the renderer. Computing them twice gives you a doorway drawn
-   open and blocked on the mesh.
-6. **Verify like a player.** Headless green is not done. Every commit above was
-   confirmed in a real browser, and several were wrong first time in ways only
-   a screenshot revealed: the fire's smoke read as a dark triangle glued to the
-   roof, and cutting every wall in town by default turned the place into a
-   floor plan with roads on it.
+   navmesh and the renderer.
+6. **Verify like a player.** Headless green is not done. E8 shipped two bugs
+   that only a screenshot could find: the held plate overrode the eating clip,
+   and sitting drops the root 0.2 m, which put dinner nine centimetres *inside*
+   the tabletop.
+7. **Measure before you optimise.** See the table above. The wrong culprit was
+   written down here for a fortnight and believed.

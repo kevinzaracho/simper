@@ -101,14 +101,27 @@ all. Reproduce with
 - [x] **E6 · Action chains** — cook → plate → carry → sit → eat, a mouthful at
       a time. `Carrying` component; `produces` / `requiresCarried` on an
       interaction. Shopping, showering and washing up are still one-shot.
-- [ ] **E7 · Volunteer firefighters** as a second role over a day job.
-- [ ] **E8 · Animation** — articulated limbs, sixteen clips, held props.
+- [x] **E7 · Volunteer firefighters** as a second role over a day job
+      (`92d7ed8`). `Volunteer` + `OnCall`; `crewTarget` reaches past the
+      payroll on purpose. Fixed a bug that predated it: a responder pulled off
+      a shift was never put back and never paid for the day.
+- [x] **E8 · Animation** (`7855236`) — elbows, knees and a neck; sixteen hand
+      activities blended against four postures, so sitting *and* eating is one
+      thing the rig can say; held props; a per-sim phase.
 - [x] **E9 · Buy mode** — R turns the ghost there and then; "Reubicar" in the
       sell popup lifts a placed piece, follows the cursor, R turns it, a click
       sets it down and Escape puts it back. No money changes hands.
-- [ ] **E10 · Player life** — village jobs with real hours, studying, a
-      schedule panel that shows the conflicts.
-- [ ] **E11 · Performance, sound, i18n, docs.**
+- [x] **E10 · Player life** (`2580e2b`) — five village trades became real
+      careers reporting to buildings the plan had drawn empty, studying buys
+      the promotion, and `SchedulePanel` shows what claims the week. The
+      farmhands still have no career: the paddocks are open ground with no
+      door, so there is nowhere to clock in.
+- [~] **E11 · Performance, sound, i18n, docs.** Sound, i18n and docs are done.
+      **Performance is measured and improved but short of target: 20 → 33 fps
+      against a 50 fps bar.** The received wisdom ("52 sims took the town from
+      55 to 33; stop ticking sims nobody can see") was wrong — the sims are
+      worth three frames. It is E3's 517 placed objects. Two distance culls are
+      in; the next three things to try, in order, are in HANDOFF.md.
 
 ## P1 — known bugs / risks
 

@@ -2,9 +2,24 @@ import { Billboard } from '@react-three/drei'
 import { useFrame } from '@react-three/fiber'
 import { useRef } from 'react'
 import type { SimActivity, SimPosture } from '@simper/core'
+import { Vector3 } from 'three'
 import type * as THREE from 'three'
 import { ACTIVITIES, POSTURES, simVariation } from './clips'
 import { PALETTE } from './palette'
+
+/**
+ * Beyond this, in metres, a sim is drawn as three boxes and stops animating.
+ *
+ * Fifty-two neighbours at fifteen shadow-casting meshes each is eight hundred
+ * draw calls and eight hundred shadow-map draws, and pulling the camera out to
+ * see the town took it from ~55 fps to 20. At this distance an elbow is under
+ * a pixel: the joints are being computed, submitted and shadowed so that
+ * nobody can see them.
+ */
+const FAR_METRES = 32
+
+/** Reused across every sim and every frame; allocating here would be 52/frame. */
+const scratch = new Vector3()
 
 export type CharacterPose =
   'idle' | 'walking' | 'standing-use' | 'sitting' | 'lying' | 'eating' | 'talking'
@@ -83,6 +98,8 @@ export function Character({
   const hipR = useRef<THREE.Group>(null)
   const kneeL = useRef<THREE.Group>(null)
   const kneeR = useRef<THREE.Group>(null)
+  const detailed = useRef<THREE.Group>(null)
+  const stub = useRef<THREE.Group>(null)
 
   const legacy = pose ? LEGACY[pose] : undefined
   const activePosture = legacy?.posture ?? posture ?? 'standing'
@@ -110,6 +127,25 @@ export function Character({
     ) {
       return
     }
+
+    // Swap in the stand-in before doing any joint work, and then do none.
+    // Visibility rather than unmounting: a React re-render per sim per frame
+    // would cost more than the meshes it saved.
+    if (detailed.current && stub.current) {
+      g.getWorldPosition(scratch)
+      const far = scratch.distanceToSquared(state.camera.position) > FAR_METRES * FAR_METRES
+      if (detailed.current.visible === far) {
+        detailed.current.visible = !far
+        stub.current.visible = far
+      }
+      if (far) {
+        // the body still has to stand up, sit down and lie on a bed
+        g.rotation.x = damp(g.rotation.x, POSTURES[activePosture].rootPitch, dt)
+        g.position.y = damp(g.position.y, POSTURES[activePosture].rootY, dt)
+        return
+      }
+    }
+
     const { phase, scale } = simVariation(seed)
     const t = state.clock.elapsedTime + phase
     const legs = POSTURES[activePosture]
@@ -255,6 +291,26 @@ export function Character({
           ))}
         </Billboard>
       )}
+      {/*
+        The stand-in for anyone more than `FAR_METRES` away: three boxes, one
+        shadow, no joints. It reads as a person from across the town square,
+        which is the only place it is ever shown.
+      */}
+      <group ref={stub} visible={false}>
+        <mesh position={[0, 0.28, 0]} castShadow>
+          <boxGeometry args={[0.3, 0.56, 0.2]} />
+          <meshStandardMaterial color={colors.pants} roughness={0.9} flatShading />
+        </mesh>
+        <mesh position={[0, 0.82, 0]}>
+          <boxGeometry args={[0.36, 0.52, 0.2]} />
+          <meshStandardMaterial color={colors.shirt} roughness={0.9} flatShading />
+        </mesh>
+        <mesh position={[0, 1.26, 0]}>
+          <boxGeometry args={[0.24, 0.34, 0.22]} />
+          <meshStandardMaterial color={colors.skin} roughness={0.9} flatShading />
+        </mesh>
+      </group>
+      <group ref={detailed}>
       <group ref={hips}>
         <group ref={torso}>
           {/* torso */}
@@ -281,6 +337,7 @@ export function Character({
       </group>
       {leg(hipL, kneeL, -1)}
       {leg(hipR, kneeR, 1)}
+      </group>
     </group>
   )
 }
