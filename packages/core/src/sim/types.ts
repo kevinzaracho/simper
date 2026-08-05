@@ -155,6 +155,15 @@ export interface InteractionDefinition {
   advertised: Partial<Record<NeedId, number>>
   /** Skill xp per minute while performing; negative values rot the skill. */
   skillGain?: Record<string, number>
+  /**
+   * Career performance added on completion.
+   *
+   * Studying is the only thing in the game that is *for* something other than
+   * a need: it buys the promotion. Without it, the ladder is climbed purely by
+   * turning up in a good mood, and there is nothing to schedule an evening
+   * around — which is the thing a timetable is supposed to make you weigh.
+   */
+  careerPerformance?: number
   /** Hook into hardcoded systems (job hunting, bills, outfits, town services). */
   special?:
     | 'find-job'

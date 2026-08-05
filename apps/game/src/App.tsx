@@ -1,5 +1,5 @@
 import { Canvas } from '@react-three/fiber'
-import { TOWN } from '@simper/content'
+import { TOWN, WEEKDAYS } from '@simper/content'
 import {
   Beacon,
   BuildView,
@@ -25,6 +25,7 @@ import {
   GameOverOverlay,
   InteractionMenu,
   DutyPanel,
+  SchedulePanel,
   NeedsPanel,
   RelationshipPanel,
   SaveMenu,
@@ -194,6 +195,12 @@ function Game() {
   const closeSocialMenu = useGameStore((s) => s.closeSocialMenu)
   const pickSocial = useGameStore((s) => s.pickSocial)
   const toggleRelPanel = useGameStore((s) => s.toggleRelPanel)
+  const scheduleOpen = useGameStore((s) => s.scheduleOpen)
+  const toggleSchedule = useGameStore((s) => s.toggleSchedule)
+  const schedule = useGameStore((s) => s.schedule)
+  const brigadeRole = useGameStore((s) => s.brigadeRole)
+  const today = useGameStore((s) => s.today)
+  const joinBrigade = useGameStore((s) => s.joinBrigade)
 
   const buyMode = useGameStore((s) => s.buyMode)
   const funds = useGameStore((s) => s.funds)
@@ -486,6 +493,19 @@ function Game() {
             rows={relationships}
             memories={memories}
             onToggle={toggleRelPanel}
+          />
+        )}
+        {created && (
+          <SchedulePanel
+            open={scheduleOpen}
+            onToggle={toggleSchedule}
+            dayNames={[...WEEKDAYS]}
+            today={today}
+            commitments={schedule.commitments}
+            conflicts={schedule.conflicts}
+            freeHoursToday={schedule.freeHoursToday}
+            brigadeRole={brigadeRole}
+            onJoinBrigade={() => joinBrigade('fire')}
           />
         )}
         {socialMenu && (

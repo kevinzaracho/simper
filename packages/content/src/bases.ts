@@ -360,7 +360,21 @@ export const BASES: BaseObjectSpec[] = [
     footprint: { w: 1.2, d: 0.65 },
     providesSurface: true,
     surfaceHeight: 0.75,
-    interactions: [],
+    interactions: [
+      act({
+        // A desk with nothing to do at it was furniture. This is the same
+        // evening as the bookcase, at the place you would actually spend it.
+        id: 'study',
+        activity: 'typing',
+        label: 'Study for Work',
+        durationMinutes: 90,
+        perMinute: { fun: -0.2 },
+        skillGain: { logic: 1.5 },
+        careerPerformance: 0.2,
+        standOffset: { x: 0, z: 0.65 },
+        advertised: {},
+      }),
+    ],
   },
   // ── Electronics ──────────────────────────────────────────────────────────
   {
@@ -534,6 +548,22 @@ export const BASES: BaseObjectSpec[] = [
         skillGain: { logic: 0.8 },
         standOffset: { x: 0, z: 0.7 },
         advertised: { fun: 35 },
+      }),
+      act({
+        // The thing an evening is spent on. Reading is for fun and studying
+        // costs you some — it is the trade a timetable exists to make you
+        // weigh, and the only route to a promotion that is not "turn up
+        // cheerful for a fortnight".
+        id: 'study',
+        activity: 'reading',
+        label: 'Study for Work',
+        durationMinutes: 90,
+        perMinute: { fun: -0.25 },
+        skillGain: { logic: 1.4 },
+        careerPerformance: 0.18,
+        standOffset: { x: 0, z: 0.7 },
+        // never autonomous: nobody studies because they felt like it
+        advertised: {},
       }),
     ],
   },

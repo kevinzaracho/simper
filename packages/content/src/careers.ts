@@ -80,6 +80,84 @@ export const CAREERS: CareerDef[] = [
       { title: 'Fire Chief', dailyPay: 580 },
     ],
   },
+  // ── the village's own trades ──────────────────────────────────────────────
+  // Nineteen of the fifty-one held an occupation with no career behind it, so
+  // the shopkeeper never opened the shop and the sawyer never went to the mill:
+  // they had a job title and nowhere to go. These are the buildings the plan
+  // already drew standing empty. The player can take any of them too — a
+  // village job is the whole point of living in a village.
+  {
+    id: 'dairy',
+    workplaceId: 'venue-dairy',
+    name: 'Dairy',
+    // cows do not keep office hours; up before everyone and done by lunch
+    startHour: 5,
+    endHour: 13,
+    workDays: [0, 1, 2, 3, 4, 5],
+    levels: [
+      { title: 'Milker', dailyPay: 170 },
+      { title: 'Dairyman', dailyPay: 240 },
+      { title: 'Cheesemaker', dailyPay: 330 },
+      { title: 'Dairy Master', dailyPay: 440 },
+    ],
+  },
+  {
+    id: 'sawmill',
+    workplaceId: 'venue-sawmill',
+    name: 'Sawmill',
+    startHour: 7,
+    endHour: 16,
+    workDays: [0, 1, 2, 3, 4],
+    levels: [
+      { title: 'Yard Hand', dailyPay: 180 },
+      { title: 'Sawyer', dailyPay: 260 },
+      { title: 'Head Sawyer', dailyPay: 350 },
+      { title: 'Mill Foreman', dailyPay: 470 },
+    ],
+  },
+  {
+    id: 'brickworks',
+    workplaceId: 'venue-brickworks',
+    name: 'Brickworks',
+    startHour: 7,
+    endHour: 16,
+    workDays: [0, 1, 2, 3, 4],
+    levels: [
+      { title: 'Clay Hand', dailyPay: 175 },
+      { title: 'Brickmaker', dailyPay: 250 },
+      { title: 'Kiln Master', dailyPay: 340 },
+      { title: 'Works Foreman', dailyPay: 450 },
+    ],
+  },
+  {
+    id: 'shopkeeping',
+    workplaceId: 'venue-store',
+    name: 'Shopkeeping',
+    // the longest day in town, because the shop is shut when nobody is in it
+    startHour: 8,
+    endHour: 19,
+    workDays: [0, 1, 2, 3, 4, 5],
+    levels: [
+      { title: 'Counter Hand', dailyPay: 165 },
+      { title: 'Shopkeeper', dailyPay: 240 },
+      { title: 'Storekeeper', dailyPay: 320 },
+      { title: 'Merchant', dailyPay: 430 },
+    ],
+  },
+  {
+    id: 'mechanic',
+    workplaceId: 'venue-gas',
+    name: 'Garage',
+    startHour: 8,
+    endHour: 17,
+    workDays: [0, 1, 2, 3, 4],
+    levels: [
+      { title: 'Grease Monkey', dailyPay: 190 },
+      { title: 'Mechanic', dailyPay: 270 },
+      { title: 'Master Mechanic', dailyPay: 370 },
+      { title: 'Garage Owner', dailyPay: 490 },
+    ],
+  },
   {
     id: 'education',
     workplaceId: 'venue-school',

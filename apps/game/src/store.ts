@@ -30,10 +30,14 @@ import type {
 } from '@simper/ui'
 import { LOCALE_STORAGE_KEY, storedLocale } from '@simper/ui'
 import { create } from 'zustand'
+import type { Schedule } from './schedule'
 import { audio } from '@simper/audio'
 import { rt } from './game'
 
 const GRAPHICS_KEY = 'simper-graphics'
+
+/** Nothing claims your time until you have a job or a bell to answer. */
+const EMPTY_SCHEDULE: Schedule = { commitments: [], conflicts: [], freeHoursToday: 16 }
 
 function loadGraphics(): GraphicsPreset {
   if (typeof localStorage === 'undefined') return 'high'
@@ -217,6 +221,13 @@ interface GameUiState {
   memories: MemoryRow[]
   billPending: number
   jobLabel: string | null
+  /** The player's week, worked out from their career and their bedtime. */
+  schedule: Schedule
+  scheduleOpen: boolean
+  /** Which volunteer list the player is on, if any. */
+  brigadeRole: 'fire' | 'medical' | null
+  /** Weekday index today, matched against a career's `workDays`. */
+  today: number
   /** Live incidents, for the scene markers and the alert banner. */
   emergencies: EmergencyView[]
   weather: { kind: string; intensity: number; snowCover: number; wetness: number; airTemp: number }
@@ -300,6 +311,9 @@ interface GameUiState {
   closeSocialMenu: () => void
   pickSocial: (socialId: string) => void
   toggleRelPanel: () => void
+  toggleSchedule: () => void
+  /** Put the player on a volunteer list. Their day job is unaffected. */
+  joinBrigade: (role: 'fire' | 'medical') => void
   setWallDraft: (draft: WallDraft | null) => void
   commitDraft: () => void
   buildClickAt: (x: number, z: number) => void
@@ -402,6 +416,10 @@ export const useGameStore = create<GameUiState>()((set, get) => ({
   memories: [],
   billPending: 0,
   jobLabel: null,
+  schedule: EMPTY_SCHEDULE,
+  scheduleOpen: false,
+  brigadeRole: null,
+  today: 0,
   gameOver: null,
   saveMenuOpen: false,
   slots: [],
@@ -436,6 +454,8 @@ export const useGameStore = create<GameUiState>()((set, get) => ({
       socialMenu: null,
       duty: null,
       jobLabel: null,
+      schedule: EMPTY_SCHEDULE,
+      brigadeRole: null,
     })
   },
   toggleSettings: () => set((s) => ({ settingsOpen: !s.settingsOpen, saveMenuOpen: false })),
@@ -956,6 +976,15 @@ export const useGameStore = create<GameUiState>()((set, get) => ({
     set({ socialMenu: null })
   },
   toggleRelPanel: () => set((s) => ({ relPanelOpen: !s.relPanelOpen })),
+  toggleSchedule: () => set((s) => ({ scheduleOpen: !s.scheduleOpen })),
+  joinBrigade: (role) => {
+    const runtime = rt()
+    if (runtime.player === null) return
+    runtime.simWorld.enlistVolunteer(runtime.player, role)
+    // the panel reads this on the next 0.15 s sync anyway; setting it here
+    // means the button stops offering itself the moment it is pressed
+    set({ brigadeRole: role })
+  },
 }))
 
 /**

@@ -1751,6 +1751,17 @@ export class SimWorld {
         }
       }
     }
+    // Studying only counts if there is a job to be better at. Per minute, like
+    // everything else here, so an interrupted evening is worth what was done.
+    if (interaction.careerPerformance) {
+      const career = this.world.getComponent(sim, Career)
+      if (career) {
+        career.performance = Math.min(
+          100,
+          career.performance + interaction.careerPerformance * this.minutesPerTick,
+        )
+      }
+    }
   }
 
   /**

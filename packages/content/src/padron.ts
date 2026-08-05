@@ -89,12 +89,17 @@ const POSTS: Array<{ careerId?: string; occupation: string; count: number }> = [
   // can work a scene in parallel, which is what a village actually musters.
   { careerId: 'fire-service', occupation: 'Firefighter', count: 2 },
   { careerId: 'medicine', occupation: 'Nurse', count: 1 },
-  { occupation: 'Shopkeeper', count: 2 },
-  { occupation: 'Dairyman', count: 3 },
-  { occupation: 'Sawyer', count: 3 },
-  { occupation: 'Brickmaker', count: 3 },
+  // These held a job title and nowhere to go: nineteen of the fifty-one had an
+  // occupation and no career, so the shop never opened and the mill never ran.
+  { careerId: 'shopkeeping', occupation: 'Shopkeeper', count: 2 },
+  { careerId: 'dairy', occupation: 'Dairyman', count: 3 },
+  { careerId: 'sawmill', occupation: 'Sawyer', count: 3 },
+  { careerId: 'brickworks', occupation: 'Brickmaker', count: 3 },
+  // The paddocks are open ground with no door on them, so a farmhand has no
+  // building to report to. They work the land around the village and stay in
+  // their own routine — the one occupation that is honestly not a commute.
   { occupation: 'Farmhand', count: 5 },
-  { occupation: 'Mechanic', count: 1 },
+  { careerId: 'mechanic', occupation: 'Mechanic', count: 1 },
 ]
 
 /** One entry per post to be filled, expanded from the counts above. */

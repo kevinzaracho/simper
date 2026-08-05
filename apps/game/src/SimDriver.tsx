@@ -1,4 +1,5 @@
 import { useFrame } from '@react-three/fiber'
+import { OBJECTS } from '@simper/content'
 import { Moodlets, NEED_IDS, Position } from '@simper/core'
 import type { Entity } from '@simper/core'
 import { writeSlot } from '@simper/save'
@@ -8,7 +9,18 @@ import type { MoodletInfo, QueueChip } from '@simper/ui'
 import { useRef } from 'react'
 import { cameraHolder } from './cameraHolder'
 import { MOODLET_LABELS, NEED_LABELS, rt } from './game'
+import { buildSchedule } from './schedule'
 import { useGameStore } from './store'
+
+/**
+ * One sitting of study, in sim-minutes.
+ *
+ * Read off the catalogue rather than typed twice: the panel's whole job is to
+ * say whether tonight is long enough for one, and a copy of the number here
+ * would go stale the first time the interaction was retuned.
+ */
+const STUDY_MINUTES =
+  OBJECTS.flatMap((o) => o.interactions).find((i) => i.id === 'study')?.durationMinutes ?? 90
 
 const SYNC_INTERVAL = 0.15
 
@@ -52,6 +64,8 @@ export const ACTION_SOUNDS: Record<string, ActionSound> = {
   'play-console': { start: 'powerClick', loop: 'console', end: 'chime' },
   'watch-fish': { loop: 'bubbles' },
   'read-book': { start: 'pageTurn', loop: 'paper', end: 'pageTurn' },
+  // the same paper, minus any of the pleasure
+  study: { start: 'pageTurn', loop: 'paper', end: 'pageTurn' },
   'sit-relax': { start: 'creak' },
   sit: { start: 'creak' },
   // desk
@@ -229,6 +243,9 @@ export function SimDriver() {
     }
 
     const career = simWorld.getCareer(player)
+    const brigadeRole = simWorld.getVolunteer(player)?.role ?? null
+    // the same index a career's `workDays` is matched against
+    const today = (simWorld.clock.day - 1) % 7
     const sims = simWorld
       .listSims()
       .filter((s) => !s.dormant && !s.atWork && !s.driving)
@@ -284,6 +301,23 @@ export function SimDriver() {
         }
       })(),
       jobLabel: career ? (career.def.levels[career.data.level]?.title ?? career.def.name) : null,
+      brigadeRole,
+      today,
+      schedule: buildSchedule({
+        career: career
+          ? {
+              def: career.def,
+              title: career.def.levels[career.data.level]?.title ?? career.def.name,
+            }
+          : null,
+        brigadeRole,
+        today,
+        // The player's own sim keeps no `Npc` component and therefore no sleep
+        // hours of their own; these are the ones the HUD has always implied.
+        sleepHour: 23,
+        wakeHour: 7,
+        studyMinutes: STUDY_MINUTES,
+      }),
     })
   })
 
