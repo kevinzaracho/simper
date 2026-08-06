@@ -5,11 +5,36 @@ import { bootGame } from './helpers'
 const at = (page: Page, x: number, y: number, z: number) =>
   page.evaluate(([wx, wy, wz]) => window.__simper!.screenPosAt(wx, wy, wz), [x, y, z] as const)
 
-async function zoomWheel(page: Page, amount: number) {
-  const vp = page.viewportSize()!
-  await page.mouse.move(vp.width / 2, vp.height / 2)
-  await page.mouse.wheel(0, amount)
-  await page.waitForTimeout(900)
+/**
+ * Where the village's grocer stands, from `townPlan.ts`.
+ *
+ * This spec used to click `(-48, -38)` for a "Zimbo-Mart Supermarket". The
+ * village rebuild (E1) redrew every lot from the plan and the supermarket
+ * became the General Store on Calle Belgrano, forty metres the other side of
+ * the player's lot — and `(-48, -38)` is now inside the **Village Office**, so
+ * the click opened a real menu with the wrong name in it and `clickForMenu`
+ * retried four times and threw. Nothing was broken; the coordinates were two
+ * stages out of date. Derive them, never type them again.
+ *
+ * And **aim at the floor, not at head height**. `y: 2` used to be empty air
+ * inside an empty shell; since E3/F3/G3 furnished every building it is a shop
+ * shelf, and the ray hits the shelving. Measured at the town zoom: `(22, 2,
+ * -41.5)` opens "Shop Shelving — Stock the Shelves", `(22, 0.2, -41.5)` opens
+ * the venue. Both are correct behaviour and only one of them is this test.
+ */
+const STORE = { name: 'General Store', x: 22, y: 0.2, z: -41.5 }
+
+/**
+ * Pull the camera out until the village is in frame.
+ *
+ * Not `mouse.wheel`: measured in F4, a 3000-unit wheel moves this camera
+ * eighty centimetres, so every "town-wide" assertion this repo has made was a
+ * close-up of the player's lot. `setCameraZoom(0)` is the far stop of the same
+ * slider the camera bar drives, which is what m8-perf uses.
+ */
+async function zoomOut(page: Page) {
+  await page.evaluate(() => window.__simperUi?.getState().setCameraZoom(0))
+  await page.waitForTimeout(1500)
 }
 
 /** Click a world point until the interaction menu opens (camera may drift). */
@@ -35,7 +60,7 @@ async function clickForMenu(page: Page, x: number, y: number, z: number, expectT
   throw new Error(`menu for ${expectText} never opened`)
 }
 
-test('AC: buy a car, drive to the supermarket, shop, cook the groceries at home', async ({
+test('AC: buy a car, drive to the shop, shop, cook the groceries at home', async ({
   page,
 }) => {
   test.setTimeout(300_000)
@@ -54,9 +79,9 @@ test('AC: buy a car, drive to the supermarket, shop, cook the groceries at home'
   await page.getByTestId('buy-toggle').click()
   expect(await page.evaluate(() => window.__simper!.getCarFuel())).toBe(100)
 
-  // zoom out until the supermarket is on screen, then click it
-  await zoomWheel(page, 2600)
-  await clickForMenu(page, -48, 2, -38, 'Zimbo-Mart')
+  // zoom out until the shop is on screen, then click it
+  await zoomOut(page)
+  await clickForMenu(page, STORE.x, STORE.y, STORE.z, STORE.name)
   await page.getByTestId('interaction-drive:shop-groceries').click()
 
   const groceriesBefore = await page.evaluate(() => window.__simper!.getGroceries())
@@ -85,10 +110,11 @@ test('the town surrounds the lot: venues, roads and neighbors homes render', asy
   test.setTimeout(150_000)
   await bootGame(page)
   const closeUp = await page.screenshot()
-  await zoomWheel(page, 2600)
+  await zoomOut(page)
   const townWide = await page.screenshot()
   expect(Buffer.compare(closeUp, townWide)).not.toBe(0)
-  // a venue menu opens from the town view (the dolly aims north-west, so use
-  // a northern venue that is reliably in frame)
-  await clickForMenu(page, -48, 2, -38, 'Zimbo-Mart')
+  // a venue menu opens from the town view — the shells are one merged geometry
+  // now, so this is also the only test that the venue is found from where the
+  // ray landed rather than from which mesh owns it
+  await clickForMenu(page, STORE.x, STORE.y, STORE.z, STORE.name)
 })
