@@ -107,6 +107,7 @@ export type {
   ObjectDefinition,
   ObjectSlot,
   OutfitKind,
+  ParkingSpace,
   RelationshipData,
   SocialInteractionDefinition,
   WeatherBalance,

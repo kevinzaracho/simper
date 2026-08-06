@@ -245,6 +245,18 @@ export interface WorkplaceSpot extends Vec2 {
   area?: { x: number; z: number; w: number; d: number }
 }
 
+/**
+ * One kerbside space a car may stand still in.
+ *
+ * `rotation` is quarter turns, the same units every placed object uses, and it
+ * is the whole reason this is a table rather than a point: nothing ever set a
+ * parked car's rotation, so every hatchback on an east–west street sat broadside
+ * across it. A space carries its street's axis with it.
+ */
+export interface ParkingSpace extends Vec2 {
+  rotation: number
+}
+
 /** One step of an in-world duty shift (playable careers). */
 export interface DutyTaskDef {
   id: string

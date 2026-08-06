@@ -67,6 +67,7 @@ import type {
   ObjectDefinition,
   PathFinder,
   PathPoint,
+  ParkingSpace,
   RelationshipData,
   RoadRouter,
   SimBalance,
@@ -182,6 +183,15 @@ export interface SimWorldOptions {
   workplaces?: Record<string, WorkplaceSpot>
   /** Car routing over the town's roads. */
   roadRouter?: RoadRouter
+  /**
+   * Where a car is allowed to stand still: the village's kerbside spaces.
+   *
+   * Passed in for the same reason `workplaces` and `crimeSpots` are — core has
+   * never heard of a kerb, and the geometry belongs beside the streets it is
+   * derived from. Without a table cars fall back to the old ring search, which
+   * is what the starter-lot scenarios use.
+   */
+  parkingSlots?: ReadonlyArray<ParkingSpace>
   /** Duty-shift scripts for playable careers, by career id. */
   dutyScripts?: Record<string, (rng: Rng) => DutyTaskDef[]>
   /** Where scripted crimes can break out (venue doors). */
@@ -248,6 +258,7 @@ export class SimWorld {
   /** Pantry stock; cooking consumes it (delivery surcharge when empty). */
   groceries = 4
   roadRouter: RoadRouter | null
+  private readonly parkingSlots: ReadonlyArray<ParkingSpace>
   private readonly dutyScripts: Record<string, (rng: Rng) => DutyTaskDef[]>
   private readonly crimeSpots: Vec2[]
   private readonly fireSpots: Vec2[]
@@ -287,6 +298,7 @@ export class SimWorld {
     this.workplaces = options.workplaces ?? {}
     this.school = options.school
     this.roadRouter = options.roadRouter ?? null
+    this.parkingSlots = options.parkingSlots ?? []
     this.dutyScripts = options.dutyScripts ?? {}
     this.crimeSpots = options.crimeSpots ?? []
     this.fireSpots = options.fireSpots ?? []
@@ -1791,7 +1803,14 @@ export class SimWorld {
         delete action.driveStage
         delete action.carEntity
       } else {
-        const route = this.roadRouter.route(car.position, destination)
+        // Drive to the space, not to the door. `RoadGraph.route` appends its
+        // `to` verbatim as the last waypoint, so aiming a car at a venue meant
+        // the last leg of every drive left the carriageway, crossed the setback
+        // and stopped on the doorstep — which is precisely where the owner kept
+        // finding them. The rider walks the rest through the `to-door` stage
+        // that already exists below.
+        const slot = this.nearestFreeSlot(destination, action.carEntity)
+        const route = this.roadRouter.route(car.position, slot ?? destination)
         if (!route) {
           delete action.driveStage
           delete action.carEntity
@@ -2862,8 +2881,25 @@ export class SimWorld {
   /** How many of the nearest indoor tiles the shelter instinct will try. */
   private static readonly SHELTER_TILES_TRIED = 4
 
-  /** Two cars closer than this are parked on top of each other. */
-  private static readonly PARKING_SPACE = 3.4
+  /**
+   * Two cars closer than this are parked on top of each other.
+   *
+   * A hatchback is 4.2 m long, so the old 3.4 m was a spacing rule at which two
+   * cars overlap by eighty centimetres — and "no car within 3.4 m" was
+   * therefore a test that passed on cars standing inside one another.
+   */
+  private static readonly PARKING_SPACE = 5
+
+  /**
+   * How near a venue's door the fallback search will leave a car.
+   *
+   * Only the fallback needs this: a world with a parking table never chooses a
+   * spot, it chooses a space. Core cannot see the village's doors, but a venue
+   * anchor *is* a door — that is exactly what content places at one — so the
+   * degenerate case is now a badly parked car in the street rather than a car
+   * on the doorstep somebody is trying to walk through.
+   */
+  private static readonly DOOR_CLEARANCE = 5
 
   /** How far somebody will carry a plate to sit down with it. */
   private static readonly MEAL_REACH = 14
@@ -2880,14 +2916,20 @@ export class SimWorld {
    */
   private freeParkingNear(at: Vec2, self: Entity): Vec2 {
     const taken: Vec2[] = []
+    const doors: Vec2[] = []
     for (const [entity, data] of this.world.query(WorldObject)) {
+      const category = this.catalog.get(data.defId)?.category
+      if (category === 'venue') doors.push(data.position)
       if (entity === self) continue
-      if (this.catalog.get(data.defId)?.category !== 'vehicles') continue
+      if (category !== 'vehicles') continue
       taken.push(data.position)
     }
     const clear = (spot: Vec2) =>
       taken.every(
         (other) => Math.hypot(other.x - spot.x, other.z - spot.z) >= SimWorld.PARKING_SPACE,
+      ) &&
+      doors.every(
+        (door) => Math.hypot(door.x - spot.x, door.z - spot.z) >= SimWorld.DOOR_CLEARANCE,
       )
 
     if (clear(at)) return { x: at.x, z: at.z }
@@ -2910,7 +2952,9 @@ export class SimWorld {
       ]) {
         const spot = { x: at.x + dx! * reach, z: at.z + dz! * reach }
         if (clear(spot)) return spot
-        const gap = Math.min(...taken.map((o) => Math.hypot(o.x - spot.x, o.z - spot.z)))
+        const gap = Math.min(
+          ...[...taken, ...doors].map((o) => Math.hypot(o.x - spot.x, o.z - spot.z)),
+        )
         if (gap > roomiest.gap) roomiest = { spot, gap }
       }
     }
@@ -2918,6 +2962,53 @@ export class SimWorld {
     // one asked for: the old shrug returned `at` unchecked, which is how two
     // cars came to be parked two metres apart on a street with room for both.
     return roomiest.spot
+  }
+
+  /**
+   * The nearest kerbside space to `at` that no other car is standing in.
+   *
+   * The whole table is ranked, so a full street degrades to "park further
+   * along" rather than to "park on the lawn" — which is what a real village
+   * does. Null when this world was given no table at all: the starter-lot
+   * scenarios have no streets, and they keep the old ring search.
+   */
+  private nearestFreeSlot(at: Vec2, self: Entity): ParkingSpace | null {
+    if (this.parkingSlots.length === 0) return null
+    const taken: Vec2[] = []
+    for (const [entity, data] of this.world.query(WorldObject)) {
+      if (entity === self) continue
+      if (this.catalog.get(data.defId)?.category !== 'vehicles') continue
+      taken.push(data.position)
+    }
+    const ranked = [...this.parkingSlots].sort(
+      (a, b) => Math.hypot(a.x - at.x, a.z - at.z) - Math.hypot(b.x - at.x, b.z - at.z),
+    )
+    for (const slot of ranked) {
+      const free = taken.every(
+        (other) => Math.hypot(other.x - slot.x, other.z - slot.z) >= SimWorld.PARKING_SPACE,
+      )
+      if (free) return slot
+    }
+    return ranked[0]!
+  }
+
+  /**
+   * Leave the car standing still, in a space, pointing the way the street runs.
+   *
+   * The one place a parked car's `rotation` is ever written. Before this, both
+   * call sites that place a car passed 0 and nothing changed it afterwards, so
+   * every car on an east–west street sat broadside across it.
+   */
+  private parkCar(carEntity: Entity, car: WorldObjectData): void {
+    const slot = this.nearestFreeSlot(car.position, carEntity)
+    const spot = slot ?? this.freeParkingNear(car.position, carEntity)
+    car.position.x = spot.x
+    car.position.z = spot.z
+    if (slot) {
+      car.rotation = slot.rotation
+      car.heading = (slot.rotation * Math.PI) / 2
+    }
+    car.parkedAt = { x: spot.x, z: spot.z }
   }
 
   private tickCars(): void {
@@ -2958,12 +3049,10 @@ export class SimWorld {
       }
       if (trip.nextIndex >= trip.path.length) {
         this.world.removeComponent(carEntity, CarTrip)
-        // pull over: the car is left where the road ran out, nose to the kerb,
-        // and stays there until its owner drives it somewhere else
-        const spot = this.freeParkingNear(car.position, carEntity)
-        car.position.x = spot.x
-        car.position.z = spot.z
-        car.parkedAt = { ...spot }
+        // pull over into a real space. The route already ended at one, so this
+        // normally confirms it; it re-chooses only if somebody took it while
+        // this car was still on the road.
+        this.parkCar(carEntity, car)
         // walk the last stretch to the door
         action.driveStage = 'to-door'
         const destination =
