@@ -1245,6 +1245,23 @@ export class SimWorld {
         continue
       }
       const busy = queue.current !== null || queue.queue.length > 0
+      // The bell went and the classroom is not a waiting room. Nothing used to
+      // tell a pupil their day was over, so ten of them were still standing
+      // among the desks at 20:00 — seven hours after the last lesson — cycling
+      // on the one lavatory the building had, which is the crowd the owner
+      // reported. Only fires while they are still inside the school: they go
+      // home, and the rest of the afternoon is their own.
+      if (
+        !night &&
+        !busy &&
+        resident?.role === 'student' &&
+        this.school &&
+        hour >= this.school.endHour &&
+        this.inSchool(pos)
+      ) {
+        this.queueGoHere(e, npc.homeSpot, 'autonomy')
+        continue
+      }
       // daytime errand home: hungry, bursting or filthy, and not at work
       if (!night && NEED_IDS.some((need) => needs[need] < SimWorld.NPC_ERRAND_NEED)) {
         // Walk home, and then stop steering. Their own fridge, lavatory and
@@ -1283,6 +1300,21 @@ export class SimWorld {
 
   /** Needs that get a sim out of bed. Sleeping cures none of them. */
   private static readonly NIGHT_YIELD_NEEDS: readonly NeedId[] = ['bladder', 'hunger', 'hygiene']
+
+  /**
+   * Is this spot inside the school?
+   *
+   * The classroom floor when the world knows it, and a generous radius round
+   * the door when it does not — the same shape and the same fallback as
+   * `inWorkplace`.
+   */
+  private inSchool(p: Vec2): boolean {
+    const school = this.school
+    if (!school) return false
+    const area = school.area
+    if (!area) return Math.hypot(p.x - school.door.x, p.z - school.door.z) <= 12
+    return Math.abs(p.x - area.x) <= area.w / 2 + 1 && Math.abs(p.z - area.z) <= area.d / 2 + 1
+  }
 
   /** Is this sim inside their own four walls (or on their own step)? */
   private atHome(npc: NpcData, p: Vec2): boolean {
@@ -1673,11 +1705,12 @@ export class SimWorld {
     const RADIUS = 0.62
     const bodies: Array<[Entity, PositionData]> = []
     for (const [e, pos] of this.world.query(Position)) {
-      // A sim at home is a sim standing in a room now, not one tucked away
-      // behind a flag, and a family of four sharing one 10 × 8 m house is
-      // exactly the case that needs separating — so the `dormant` skip that
-      // used to sit here is gone. (`atWork` is the same argument and is next.)
-      if (this.world.getComponent(e, Career)?.atWork) continue
+      // Everybody. Both skips that used to sit here — `dormant` and `atWork` —
+      // said "this sim is not really on the map", and since F1 and the village
+      // rebuild neither is true: a sim at home is standing in a room, a sim on
+      // shift is standing at a bench in front of the player, and two of them
+      // could occupy the same square centimetre. That is the same wrong
+      // assumption the renderer's filter made twice, in a third place.
       if (!this.world.hasComponent(e, Identity)) continue
       bodies.push([e, pos])
     }
@@ -2498,6 +2531,16 @@ export class SimWorld {
           const title = def.levels[career.level]?.title ?? def.name
           this.remember(sim, 'career', 'Promoted: {title}', { title })
           this.bus.emit('careerPromoted', { sim, careerId: career.careerId, level: career.level })
+        }
+        // And then they go home, on their own legs, taking the car if the
+        // commute is worth it. "Leave them where the last task left them" was
+        // the honest reading of the rabbit hole's end, and what it produced was
+        // a workshop full of people with nothing scheduled, queueing on the
+        // staff lavatory until a need got desperate enough to move them. The
+        // player's sim is not sent anywhere: it answers to the player.
+        const npc = this.world.getComponent(sim, Npc)
+        if (npc && !this.world.getComponent(sim, Identity)?.isPlayer) {
+          this.queueGoHere(sim, npc.homeSpot, 'autonomy', { drive: true })
         }
         continue
       }

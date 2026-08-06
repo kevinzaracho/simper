@@ -104,7 +104,13 @@ async function measureDay(hours: number): Promise<DayStats> {
       }
     }
 
-    if (minute % 30 !== 0) continue
+    // Every half hour, and never at minute zero. The scenario spawns a whole
+    // household on the single point that is their front door, so the first
+    // sample is a photograph of `createTownScenario` rather than of anything
+    // the simulation did — measured, the only two clumps of four in the entire
+    // day are the two four-person households, at 08:00 exactly, before anybody
+    // has taken a step. Personal space has them a pace apart a second later.
+    if (minute === 0 || minute % 30 !== 0) continue
 
     // ── nobody stacks ─────────────────────────────────────────────────────
     const all = bodies()
