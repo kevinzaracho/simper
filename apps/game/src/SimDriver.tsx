@@ -327,11 +327,21 @@ export function SimDriver() {
     const today = (simWorld.clock.day - 1) % 7
     const sims = simWorld
       .listSims()
-      // `atWork` is deliberately not a reason to hide anybody any more. It used
-      // to be, and going to work meant watching your own sim evaporate on the
-      // doorstep while their needs kept draining and their menu kept working.
-      // A shift now happens in the building, in front of you.
-      .filter((s) => !s.dormant && !s.driving)
+      // No game-state flag belongs in this filter, and this is the second time
+      // that has had to be learned. `atWork` was the first: going to work meant
+      // watching your own sim evaporate on the doorstep while their needs kept
+      // draining and their menu kept working. `dormant` was the second, and it
+      // was worse because it was everybody else — the owner followed a
+      // neighbour home and watched them vanish at their own front door, on the
+      // step, outdoors, and never come back out anywhere he could see.
+      //
+      // Both are gone. A shift happens in the building and a night happens in
+      // the bedroom, in front of you. What is left is `driving`, which is not a
+      // game-state flag at all: the sim is drawn as the car they are inside.
+      // **If a sim should not be seen, it is because they are somewhere else,
+      // not because they are invisible where they stand.** Nothing else goes in
+      // here.
+      .filter((s) => !s.driving)
       .map(({ entity, identity, isNpc, criminal }) => ({
         entity,
         firstName: identity.firstName,

@@ -174,7 +174,14 @@ async function buildRuntime(): Promise<AppRuntime> {
         household: house?.id ?? `home-${spec.homeIndex}`,
       },
       { ...home },
-      { homeSpot: home, sleepHour: spec.sleepHour, wakeHour: spec.wakeHour },
+      {
+        homeSpot: home,
+        sleepHour: spec.sleepHour,
+        wakeHour: spec.wakeHour,
+        // the shell they sleep in: what "this sim is home" means now that
+        // home is a room to walk into rather than a flag to set on the step
+        ...(house ? { homeArea: { x: house.x, z: house.z, w: house.w, d: house.d } } : {}),
+      },
       // age and role travel with the sim, so the school can ask for the
       // children and the shifts can ask for the workers
       { age: spec.age, role: spec.role, household: house?.id ?? spec.household },

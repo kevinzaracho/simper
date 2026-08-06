@@ -74,14 +74,33 @@ export interface AutonomyData {
 }
 
 export interface NpcData {
-  /** Off-lot home anchor: the NPC regenerates needs while "at home". */
+  /** Their own front door — where the walk home ends and the house begins. */
   homeSpot: Vec2
   /** Hour the NPC heads home for the night. */
   sleepHour: number
   /** Hour the NPC comes back out to live their life. */
   wakeHour: number
-  /** True while parked at home regenerating (skips autonomy). */
+  /**
+   * @deprecated Always `false`. Home used to be a rabbit hole: reaching the
+   * front door set this, the renderer's sim filter dropped anyone carrying it,
+   * and a neighbour vanished on their own doorstep while their needs refilled
+   * by magic. It is the same mistake `Career.atWork` was. `tickNpcs` walks them
+   * inside to their own bed now and nothing sets this any more; it stays on the
+   * component only so old saves hydrate without a migration, and `restore()`
+   * clears it. Delete it with a save migration, not before.
+   */
   dormant: boolean
+  /**
+   * The house shell they live in, when the world knows it.
+   *
+   * `homeSpot` is the door, and a door sits ~2 m *off* the building face (the
+   * navmesh erosion band), so "is this sim home?" cannot be a radius around it:
+   * either it is small enough to mean the doorstep and nothing else, or it is
+   * big enough to include next door. Optional — a scenario that passes bare
+   * doors still works, just with the doorstep as the answer. Same shape and
+   * same job as `WorkplaceSpot.area`.
+   */
+  homeArea?: { x: number; z: number; w: number; d: number }
 }
 
 export interface MemoriesData {

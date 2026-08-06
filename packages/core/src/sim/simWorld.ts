@@ -61,6 +61,7 @@ import type {
   InteractionDefinition,
   MemoryEntry,
   MoodletDefinition,
+  NeedId,
   Needs,
   ObjectDefinition,
   PathFinder,
@@ -345,6 +346,13 @@ export class SimWorld {
     this.gravesPlaced = save.gravesPlaced
     this.rng.setState(save.rngState)
     this.build.restore(save.build)
+    // A save written before home stopped being a rabbit hole carries
+    // `dormant: true` for everybody who was behind their own front door at the
+    // time, and that flag used to mean "never draw this sim again". Nothing
+    // sets it any more; clear what the fixture brings in rather than leaving a
+    // loaded game with a dozen invisible neighbours.
+    for (const [, npc] of this.world.query(Npc)) npc.dormant = false
+    this.shelterRects = null
   }
 
   // ── Setup ────────────────────────────────────────────────────────────────
@@ -390,6 +398,8 @@ export class SimWorld {
   ): Entity {
     const e = this.spawnSim({ ...identity, isPlayer: false }, position)
     this.world.addComponent(e, Npc, { ...npc, homeSpot: { ...npc.homeSpot }, dormant: false })
+    // a new house in the world is a new roof in it
+    this.shelterRects = null
     if (resident) this.world.addComponent(e, Resident, { ...resident })
     return e
   }
@@ -1016,15 +1026,26 @@ export class SimWorld {
   /**
    * A need this low sends an NPC home.
    *
-   * The town has exactly one furnished building — the player's — so an NPC
-   * with nowhere to eat either starved or moved into the player's kitchen.
-   * Their own front door is a rabbit hole, the same way the diner and the
-   * school are, and going through it is what a neighbour would actually do.
+   * Every house has been furnished since E3 — a bed per resident, a lavatory,
+   * a stove, a table — and all of it belongs to that household, so `mayUse`
+   * already lets the residents at it and keeps everyone else out. Home is a
+   * room to walk into, not a hole to fall down: this number decides when the
+   * walk starts, and autonomy decides what they do once they are through the
+   * door.
    */
   private static readonly NPC_ERRAND_NEED = 28
 
-  /** …and they stay in until everything is back above this. */
+  /** Above this, energy is not worth going to bed for. */
   private static readonly NPC_SATED_NEED = 72
+
+  /**
+   * How much slack around the house shell still counts as being home.
+   *
+   * The doorstep is outside the walls by the width of the erosion band, and a
+   * sim standing on their own step is home by any reading a player would give
+   * it.
+   */
+  private static readonly HOME_SLACK = 2.5
 
   private tickNpcs(): void {
     const hour = this.clock.hourOfDay
@@ -1047,15 +1068,6 @@ export class SimWorld {
         npc.sleepHour > npc.wakeHour
           ? hour >= npc.sleepHour || hour < npc.wakeHour
           : hour >= npc.sleepHour && hour < npc.wakeHour
-      if (npc.dormant) {
-        // home is a rabbit hole: needs regenerate off-screen
-        for (const need of NEED_IDS) {
-          needs[need] = clamp01to100(needs[need] + 0.6 * this.minutesPerTick)
-        }
-        const rested = NEED_IDS.every((need) => needs[need] >= SimWorld.NPC_SATED_NEED)
-        if (!night && rested) npc.dormant = false
-        continue
-      }
       // School, before errands: a child with nothing scheduled stayed in the
       // house all day, which is exactly what an empty school looks like from
       // the outside. Class beats a snack; night and a shift still beat class.
@@ -1093,31 +1105,108 @@ export class SimWorld {
         }
         continue
       }
+      const busy = queue.current !== null || queue.queue.length > 0
       // daytime errand home: hungry, bursting or filthy, and not at work
       if (!night && NEED_IDS.some((need) => needs[need] < SimWorld.NPC_ERRAND_NEED)) {
-        const distHome = Math.hypot(npc.homeSpot.x - pos.x, npc.homeSpot.z - pos.z)
-        if (distHome < 1.5) {
-          npc.dormant = true
-          queue.current = null
-          queue.queue.length = 0
-          this.world.removeComponent(e, Movement)
-        } else if (!queue.current && queue.queue.length === 0) {
-          this.queueGoHere(e, npc.homeSpot, 'autonomy')
-        }
+        // Walk home, and then stop steering. Their own fridge, lavatory and
+        // shower are the highest-scoring things within reach once they are
+        // through the door, and `mayUse` already says they may have them —
+        // autonomy does this better than a hand-written errand ever did. What
+        // used to happen here was `dormant = true` on the doorstep.
+        if (!busy && !this.atHome(npc, pos)) this.queueGoHere(e, npc.homeSpot, 'autonomy')
         continue
       }
       if (night) {
-        const distHome = Math.hypot(npc.homeSpot.x - pos.x, npc.homeSpot.z - pos.z)
-        if (distHome < 1.5) {
-          npc.dormant = true
-          queue.current = null
-          queue.queue.length = 0
-          this.world.removeComponent(e, Movement)
-        } else if (!queue.current && queue.queue.length === 0) {
+        if (busy) continue
+        // The street first, the bedroom after. Aiming straight at the bed from
+        // the far side of the village works — it is one path — but when that
+        // path cannot be found the action is silently discarded (`startAction`
+        // returns without setting `queue.current`) and the next tick queues the
+        // identical doomed walk: measured, thirty-six thousand `no-path`
+        // failures in eight sim-hours, and the sim never leaves the spot. Two
+        // short hops fail locally instead of stranding somebody across town.
+        if (!this.atHome(npc, pos)) {
           this.queueGoHere(e, npc.homeSpot, 'autonomy')
+          continue
         }
+        // A body shouting louder than sleep gets the tick off, exactly as a
+        // shift does: bursting at 02:00 means the lavatory down the hall, not
+        // eight more hours face-down while the bladder empties to zero.
+        const pressing = SimWorld.NIGHT_YIELD_NEEDS.some(
+          (need) => needs[need] < SimWorld.NPC_ERRAND_NEED,
+        )
+        if (!pressing && needs.energy < SimWorld.NPC_SATED_NEED) this.sendToBed(e, pos)
+        // Otherwise autonomy has the run of the house, and everything in it is
+        // theirs — which is what `mayUse` has said since the town was furnished.
       }
     }
+  }
+
+  /** Needs that get a sim out of bed. Sleeping cures none of them. */
+  private static readonly NIGHT_YIELD_NEEDS: readonly NeedId[] = ['bladder', 'hunger', 'hygiene']
+
+  /** Is this sim inside their own four walls (or on their own step)? */
+  private atHome(npc: NpcData, p: Vec2): boolean {
+    const area = npc.homeArea
+    if (!area) return Math.hypot(p.x - npc.homeSpot.x, p.z - npc.homeSpot.z) <= SimWorld.HOME_SLACK
+    return (
+      Math.abs(p.x - area.x) <= area.w / 2 + SimWorld.HOME_SLACK &&
+      Math.abs(p.z - area.z) <= area.d / 2 + SimWorld.HOME_SLACK
+    )
+  }
+
+  /** How many beds to try before giving the tick back to autonomy. */
+  private static readonly BEDS_TRIED = 3
+
+  /**
+   * Put a sim in their own bed, in their own house.
+   *
+   * The walk from the front door to the pillow is an ordinary path on the real
+   * navmesh, so going to bed is something a player can watch instead of a sim
+   * winking out on the step. A bed a housemate already has is skipped — the
+   * same `inUseBy` flag every other selector reads.
+   *
+   * **It asks the pathfinder before it commits.** Some houses hold a bed whose
+   * standing room lands in the back wall: `bed-basic-cheap` at z 33.3 in a
+   * shell that starts at 32.45 puts its `standOffset` at 32.10, off the mesh
+   * by a metre. Picking the nearest free bed sent eight neighbours at one every
+   * tick all night — `startAction` fails to path, drops the action without
+   * setting `queue.current`, and the next tick queues the identical doomed
+   * walk. Measured: **29,116 `no-path` failures in eight sim-hours, every one
+   * of them `sleep`.** The bed in the wall is a content bug (`interiors.ts`)
+   * and belongs to whoever owns that file; not walking into it is this one's.
+   */
+  private sendToBed(sim: Entity, from: PositionData): boolean {
+    const household = this.householdOf(sim)
+    if (household === undefined) return false
+    const beds: Array<{
+      entity: Entity
+      interactionId: string
+      target: Vec2
+      distance: number
+    }> = []
+    for (const [entity, object] of this.world.query(WorldObject)) {
+      if (object.inUseBy !== null) continue
+      // their own bed, never the neighbours' and never the player's
+      if (object.household !== household) continue
+      const def = this.catalog.get(object.defId)
+      if (!def) continue
+      const interaction = def.interactions.find((i) => (i.advertised.energy ?? 0) > 0)
+      if (!interaction) continue
+      const offset = rotateOffset(interaction.standOffset, object.rotation)
+      beds.push({
+        entity,
+        interactionId: interaction.id,
+        target: { x: object.position.x + offset.x, z: object.position.z + offset.z },
+        distance: Math.hypot(object.position.x - from.x, object.position.z - from.z),
+      })
+    }
+    beds.sort((a, b) => a.distance - b.distance)
+    for (const bed of beds.slice(0, SimWorld.BEDS_TRIED)) {
+      if (!this.pathFinder.findPath(from, bed.target)) continue
+      return this.queueInteraction(sim, bed.entity, bed.interactionId, 'autonomy')
+    }
+    return false
   }
 
   /** The school's door anchor, once it has been placed. */
@@ -1436,8 +1525,10 @@ export class SimWorld {
     const RADIUS = 0.62
     const bodies: Array<[Entity, PositionData]> = []
     for (const [e, pos] of this.world.query(Position)) {
-      // dormant/at-work sims are not really on the map
-      if (this.world.getComponent(e, Npc)?.dormant) continue
+      // A sim at home is a sim standing in a room now, not one tucked away
+      // behind a flag, and a family of four sharing one 10 × 8 m house is
+      // exactly the case that needs separating — so the `dormant` skip that
+      // used to sit here is gone. (`atWork` is the same argument and is next.)
       if (this.world.getComponent(e, Career)?.atWork) continue
       if (!this.world.hasComponent(e, Identity)) continue
       bodies.push([e, pos])
@@ -2327,6 +2418,48 @@ export class SimWorld {
     return this.build.hasTile(0, Math.floor(position.x), Math.floor(position.z))
   }
 
+  /**
+   * Every roof in the world, not just the player's.
+   *
+   * `isIndoors` reads `BuildState`, which holds exactly one building: the lot
+   * the player edits. Every other structure in the village — thirteen venues
+   * and thirty-three houses — is a shell in the town data and invisible to it.
+   * That was survivable only while home and work were rabbit holes, because a
+   * sim who was inside one had their body temperature exempted outright. They
+   * walk in and stay in now, so the shells have to count: a winter night at
+   * −12 °C drives an unsheltered sim to −100 in about four hours, and four
+   * hours at −95 is a death. Fifty-one of them, in their own beds.
+   */
+  private shelterRects: Array<{ x: number; z: number; w: number; d: number }> | null = null
+
+  private shelters(): Array<{ x: number; z: number; w: number; d: number }> {
+    if (this.shelterRects) return this.shelterRects
+    const rects: Array<{ x: number; z: number; w: number; d: number }> = []
+    for (const spot of Object.values(this.workplaces)) {
+      if (spot.area) rects.push(spot.area)
+    }
+    if (this.school?.area) rects.push(this.school.area)
+    const seen = new Set<string>()
+    for (const [, npc] of this.world.query(Npc)) {
+      const area = npc.homeArea
+      if (!area) continue
+      const key = `${area.x},${area.z}`
+      if (seen.has(key)) continue
+      seen.add(key)
+      rects.push(area)
+    }
+    this.shelterRects = rects
+    return rects
+  }
+
+  /** Under any roof: the player's build, a venue shell, or somebody's house. */
+  isSheltered(position: Vec2): boolean {
+    if (this.isIndoors(position)) return true
+    return this.shelters().some(
+      (r) => Math.abs(position.x - r.x) <= r.w / 2 && Math.abs(position.z - r.z) <= r.d / 2,
+    )
+  }
+
   private recomputeAirTemp(): void {
     const cfg = this.balance.weather
     const base = cfg.seasonBaseTemp[this.clock.season] ?? 15
@@ -2391,29 +2524,27 @@ export class SimWorld {
       ({ def }) => def.providesCooling && !this.billing.utilitiesCut,
     )
     for (const [sim, body, pos, outfit] of this.world.query(BodyTemp, Position, Outfit)) {
-      // Home is still a rabbit hole and still climate controlled. Work is not
-      // one any more: a sim at the sawmill has a body standing on a real floor,
-      // so `isIndoors` below is now the honest answer for them, and the
-      // `atWork` exemption that used to sit here would just be a lie.
-      const dormantNpc = this.world.getComponent(sim, Npc)?.dormant ?? false
+      // Nobody is exempt any more. Work stopped being a rabbit hole in F1 and
+      // home has stopped being one now, so there is no flag left that means
+      // "not really outside" — there is only whether there is a roof overhead,
+      // and `isSheltered` knows about every roof in the village rather than
+      // only the player's.
       let target = 0
-      if (!dormantNpc) {
-        if (air < 16) target = (air - 16) * 5
-        else if (air > 27) target = (air + (this.weather.kind === 'heatwave' ? 2 : 0) - 27) * 6
-        // clothing
-        if (target < 0 && outfit.kind === 'cold') target = Math.min(0, target + 55)
-        if (target < 0 && outfit.kind === 'hot') target -= 10
-        if (target > 0 && outfit.kind === 'hot') target = Math.max(0, target - 45)
-        if (target > 0 && outfit.kind === 'cold') target += 15
-        // shelter
-        if (this.isIndoors(pos)) target *= 0.2
-        // appliances
-        const near = (list: typeof warmers) =>
-          list.some(({ data }) => Math.hypot(data.position.x - pos.x, data.position.z - pos.z) < 4)
-        if (target < 0 && near(warmers)) target = 0
-        if (target > 0 && near(coolers)) target = 0
-        target = Math.max(-100, Math.min(100, target))
-      }
+      if (air < 16) target = (air - 16) * 5
+      else if (air > 27) target = (air + (this.weather.kind === 'heatwave' ? 2 : 0) - 27) * 6
+      // clothing
+      if (target < 0 && outfit.kind === 'cold') target = Math.min(0, target + 55)
+      if (target < 0 && outfit.kind === 'hot') target -= 10
+      if (target > 0 && outfit.kind === 'hot') target = Math.max(0, target - 45)
+      if (target > 0 && outfit.kind === 'cold') target += 15
+      // shelter
+      if (this.isSheltered(pos)) target *= 0.2
+      // appliances
+      const near = (list: typeof warmers) =>
+        list.some(({ data }) => Math.hypot(data.position.x - pos.x, data.position.z - pos.z) < 4)
+      if (target < 0 && near(warmers)) target = 0
+      if (target > 0 && near(coolers)) target = 0
+      target = Math.max(-100, Math.min(100, target))
       body.value += (target - body.value) * cfg.driftPerMinute * this.minutesPerTick
       body.value = Math.max(-100, Math.min(100, body.value))
 
@@ -2431,30 +2562,18 @@ export class SimWorld {
       this.syncConditionalMoodlet(sim, 'overheating', body.value >= cfg.severeThreshold)
 
       // survival instinct: severe temperature outdoors → head inside
-      if (
-        Math.abs(body.value) >= cfg.severeThreshold &&
-        !this.isIndoors(pos) &&
-        !dormantNpc
-      ) {
+      if (Math.abs(body.value) >= cfg.severeThreshold && !this.isSheltered(pos)) {
         const queue = this.world.getComponent(sim, ActionQueue)
         const auto = this.world.getComponent(sim, Autonomy)
         if (queue && auto?.enabled && !queue.current && queue.queue.length === 0) {
           // Everyone used to pile into the player's house, because it is the
-          // only `build` in the world. Neighbours shelter at their own home —
-          // and once they reach it they go dormant, exactly like the nightly
-          // routine, so they are genuinely sheltered rather than shivering on
-          // their own doorstep (their homes have no interior to walk into yet).
+          // only `build` in the world. Neighbours shelter at their own home,
+          // and "at home" now means through the door and standing on their own
+          // floor — the shell counts as a roof, so arriving is what warms them
+          // rather than a flag that says they arrived.
           const npc = this.world.getComponent(sim, Npc)
           if (npc && !this.isGuest(sim)) {
-            const distHome = Math.hypot(npc.homeSpot.x - pos.x, npc.homeSpot.z - pos.z)
-            if (distHome < 1.5) {
-              npc.dormant = true
-              queue.current = null
-              queue.queue.length = 0
-              this.world.removeComponent(sim, Movement)
-            } else {
-              this.queueGoHere(sim, npc.homeSpot, 'autonomy')
-            }
+            this.queueGoHere(sim, npc.homeSpot, 'autonomy')
           } else {
             const tile = this.build.snapshot().tiles.find((t) => t.floor === 0)
             if (tile) {
@@ -3279,7 +3398,39 @@ export class SimWorld {
 
   private tickAutonomy(): void {
     const { graceMinutes, minScore, distanceCost } = this.balance.autonomy
-    const graceTicks = graceMinutes / this.minutesPerTick
+    // Whole ticks. `minutesPerTick` is 1/20 and not exactly representable, so
+    // `5 / (1/20)` is 99.99999999999999 — and a modulo against that is never
+    // zero for an integer tick count, which switches autonomy off outright.
+    const graceTicks = Math.max(1, Math.round(graceMinutes / this.minutesPerTick))
+    /** One sim-minute, in whole ticks: how often an idle sim reconsiders. */
+    const rethinkTicks = Math.max(1, Math.round(1 / this.minutesPerTick))
+    /**
+     * The two candidate lists, gathered once for the whole pass.
+     *
+     * They used to be rebuilt *inside* the per-sim loop: `world.query`
+     * allocates a row per match, and the social branch called `listSims()`,
+     * which builds an object out of five component lookups for every sim in
+     * the world. That was survivable only because most of the village was
+     * asleep behind a flag — a dormant sim had every need regenerated to 100,
+     * so it never scored anything and never reached the social branch. With
+     * home a real room and nobody dormant, fifty-one neighbours run the full
+     * scan every tick: measured on the starter scenario, `autonomy` was
+     * **52 s of a 67 s twelve-sim-hour run**, more than every other system put
+     * together, and the acceptance suite went from passing to timing out.
+     *
+     * Nothing in the pass adds or removes an object or a sim, and
+     * `queueInteraction` does not touch `inUseBy` (that happens on arrival),
+     * so hoisting changes no behaviour — only the arithmetic.
+     */
+    const objects: Array<[Entity, WorldObjectData, ObjectDefinition]> = []
+    for (const [entity, object] of this.world.query(WorldObject)) {
+      const def = this.catalog.get(object.defId)
+      if (def) objects.push([entity, object, def])
+    }
+    const bodies: Array<[Entity, PositionData]> = []
+    for (const [entity, , position] of this.world.query(Identity, Position)) {
+      bodies.push([entity, position])
+    }
     for (const [sim, auto, queue, needs, pos] of this.world.query(
       Autonomy,
       ActionQueue,
@@ -3295,15 +3446,25 @@ export class SimWorld {
       }
       auto.idleTicks++
       if (auto.idleTicks < graceTicks) continue
+      // Past grace, reconsider once a sim-minute — not twenty times a minute.
+      //
+      // `idleTicks` is only reset by *acting*, so a sim with nothing worth
+      // doing rescanned every single tick, for ever. Nobody noticed while the
+      // village slept behind a flag; with everybody awake it is fifty-one full
+      // scans of every object and every body, twenty times a sim-minute, and
+      // it was measured at 52 s of a 67 s run — more than the rest of the
+      // simulation put together. The offset by `sim` spreads the fifty-one
+      // over the twenty ticks instead of standing them all on the same one.
+      if (!this.world.getComponent(sim, Identity)?.isPlayer) {
+        if ((auto.idleTicks + sim) % rethinkTicks !== 0) continue
+      }
       let best: { object: Entity; interactionId: string; score: number } | null = null
-      for (const [objectEntity, object] of this.world.query(WorldObject)) {
+      for (const [objectEntity, object, def] of objects) {
         if (object.inUseBy !== null) continue
         // Nobody helps themselves to someone else's fridge, bed or bathroom.
         // Without this every NPC in town treated the player's house as a public
         // amenity — it holds the only furniture in the world.
         if (!this.mayUse(sim, object)) continue
-        const def = this.catalog.get(object.defId)
-        if (!def) continue
         const distance = Math.hypot(object.position.x - pos.x, object.position.z - pos.z)
         for (const interaction of def.interactions) {
           let score = 0
@@ -3321,11 +3482,10 @@ export class SimWorld {
       const socialUrgency = (100 - needs.social) / 100
       if (this.socialDefs.size > 0 && socialUrgency > 0.2) {
         let nearest: { entity: Entity; dist: number } | null = null
-        for (const { entity, dormant } of this.listSims()) {
-          if (entity === sim || dormant) continue
-          const otherPos = this.world.getComponent(entity, Position)
+        for (const [entity, otherPos] of bodies) {
+          if (entity === sim) continue
           const otherQueue = this.world.getComponent(entity, ActionQueue)
-          if (!otherPos || otherQueue?.current?.phase === 'performing') continue
+          if (otherQueue?.current?.phase === 'performing') continue
           const dist = Math.hypot(otherPos.x - pos.x, otherPos.z - pos.z)
           if (!nearest || dist < nearest.dist) nearest = { entity, dist }
         }
