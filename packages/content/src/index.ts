@@ -53,6 +53,7 @@ export {
   furnitureIn,
   partitionsIn,
   standingSpot,
+  standingSpots,
   stripFor,
 } from './interiors'
 export type { FurnitureItem, PartitionWall, RoomCell, ServiceStrip } from './interiors'

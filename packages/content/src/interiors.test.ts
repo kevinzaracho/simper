@@ -12,6 +12,7 @@ import {
   furnitureIn,
   partitionsIn,
   standingSpot,
+  standingSpots,
   stripFor,
 } from './interiors'
 import type { Box, PartitionWall, RoomCell } from './interiors'
@@ -159,6 +160,42 @@ describe('village interiors', () => {
           Math.abs(spot.x - box.x) < box.w / 2 && Math.abs(spot.z - box.z) < box.d / 2,
           `the ${other.defId} blocks the ${item.defId} in ${item.building}`,
         ).toBe(false)
+      }
+    }
+  })
+
+  /**
+   * The bed in the wall, and the general rule it broke.
+   *
+   * A bed is got into from the side — `bed-basic` says `{x: 1.15, z: 0.3}` —
+   * and the generator was checking the aisle in front of it instead. Eight
+   * houses came out with a bed whose sleeper stood 0.35 m inside the back
+   * plaster, off the navmesh: `bed-basic-cheap` at z 33.25 in a shell whose
+   * wall face is 32.90 put them at 32.10. Autonomy picked the nearest free bed,
+   * could not path to it, dropped the action and queued the same walk again on
+   * the next tick — 29,116 `no-path` failures in eight sim-hours, all `sleep`.
+   *
+   * So this asserts the general thing rather than the bed: **every** stand spot
+   * of **every** piece in **every** building is on floor a sim can reach —
+   * inside the plaster, and never inside a partition.
+   */
+  it('puts every stand spot on the floor and not in a wall', () => {
+    const PLASTER = WALL_THICKNESS / 2
+    for (const item of TOWN_FURNITURE) {
+      const shell = shellOf(item.building)
+      const walls = partitionsIn(item.building)
+      for (const spot of standingSpots(item.defId, item.x, item.z, item.rotation)) {
+        expect(
+          Math.abs(spot.x - shell.x) <= shell.w / 2 - PLASTER + 1e-6 &&
+            Math.abs(spot.z - shell.z) <= shell.d / 2 - PLASTER + 1e-6,
+          `you would stand in the wall to use the ${item.defId} in ${item.building}`,
+        ).toBe(true)
+        for (const wall of walls) {
+          expect(
+            Math.abs(spot.x - wall.x) < wall.w / 2 && Math.abs(spot.z - wall.z) < wall.d / 2,
+            `the partition in ${item.building} stands where you use the ${item.defId}`,
+          ).toBe(false)
+        }
       }
     }
   })

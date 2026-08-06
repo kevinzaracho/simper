@@ -1,4 +1,4 @@
-import { DOORWAY, WALL_THICKNESS, type Vec2 } from '@simper/core'
+import { DOORWAY, WALL_THICKNESS, rotateOffset, type Vec2 } from '@simper/core'
 import { LAYOUT } from './balance'
 import { HOUSEHOLDS } from './households'
 import { OBJECTS } from './objects'
@@ -65,6 +65,33 @@ const GRID = 0.25
 const FOOTPRINTS = new Map(OBJECTS.map((o) => [o.id, o.footprint]))
 const WALKABLE = new Set(OBJECTS.filter((o) => o.walkable).map((o) => o.id))
 
+/**
+ * Where a sim really stands to use each piece, in the piece's own frame.
+ *
+ * Read off the catalogue rather than guessed. The generator used to assume
+ * "one aisle in front of it, whichever way it faces", and for most things that
+ * is what `standOffset` says — but not for a bed, which is `{x: 1.15, z: 0.3}`
+ * because you get into one from the side. Eight houses in the village therefore
+ * held a bed whose real standing room was 0.35 m inside the back wall, off the
+ * navmesh: `bed-basic-cheap` at z 33.25 in a shell whose plaster starts at
+ * 32.45 put its sleeper at 32.10. Autonomy picked the nearest free bed, failed
+ * to path, dropped the action and queued the identical walk on the next tick —
+ * **29,116 `no-path` failures in eight sim-hours, every one of them `sleep`.**
+ *
+ * A piece with nothing to do (a wardrobe, a plant, a painting) declares no
+ * offset; those keep the geometric aisle, which is all they ever needed.
+ */
+const STAND_OFFSETS = new Map<string, Vec2[]>(
+  OBJECTS.map((o) => {
+    const seen = new Map<string, Vec2>()
+    for (const interaction of o.interactions) {
+      const offset = interaction.standOffset
+      seen.set(`${offset.x},${offset.z}`, { x: offset.x, z: offset.z })
+    }
+    return [o.id, [...seen.values()]]
+  }),
+)
+
 function footprintOf(defId: string): { w: number; d: number } {
   const f = FOOTPRINTS.get(defId)
   if (!f) throw new Error(`interiors: there is no object called ${defId}`)
@@ -89,12 +116,31 @@ export function facing(rotation: number): Vec2 {
   ][r]!
 }
 
-/** Where a sim stands to use a piece: in front of it, one aisle back. */
-export function standingSpot(defId: string, x: number, z: number, rotation: number): Vec2 {
+/**
+ * Every spot a sim stands on to use a piece, in world coordinates.
+ *
+ * The catalogue's own `standOffset`s, turned with the piece by the very same
+ * `rotateOffset` the sim uses to walk there — so what the generator checks and
+ * what the pathfinder is asked for cannot drift apart. A piece with no
+ * interactions falls back to the aisle in front of it.
+ */
+export function standingSpots(defId: string, x: number, z: number, rotation: number): Vec2[] {
+  const offsets = STAND_OFFSETS.get(defId)
+  if (offsets && offsets.length > 0) {
+    return offsets.map((offset) => {
+      const turned = rotateOffset(offset, Math.round(rotation))
+      return { x: x + turned.x, z: z + turned.z }
+    })
+  }
   const box = boxOf(defId, x, z, rotation)
   const dir = facing(rotation)
   const reach = (dir.x !== 0 ? box.w : box.d) / 2 + AISLE
-  return { x: x + dir.x * reach, z: z + dir.z * reach }
+  return [{ x: x + dir.x * reach, z: z + dir.z * reach }]
+}
+
+/** Where a sim stands to use a piece. The first of `standingSpots`. */
+export function standingSpot(defId: string, x: number, z: number, rotation: number): Vec2 {
+  return standingSpots(defId, x, z, rotation)[0]!
 }
 
 function overlaps(a: Box, b: Box, pad = 0.05): boolean {
@@ -226,9 +272,10 @@ class Room {
       if (this.spots.some((s) => within(box, s))) return false
     }
     if (opts.needsAisle !== false) {
-      const spot = standingSpot(defId, x, z, rotation)
-      if (!within(this.inner, spot)) return false
-      if (this.blockers.some((b) => within(b, spot) && b !== this.blockers[0])) return false
+      for (const spot of standingSpots(defId, x, z, rotation)) {
+        if (!within(this.inner, spot)) return false
+        if (this.blockers.some((b) => within(b, spot) && b !== this.blockers[0])) return false
+      }
     }
     if (opts.needsBack !== undefined) {
       const dir = facing(rotation)
@@ -254,7 +301,7 @@ class Room {
     // standing room. Reserving it for the table cost a household its fourth
     // chair, which the table's own aisle had quietly claimed.
     if (opts.needsAisle !== false && !WALKABLE.has(defId)) {
-      this.spots.push(standingSpot(defId, x, z, rotation))
+      this.spots.push(...standingSpots(defId, x, z, rotation))
     }
     return item
   }
