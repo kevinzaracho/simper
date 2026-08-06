@@ -30,6 +30,25 @@ export const BALANCE: SimBalance = {
     distanceCost: 0.3,
     bossedCommandCount: 5,
     bossedWindowMinutes: 20,
+    // A claim has to outlast the walk it covers. The village is ~260 m across
+    // and a sim walks 2.6 m a sim-minute, so a hundred metres — the longest
+    // trip anyone makes to a lavatory — is under forty minutes. Twenty covers
+    // every indoor walk with room to spare, and a claim that outlives its
+    // walker is swept every tick anyway.
+    claimMinutes: 20,
+    // Long enough that a queue for the school lavatory is worth joining (a
+    // visit is 6–10 minutes and the line is rarely more than three deep),
+    // short enough that a queue can never become the new way to stand still.
+    queuePatienceMinutes: 25,
+    // Measured: without a memory, one bed whose standing room lands inside a
+    // wall drew 304 identical `no-path` failures in sixteen sim-hours. Long
+    // enough to stop the loop, short enough that a door unblocked by a moved
+    // sofa is retried the same afternoon.
+    avoidMinutes: 45,
+    // Above `graceMinutes` (5) by enough that the fallback is genuinely the
+    // last resort — anything the sim actually wants gets seven more minutes to
+    // outscore a wander.
+    idleFallbackMinutes: 12,
   },
   economy: {
     // middle-class start: the house is furnished; this is the redecorating buffer

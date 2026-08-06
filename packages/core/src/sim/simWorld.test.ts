@@ -30,6 +30,10 @@ const balance: SimBalance = {
     distanceCost: 0.3,
     bossedCommandCount: 3,
     bossedWindowMinutes: 20,
+    claimMinutes: 20,
+    queuePatienceMinutes: 25,
+    avoidMinutes: 45,
+    idleFallbackMinutes: 12,
   },
   economy: {
     startingFunds: 1000,

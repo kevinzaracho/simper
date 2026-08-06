@@ -332,6 +332,22 @@ export interface AutonomyBalance {
   /** Player commands within the window that trigger the Bossed Around moodlet. */
   bossedCommandCount: number
   bossedWindowMinutes: number
+  /**
+   * How long an object stays earmarked for a sim who has not arrived yet.
+   *
+   * Reservation used to happen on *arrival*, and every selector filtered on the
+   * same flag, so the whole idle population of one tick picked the same free
+   * toilet and walked at it together. A claim is the promise; this is how long
+   * the promise lasts before a broken chain would otherwise lock the object
+   * for ever.
+   */
+  claimMinutes: number
+  /** How long a sim will stand in line for something before giving up. */
+  queuePatienceMinutes: number
+  /** How long a sim ignores an object they could not find a path to. */
+  avoidMinutes: number
+  /** Idle this long with nothing worth doing → go home, chat, or wander. */
+  idleFallbackMinutes: number
 }
 
 export interface BillingBalance {
