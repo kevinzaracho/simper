@@ -175,6 +175,50 @@ disappear on the doorstep.
    they carry 60 s now with a comment. Making the scan cheaper would be
    better than the timeout.
 
+## Stage G3 — rooms with walls (2026-08-06)
+
+- [x] **The classroom had three usable desks out of twenty.** Not a school bug
+      and not a furniture bug: `Room.rows` spaced desks by `footprint + 0.65`
+      and `pupil-desk`'s `standOffset` put the child outside its own edge, both
+      inside the navmesh's 0.35 m erosion band, so seventeen desks had no
+      walkable polygon under them. 3 → 15 of 20 reachable, measured on a town
+      mesh built with the furniture in it (`fe0e98b`). HANDOFF's F1 claimed the
+      opposite for a day; the claim is corrected in place.
+- [x] **Partitions cost nothing to draw.** Town-wide `getRenderStats`: 410
+      calls / 27,904 triangles / `town` group still 56 meshes, against F4's 432
+      baseline. `m8-perf --workers=1` green at 64 fps. Inside the school:
+      1,203 calls, 39,036 triangles, 596 object meshes, 279 sim meshes — a new
+      baseline, nothing to compare it to.
+- [x] **No furniture is inside a partition and none is outside its shell.**
+      575 stand spots checked across every venue and every house: 0 and 0.
+
+### Open — P1, and both were found by the same measurement
+
+- **Separation deadlocks sims on shared path waypoints.** The four students
+  frozen on the school threshold at 21:00 are not a doorway pinch. Two sims
+  converging on one recast funnel vertex sit at exactly `RADIUS` (0.62 m) with
+  byte-identical coordinates for forty consecutive ticks, both in phase
+  `moving`; three married couples do it on their own front doorsteps in the
+  browser, same coordinates every run. Fix is one method —
+  `tickPersonalSpace` in `packages/core/src/sim/simWorld.ts` must not let the
+  push cancel a walker's forward step (push perpendicular to the heading, or
+  clamp it below the walk step). **Not done here because that file was held by
+  the parking workstream.** `crowding.test.ts > never stacks more than a
+  handful of sims in one spot` is red on it, and only went green before because
+  the children could not reach the school at all. Detail in HANDOFF G3.
+- **180 of the village's 575 pieces of furniture stand on floor no sim can
+  reach.** Venues 210/232, houses 185/343 — nine of nineteen pieces in
+  `home-3`, beds and toilet and shower among them. `venue-restaurant` is worse
+  than a count suggests: its eastern third is a **walkable island with no route
+  to the front door**, twelve pieces and the whole staff room behind it,
+  because a chair 1.0 m from the front wall leaves 0.30 m of band after
+  erosion. Root cause is one number: the generator packs to
+  `overlaps(..., pad = 0.05)`. No existing test can see any of it —
+  `createTownScenario` builds its mesh from `townNavObstacles` alone, so
+  `coming-home.test.ts` proves the village is in bed on a mesh with no beds in
+  it. The measurement is a furnished-mesh audit; `lavatories.test.ts` is the
+  only test in the repo set up to run one.
+
 ## P1 — known bugs / risks
 
 - **Lighthouse mobile score is 0.34** (desktop 0.97): the synchronous recast

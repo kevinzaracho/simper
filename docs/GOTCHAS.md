@@ -232,6 +232,29 @@ lastAutosaveDay(ref, starts 0)` — after loading a day-N save it autosaves
 - **Wall slabs must be at least `WALL_THICKNESS` (0.9 m) thick.** The town
   navmesh voxelises at `cs: 0.35`; anything much thinner is not reliably
   blocked, and the wall exists in the data but not on the mesh.
+- **An aisle narrower than ~1.05 m is not an aisle.** Same voxel size, the
+  other way round: recast erodes one cell (0.35 m) around every obstacle, so
+  two solid boxes with a 1.0 m gap between them leave 0.30 m of band — under
+  one voxel — and it collapses to nothing. **Furniture spacing is a navmesh
+  number, never a furniture number.** Twenty classroom desks spaced at
+  `footprint + 0.65` produced **three desks a child could path to**, and a
+  `standOffset` of 0.85 on a desk 1.15 deep put the child outside its own edge
+  and inside the band. `ROW_AISLE` (1.25) and the desk's own offset are
+  measured from the erosion band now. The generator's `overlaps(..., pad =
+  0.05)` still permits two solid pieces five centimetres apart everywhere else,
+  which is why 180 of the village's 575 pieces stand on floor nobody can reach
+  (BACKLOG P1). [enforced for the classroom only: `testkit/lavatories.test.ts`]
+- **Two sims cannot stand on one waypoint, and neither will give way.**
+  `tickPersonalSpace` pushes bodies apart at `RADIUS` 0.62 while `tickMovement`
+  pulls them toward the next path vertex. Recast's funnel gives every path
+  through a doorway the *same* jamb-corner vertex, so two sims converging on it
+  reach a fixed point where the two forces cancel exactly: measured, 0.62 m
+  apart to the centimetre, byte-identical coordinates for forty consecutive
+  ticks, both still in phase `moving`. It reads as "the doorway is jammed" and
+  it is nothing to do with the doorway — the school's is 1.9 m of walkable
+  width. Every married couple in the village does it on their own doorstep.
+  Separation must not be allowed to cancel a walker's forward motion.
+  [TODO-guard: `crowding.test.ts > never stacks…` catches it indirectly]
 - **Venue furniture is a nav obstacle.** Keep interiors sparse and against the
   back wall — a shop furnished to taste is a shop nobody can walk into.
   [enforced: `testkit/interiors.test.ts`]

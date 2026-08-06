@@ -1,14 +1,15 @@
 # HANDOFF — to the next session
 
-Updated: 2026-08-05.
+Updated: 2026-08-06.
 
 ## Where things stand
 
-The village rebuild (E0–E11) is on `main`. This session is stage **F**: the
-owner played it, took a job at the sawmill, and found the worst bug the game
-has shipped. F1–F3 are done and tested. F4 is performance, and it is the one
-thing worth reading carefully, because **the numbers this file used to carry
-were measuring the wrong thing entirely**.
+The village rebuild (E0–E11) is on `main`. Stage **F** is below, and it is
+still worth reading for F4's account of how to measure anything here. Stage
+**G3** is at the bottom of this file and it is where the current work is: rooms
+with real walls, and the discovery that **one sentence in F1 was false for a
+day** — the class did not sit down, three desks out of twenty could be walked
+to, and nothing in the test suite could see it. Read G3 before F.
 
 ## F1 — going to work deleted your sim
 
@@ -39,7 +40,14 @@ ladder in the same currency studying pays in. Two rules worth keeping:
 
 The school was the same bug wearing different clothes: the door anchor takes
 one child at a time, so one pupil got a lesson and the other fourteen stood on
-the step for five hours. There are twenty desks now and the class sits down.
+the step for five hours. Twenty desks went in.
+
+> **This paragraph used to end "and the class sits down". It did not.** Twenty
+> desks went in and **three of them could be walked to**; the other seventeen
+> stood on floor that has no walkable polygon under it. The children were still
+> on the step, and this file said they were seated for a day. Measured and
+> fixed in stage G3 below — read it before trusting any reachability claim in
+> this document, including this one.
 
 Covered by `packages/testkit/src/shifts.test.ts` — four tests: everyone on
 shift is inside their own walls, they are holding the tools of their trade,
@@ -201,3 +209,170 @@ Full list in GOTCHAS.md. The ones this session added or earned:
 4. **Saves serialize ECS components by NAME** — still the biggest landmine.
 5. **Anything that earns or spends must be household-scoped.**
 6. **Verify like a player.** Headless green is not done.
+
+---
+
+# G3 — the world: what was verified, and what was found while verifying it
+
+Added 2026-08-06 on `feat/camera-world-ux`, closing out the interiors half of
+`docs/plans/g3-world.md` (steps 8 and 9). Everything below is a number somebody
+ran, on the mesh the game actually uses. Where a thing is unverified it says so.
+
+## The classroom: three desks, not twenty
+
+`docs/plans/g3-world.md` promised twenty desks and F1 above claimed the class
+sat down. Measured from the school's own door, against a town navmesh built
+**with the furniture in it** — `townNavObstacles(TOWN)` plus every blocking
+`TOWN_FURNITURE` box, which is what `liveNavObstacles` feeds the running game:
+
+| | desks a child can path to |
+| --- | --- |
+| before | **3 of 20** |
+| after | **15 of 20** |
+
+Fifteen is the whole class (`STUDENTS.length`), and the test asserts that
+figure rather than a round number.
+
+**The cause is the navmesh, not the furniture.** The town mesh voxelises at
+`cs: 0.35` and erodes one cell around every obstacle, so a clear gap under
+roughly 1.05 m leaves no walkable polygon at all — the aisle is on the floor
+plan and not on the mesh. Two numbers were below that line and both had been
+read off the furniture's own dimensions:
+
+- `Room.rows` spaced desks by `footprint + 0.65`. It is `ROW_AISLE` (1.25) now.
+- `pupil-desk`'s `standOffset` was 0.85 on a desk 1.15 deep, so the child stood
+  0.275 m *outside* the desk's own edge, inside the erosion band. It is 1.15.
+
+`packages/testkit/src/lavatories.test.ts` builds the furnished mesh and holds
+it. That file is the only reachability test in the repo that can see furniture;
+`createTownScenario` still cannot (GOTCHAS), so **headless green from anywhere
+else says nothing about whether a room can be used.**
+
+Commit `fe0e98b`.
+
+## The render census, town-wide and indoors
+
+`window.__simper.getRenderStats()`, headed, whole village in frame
+(`setCameraZoom(0)`, camera at (117.6, 92.4, 117.6)):
+
+| | calls | triangles | drawn |
+| --- | --- | --- | --- |
+| F4 baseline | 432 | ~27k | town 56, sims 147, unlabelled 119 |
+| with partitions | **410** | 27,904 | town **56**, sims 147, unlabelled 119 |
+
+**The partitions cost nothing town-wide.** They joined the merged shell
+geometry as the plan said they would: the `town` group is still 56 meshes and
+the call count went down rather than up. 621 world objects either way.
+
+Standing in the school (`focusCamera(-46, 43, 20)`):
+
+| calls | triangles | drawn |
+| --- | --- | --- |
+| 1,203 | 39,036 | objects 596, sims 279, town 56, unlabelled 119 |
+
+Indoors is where the cost is, and it is furniture and articulated bodies rather
+than walls. Nobody has measured this view before, so there is no "before" to
+compare it against — it is a baseline, not a regression.
+
+## Performance
+
+`m8-perf --workers=1`: **green**. Town-wide with the whole village in frame the
+counter read **64 fps** against the 50 fps bar, machine idle. Frame rate on this
+host is worth a factor of two (GOTCHAS) — the census above is the number to
+hold, not that one.
+
+## The school doorway: it is not the doorway
+
+The sim-behaviour workstream handed over four students deadlocked on the school
+threshold at 21:00 (`docs/shots/g2-school-21h-close.png`), diagnosed as a
+navmesh pinch at the classroom door. **It is not a pinch and it is not the
+door.** Measured:
+
+- the doorway's *walkable* band is 1.9–2.0 m (`DOORWAY` 2.6 less the erosion
+  band either side) — three sims abreast at `RADIUS` 0.62 would fit;
+- the stuck sims are **outside** the building, on open ground.
+
+Traced tick by tick in the headless town scenario, two sims sat at
+**exactly 0.62 m apart — `tickPersonalSpace`'s `RADIUS` — with byte-identical
+coordinates for forty consecutive ticks**, both in phase `moving`, both with a
+live `Movement` whose next waypoint was the same point: `(-44.95, 35.55)`, the
+eroded corner of the school's own door jamb. Recast's funnel puts that vertex in
+every path through that door, so everybody heading in or out wants to stand on
+it, and two of them cannot: the step toward it and the push away from each other
+cancel to zero and neither yields. A stable equilibrium, not a jitter.
+
+It is **not** a school problem. Reproduced in a real browser, three separate
+married couples were frozen at their own front doors, each pair 0.62 m apart to
+the centimetre, unmoved through sixteen seconds of wall time at triple speed —
+`(52.78, 0.22)`/`(53.22, -0.22)`, `(52.43, 35.43)`/`(51.99, 34.99)`,
+`(16.40, 35.40)`/`(16.84, 35.83)`. The same three pairs, the same figure, every
+run.
+
+**Why it is not fixed here.** The fix is in `tickPersonalSpace`
+(`packages/core/src/sim/simWorld.ts`) — separation must not be allowed to cancel
+a walker's forward motion; push perpendicular to the heading, or clamp the push
+below the walk step. That file was being rewritten by the parking workstream
+while this was measured, and `docs/plans/g3-world.md` says in as many words not
+to take it while it is held. **The diagnosis is complete; the change is one
+method and belongs to whoever holds that file next.** BACKLOG P1.
+
+What the browser does show as fixed: at 20:45 the classroom is full of children
+spread across their desks rather than heaped in the corner with the toilet in it
+(`docs/shots/g3v-school-door.png`, against `g2-school-21h-close.png`).
+
+## The audit nobody had run: 180 pieces of furniture stand on nothing
+
+Every piece of furniture in every building in the village, every stand spot,
+against the furnished town mesh, walked from the street outside its own door:
+
+```
+reachable                       395 / 575
+stand spots outside a shell       0
+stand spots inside a partition    0
+```
+
+The two things the partition work could have broken are clean: **no piece was
+put inside a wall and no piece was put outside its building.** That is the
+generator's ordering argument holding — cells are furnished before the hall, so
+it is true by construction rather than by a check.
+
+The rest is not clean, and it predates all of this:
+
+| | reachable |
+| --- | --- |
+| venues | 210 / 232 |
+| houses | 185 / 343 |
+
+- **`venue-restaurant` is cut in half.** The eastern third of the canteen —
+  x above about 3 — is a walkable island with **no connection to the front
+  door**: a chair 1.0 m from the front wall leaves 0.30 m of band after erosion,
+  under one voxel, and it collapses. Twelve pieces are stranded behind it,
+  including the whole staff room. `lavatories.test.ts`'s "every cell is
+  enterable" test does not catch it, because it paths from the cell's own
+  doorway — which is inside the island.
+- **The houses are worse than the venues, and always were.** Nine of nineteen
+  pieces in `home-3` are unreachable, including beds, a toilet and a shower. The
+  village house is 10 x 8 and the generator packs it to
+  `overlaps(..., pad = 0.05)` — five centimetres between two solid boxes, where
+  the mesh needs a metre.
+
+None of this is visible to any existing test, because `createTownScenario`
+builds its mesh from `townNavObstacles` alone. `coming-home.test.ts` asserts
+three-quarters of the village is in bed by 02:00 and passes on a mesh with no
+beds in it. **Treat every "a sim can reach X" claim in this repo as unproven
+unless the mesh under it had furniture on it.** BACKLOG P1.
+
+## Still unverified, stated plainly
+
+- The **full Playwright suite at `--workers=1`** was run, but the worktree had a
+  second workstream mid-edit in `simWorld.ts`, `game.ts`, `townPlan.ts` and
+  `townScenario.ts` throughout. `m8-perf` was run on its own and is green;
+  anything else from that run describes a tree that was never committed.
+- `pnpm check` was not run to completion on a settled tree for the same reason.
+  `packages/content` (53 tests) and `packages/testkit` (97 tests) were both run
+  directly and are green apart from `crowding.test.ts > never stacks more than a
+  handful of sims in one spot`, which is the personal-space standoff above
+  surfacing now that fifteen children can actually get to a desk. It passes with
+  the desk fix reverted only because the children never reached the school.
+- The **restaurant island** and the **house reachability** figures are measured,
+  but nothing is fixed and no test guards them yet.
