@@ -130,6 +130,9 @@ describe('runtime-valued keys are translated too', () => {
     ['camera modes', ['persp', 'ortho']],
     ['wall coverings', ['plaster', 'sage', 'white', 'coral']],
     ['floor finishes', ['wood', 'tile', 'carpet', 'concrete']],
+    // `t(weekday)` in TimeControls and `t(dayNames[i])` in SchedulePanel. The
+    // dictionary held these for months while the agenda printed "Mon".
+    ['weekdays', ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']],
   ]
 
   for (const [what, keys] of cases) {

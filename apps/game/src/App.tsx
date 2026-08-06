@@ -480,6 +480,9 @@ function Game() {
           onSpeedChange={setSpeed}
           timeLabel={timeLabel}
           day={day}
+          // already in the store since the agenda shipped; the clock just
+          // never got handed it
+          weekday={WEEKDAYS[today % WEEKDAYS.length]}
           season={season}
           funds={created ? funds : undefined}
           billPending={billPending}

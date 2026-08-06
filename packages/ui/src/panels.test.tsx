@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { ActionQueueBar } from './ActionQueueBar'
 import { CreationScreen } from './CreationScreen'
+import { I18nProvider } from './i18n'
 import { InteractionMenu } from './InteractionMenu'
 import { NeedsPanel } from './NeedsPanel'
+import { TimeControls } from './TimeControls'
 
 describe('NeedsPanel', () => {
   it('renders needs, mood and moodlets', () => {
@@ -46,6 +48,46 @@ describe('CreationScreen', () => {
     const html = renderToStaticMarkup(<CreationScreen onCreate={() => {}} />)
     expect(html).toContain('disabled')
     expect(html).toContain('value=""')
+  })
+})
+
+describe('TimeControls', () => {
+  /**
+   * The bar had a day number and a season and never said which day of the
+   * week it was — the field simply did not exist, while the store had held
+   * `today` since the schedule panel shipped.
+   */
+  it('says the weekday, in the reader’s language, beside the day number', () => {
+    const html = renderToStaticMarkup(
+      <I18nProvider locale="es">
+        <TimeControls
+          speed={1}
+          onSpeedChange={() => {}}
+          timeLabel="08:05"
+          day={1}
+          weekday="Mon"
+          season="spring"
+        />
+      </I18nProvider>,
+    )
+    expect(html).toContain('data-testid="clock-weekday"')
+    expect(html).toContain('lun')
+    expect(html).not.toContain('Mon')
+    // the day number keeps its own element: m11-saves asserts on it
+    expect(html).toContain('data-testid="clock-day"')
+  })
+
+  it('omits the weekday element when no weekday is supplied', () => {
+    const html = renderToStaticMarkup(
+      <TimeControls
+        speed={0}
+        onSpeedChange={() => {}}
+        timeLabel="08:05"
+        day={1}
+        season="spring"
+      />,
+    )
+    expect(html).not.toContain('clock-weekday')
   })
 })
 

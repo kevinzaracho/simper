@@ -8,6 +8,12 @@ export interface TimeControlsProps {
   onSpeedChange: (speed: SpeedSetting) => void
   timeLabel: string
   day: number
+  /**
+   * The weekday as an **English source key** (`'Mon'`…`'Sun'`), like `season`
+   * and `jobLabel` — the component translates it. Keeping it a key is what
+   * lets `packages/ui` stay free of any `@simper/content` import.
+   */
+  weekday?: string
   season: string
   /** Household funds in Zimbos. */
   funds?: number
@@ -54,6 +60,7 @@ export function TimeControls({
   onSpeedChange,
   timeLabel,
   day,
+  weekday,
   season,
   funds,
   billPending = 0,
@@ -64,9 +71,20 @@ export function TimeControls({
   return (
     <div style={barStyle} data-testid="time-controls">
       <div>
-        <span data-testid="clock-time" style={{ fontWeight: 700, fontSize: 16 }}>
+        <span className="ui-num" data-testid="clock-time" style={{ fontWeight: 700, fontSize: 16 }}>
           {timeLabel}
         </span>{' '}
+        {/* Its own element on purpose: `m11-saves` asserts `clock-day`
+            contains `day 2`, and folding the weekday in there would make the
+            new behaviour invisible to any test of its own. */}
+        {weekday !== undefined && weekday !== '' && (
+          <>
+            <span data-testid="clock-weekday" style={{ opacity: 0.8 }}>
+              {t(weekday)}
+            </span>{' '}
+            <span style={{ opacity: 0.5 }}>·</span>{' '}
+          </>
+        )}
         <span data-testid="clock-day" style={{ opacity: 0.8 }}>
           {t('day')} {day} · {t(season)}
         </span>
@@ -77,7 +95,7 @@ export function TimeControls({
         </span>
       )}
       {funds !== undefined && (
-        <span data-testid="funds-bar" style={{ color: '#8fd18c', fontWeight: 700 }}>
+        <span className="ui-num" data-testid="funds-bar" style={{ color: '#8fd18c', fontWeight: 700 }}>
           Ƶ{funds.toLocaleString('en-US')}
         </span>
       )}
