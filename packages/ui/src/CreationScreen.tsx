@@ -26,7 +26,7 @@ const overlayStyle: CSSProperties = {
   justifyContent: 'center',
   background: 'linear-gradient(160deg, rgba(27,36,64,0.92), rgba(43,49,64,0.88))',
   zIndex: 30,
-  fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+  fontFamily: 'var(--font-ui)',
 }
 
 const cardStyle: CSSProperties = {

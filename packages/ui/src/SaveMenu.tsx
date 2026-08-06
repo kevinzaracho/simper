@@ -22,7 +22,7 @@ const buttonStyle: CSSProperties = {
   border: 'none',
   background: 'rgba(43, 49, 64, 0.92)',
   color: '#f4f2ec',
-  fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+  fontFamily: 'var(--font-ui)',
   fontSize: 13,
   cursor: 'pointer',
   zIndex: 11,
@@ -38,7 +38,7 @@ const panelStyle: CSSProperties = {
   background: 'rgba(43, 49, 64, 0.96)',
   border: '1px solid #5c6578',
   color: '#f4f2ec',
-  fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+  fontFamily: 'var(--font-ui)',
   fontSize: 12,
   zIndex: 20,
 }

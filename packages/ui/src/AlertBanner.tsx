@@ -35,7 +35,7 @@ const alertStyle = (kind: 'fire' | 'injury'): CSSProperties => ({
   border: `1px solid ${kind === 'fire' ? '#f0a375' : '#e88f8f'}`,
   background: kind === 'fire' ? 'rgba(120, 52, 30, 0.92)' : 'rgba(112, 40, 46, 0.92)',
   color: '#f7efe6',
-  fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+  fontFamily: 'var(--font-ui)',
   fontSize: 13,
   cursor: 'pointer',
   pointerEvents: 'auto',

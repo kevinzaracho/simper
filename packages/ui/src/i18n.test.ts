@@ -55,7 +55,9 @@ describe('Spanish covers every literal in the source', () => {
 
 describe('every user-facing panel is wired to the translator', () => {
   // Panels that legitimately render no words of their own.
-  const WORDLESS = new Set(['cursors.ts', 'i18n.tsx', 'index.ts'])
+  // `theme.tsx` is a stylesheet in a string; `Toolbar.tsx` takes its `label`
+  // as a prop and the caller translates it.
+  const WORDLESS = new Set(['cursors.ts', 'i18n.tsx', 'index.ts', 'theme.tsx', 'Toolbar.tsx'])
 
   for (const file of sourcesIn(UI_SRC)) {
     const name = file.split(/[\\/]/).pop()!

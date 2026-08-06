@@ -21,7 +21,7 @@ const barStyle: CSSProperties = {
   transform: 'translateX(-50%)',
   display: 'flex',
   gap: 8,
-  fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+  fontFamily: 'var(--font-ui)',
   fontSize: 12,
 }
 

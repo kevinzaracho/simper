@@ -31,7 +31,7 @@ const barStyle: CSSProperties = {
   borderRadius: 12,
   background: 'rgba(43, 49, 64, 0.88)',
   color: '#f4f2ec',
-  fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+  fontFamily: 'var(--font-ui)',
   fontSize: 14,
   userSelect: 'none',
 }
@@ -131,7 +131,7 @@ const cameraStyle: CSSProperties = {
   cursor: 'pointer',
   background: 'rgba(43, 49, 64, 0.85)',
   color: '#f4f2ec',
-  fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+  fontFamily: 'var(--font-ui)',
   fontSize: 13,
 }
 

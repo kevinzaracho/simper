@@ -19,7 +19,7 @@ const style: CSSProperties = {
   background: 'rgba(58, 74, 110, 0.92)',
   border: '1px solid #7d92b8',
   color: '#f4f2ec',
-  fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+  fontFamily: 'var(--font-ui)',
   fontSize: 13,
   zIndex: 12,
 }

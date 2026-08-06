@@ -32,6 +32,7 @@ import {
   SellMenu,
   SettingsPanel,
   TimeControls,
+  UiStyles,
   translate,
 } from '@simper/ui'
 import { useEffect, useMemo, useState } from 'react'
@@ -287,7 +288,15 @@ function Game() {
 
   return (
     <I18nProvider locale={locale}>
-      <div style={{ position: 'fixed', inset: 0, cursor: cursorFor(activeCursor) }}>
+      {/* one <style> element for the whole design system; every token and
+          every prefers-* query is scoped to `.simper-ui` below, so nothing
+          leaks onto the canvas */}
+      <UiStyles />
+      <div
+        className="simper-ui"
+        data-ui-theme="night"
+        style={{ position: 'fixed', inset: 0, cursor: cursorFor(activeCursor) }}
+      >
         <Canvas
           key={graphics}
           shadows={graphics === 'low' ? false : 'percentage'}

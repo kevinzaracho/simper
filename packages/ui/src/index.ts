@@ -11,6 +11,7 @@ export {
   useT,
 } from './i18n'
 export type { ComposedName, Locale, TranslationParams, Translator } from './i18n'
+export { UI_CSS, UiStyles } from './theme'
 export { DebugHud } from './DebugHud'
 export type { DebugHudProps } from './DebugHud'
 export { CameraToggle, TimeControls } from './TimeControls'

@@ -33,7 +33,7 @@ const menuStyle = (x: number, y: number): CSSProperties => ({
   borderRadius: 12,
   background: 'rgba(43, 49, 64, 0.95)',
   color: '#f4f2ec',
-  fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+  fontFamily: 'var(--font-ui)',
   fontSize: 13,
   zIndex: 20,
 })

@@ -25,7 +25,7 @@ const card: CSSProperties = {
   background: 'linear-gradient(160deg, #2b2438, #1c1826)',
   border: '1px solid #574d72',
   color: '#f4f2ec',
-  fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+  fontFamily: 'var(--font-ui)',
   textAlign: 'center',
   boxShadow: '0 18px 60px rgba(0,0,0,0.55)',
 }

@@ -36,7 +36,7 @@ const panelStyle: CSSProperties = {
   borderRadius: 12,
   background: 'rgba(43, 49, 64, 0.92)',
   color: '#f4f2ec',
-  fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+  fontFamily: 'var(--font-ui)',
   fontSize: 12,
   zIndex: 10,
 }
@@ -51,7 +51,7 @@ const toggleStyle = (active: boolean): CSSProperties => ({
   cursor: 'pointer',
   background: active ? '#f08a75' : 'rgba(43, 49, 64, 0.85)',
   color: active ? '#2b3140' : '#f4f2ec',
-  fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+  fontFamily: 'var(--font-ui)',
   fontSize: 13,
   fontWeight: 700,
   zIndex: 11,
@@ -250,7 +250,7 @@ export function SellMenu({ name, resale, x, y, onSell, onMove, onClose }: SellMe
           borderRadius: 12,
           background: 'rgba(43, 49, 64, 0.95)',
           color: '#f4f2ec',
-          fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+          fontFamily: 'var(--font-ui)',
           fontSize: 13,
           zIndex: 20,
         }}
