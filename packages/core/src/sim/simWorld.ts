@@ -2782,19 +2782,45 @@ export class SimWorld {
           // and "at home" now means through the door and standing on their own
           // floor — the shell counts as a roof, so arriving is what warms them
           // rather than a flag that says they arrived.
+          // …and the walk has to be one they can make.
+          //
+          // This branch queued the *first* ground-floor tile in the build
+          // snapshot without asking the pathfinder, and that tile can sit in a
+          // corner under a wall. A go-here that cannot be pathed is discarded
+          // silently, so the instinct re-queued it on the very next tick —
+          // for ever, at twenty failures a sim-minute. Worse, `body-temp` runs
+          // *before* `autonomy`, so a queue that is never empty when autonomy
+          // looks at it locks the sim out of doing anything at all: measured,
+          // 6,062 `no-path` failures in six sim-hours and a player who froze
+          // to −100 standing on a lawn twelve metres from their own front door,
+          // never once trying the toilet they were desperate for. It never
+          // showed because ordinary autonomy always got the sim indoors before
+          // the instinct was needed.
           const npc = this.world.getComponent(sim, Npc)
-          if (npc && !this.isGuest(sim)) {
-            this.queueGoHere(sim, npc.homeSpot, 'autonomy')
-          } else {
-            const tile = this.build.snapshot().tiles.find((t) => t.floor === 0)
-            if (tile) {
-              this.queueGoHere(sim, { x: tile.x + 0.5, z: tile.z + 0.5 }, 'autonomy')
-            }
+          const spots: Vec2[] =
+            npc && !this.isGuest(sim)
+              ? [npc.homeSpot]
+              : this.build
+                  .snapshot()
+                  .tiles.filter((t) => t.floor === 0)
+                  .map((t) => ({ x: t.x + 0.5, z: t.z + 0.5 }))
+                  .sort(
+                    (a, b) =>
+                      Math.hypot(a.x - pos.x, a.z - pos.z) - Math.hypot(b.x - pos.x, b.z - pos.z),
+                  )
+                  .slice(0, SimWorld.SHELTER_TILES_TRIED)
+          for (const spot of spots) {
+            if (!this.pathFinder.findPath(pos, spot)) continue
+            this.queueGoHere(sim, spot, 'autonomy')
+            break
           }
         }
       }
     }
   }
+
+  /** How many of the nearest indoor tiles the shelter instinct will try. */
+  private static readonly SHELTER_TILES_TRIED = 4
 
   /** Two cars closer than this are parked on top of each other. */
   private static readonly PARKING_SPACE = 3.4
@@ -3811,6 +3837,15 @@ export class SimWorld {
     bodies: Array<[Entity, PositionData]>,
     courted: Set<Entity>,
   ): void {
+    // Survival outranks the floor, and the guard is the *mild* threshold, not
+    // the severe one. A sim who is already uncomfortably cold does not potter
+    // about for something to do — and `tickBodyTemp`'s shelter instinct can
+    // only fire on an empty queue, so a wander or a chat started at "chilly"
+    // is still running when it turns into "freezing" and crowds the instinct
+    // out altogether. Measured: with no guard the player chatted their way
+    // round a snowbound lawn for six sim-hours and never went inside.
+    const body = this.world.getComponent(sim, BodyTemp)
+    if (body && Math.abs(body.value) >= this.balance.weather.mildThreshold) return
     // (a) home. Asking the pathfinder first, because a go-here that cannot be
     // pathed is discarded silently and would simply be re-chosen next time —
     // and unlike an object, a destination has nothing for `avoid` to key on.
