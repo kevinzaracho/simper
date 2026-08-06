@@ -8,39 +8,8 @@ export interface NoticeBannerProps {
   onDismiss: () => void
 }
 
-const backdrop: CSSProperties = {
-  position: 'fixed',
-  inset: 0,
-  display: 'flex',
-  alignItems: 'center',
-  justifyContent: 'center',
-  background: 'rgba(16, 14, 26, 0.62)',
-  zIndex: 42,
-}
-
-const card: CSSProperties = {
-  width: 420,
-  padding: '26px 30px',
-  borderRadius: 14,
-  background: 'linear-gradient(160deg, #2b3140, #232833)',
-  border: '1px solid #5c6578',
-  color: '#f4f2ec',
-  fontFamily: 'var(--font-ui)',
-  boxShadow: '0 18px 60px rgba(0,0,0,0.5)',
-}
-
-const button: CSSProperties = {
-  marginTop: 20,
-  padding: '10px 20px',
-  borderRadius: 9,
-  border: 'none',
-  background: '#f08a75',
-  color: '#2b3140',
-  fontFamily: 'inherit',
-  fontSize: 13,
-  fontWeight: 700,
-  cursor: 'pointer',
-}
+const backdrop: CSSProperties = { zIndex: 42 }
+const card: CSSProperties = { width: 420 }
 
 /**
  * Told once, on load, when something happened to the save that the player did
@@ -55,19 +24,25 @@ export function NoticeBanner({ notice, onDismiss }: NoticeBannerProps) {
   const t = useT()
   if (!notice) return null
   return (
-    <div style={backdrop} data-testid="notice-banner">
-      <div style={card}>
-        <div style={{ fontSize: 15, fontWeight: 700, marginBottom: 10 }}>
-          {t('Simperton was rebuilt')}
+    <div className="ui-scrim" style={backdrop} data-testid="notice-banner">
+      <div className="ui-modal" style={card}>
+        <div className="ui-modal__body">
+          <div className="ui-display">{t('Simperton was rebuilt')}</div>
+          <div className="ui-lede">
+            {t(
+              'This save is from before the town was replanned. Your sim came across with everything that is theirs — needs, memories, relationships, job and money. The old buildings did not: every street moved, so there was nowhere honest to put them.',
+            )}
+          </div>
+          <button
+            type="button"
+            className="ui-btn ui-btn--accent"
+            style={{ marginTop: 8, alignSelf: 'flex-start' }}
+            data-testid="notice-dismiss"
+            onClick={onDismiss}
+          >
+            {t('Have a look around')}
+          </button>
         </div>
-        <div style={{ fontSize: 13, lineHeight: 1.65, opacity: 0.9 }}>
-          {t(
-            'This save is from before the town was replanned. Your sim came across with everything that is theirs — needs, memories, relationships, job and money. The old buildings did not: every street moved, so there was nowhere honest to put them.',
-          )}
-        </div>
-        <button type="button" style={button} data-testid="notice-dismiss" onClick={onDismiss}>
-          {t('Have a look around')}
-        </button>
       </div>
     </div>
   )
