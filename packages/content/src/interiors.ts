@@ -1,5 +1,6 @@
 import { DOORWAY, WALL_THICKNESS, rotateOffset, type Vec2 } from '@simper/core'
 import { LAYOUT } from './balance'
+import { APPROACH } from './bases'
 import { HOUSEHOLDS } from './households'
 import { OBJECTS } from './objects'
 import { HOUSE_LOTS, VENUE_LOTS, type PlannedLot } from './townPlan'
@@ -75,9 +76,78 @@ const GRID = 0.25
  * down, and the rows are spaced from it rather than from a typed constant.
  */
 const ROW_AISLE = 1.25
+/**
+ * The navmesh erosion band, in metres.
+ *
+ * The town mesh voxelises at `cs: 0.35` with `walkableRadius: 1`, so recast
+ * eats one cell of floor all the way round every obstacle and every wall
+ * before it emits a polygon. Any floor plan that does not subtract it is a
+ * plan about furniture when it needed to be a plan about the mesh, and the two
+ * disagree in the worst possible way: the piece is drawn, the room looks fine,
+ * and no sim can ever get to it. Measured on the plan before this constant
+ * existed, **180 of the village's 575 pieces** stood on floor that existed on
+ * the plan and not in the game.
+ */
+const BAND = 0.35
+/**
+ * Resolution of the walkability grid every room keeps.
+ *
+ * Half a nav cell, so a gap the mesh would keep cannot fall between two
+ * samples and be missed.
+ */
+const FINE = 0.175
+/**
+ * How near a sim has to get before a piece counts as reached.
+ *
+ * A stand spot is a point, not a polygon, and it is often *inside* the thing
+ * it belongs to — the spot for a chair is the seat. Paths also stop short
+ * (`stopShort` trims 0.75 m off the last leg). So "reachable" means there is
+ * connected floor within arm's reach of the spot, which is the same question
+ * `furnishedReach.test.ts` asks of the real recast mesh.
+ */
+const REACH = 0.5
+/**
+ * Clear floor a sim needs under their own feet.
+ *
+ * `BAND` is what recast eats before a polygon exists at all; this is what a
+ * *stand spot* needs on top of it, because rasterisation rounds every obstacle
+ * out to the voxel grid first and the spot has to land on the polygon that
+ * survives both. Kept separate from `BAND` on purpose: raising `BAND` would
+ * narrow every corridor in the village and a house of four would stop fitting
+ * its beds, and the failure was never the corridors — it was two pieces packed
+ * either side of somebody's feet.
+ */
+const FOOTING = 0.7
+/**
+ * Half the clear width a corridor has to keep to count as a corridor.
+ *
+ * Recast rasterises before it erodes, so a gap survives only if it spans
+ * enough whole voxels: three of them (1.05 m raw) when the boxes happen to line
+ * up with the grid, four (1.4 m) when they do not, which is most of the time.
+ * Taking the pessimistic one and halving it gives this. Measured on the exact
+ * case that made it necessary — `home-5`, a 0.4 m channel between the end of a
+ * bed and a fridge: on the plan a way through, on the mesh nothing, and a
+ * sleeper on the far side of it who never got into bed.
+ */
+const SLACK = 0.35
 
 const FOOTPRINTS = new Map(OBJECTS.map((o) => [o.id, o.footprint]))
 const WALKABLE = new Set(OBJECTS.filter((o) => o.walkable).map((o) => o.id))
+/**
+ * Pieces nobody is ever *sent* to.
+ *
+ * A wardrobe, a plant, a painting and a rug carry no interaction at all, and a
+ * dining table carries only `eat-meal`, which is `ambient`: it rides alongside
+ * sitting on a chair rather than being walked to. `standingSpots` invents a
+ * spot for all of them so the generator leaves an aisle, and that invented spot
+ * must stay advisory — the table's is exactly where its own chairs go, so
+ * insisting a sim can stand on it would cost the household its seats.
+ * Everything *not* in here is somewhere a sim is genuinely sent, and has to be
+ * floor they can get to.
+ */
+const ADVISORY = new Set(
+  OBJECTS.filter((o) => !o.interactions.some((i) => i.concurrency !== 'ambient')).map((o) => o.id),
+)
 
 /**
  * Where a sim really stands to use each piece, in the piece's own frame.
@@ -168,6 +238,11 @@ function insetOf(box: Box, margin: number): Box {
   return { x: box.x, z: box.z, w: box.w - 2 * margin, d: box.d - 2 * margin }
 }
 
+/** A box grown by the same margin on all four sides. */
+function grown(box: Box, margin: number): Box {
+  return { x: box.x, z: box.z, w: box.w + 2 * margin, d: box.d + 2 * margin }
+}
+
 function inside(outer: Box, inner: Box): boolean {
   return (
     Math.abs(inner.x - outer.x) + inner.w / 2 <= outer.w / 2 + 1e-6 &&
@@ -180,8 +255,14 @@ const within = (box: Box, p: Vec2) =>
 
 /** Pieces you sit at rather than stand at: tables, chairs, beds, sofas. */
 const SEATED: PlaceOptions = { needsAisle: false }
-/** A chair: no aisle in front, but room to get in behind it. */
-const CHAIR: PlaceOptions = { needsAisle: false, needsBack: 0.6 }
+/**
+ * A chair: no aisle in front, but room to get in behind it.
+ *
+ * `APPROACH` rather than a number of its own, because `behind` is measured off
+ * the chair's edge in exactly the units the catalogue measures its
+ * `standOffset` in — two numbers for one distance is how they drift apart.
+ */
+const CHAIR: PlaceOptions = { needsAisle: false, needsBack: APPROACH }
 
 interface PlaceOptions {
   /** A piece somebody sits or lies on does not need standing room in front. */
@@ -217,9 +298,43 @@ class Room {
    * can use, and the room has no way to know that from the boxes alone.
    */
   private readonly spots: Vec2[] = []
+  /**
+   * Every spot that has to stay walkable-to for the room to make sense.
+   *
+   * Wider than `spots`: a chair reserves no standing room (you sit on it) but
+   * still has to be got at, and the piece that strands it is nearly always one
+   * placed *later*. This is what `commit` re-checks before it keeps anything.
+   */
+  private readonly access: Vec2[] = []
+  /**
+   * Just the furniture, without the keep-clear zones `blockers` also carries.
+   *
+   * The door corridor and a cell's approach are floor nothing may be *put* on;
+   * they are still floor a sim walks over, so they must not count as things to
+   * keep your feet clear of.
+   */
+  private readonly solids: Box[] = []
   private readonly inner: Box
   /** Outward side the door is on. */
   private readonly doorSide: number
+
+  // ── the walkability model ──
+  // A room knows which of its own floor a sim can actually stand on and which
+  // of that is joined to the way in. Everything else in this class is about
+  // where a piece *goes*; this is about whether putting it there quietly walls
+  // something off.
+  private readonly nx: number
+  private readonly nz: number
+  private readonly stepX: number
+  private readonly stepZ: number
+  /** How many things cover each cell: walls and furniture, grown by `BAND`. */
+  private readonly covered: Uint8Array
+  /** Which cells are joined to the doorway. Recomputed after every commit. */
+  private readonly joined: Uint8Array
+  /** Cells with clear floor all the way round — see `rejoin`. */
+  private readonly passable: Uint8Array
+  /** Where a sim comes in, clamped onto the room's own floor. */
+  private readonly entry: Vec2
 
   /**
    * `inner` is the clear floor — plaster already taken off — and not the
@@ -251,6 +366,189 @@ class Room {
       w: alongX ? depth : DOOR_SPAN,
       d: alongX ? DOOR_SPAN : depth,
     })
+
+    this.nx = Math.max(1, Math.ceil(inner.w / FINE))
+    this.nz = Math.max(1, Math.ceil(inner.d / FINE))
+    this.stepX = inner.w / this.nx
+    this.stepZ = inner.d / this.nz
+    this.covered = new Uint8Array(this.nx * this.nz)
+    this.joined = new Uint8Array(this.nx * this.nz)
+    this.passable = new Uint8Array(this.nx * this.nz)
+    // The band recast eats off the inside of every wall, charged once and
+    // never given back — it is not furniture and it never moves.
+    for (let j = 0; j < this.nz; j++) {
+      for (let i = 0; i < this.nx; i++) {
+        const p = this.centreOf(i, j)
+        if (
+          Math.abs(p.x - inner.x) > inner.w / 2 - BAND ||
+          Math.abs(p.z - inner.z) > inner.d / 2 - BAND
+        ) {
+          this.covered[j * this.nx + i]! += 1
+        }
+      }
+    }
+    this.entry = {
+      x: Math.min(Math.max(door.x, inner.x - inner.w / 2), inner.x + inner.w / 2),
+      z: Math.min(Math.max(door.z, inner.z - inner.d / 2), inner.z + inner.d / 2),
+    }
+    this.rejoin()
+  }
+
+  private centreOf(i: number, j: number): Vec2 {
+    return {
+      x: this.inner.x - this.inner.w / 2 + (i + 0.5) * this.stepX,
+      z: this.inner.z - this.inner.d / 2 + (j + 0.5) * this.stepZ,
+    }
+  }
+
+  /** Charge (or refund) the floor a solid piece takes, erosion band included. */
+  private cover(box: Box, delta: 1 | -1): void {
+    const x0 = box.x - box.w / 2 - BAND
+    const x1 = box.x + box.w / 2 + BAND
+    const z0 = box.z - box.d / 2 - BAND
+    const z1 = box.z + box.d / 2 + BAND
+    const iFrom = Math.max(0, Math.floor((x0 - (this.inner.x - this.inner.w / 2)) / this.stepX))
+    const iTo = Math.min(this.nx - 1, Math.ceil((x1 - (this.inner.x - this.inner.w / 2)) / this.stepX))
+    const jFrom = Math.max(0, Math.floor((z0 - (this.inner.z - this.inner.d / 2)) / this.stepZ))
+    const jTo = Math.min(this.nz - 1, Math.ceil((z1 - (this.inner.z - this.inner.d / 2)) / this.stepZ))
+    for (let j = jFrom; j <= jTo; j++) {
+      for (let i = iFrom; i <= iTo; i++) {
+        const p = this.centreOf(i, j)
+        if (p.x < x0 || p.x > x1 || p.z < z0 || p.z > z1) continue
+        this.covered[j * this.nx + i]! += delta
+      }
+    }
+  }
+
+  /**
+   * Which floor is still joined to the doorway.
+   *
+   * A flood fill rather than a distance check, because the failure this exists
+   * to catch is not "the gap is narrow" but "the gap is closed": the canteen's
+   * eastern third was a perfectly good walkable island with twelve pieces and a
+   * whole staff room on it, and no route to the front door at all.
+   */
+  private rejoin(): void {
+    this.joined.fill(0)
+    // A cell you can stand in is a cell whose neighbours are clear too.
+    //
+    // Without this the fill walks single-cell slits: in `home-5` a bed and a
+    // floor lamp left 0.175 m between their two erosion bands, the grid duly
+    // joined the pocket beyond to the rest of the room through it, and recast
+    // — which cannot make a polygon out of half a voxel — did not. That
+    // 0.175 m is the whole difference between "the sleeper walks round the
+    // bed" and "the sleeper never gets in". Eroding the fill by one cell makes
+    // the smallest gap the model will walk through `2·BAND + 2·FINE` = 1.05 m,
+    // which is the same aisle GOTCHAS arrived at from the other direction.
+    for (let j = 0; j < this.nz; j++) {
+      for (let i = 0; i < this.nx; i++) {
+        this.passable[j * this.nx + i] = this.clearAround(i, j) ? 1 : 0
+      }
+    }
+    // Start from the open cell nearest the way in. The door corridor is
+    // reserved, so on a sane plan that is the doorway itself.
+    let seed = -1
+    let nearest = Infinity
+    for (let j = 0; j < this.nz; j++) {
+      for (let i = 0; i < this.nx; i++) {
+        const at = j * this.nx + i
+        if (this.passable[at] !== 1) continue
+        const p = this.centreOf(i, j)
+        const score = (p.x - this.entry.x) ** 2 + (p.z - this.entry.z) ** 2
+        if (score < nearest) {
+          nearest = score
+          seed = at
+        }
+      }
+    }
+    if (seed < 0) return
+    const queue = [seed]
+    this.joined[seed] = 1
+    for (let head = 0; head < queue.length; head++) {
+      const at = queue[head]!
+      const i = at % this.nx
+      const j = (at - i) / this.nx
+      const step = (ni: number, nj: number) => {
+        if (ni < 0 || nj < 0 || ni >= this.nx || nj >= this.nz) return
+        const next = nj * this.nx + ni
+        if (this.joined[next] === 1 || this.passable[next] !== 1) return
+        this.joined[next] = 1
+        queue.push(next)
+      }
+      step(i - 1, j)
+      step(i + 1, j)
+      step(i, j - 1)
+      step(i, j + 1)
+    }
+  }
+
+  /** Is this cell clear, and clear for `SLACK` all the way round it? */
+  private clearAround(i: number, j: number): boolean {
+    const span = Math.ceil(SLACK / Math.min(this.stepX, this.stepZ))
+    for (let dj = -span; dj <= span; dj++) {
+      for (let di = -span; di <= span; di++) {
+        if ((di * this.stepX) ** 2 + (dj * this.stepZ) ** 2 > SLACK * SLACK) continue
+        const ni = i + di
+        const nj = j + dj
+        // Off the grid is the wall, and the wall is not clear.
+        if (ni < 0 || nj < 0 || ni >= this.nx || nj >= this.nz) return false
+        if (this.covered[nj * this.nx + ni]! > 0) return false
+      }
+    }
+    return true
+  }
+
+  /**
+   * Is there `FOOTING` of clear floor round this point?
+   *
+   * The grid answers "is there a polygon here"; this answers "is there enough
+   * of one to stand on". Cheap, exact, and it can be asked about a candidate
+   * that has not been committed — which is the case that matters, because the
+   * piece a stand spot most often falls foul of is its own.
+   */
+  private footing(p: Vec2, own?: Box): boolean {
+    if (
+      Math.abs(p.x - this.inner.x) > this.inner.w / 2 - FOOTING ||
+      Math.abs(p.z - this.inner.z) > this.inner.d / 2 - FOOTING
+    ) {
+      return false
+    }
+    if (own && within(grown(own, FOOTING), p)) return false
+    return !this.solids.some((b) => within(grown(b, FOOTING), p))
+  }
+
+  /**
+   * Is this exact point floor a sim can stand on and get to?
+   *
+   * Two questions, because they have two answers. *Standing* is about the
+   * point: the cell under it must be clear of every band. *Getting there* is
+   * about the room: a corridor has to be wide enough to walk down, which is a
+   * stricter test than "one cell is clear" — so the fill runs over the eroded
+   * `passable` set and the spot only has to be a step off it.
+   */
+  private open(p: Vec2): boolean {
+    const i = Math.round((p.x - (this.inner.x - this.inner.w / 2)) / this.stepX - 0.5)
+    const j = Math.round((p.z - (this.inner.z - this.inner.d / 2)) / this.stepZ - 0.5)
+    if (i < 0 || j < 0 || i >= this.nx || j >= this.nz) return false
+    if (this.covered[j * this.nx + i]! > 0) return false
+    return this.reachable(p)
+  }
+
+  /** Is there floor joined to the doorway within arm's reach of this point? */
+  private reachable(p: Vec2): boolean {
+    const span = Math.ceil(REACH / Math.min(this.stepX, this.stepZ))
+    const ci = Math.round((p.x - (this.inner.x - this.inner.w / 2)) / this.stepX - 0.5)
+    const cj = Math.round((p.z - (this.inner.z - this.inner.d / 2)) / this.stepZ - 0.5)
+    for (let j = cj - span; j <= cj + span; j++) {
+      if (j < 0 || j >= this.nz) continue
+      for (let i = ci - span; i <= ci + span; i++) {
+        if (i < 0 || i >= this.nx) continue
+        if (this.joined[j * this.nx + i] !== 1) continue
+        const q = this.centreOf(i, j)
+        if ((q.x - p.x) ** 2 + (q.z - p.z) ** 2 <= REACH * REACH) return true
+      }
+    }
+    return false
   }
 
   /**
@@ -278,45 +576,105 @@ class Room {
     ]
   }
 
+  /**
+   * Every point that has to stay walkable for this piece to be usable.
+   *
+   * The catalogue's own approach spots, plus the room left behind a chair.
+   * `ADVISORY` pieces contribute nothing: nobody walks to a painting, and the
+   * spot in front of a table is where its chairs go.
+   */
+  private accessOf(
+    defId: string,
+    x: number,
+    z: number,
+    rotation: number,
+    opts: PlaceOptions,
+  ): Vec2[] {
+    if (WALKABLE.has(defId)) return []
+    const out: Vec2[] = ADVISORY.has(defId) ? [] : standingSpots(defId, x, z, rotation)
+    if (opts.needsBack !== undefined) {
+      const box = boxOf(defId, x, z, rotation)
+      const dir = facing(rotation)
+      const reach = (dir.x !== 0 ? box.w : box.d) / 2 + opts.needsBack
+      out.push({ x: x - dir.x * reach, z: z - dir.z * reach })
+    }
+    return out
+  }
+
   private fits(defId: string, x: number, z: number, rotation: number, opts: PlaceOptions): boolean {
     const box = boxOf(defId, x, z, rotation)
     if (!inside(this.inner, box)) return false
     if (!WALKABLE.has(defId)) {
       if (this.blockers.some((b) => overlaps(box, b))) return false
-      if (this.spots.some((s) => within(box, s))) return false
+      // Standing room is not merely "not underneath": recast eats a cell all
+      // round this box, so a piece parked a hand's width from somebody's feet
+      // takes the floor they were standing on just as surely as one parked on
+      // top of it.
+      if (this.spots.some((s) => within(grown(box, FOOTING), s))) return false
     }
-    if (opts.needsAisle !== false) {
+    // The advisory aisle, unchanged: a wardrobe still wants clear floor in
+    // front of it even though nobody is ever sent to one.
+    if (opts.needsAisle !== false && ADVISORY.has(defId)) {
       for (const spot of standingSpots(defId, x, z, rotation)) {
         if (!within(this.inner, spot)) return false
         if (this.blockers.some((b) => within(b, spot) && b !== this.blockers[0])) return false
       }
     }
-    if (opts.needsBack !== undefined) {
-      const dir = facing(rotation)
-      const reach = (dir.x !== 0 ? box.w : box.d) / 2 + opts.needsBack
-      const behind = { x: x - dir.x * reach, z: z - dir.z * reach }
-      if (!within(this.inner, behind)) return false
-      if (this.blockers.some((b) => within(b, behind))) return false
+    // And for everything a sim is really sent to: the spot has to be floor
+    // they can stand on, joined to the way in, with room for their feet. This
+    // is the check that was never there, and the one that catches a wing
+    // walled off.
+    for (const spot of this.accessOf(defId, x, z, rotation, opts)) {
+      if (!within(this.inner, spot)) return false
+      if (this.blockers.some((b) => within(b, spot) && b !== this.blockers[0])) return false
+      if (!this.open(spot)) return false
+      if (!this.footing(spot, box)) return false
     }
     return true
   }
 
+  /**
+   * Put the piece down — unless doing so strands something already here.
+   *
+   * `fits` asks whether the piece can be got at *now*. This asks the question
+   * the other way round, which is the one that was never asked: a chair placed
+   * against the wrong wall closes the only way past it, and the twelve pieces
+   * behind it were fine until the moment it landed. A commit that severs
+   * anything is undone and the scan carries on, so the caller never sees it.
+   */
   private commit(
     defId: string,
     x: number,
     z: number,
     rotation: number,
     opts: PlaceOptions = {},
-  ): FurnitureItem {
+  ): FurnitureItem | null {
     const item: FurnitureItem = { defId, x, z, rotation, owner: this.owner, building: this.id }
-    this.items.push(item)
-    if (!WALKABLE.has(defId)) this.blockers.push(boxOf(defId, x, z, rotation))
+    const solid = !WALKABLE.has(defId)
     // A rug is walked on and a table is used from its chairs; neither reserves
     // standing room. Reserving it for the table cost a household its fourth
     // chair, which the table's own aisle had quietly claimed.
-    if (opts.needsAisle !== false && !WALKABLE.has(defId)) {
-      this.spots.push(...standingSpots(defId, x, z, rotation))
+    const mine = this.accessOf(defId, x, z, rotation, opts)
+    if (solid) {
+      const box = boxOf(defId, x, z, rotation)
+      this.blockers.push(box)
+      this.solids.push(box)
+      this.cover(box, 1)
+      this.rejoin()
+      // Its own spots as well as everybody else's: the piece a stand spot is
+      // most often severed by is the very piece it belongs to. A bed shut the
+      // only way past itself and its own sleeper could not get in.
+      if (![...this.access, ...mine].every((spot) => this.open(spot) && this.footing(spot))) {
+        this.blockers.pop()
+        this.solids.pop()
+        this.cover(box, -1)
+        this.rejoin()
+        return null
+      }
     }
+    this.spots.push(...mine)
+    this.access.push(...mine)
+    this.items.push(item)
     return item
   }
 
@@ -338,7 +696,9 @@ class Room {
     for (let at = runFrom; at <= runTo; at += GRID) {
       const x = alongX ? at : wallAt
       const z = alongX ? wallAt : at
-      if (this.fits(defId, x, z, rotation, opts)) return this.commit(defId, x, z, rotation, opts)
+      if (!this.fits(defId, x, z, rotation, opts)) continue
+      const placed = this.commit(defId, x, z, rotation, opts)
+      if (placed) return placed
     }
     if (opts.required) {
       throw new Error(`interiors: ${this.id} has no wall left for ${defId}`)
@@ -352,23 +712,36 @@ class Room {
       const placed = this.againstWall(defId, side, { ...opts, required: false })
       if (placed) return placed
     }
-    if (opts.required) throw new Error(`interiors: nowhere in ${this.id} takes a ${defId}`)
+    // The contents are in the message on purpose: "nowhere takes a bed" is
+    // unactionable, and the answer is always in what went in ahead of it.
+    if (opts.required)
+      throw new Error(
+        `interiors: nowhere in ${this.id} takes a ${defId} — it holds ${this.items
+          .map((i) => `${i.defId}@${i.x.toFixed(1)},${i.z.toFixed(1)}r${i.rotation}`)
+          .join(' ')}`,
+      )
     return null
   }
 
   /** Fit a piece anywhere, as near the room's middle as it will go. */
   nearCentre(defId: string, rotation: number, opts: PlaceOptions = {}): FurnitureItem | null {
-    let best: { x: number; z: number; score: number } | null = null
+    const candidates: Array<{ x: number; z: number; score: number }> = []
     const x0 = this.inner.x - this.inner.w / 2
     const z0 = this.inner.z - this.inner.d / 2
     for (let x = x0; x <= x0 + this.inner.w; x += GRID) {
       for (let z = z0; z <= z0 + this.inner.d; z += GRID) {
         if (!this.fits(defId, x, z, rotation, opts)) continue
-        const score = (x - this.inner.x) ** 2 + (z - this.inner.z) ** 2
-        if (!best || score < best.score) best = { x, z, score }
+        candidates.push({ x, z, score: (x - this.inner.x) ** 2 + (z - this.inner.z) ** 2 })
       }
     }
-    if (best) return this.commit(defId, best.x, best.z, rotation, opts)
+    // Best first, then the next best: the best spot is sometimes the one that
+    // walls off the far end of the room, and `commit` is the only thing that
+    // can tell.
+    candidates.sort((a, b) => a.score - b.score)
+    for (const spot of candidates) {
+      const placed = this.commit(defId, spot.x, spot.z, rotation, opts)
+      if (placed) return placed
+    }
     if (opts.required) throw new Error(`interiors: ${this.id} has no floor left for ${defId}`)
     return null
   }
@@ -382,22 +755,26 @@ class Room {
    * middle as that allows.
    */
   table(defId: string, chairId: string, seats: number): FurnitureItem {
-    let best: { x: number; z: number; seats: number; centred: number } | null = null
+    const candidates: Array<{ x: number; z: number; seats: number; centred: number }> = []
     const x0 = this.inner.x - this.inner.w / 2
     const z0 = this.inner.z - this.inner.d / 2
     for (let x = x0; x <= x0 + this.inner.w; x += GRID) {
       for (let z = z0; z <= z0 + this.inner.d; z += GRID) {
         if (!this.fits(defId, x, z, 0, SEATED)) continue
-        const fit = this.seatsAvailable(defId, chairId, x, z, seats)
-        const centred = (x - this.inner.x) ** 2 + (z - this.inner.z) ** 2
-        if (!best || fit > best.seats || (fit === best.seats && centred < best.centred)) {
-          best = { x, z, seats: fit, centred }
-        }
-        if (best.seats >= seats && best.centred === 0) break
+        candidates.push({
+          x,
+          z,
+          seats: this.seatsAvailable(defId, chairId, x, z, seats),
+          centred: (x - this.inner.x) ** 2 + (z - this.inner.z) ** 2,
+        })
       }
     }
-    if (!best) throw new Error(`interiors: ${this.id} has no floor left for a ${defId}`)
-    return this.commit(defId, best.x, best.z, 0, SEATED)
+    candidates.sort((a, b) => b.seats - a.seats || a.centred - b.centred)
+    for (const spot of candidates) {
+      const placed = this.commit(defId, spot.x, spot.z, 0, SEATED)
+      if (placed) return placed
+    }
+    throw new Error(`interiors: ${this.id} has no floor left for a ${defId}`)
   }
 
   /** How many chairs would fit round a table at this spot, without placing any. */
@@ -419,7 +796,10 @@ class Room {
 
   /** Fit a piece at an exact spot, or not at all. */
   exactly(defId: string, x: number, z: number, rotation: number, opts: PlaceOptions = {}): FurnitureItem | null {
-    if (this.fits(defId, x, z, rotation, opts)) return this.commit(defId, x, z, rotation, opts)
+    if (this.fits(defId, x, z, rotation, opts)) {
+      const placed = this.commit(defId, x, z, rotation, opts)
+      if (placed) return placed
+    }
     if (opts.required) throw new Error(`interiors: ${this.id} cannot take a ${defId} at ${x},${z}`)
     return null
   }
@@ -483,18 +863,38 @@ class Room {
     // Wide enough that the gap between two of them is an aisle on the mesh and
     // not just on the plan — see `ROW_AISLE`.
     const stepX = (turned ? f.d : f.w) + ROW_AISLE
-    // room to get in behind and sit down, which is what `needsBack` will check
-    const stepZ = (turned ? f.w : f.d) + 1.15
+    // And deep enough that a child sitting in one row is not standing inside
+    // the desk of the next. Derived from the piece's own approach spot rather
+    // than typed: half the desk, the reach to where its user stands, and the
+    // floor that user needs under their feet.
+    const half = (turned ? f.w : f.d) / 2
+    const dir = facing(rotation)
+    const reach = standingSpots(defId, 0, 0, rotation).reduce(
+      (most, s) => Math.max(most, Math.abs(s.x * dir.x + s.z * dir.z)),
+      half + AISLE,
+    )
+    const stepZ = half + reach + FOOTING
     const out: FurnitureItem[] = []
     const minX = this.inner.x - this.inner.w / 2 + CORNER
     const maxX = this.inner.x + this.inner.w / 2 - CORNER
     const minZ = this.inner.z - this.inner.d / 2 + CORNER
     const maxZ = this.inner.z + this.inner.d / 2 - CORNER
-    for (let z = minZ; z <= maxZ && out.length < count; z += stepZ) {
-      for (let x = minX; x <= maxX && out.length < count; x += stepX) {
+    // The spacing above is the *minimum*, and the scan slides rather than
+    // stepping. A fixed grid of `stepX` × `stepZ` loses a whole seat every
+    // time one cell happens to fall on the door corridor or a bookcase, and it
+    // lost eight of twenty in the school; sliding, the row simply closes up
+    // and carries on. Every rule that makes a desk usable is in `fits`, so a
+    // slid desk is as legal as a stepped one.
+    for (let z = minZ; z <= maxZ && out.length < count; z += GRID) {
+      let placedInRow = false
+      for (let x = minX; x <= maxX && out.length < count; x += GRID) {
         const placed = this.exactly(defId, x, z, rotation, opts)
-        if (placed) out.push(placed)
+        if (!placed) continue
+        out.push(placed)
+        placedInRow = true
+        x += stepX - GRID
       }
+      if (placedInRow) z += stepZ - GRID
     }
     return out
   }
@@ -751,7 +1151,7 @@ export function serviceStrip(
  * fuera un monoambiente, sería cocina-comedor-living todo junto, pero tiene que
  * tener mesas con sillas al menos donde se pueda sentar a comer".
  */
-export const HOME_SHELL = { w: 10, d: 8 }
+export const HOME_SHELL = { w: 11, d: 9 }
 
 function furnishHome(lot: PlannedLot, residents: number): FurnitureItem[] {
   const room = new Room(
@@ -762,33 +1162,52 @@ function furnishHome(lot: PlannedLot, residents: number): FurnitureItem[] {
   )
   const [far, left, right] = room.wallSides() as [number, number, number]
 
-  // The table goes in first. It is the one piece that needs the middle of the
-  // room and a free side per diner, and when it went in last a household of
-  // three ended up with two chairs: by then the beds had taken the sides.
-  const seats = Math.min(residents, 4)
-  const table = room.table('table-dining-cheap', 'chair-dining-cheap', seats)
-  room.seat('chair-dining-cheap', table, seats)
-  room.exactly('rug-cheap', table.x, table.z, 0)
-
   /** Try the wall this belongs on; take any wall rather than go without. */
   const prefer = (defId: string, side: number, required = false) => {
     const placed = room.againstWall(defId, side)
     return placed ?? room.anyWall(defId, { required })
   }
 
+  // The walls first, then the middle, then whatever is left over.
+  //
+  // This used to run the other way round — the table went in first, because
+  // "it is the one piece that needs the middle of the room" and a household of
+  // three had once ended up with two chairs. That was true when a piece only
+  // had to avoid the pieces around it. Now that every piece must leave floor a
+  // sim can stand on round its own user, a table in the middle of a 9 × 7 room
+  // with four chairs round it is a cross the beds cannot get past, and a
+  // *monoambiente* of four throws for want of a fourth bed. Fitted against the
+  // walls first, the middle comes out as one clean rectangle and the table
+  // seats everybody anyway.
+  //
+  // Within the walls, everything a house cannot do without goes in before
+  // anything it merely ought to have: a wardrobe and a worktop used to be
+  // fitted ahead of the shower, and a house with a worktop and no shower is
+  // the worse house of the two — and the only one of them that throws.
+
+  // The table goes in first: it is the one piece that needs the middle of the
+  // room and a free side per diner, and when it went in after the beds a
+  // household of four ate two at a time in a corner.
+  const seats = Math.min(residents, 4)
+  const table = room.table('table-dining-cheap', 'chair-dining-cheap', seats)
+  room.seat('chair-dining-cheap', table, seats)
+  room.exactly('rug-cheap', table.x, table.z, 0)
+
   // somewhere to sleep for everyone who lives here — the whole point
   for (let i = 0; i < residents; i++) prefer('bed-basic-cheap', i < 2 ? far : left, true)
-  room.anyWall('wardrobe-cheap')
 
   // kitchen, packed along one wall so it reads as a kitchen
   prefer('fridge-basic-cheap', left, true)
   prefer('stove-basic-cheap', left, true)
-  prefer('counter-cheap', left)
-  prefer('sink-basic-cheap', left)
 
   // bathroom fittings on the opposite flank
   prefer('toilet-basic-cheap', right, true)
   prefer('shower-basic-cheap', right, true)
+
+  // …and now the rest, each of which may simply not fit.
+  prefer('sink-basic-cheap', left)
+  prefer('counter-cheap', left)
+  room.anyWall('wardrobe-cheap')
 
   // living room: the sofa's position and rotation both come off the television
   const tv = room.anyWall('tv-basic-cheap')
@@ -1005,7 +1424,12 @@ function furnishVenue(lot: PlannedLot): { items: FurnitureItem[]; walls: Partiti
   // the blackboard just went against, so the class faces the teacher without
   // either position being written down.
   if (plan.pupils) {
-    hall.rows('pupil-desk', plan.pupils, strip.workSide, { needsAisle: false, needsBack: 0.7 })
+    // No `needsBack` any more: the desk's own `standOffset` already says the
+    // child sits at it from behind, and the two rules measured the same
+    // distance from the same edge. Asking for both put the check exactly on
+    // the boundary of the desk's own footing and **not one of twenty desks was
+    // placed**.
+    hall.rows('pupil-desk', plan.pupils, strip.workSide, { needsAisle: false })
   }
 
   // A place to sit down: the canteen a dozen, the office one clerk and a

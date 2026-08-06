@@ -412,7 +412,57 @@ function tradeStations(): BaseObjectSpec[] {
   ]
 }
 
-export const BASES: BaseObjectSpec[] = [
+/**
+ * How far clear of a piece's own edge whoever uses it has to stand.
+ *
+ * A navmesh number, not a furniture number. The town mesh voxelises at
+ * `cs: 0.35`: recast rounds every obstacle *out* to the voxel grid and then
+ * erodes one cell round what it rasterised, so an approach spot within about
+ * 0.7 m of the thing it belongs to has no polygon under it at all. The sim
+ * cannot path there, autonomy picks the object anyway, and you get the failure
+ * mode this project has now shipped three times — 29,116 `no-path` failures in
+ * eight sim-hours, seventeen classroom desks nobody could sit at, and
+ * **thirty-one of the village's fifty-five beds nobody could get into**.
+ */
+export const APPROACH = 0.75
+
+/**
+ * Push every approach spot clear of the footprint it belongs to.
+ *
+ * The direction stays exactly as authored — a bed is got into from the side, a
+ * chair is approached from behind, and those are facts about furniture that no
+ * navmesh gets a vote on. Only the *distance* is corrected, and only outwards,
+ * so this can never pull a spot in and can never change which side of a piece
+ * its user stands on.
+ *
+ * Doing it here rather than object by object is deliberate. `act()`'s default
+ * is `{x: 0, z: 0.8}` and it cannot see a footprint, so every deep piece in
+ * the catalogue quietly stood its user inside itself: the brick kiln is 1.6 m
+ * deep, which put the worker 0.0 m from its edge, and the repair bay 0.1 m.
+ * A rule in one place cannot be forgotten by the next object somebody adds.
+ */
+function clearOwnFootprint(spec: BaseObjectSpec): BaseObjectSpec {
+  const reachX = spec.footprint.w / 2 + APPROACH
+  const reachZ = spec.footprint.d / 2 + APPROACH
+  return {
+    ...spec,
+    interactions: spec.interactions.map((interaction) => {
+      const { x, z } = interaction.standOffset
+      const out = Math.max(Math.abs(x) / reachX, Math.abs(z) / reachZ)
+      if (out === 0 || out >= 1) return interaction
+      const scale = 1 / out
+      return {
+        ...interaction,
+        standOffset: {
+          x: Math.round(x * scale * 1000) / 1000,
+          z: Math.round(z * scale * 1000) / 1000,
+        },
+      }
+    }),
+  }
+}
+
+const AUTHORED: BaseObjectSpec[] = [
   // ── Sleep ────────────────────────────────────────────────────────────────
   {
     id: 'bed-basic',
@@ -1187,3 +1237,5 @@ export const BASES: BaseObjectSpec[] = [
   //    break area in every one of these buildings.
   ...tradeStations(),
 ]
+
+export const BASES: BaseObjectSpec[] = AUTHORED.map(clearOwnFootprint)
