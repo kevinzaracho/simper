@@ -78,14 +78,15 @@ to build and to deliver — and keep the main context clean.
 - **Fan out on independent work.** Launch parallel agents in a single message
   when their files do not overlap, and say in each brief which other
   workstreams are live so collisions get flagged rather than discovered.
-- **Two concurrent agents is the ceiling on this machine, measured.** The
-  session that wrote this ran four at once and the machine thrashed: the
-  testkit suite went from 194 s standalone to 736 s under load, agents saw
-  failures that did not exist and re-verified everything serially, and one
-  contaminated its own Playwright run and reported 14 phantom failures. The
-  concurrency meant to save wall-clock cost more than it bought. Prefer two
-  agents on disjoint files, and one alone for any run whose *numbers* matter —
-  frame rate, timings, a suite you intend to trust.
+- **Do not ration agents — ration measurements.** Owner's explicit call: fan
+  out as wide as the work allows and commit freely; wall-clock spent by agents
+  is not the scarce resource. What contention actually breaks is *numbers*.
+  Measured on this machine: the testkit suite ran 194 s standalone and 736 s
+  under load, agents chased failures that did not exist, and one contaminated
+  its own Playwright run and reported 14 phantom failures. So: build in
+  parallel, but any run whose result you intend to *trust* — frame rate,
+  timings, a suite you will call green — happens with nothing else running,
+  and a number taken under load is labelled as such or thrown away.
 - **The repo is the shared RAM between agents.** Agents do not talk to each
   other; they hand off through files. Plans go in `docs/plans/<id>-<topic>.md`
   in the format *symptom → root cause with `file:line` evidence → change per
