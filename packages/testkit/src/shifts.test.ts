@@ -1,4 +1,4 @@
-import { ActionQueue, Career, Position, Resident, WorldObject } from '@simper/core'
+import { ActionQueue, Career, Movement, Position, Resident, WorldObject } from '@simper/core'
 import { CAREERS, TOWN } from '@simper/content'
 import { describe, expect, it } from 'vitest'
 import { runSimMinutes } from './scenario'
@@ -45,13 +45,23 @@ describe('a shift is somewhere you are', () => {
       const career = simWorld.getCareer(sim)!
       const workplaceId = career.def.workplaceId
       if (!workplaceId) continue
+      // On their feet, which is the opposite of the bug. A shift yields to
+      // autonomy whenever a need drops under `SHIFT_BREAK_NEED`, so somebody is
+      // always crossing the yard on the way back from the lavatory — measured
+      // at six seeds, and at every one of them the sim outside was `moving`,
+      // with a station of their own trade as the current action. Sampling a
+      // single instant and calling that stranded made this test's green a
+      // coincidence of which second it landed on: unchanged `main` fails it at
+      // seed 101 today.
+      if (simWorld.world.hasComponent(sim, Movement)) continue
       const pos = simWorld.world.getComponent(sim, Position)!
       if (!inside(workplaceId, pos)) {
         stranded.push(`${simWorld.simName(sim)} @ ${workplaceId}`)
       }
     }
     // The old behaviour put them at the door and stopped simulating. Anyone
-    // outside their own walls four hours into a shift is that bug returning.
+    // standing still outside their own walls four hours into a shift — going
+    // nowhere, with a job to be at — is that bug returning.
     expect(stranded, `still standing outside: ${stranded.join(', ')}`).toEqual([])
     town.dispose()
   })
