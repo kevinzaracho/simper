@@ -395,7 +395,15 @@ function tradeStations(): BaseObjectSpec[] {
           // A desk is approached from behind, exactly like a dining chair
           // (GOTCHAS, "A chair is approached from behind"): the front of it is
           // where the desktop is, and there is a child's knees under that.
-          standOffset: { x: 0, z: -0.85 },
+          //
+          // 1.15 rather than 0.85 because of the navmesh, not the furniture.
+          // The desk is 1.15 deep, so at 0.85 the child stood 0.275 m off its
+          // own edge — inside the erosion band recast leaves round every
+          // obstacle, and therefore on no walkable polygon at all. Measured
+          // with the real town mesh: **three of the classroom's twenty desks
+          // were reachable**, and at eight in the morning three children stood
+          // on the doorstep for the whole lesson.
+          standOffset: { x: 0, z: -1.15 },
           performSpot: 'on-object',
           advertised: {},
         }),

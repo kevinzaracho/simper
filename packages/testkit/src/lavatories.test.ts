@@ -1,5 +1,6 @@
 import {
   OBJECTS,
+  STUDENTS,
   TOWN,
   TOWN_FURNITURE,
   VENUE_LOTS,
@@ -109,6 +110,42 @@ describe('the village lavatories', () => {
       )
       expect(reached, `nobody can reach the lavatory in ${lot.label}`).toBe(true)
     }
+  })
+
+  /**
+   * The class can reach its own desks.
+   *
+   * A classroom is a grid, and a grid packed to the furniture's own dimensions
+   * is a grid with no aisles on the navmesh: the town mesh voxelises at
+   * `cs: 0.35` and erodes a cell round every obstacle, so twenty desks 0.65 m
+   * apart came out with **three** a child could path to. Measured in the
+   * browser at eight in the morning, three children stood on the doorstep for
+   * the whole lesson waiting for a free one, and a fourth orbited them on
+   * personal-space pushes — which reads, fairly, as "the door is jammed".
+   *
+   * It was not the door. The doorway is 1.85 m of walkable width and always
+   * was; it was the seats behind it. `ROW_AISLE` and the desk's own
+   * `standOffset` are spaced off the erosion band now, and this holds them
+   * there: most of the class must be reachable from the school door, with the
+   * furniture on the mesh, or the lesson is a queue in the rain.
+   */
+  it('lets the class reach its own desks', () => {
+    const desks = furnitureIn('venue-school').filter((i) => i.defId === 'pupil-desk')
+    const school = VENUE_LOTS.find((l) => l.id === 'venue-school')!
+    const door = { x: school.door.x, z: school.door.z }
+    const reachable = desks.filter((desk) =>
+      standingSpots(desk.defId, desk.x, desk.z, desk.rotation).some((spot) => {
+        const path = mesh.findPath(door, spot)
+        if (!path) return false
+        const arrival = path[path.length - 1]!
+        return Math.hypot(arrival.x - spot.x, arrival.z - spot.z) < 0.5
+      }),
+    )
+    expect(desks.length, 'the classroom lost its desks').toBeGreaterThanOrEqual(STUDENTS.length)
+    expect(
+      reachable.length,
+      `only ${reachable.length} of ${desks.length} desks can be walked to`,
+    ).toBeGreaterThanOrEqual(STUDENTS.length)
   })
 
   it('leaves every cell in every venue enterable with its furniture in it', () => {

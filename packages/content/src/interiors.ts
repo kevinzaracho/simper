@@ -61,6 +61,20 @@ const DOOR_SPAN = 2.2
 const AISLE = 0.55
 /** Search step. Fine enough to find a gap, coarse enough to stay quick. */
 const GRID = 0.25
+/**
+ * Clear floor between two pieces standing side by side in a row.
+ *
+ * A navmesh number rather than a furniture one. The town mesh voxelises at
+ * `cs: 0.35` and erodes one cell round every obstacle, so a gap under 0.7 m
+ * leaves no walkable polygon whatsoever — the aisle exists on the floor plan
+ * and not on the mesh. Twenty desks at 0.65 m apart is how the classroom came
+ * to have **three desks a child could actually reach**, and three children
+ * stood on the doorstep through the whole lesson waiting for one.
+ *
+ * This is the erosion band on both sides plus half a metre of floor to walk
+ * down, and the rows are spaced from it rather than from a typed constant.
+ */
+const ROW_AISLE = 1.25
 
 const FOOTPRINTS = new Map(OBJECTS.map((o) => [o.id, o.footprint]))
 const WALKABLE = new Set(OBJECTS.filter((o) => o.walkable).map((o) => o.id))
@@ -466,7 +480,9 @@ class Room {
   rows(defId: string, count: number, rotation: number, opts: PlaceOptions = {}): FurnitureItem[] {
     const f = footprintOf(defId)
     const turned = Math.abs(Math.round(rotation)) % 2 === 1
-    const stepX = (turned ? f.d : f.w) + 0.65
+    // Wide enough that the gap between two of them is an aisle on the mesh and
+    // not just on the plan — see `ROW_AISLE`.
+    const stepX = (turned ? f.d : f.w) + ROW_AISLE
     // room to get in behind and sit down, which is what `needsBack` will check
     const stepZ = (turned ? f.w : f.d) + 1.15
     const out: FurnitureItem[] = []
