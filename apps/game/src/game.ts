@@ -22,7 +22,7 @@ import {
   townNavObstacles,
 } from '@simper/content'
 import type { LotDefinition, LotObjectPlacement } from '@simper/content'
-import { Carrying, FixedLoop, Position, SimWorld } from '@simper/core'
+import { ActionQueue, Carrying, FixedLoop, Movement, Position, SimWorld } from '@simper/core'
 import type {
   BuildState,
   Entity,
@@ -458,6 +458,15 @@ declare global {
         dormant: boolean
         atWork: boolean
         job: string | null
+        /**
+         * Whether this sim is trying to walk somewhere, and what they are up
+         * to (`use-toilet/moving`). Two sims standing 0.62 m apart is personal
+         * space at rest and perfectly normal; two sims standing 0.62 m apart
+         * who are both *walking* is the deadlock this pair of fields exists to
+         * tell apart, and no other debug call could see the difference.
+         */
+        walking: boolean
+        doing: string | null
       }>
       moveSim: (firstName: string, x: number, z: number) => boolean
       getFriendship: (firstName: string) => number
@@ -652,6 +661,7 @@ function installDebugApi(runtime: AppRuntime): void {
       simWorld.listSims().map(({ entity, identity, dormant, atWork }) => {
         const pos = simWorld.world.getComponent(entity, Position)
         const career = simWorld.getCareer(entity)
+        const current = simWorld.world.getComponent(entity, ActionQueue)?.current
         return {
           name: `${identity.firstName} ${identity.lastName}`,
           x: pos?.x ?? 0,
@@ -659,6 +669,8 @@ function installDebugApi(runtime: AppRuntime): void {
           dormant,
           atWork,
           job: career ? (career.def.levels[career.data.level]?.title ?? career.def.name) : null,
+          walking: simWorld.world.hasComponent(entity, Movement),
+          doing: current ? `${current.interactionId}/${current.phase}` : null,
         }
       }),
     moveSim: (firstName, x, z) => {
