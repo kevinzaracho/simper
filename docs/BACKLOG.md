@@ -293,6 +293,43 @@ measured numbers is in `docs/HANDOFF.md`; this is the index.
       second test in the repo that builds the town mesh **with the furniture in
       it**.
 
+### Stage H — the camera, and a hang that was not one (2026-08-06)
+
+- [x] **The camera snapped back to the player's lot.** Player-visible: zoom out
+      to look at the village and 1.8 s later you are on your own doorstep.
+      `adaptQuality` steps the graphics preset down under the frame-rate floor,
+      the preset is the `<Canvas key>`, and the town-wide view is precisely the
+      view heavy enough to trigger it — **zooming out caused the remount that
+      undid the zoom**, and the remount recreated `<PerspectiveCamera>` on its
+      JSX literal. Re-issuing the zoom command on the preset change (the earlier
+      attempt) cannot work: `appliedSeq` is a ref, so the *stale* command
+      replays on the first frame against whichever camera OrbitControls holds at
+      that instant. `CameraRig` now keeps a module-level `lastView` — position,
+      pan target, orbit angle — written every frame and re-asserted over the
+      first three frames of each mount, skips any frame where
+      `ctrl.object !== state.camera`, seeds `appliedSeq` from the incoming
+      command, and derives its default position from the store's `cameraZoom`
+      rather than a literal. `m8-perf --workers=1` green with the camera
+      asserted at (117.6, 92.4, 117.6): **490 calls, 28,560 triangles, 0 object
+      meshes, 56–71 fps**. Verified 30 s in a real browser
+      (`docs/shots/g4-camera-30s-later.png`).
+- [x] **The store and the camera disagreed by 26 cm from the first frame.**
+      `cameraZoom` was seeded with `tForDistance(Math.hypot(16, 13, 16))` — the
+      literal measured from the origin, not from the orbit target. Harmless
+      while nothing obeyed the store; the moment the rig did, the camera moved
+      26 cm and `m3-build > delete tool` missed its wall. Seeded from the rig's
+      exported `HOME_DISTANCE` now.
+- [x] **`m3-build > 2-floor annex` was never a wedged main thread.** Both
+      previous diagnoses were the Playwright budget expiring against whatever
+      call happened to be in flight. A rAF gap monitor plus a liveness probe
+      after every step: the page answers at all of them; **a frame costs
+      450–500 ms headless regardless of view**, so a `page.evaluate` round trip
+      costs 1.2–1.7 s and the spec makes ~40 of them. It passes in **4.1
+      minutes**. The deferred WASM navmesh rebuild is worth one 717 ms frame
+      against a 500 ms baseline — real, ~200 ms of block on build-mode exit, and
+      not this. Budgets raised to the measured cost: annex 420 s, `delete tool`
+      150 s, `m4-buy > catalog search` 150 s.
+
 ### Still open after stage G
 
 - **The dairy and the sawmill read as mostly empty floor.** Stations, lavatory
@@ -313,34 +350,13 @@ measured numbers is in `docs/HANDOFF.md`; this is the index.
 
 ## P1 — known bugs / risks
 
-- **The camera returns to the player's lot a few seconds after being zoomed
-  out, and `m8-perf` is red because of it.** Measured: `setCameraZoom(0)` puts
-  the camera past 80 m, and fourteen seconds later it is back at
-  **(16, 13, 16)** — exactly the literal in
-  `<PerspectiveCamera position={[16, 13, 16]}>` — with the census reading 1067
-  calls / 380 object meshes / 420 sim meshes, against 410 / 0 / 147 for the real
-  town-wide view. So every "50 fps town-wide" number is a close-up of the lot,
-  for the **third** time this project has been wrong about a measurement. The
-  preset had stepped `high` → `medium` in that window, but re-issuing the zoom
-  on the preset change did **not** fix it, so the Canvas remount alone does not
-  explain it — check whether `position` is re-applied on a `CameraRig`
-  re-render. **Player-visible**: you pull out to look at the village and get
-  dropped back on your own doorstep. `m8-perf` now asserts the camera is still
-  out when the frame rate is read; **leave it red until this is fixed.**
-- **`m3-build > AC: build a 2-floor annex with stairs` is red**, reproducibly and
-  in isolation, even at `--timeout=300000`. It hangs inside
-  `getByTestId('floor-up').click()` at "performing click action", i.e. the input
-  never lands, i.e. the renderer's main thread is wedged. Prime suspect: the
-  synchronous WASM navmesh rebuild deferred to build-mode exit
-  (`afterBuildEdit`), now run over a town mesh carrying every partition and
-  every new station. Unproven — this is the P2 worker-navmesh item earning its
-  keep.
-- **Two specs need budgets that match the scene.** `m4-buy > catalog search and
-  quality filters` and `m3-build > delete tool removes walls` both fail at the
-  60 s default and both pass at `--timeout=300000`; the page snapshot at
-  `m4-buy`'s failure shows the item it is waiting for already on screen. The
-  interiors work made boot and every navmesh rebuild more expensive and nobody
-  moved the numbers.
+- **Fill rate, now with evidence.** Headless on SwiftShader the median frame
+  time barely moves between 474 draw calls and 1,065 (446 ms against 502 ms) and
+  only reaches 417 ms with shadows off — the cost is not geometry. Suspect
+  overdraw: the river and lake are large transparent planes and
+  `WeatherParticles` runs with frustum culling deliberately off. Fixing it also
+  makes the whole E2E suite several times faster, since every Playwright round
+  trip waits on a 500 ms frame.
 - **`m8-town.png` in the montage is a picture of the starter lot.** It still
   zooms with `mouse.wheel(0, 2600)`, which F4 measured at eighty centimetres of
   camera travel. Same landmine as the perf spec, different file.

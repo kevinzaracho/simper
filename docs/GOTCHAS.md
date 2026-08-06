@@ -442,12 +442,20 @@ lastAutosaveDay(ref, starts 0)` — after loading a day-N save it autosaves
   a failure that looks like a layout bug — a spec reported a missing toolbar
   button and the page snapshot showed the character-creation screen, because the
   bundle had been swapped underneath it.
-- **A test budget is part of the scene.** `m4-buy > catalog search` and
-  `m3-build > delete tool` both fail at the 60 s default and both pass at 300 s
-  on an idle machine, and the page snapshot at the failure shows the element
-  they are waiting for already on screen. The interiors work made boot and every
-  navmesh rebuild more expensive; nobody moved the numbers. **A timeout failure
-  is not a behaviour failure — read the snapshot before believing it is.**
+- **A test budget is part of the scene, and a budget failure impersonates a
+  wedged main thread.** Measured headless on SwiftShader: **a frame costs
+  450–500 ms** — median, whatever is on screen (474 draw calls zoomed out,
+  446 ms; 1,065 in the close-up the build specs run in, 502 ms; 417 ms with
+  shadows off), so the software renderer is fill-bound and geometry is beside
+  the point. A single `page.evaluate` round trip therefore costs **1.2–1.7 s**,
+  and `m3-build > 2-floor annex` makes about forty of them: it passes in
+  **4.1 minutes**. Twice that spec was reported as "hanging inside
+  `floor-up.click()`, the main thread is wedged" and twice it was the budget
+  running out against whatever call was in flight — run it again and it "hangs"
+  somewhere else, which is the tell. A liveness probe after every step found the
+  page answering at all of them, and the deferred WASM navmesh rebuild worth one
+  717 ms frame. **A timeout failure is not a behaviour failure; prove a wedge
+  with a probe before naming a culprit.**
 - **`--workers=1` is not serial if you start a second browser.** The suite
   reuses the `:5199` dev server (`reuseExistingServer`), so a second
   `npx playwright test` — or a "quick" one-off spec run — while a suite is going
@@ -501,14 +509,31 @@ lastAutosaveDay(ref, starts 0)` — after loading a day-N save it autosaves
   recorded before 2026-08-05 is a close-up of the player's lot under a
   town-wide label. Drive the zoom through `setCameraZoom(0)`, the same store
   action the camera bar's slider uses.
-- **The camera does not stay where you put it.** `setCameraZoom(0)` moves it
-  past 80 m and a few seconds later it is back at **(16, 13, 16)** — exactly the
-  literal in `<PerspectiveCamera position={[16, 13, 16]}>` — with the store
-  reporting `cameraZoom: 0.892`. Anything that measures the town-wide view must
-  check the camera **at the moment it reads its number**, not when it asked for
-  the zoom; `getRenderStats().camera` exists for that and `m8-perf` asserts on
-  it. The census tells you too: town-wide is ~410 calls with **0** object
-  meshes, a close-up is ~1,000 calls with several hundred. BACKLOG P1.
+- **Anything that measures the town-wide view must check the camera at the
+  moment it reads its number**, not when it asked for the zoom.
+  `getRenderStats().camera` exists for that and `m8-perf` asserts on it. The
+  census tells you too: town-wide is ~490 calls with **0** object meshes, a
+  close-up is ~1,000 calls with several hundred.
+- **Zooming out used to cause the remount that undid the zoom.** `adaptQuality`
+  steps the graphics preset down under the frame-rate floor, the preset is the
+  `<Canvas key>`, and the town-wide view is exactly the view heavy enough to
+  trigger it — so `setCameraZoom(0)` put the camera at 190 m and 1.8 s later it
+  was back on the `<PerspectiveCamera position>` literal with the store still
+  saying 0. **The camera's view now lives in a module-level `lastView` in
+  `CameraRig.tsx`, written every frame and re-asserted over the first three
+  frames of every mount.** Two rules fall out of it: a one-shot `CameraCommand`
+  must never be replayed on a remount (`appliedSeq` is seeded from the incoming
+  command for exactly that), and the rig skips any frame where
+  `ctrl.object !== state.camera`, because drei's two `makeDefault`s agree an
+  effect apart and a write to the loser is thrown away.
+- **There is exactly one default camera distance and the rig exports it.**
+  `store.ts` used to seed `cameraZoom` with `tForDistance(Math.hypot(16,13,16))`
+  — the literal measured from the origin, while camera distance is measured from
+  the orbit target (0, 0.5, 0). 26.10 against 25.85, harmless only because
+  nothing obeyed the store. The day the rig started placing the camera from
+  `initialZoom`, the camera moved 26 cm and `m3-build > delete tool` missed its
+  wall: **a world-point click in the build specs has about a 1% margin.** Use
+  `HOME_DISTANCE` from `@simper/renderer`; do not write a camera position down.
 - **A distance cull is only a LOD if the camera moves.** `CulledObject` and the
   `Character` stand-in both measure distance from the camera *position*, and
   in the view they were written for the camera had not moved, so they culled
