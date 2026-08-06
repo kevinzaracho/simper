@@ -34,6 +34,9 @@ export interface Schedule {
   freeHoursToday: number
 }
 
+/** `8` → `08`, so an hour spliced into a sentence matches the clock. */
+const pad = (hour: number) => String(Math.floor(hour)).padStart(2, '0')
+
 /**
  * Hours awake today that nothing has already claimed.
  *
@@ -102,9 +105,12 @@ export function buildSchedule(facts: ScheduleFacts): Schedule {
     conflicts.push({
       severity: 'clash',
       message: 'Your shift runs to {end}:00 and you sleep at {sleep}:00.',
+      // zero-padded, because every other hour on screen is: the clock, the
+      // agenda rows, `hh()` in SchedulePanel. `8:00` in a panel of `08:00`s
+      // reads as a different kind of number.
       params: {
-        end: String(facts.career.def.endHour),
-        sleep: String(facts.sleepHour),
+        end: pad(facts.career.def.endHour),
+        sleep: pad(facts.sleepHour),
       },
     })
   }

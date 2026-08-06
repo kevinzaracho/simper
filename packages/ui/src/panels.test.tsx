@@ -5,6 +5,7 @@ import { CreationScreen } from './CreationScreen'
 import { I18nProvider } from './i18n'
 import { InteractionMenu } from './InteractionMenu'
 import { NeedsPanel } from './NeedsPanel'
+import { SchedulePanel } from './SchedulePanel'
 import { TimeControls } from './TimeControls'
 
 describe('NeedsPanel', () => {
@@ -88,6 +89,34 @@ describe('TimeControls', () => {
       />,
     )
     expect(html).not.toContain('clock-weekday')
+  })
+})
+
+describe('SchedulePanel', () => {
+  /**
+   * `dayNames` arrives as English source keys and the panel translates them.
+   * It used to index them straight into the DOM, so the Spanish build read
+   * "Te quedan 7 h libres el Mon."
+   */
+  it('translates the weekday keys it is handed', () => {
+    const html = renderToStaticMarkup(
+      <I18nProvider locale="es">
+        <SchedulePanel
+          open
+          onToggle={() => {}}
+          dayNames={['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']}
+          today={0}
+          commitments={[{ kind: 'work', label: 'Sawyer', days: [0, 1], startHour: 8, endHour: 17 }]}
+          conflicts={[]}
+          freeHoursToday={7}
+          brigadeRole={null}
+        />
+      </I18nProvider>,
+    )
+    expect(html).toContain('lun')
+    expect(html).toContain('mar')
+    expect(html).not.toContain('Mon')
+    expect(html).not.toContain('Tue')
   })
 })
 

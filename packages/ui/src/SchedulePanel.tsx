@@ -25,7 +25,15 @@ export interface ScheduleConflict {
 export interface SchedulePanelProps {
   open: boolean
   onToggle: () => void
-  /** Weekday names in order, already translated. */
+  /**
+   * Weekday **source keys** in order — `['Mon','Tue',…]`, English, exactly as
+   * `@simper/content` holds them. This panel translates them.
+   *
+   * The doc used to say "already translated" and nothing translated them: the
+   * caller passed the raw array and the agenda printed `Mon Tue Wed` inside a
+   * Spanish sentence for a fortnight. Double translation is harmless — the
+   * lookup falls back to the source — but the lie was the bug.
+   */
   dayNames: string[]
   today: number
   commitments: Commitment[]
@@ -142,7 +150,7 @@ export function SchedulePanel({
           </div>
           {c.days !== undefined && c.days.length > 0 && (
             <div style={{ opacity: 0.7 }}>
-              {c.days.map((d) => dayNames[d % dayNames.length]).join(' ')}
+              {c.days.map((d) => t(dayNames[d % dayNames.length] ?? '')).join(' ')}
             </div>
           )}
           {c.note !== undefined && <div style={{ opacity: 0.7 }}>{t(c.note)}</div>}
@@ -152,7 +160,9 @@ export function SchedulePanel({
       <div style={{ ...row, background: 'rgba(143, 184, 222, 0.14)' }} data-testid="schedule-free">
         {t('{hours} h of {day} are yours.', {
           hours: String(Math.max(0, Math.round(freeHoursToday))),
-          day: dayNames[today % dayNames.length] ?? '',
+          // `translate()` only splices params — it never translates them, so
+          // this has to arrive already in the reader's language.
+          day: t(dayNames[today % dayNames.length] ?? ''),
         })}
       </div>
 
