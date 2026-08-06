@@ -101,3 +101,57 @@ export const BALANCE: SimBalance = {
   abandonMinutes: 0.8,
   maxQueuedActions: 6,
 }
+
+/**
+ * How the interior generator divides a building into rooms.
+ *
+ * Kept beside `BALANCE` rather than inside it: `SimBalance` is a **core** type
+ * and the simulation has no opinion about where a wall goes. These are the
+ * numbers the content generator lays a building out with, and they live here
+ * because that is where every tuneable number in this project lives.
+ *
+ * A building is a hall plus a service strip: the strip runs the length of one
+ * wall, is chopped into cells, and each cell is a real room with a real
+ * doorway. Every number below is either a clear distance in metres or a count.
+ */
+export const LAYOUT = {
+  /** Clear depth of the service strip, measured in from its wall. */
+  serviceDepth: 3.0,
+  /** …squeezed to this before the strip is abandoned entirely. */
+  minServiceDepth: 2.4,
+  /**
+   * The hall must keep at least this much depth or there is no strip.
+   *
+   * Measured, not guessed: the village's two smallest venues — the First-Aid
+   * Post and the Police Post, both 12 × 9 — have 8.1 m of clear depth, so a
+   * squeezed 2.4 m strip and its spine wall leave them a hall 4.8 m deep. At
+   * 5.0 both of them stayed open-plan, and the First-Aid Post is one of the
+   * two buildings the owner complained about by name. A 4.8 m room is a room.
+   */
+  minHallDepth: 4.5,
+  /** Clear length of one lavatory cell, before the piers either side. */
+  lavatoryLength: 4.0,
+  /**
+   * Wall left either side of a doorway.
+   *
+   * At or above the navmesh erosion band (the town mesh voxelises at cs 0.35
+   * and erodes ~0.7 m), so a doorway centred in its cell is a doorway a sim
+   * can actually walk through rather than one that exists only in the data.
+   */
+  minPier: 0.7,
+  /** One lavatory per this many people the building is programmed for. */
+  occupantsPerLavatory: 10,
+  /** Nobody needs four bogs in a hamlet. */
+  maxLavatories: 3,
+  /** Staff who are neither pupils nor diners, for the occupancy estimate. */
+  baseStaff: 2,
+  /**
+   * How tall an internal wall stands.
+   *
+   * The same figure as `VENUE_HEIGHT` in `town.ts`, which cannot be imported
+   * here without a cycle (`town` already imports the interior generator).
+   * `interiors.test.ts` asserts the two agree, because a partition drawn at a
+   * different height from the shell it divides is a wall with a gap over it.
+   */
+  wallHeight: 4,
+} as const

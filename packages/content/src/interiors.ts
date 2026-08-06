@@ -1,4 +1,5 @@
-import type { Vec2 } from '@simper/core'
+import { DOORWAY, WALL_THICKNESS, type Vec2 } from '@simper/core'
+import { LAYOUT } from './balance'
 import { HOUSEHOLDS } from './households'
 import { OBJECTS } from './objects'
 import { HOUSE_LOTS, VENUE_LOTS, type PlannedLot } from './townPlan'
@@ -41,6 +42,16 @@ export interface Box {
 
 /** Wall thickness, so furniture sits against plaster rather than in it. */
 const WALL = 0.3
+/**
+ * Half the real wall, i.e. where the plaster actually is.
+ *
+ * `WALL_THICKNESS` slabs are centred on the footprint edge, so the inner face
+ * of a building is 0.45 m in. Partitions are real geometry and are measured
+ * from that face; furniture still uses the older, more forgiving `WALL`, which
+ * is why a wardrobe may overlap the inner 0.15 m of plaster (cosmetic, and
+ * older than this file's memory).
+ */
+const PLASTER = WALL_THICKNESS / 2
 /** Kept empty at each corner, so pieces on meeting walls cannot collide. */
 const CORNER = 0.8
 /** Free span across the doorway. */
@@ -89,6 +100,11 @@ function overlaps(a: Box, b: Box, pad = 0.05): boolean {
   return (
     Math.abs(a.x - b.x) < (a.w + b.w) / 2 + pad && Math.abs(a.z - b.z) < (a.d + b.d) / 2 + pad
   )
+}
+
+/** A box shrunk by the same margin on all four sides. */
+function insetOf(box: Box, margin: number): Box {
+  return { x: box.x, z: box.z, w: box.w - 2 * margin, d: box.d - 2 * margin }
 }
 
 function inside(outer: Box, inner: Box): boolean {
@@ -144,15 +160,22 @@ class Room {
   /** Outward side the door is on. */
   private readonly doorSide: number
 
+  /**
+   * `inner` is the clear floor — plaster already taken off — and not the
+   * building's footprint. It is passed in rather than derived from a shell
+   * because a building is no longer one room: a lavatory cell and the hall it
+   * opens onto are both `Room`s, and neither of them is the whole shell.
+   * `insetOf()` produces exactly what this used to derive for a whole building.
+   */
   constructor(
     readonly id: string,
-    shell: Box,
+    inner: Box,
     door: Vec2,
     private readonly owner: string | null,
   ) {
-    this.inner = { x: shell.x, z: shell.z, w: shell.w - 2 * WALL, d: shell.d - 2 * WALL }
-    const dx = door.x - shell.x
-    const dz = door.z - shell.z
+    this.inner = { ...inner }
+    const dx = door.x - inner.x
+    const dz = door.z - inner.z
     this.doorSide =
       Math.abs(dx) > Math.abs(dz) ? (dx > 0 ? 1 : 3) : dz > 0 ? 0 : 2
 
@@ -162,8 +185,8 @@ class Room {
     const alongX = n.x !== 0
     const depth = (alongX ? this.inner.w : this.inner.d) / 2
     this.blockers.push({
-      x: shell.x + n.x * depth * 0.5,
-      z: shell.z + n.z * depth * 0.5,
+      x: inner.x + n.x * depth * 0.5,
+      z: inner.z + n.z * depth * 0.5,
       w: alongX ? depth : DOOR_SPAN,
       d: alongX ? DOOR_SPAN : depth,
     })
@@ -409,6 +432,226 @@ class Room {
   }
 }
 
+// ── dividing a building into rooms ─────────────────────────────────────────
+
+/**
+ * An internal wall.
+ *
+ * Deliberately the same shape as core's `WallSlab` plus the building it
+ * belongs to, so the navmesh and the renderer can eat one array of these
+ * without knowing they were not part of the shell.
+ */
+export interface PartitionWall extends Box {
+  h: number
+  building: string
+}
+
+/** A room inside a building: its clear floor and the way into it. */
+export interface RoomCell {
+  inner: Box
+  /** A point out in the hall, straight through the cell's doorway. */
+  door: Vec2
+  kind: 'lavatory' | 'staff' | 'service'
+}
+
+export interface ServiceStrip {
+  walls: PartitionWall[]
+  cells: RoomCell[]
+  /** What is left of the building once the strip has taken its band. */
+  hall: Box
+  /** Side the strip was built against, `null` when there is no strip. */
+  serviceSide: number | null
+  /** Longest wall the strip did not take: where the trade's tools go. */
+  workSide: number
+  /** The wall after that: where the fittings go. */
+  fittingSide: number
+}
+
+/**
+ * Which face the door is on: 0 = +z, 1 = +x, 2 = −z, 3 = −x.
+ *
+ * Measured in halves, which is the rule `buildingShell` in core uses to decide
+ * where to leave the gap. The strip has to agree with it exactly — a strip
+ * built against the wall the doorway is in is a building you cannot enter.
+ */
+function doorSideOf(shell: Box, door: Vec2): number {
+  const dx = (door.x - shell.x) / (shell.w / 2)
+  const dz = (door.z - shell.z) / (shell.d / 2)
+  return Math.abs(dz) >= Math.abs(dx) ? (dz > 0 ? 0 : 2) : dx > 0 ? 1 : 3
+}
+
+/** How long the wall on this side of the box is. */
+const sideRun = (box: Box, side: number) => (side % 2 === 0 ? box.w : box.d)
+
+/**
+ * Cut a building into a hall and a strip of small rooms along one wall.
+ *
+ * Pure geometry: no furniture is placed here and none is consulted. The point
+ * of doing it first is that furniture is then fitted into the cells and into
+ * the hall *afterwards*, so nothing can end up inside a partition — that is
+ * true by construction rather than by a collision check somebody has to
+ * remember to write.
+ *
+ * Nothing is chosen by hand. The strip's wall is the longest one that is not
+ * the door wall, its depth comes from `LAYOUT`, the number of cells comes from
+ * the building's programme and each doorway falls in the middle of its own
+ * cell. A building too small to divide is not an error: it comes back with no
+ * cells and a hall the size of the whole floor, which is what every building
+ * in the village was until now.
+ */
+export function serviceStrip(
+  building: string,
+  shell: Box,
+  door: Vec2,
+  wanted: number,
+  height = LAYOUT.wallHeight,
+): ServiceStrip {
+  const usable = insetOf(shell, WALL)
+  const doorSide = doorSideOf(shell, door)
+  // far wall first, then the flanks — the same preference order `Room` uses,
+  // so ties break the same way everywhere
+  const others = [(doorSide + 2) % 4, (doorSide + 1) % 4, (doorSide + 3) % 4]
+  const longest = (sides: number[]) =>
+    sides.reduce((best, s) => (sideRun(shell, s) > sideRun(shell, best) ? s : best))
+  const serviceSide = longest(others)
+  const rest = others.filter((s) => s !== serviceSide)
+  const workSide = longest(rest)
+  const fittingSide = rest.find((s) => s !== workSide) ?? workSide
+
+  const openPlan: ServiceStrip = {
+    walls: [],
+    cells: [],
+    hall: usable,
+    serviceSide: null,
+    workSide,
+    fittingSide,
+  }
+
+  const n = facing(serviceSide)
+  /** The strip's wall runs along x when its outward normal points along z. */
+  const alongX = n.x === 0
+  const sign = alongX ? n.z : n.x
+  const shellRun = alongX ? shell.w : shell.d
+  const shellDepth = alongX ? shell.d : shell.w
+  const runCentre = alongX ? shell.x : shell.z
+  /** Outer face of the wall the strip is built against. */
+  const face = (alongX ? shell.z : shell.x) + sign * (shellDepth / 2)
+  /** A point `t` metres in from that face. */
+  const inward = (t: number) => face - sign * t
+  const box = (along: number, across: number, run: number, depth: number): Box =>
+    alongX
+      ? { x: along, z: across, w: run, d: depth }
+      : { x: across, z: along, w: depth, d: run }
+
+  // Depth: the asked-for one, squeezed once, then given up on. A building that
+  // cannot be divided is a building that stays open-plan, not a crash.
+  const usableDepth = shellDepth - 2 * PLASTER
+  let strip: number = LAYOUT.serviceDepth
+  if (usableDepth - strip - WALL_THICKNESS < LAYOUT.minHallDepth) strip = LAYOUT.minServiceDepth
+  if (usableDepth - strip - WALL_THICKNESS < LAYOUT.minHallDepth) return openPlan
+
+  // The strip stops short of the door wall when it runs into it, so the
+  // entrance corridor `Room` reserves stays clear.
+  const doorNormal = facing(doorSide)
+  const doorAlongRun = alongX ? doorNormal.x !== 0 : doorNormal.z !== 0
+  const doorAtHighEnd = (alongX ? doorNormal.x : doorNormal.z) > 0
+  let runFrom = runCentre - shellRun / 2 + PLASTER
+  let runTo = runCentre + shellRun / 2 - PLASTER
+  if (doorAlongRun) {
+    if (doorAtHighEnd) runTo -= DOORWAY + 1
+    else runFrom += DOORWAY + 1
+  }
+
+  // How many cells fit. `minCell` is a doorway plus a pier either side, so a
+  // cell that is emitted at all is a cell that can be walked into; a cell that
+  // would be shorter is simply not built and its length goes to the staff room.
+  const minCell = DOORWAY + 2 * LAYOUT.minPier
+  const step = LAYOUT.lavatoryLength + WALL_THICKNESS
+  const length = runTo - runFrom
+  if (length < minCell) return openPlan
+  let lavatories = Math.max(0, wanted)
+  while (lavatories > 0 && length - lavatories * step < minCell) lavatories--
+
+  const cells: RoomCell[] = []
+  const walls: PartitionWall[] = []
+  const stripCentre = inward(PLASTER + strip / 2)
+  /** Just outside the cell, through its doorway. */
+  const doorReach = strip / 2 + WALL_THICKNESS / 2 + 0.6
+
+  const addCell = (from: number, to: number, kind: RoomCell['kind']) => {
+    const centre = (from + to) / 2
+    cells.push({
+      inner: box(centre, stripCentre, to - from, strip),
+      door: alongX
+        ? { x: centre, z: stripCentre - sign * doorReach }
+        : { x: stripCentre - sign * doorReach, z: centre },
+      kind,
+    })
+  }
+
+  if (lavatories === 0) {
+    // One room for the lot: a staff room with the plumbing in it. Still a room
+    // with a door, which is the whole point.
+    addCell(runFrom, runTo, 'service')
+  } else {
+    let cursor = runFrom
+    for (let i = 0; i < lavatories; i++) {
+      addCell(cursor, cursor + LAYOUT.lavatoryLength, 'lavatory')
+      cursor += LAYOUT.lavatoryLength
+      // a cross wall between this cell and the next
+      walls.push({
+        ...box(cursor + WALL_THICKNESS / 2, inward((PLASTER + strip + WALL_THICKNESS) / 2),
+          WALL_THICKNESS, PLASTER + strip + WALL_THICKNESS),
+        h: height,
+        building,
+      })
+      cursor += WALL_THICKNESS
+    }
+    addCell(cursor, runTo, 'staff')
+  }
+
+  // The spine: one wall along the strip with a doorway per cell.
+  const spineCentre = inward(PLASTER + strip + WALL_THICKNESS / 2)
+  const spineFrom = doorAlongRun && !doorAtHighEnd ? runFrom - WALL_THICKNESS : runCentre - shellRun / 2 + WALL_THICKNESS / 2
+  const spineTo = doorAlongRun && doorAtHighEnd ? runTo + WALL_THICKNESS : runCentre + shellRun / 2 - WALL_THICKNESS / 2
+  let cursor = spineFrom
+  const push = (from: number, to: number) => {
+    // a sliver of wall is worse than none: it shows as a seam and blocks
+    if (to - from <= 0.05) return
+    walls.push({
+      ...box((from + to) / 2, spineCentre, to - from, WALL_THICKNESS),
+      h: height,
+      building,
+    })
+  }
+  for (const cell of cells) {
+    const centre = alongX ? cell.inner.x : cell.inner.z
+    push(cursor, centre - DOORWAY / 2)
+    cursor = centre + DOORWAY / 2
+  }
+  push(cursor, spineTo)
+
+  // And an end wall where the strip was cut short of the door wall.
+  if (doorAlongRun) {
+    const at = doorAtHighEnd ? runTo + WALL_THICKNESS / 2 : runFrom - WALL_THICKNESS / 2
+    walls.push({
+      ...box(at, inward((PLASTER + strip + WALL_THICKNESS) / 2), WALL_THICKNESS,
+        WALL + strip + WALL_THICKNESS),
+      h: height,
+      building,
+    })
+  }
+
+  const hallDepth = usableDepth - strip - WALL_THICKNESS
+  const hall = box(
+    runCentre,
+    inward(PLASTER + strip + WALL_THICKNESS + hallDepth / 2),
+    shellRun - 2 * PLASTER,
+    hallDepth,
+  )
+  return { walls, cells, hall, serviceSide, workSide, fittingSide }
+}
+
 // ── homes ──────────────────────────────────────────────────────────────────
 
 /**
@@ -420,7 +663,12 @@ class Room {
 export const HOME_SHELL = { w: 10, d: 8 }
 
 function furnishHome(lot: PlannedLot, residents: number): FurnitureItem[] {
-  const room = new Room(lot.id, { x: lot.x, z: lot.z, ...HOME_SHELL }, lot.door, lot.id)
+  const room = new Room(
+    lot.id,
+    insetOf({ x: lot.x, z: lot.z, ...HOME_SHELL }, WALL),
+    lot.door,
+    lot.id,
+  )
   const [far, left, right] = room.wallSides() as [number, number, number]
 
   // The table goes in first. It is the one piece that needs the middle of the
@@ -572,8 +820,38 @@ const PROGRAMME: Record<string, VenueProgram> = {
   },
 }
 
+/**
+ * How many lavatories a building is programmed for.
+ *
+ * Occupancy rather than area, because occupancy is what a lavatory serves: a
+ * classroom of twenty needs more of them than a workshop of five standing in
+ * the same square metres. Floored at one — the owner's rule is that every
+ * building has one — and capped, because nobody needs four bogs in a hamlet.
+ */
+function lavatoriesFor(plan: VenueProgram): number {
+  const occupants =
+    (plan.pupils ?? 0) + (plan.seats ?? 0) + (plan.work?.length ?? 0) + LAYOUT.baseStaff
+  const want = Math.ceil(occupants / LAYOUT.occupantsPerLavatory)
+  return Math.min(Math.max(want, 1), LAYOUT.maxLavatories)
+}
+
+/** The rooms one venue is divided into, derived from its plot and programme. */
+export function stripFor(lot: PlannedLot): ServiceStrip {
+  return serviceStrip(
+    lot.id,
+    { x: lot.x, z: lot.z, w: lot.w, d: lot.d },
+    lot.door,
+    lavatoriesFor(PROGRAMME[lot.kind] ?? {}),
+  )
+}
+
 function furnishVenue(lot: PlannedLot): FurnitureItem[] {
-  const room = new Room(lot.id, { x: lot.x, z: lot.z, w: lot.w, d: lot.d }, lot.door, null)
+  const room = new Room(
+    lot.id,
+    insetOf({ x: lot.x, z: lot.z, w: lot.w, d: lot.d }, WALL),
+    lot.door,
+    null,
+  )
   const plan = PROGRAMME[lot.kind] ?? {}
   const [far, left, right] = room.wallSides() as [number, number, number]
 
@@ -643,3 +921,16 @@ export const TOWN_FURNITURE: FurnitureItem[] = [
 /** Everything inside one building, for tests and for the debug overlay. */
 export const furnitureIn = (buildingId: string): FurnitureItem[] =>
   TOWN_FURNITURE.filter((item) => item.building === buildingId)
+
+/**
+ * Every internal wall in the village.
+ *
+ * The same array the navmesh blocks with and the renderer draws, which is the
+ * single-source rule the shells already follow: two copies of this geometry is
+ * how you get a doorway drawn open and blocked on the mesh.
+ */
+export const TOWN_PARTITIONS: PartitionWall[] = VENUE_LOTS.flatMap((lot) => stripFor(lot).walls)
+
+/** Every internal wall in one building, for tests and for the debug overlay. */
+export const partitionsIn = (buildingId: string): PartitionWall[] =>
+  TOWN_PARTITIONS.filter((wall) => wall.building === buildingId)

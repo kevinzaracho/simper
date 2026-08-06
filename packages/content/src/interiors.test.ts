@@ -1,9 +1,22 @@
+import { DOORWAY, WALL_THICKNESS } from '@simper/core'
 import { describe, expect, it } from 'vitest'
+import { LAYOUT } from './balance'
 import { CAREERS } from './careers'
 import { HOUSEHOLDS, VILLAGE_POPULATION } from './households'
 import { STUDENTS } from './padron'
-import { HOME_SHELL, TOWN_FURNITURE, boxOf, furnitureIn, standingSpot } from './interiors'
+import {
+  HOME_SHELL,
+  TOWN_FURNITURE,
+  TOWN_PARTITIONS,
+  boxOf,
+  furnitureIn,
+  partitionsIn,
+  standingSpot,
+  stripFor,
+} from './interiors'
+import type { Box, PartitionWall, RoomCell } from './interiors'
 import { OBJECTS } from './objects'
+import { VENUE_HEIGHT } from './town'
 import { HOUSE_LOTS, VENUE_LOTS, lotById } from './townPlan'
 
 const WALKABLE = new Set(OBJECTS.filter((o) => o.walkable).map((o) => o.id))
@@ -177,5 +190,148 @@ describe('village interiors', () => {
     expect(VILLAGE_POPULATION).toBeGreaterThanOrEqual(45)
     expect(VILLAGE_POPULATION).toBeLessThanOrEqual(56)
     expect(HOUSEHOLDS.length).toBe(HOUSE_LOTS.length)
+  })
+})
+
+// ── the partitions ─────────────────────────────────────────────────────────
+
+/** Do two footprints share any ground? */
+const hits = (a: Box, b: Box) =>
+  Math.abs(a.x - b.x) < (a.w + b.w) / 2 - 1e-6 && Math.abs(a.z - b.z) < (a.d + b.d) / 2 - 1e-6
+
+/** The cell's own doorway, from the middle of the room out into the hall. */
+const doorwayOf = (cell: RoomCell): Box => {
+  const acrossZ = Math.abs(cell.door.z - cell.inner.z) > Math.abs(cell.door.x - cell.inner.x)
+  const span = DOORWAY - 0.1
+  const reach = acrossZ
+    ? Math.abs(cell.door.z - cell.inner.z)
+    : Math.abs(cell.door.x - cell.inner.x)
+  return acrossZ
+    ? { x: cell.inner.x, z: (cell.inner.z + cell.door.z) / 2, w: span, d: reach }
+    : { x: (cell.inner.x + cell.door.x) / 2, z: cell.inner.z, w: reach, d: span }
+}
+
+/**
+ * A room you cannot walk into is worse than no room.
+ *
+ * The owner's bug was a toilet and a basin standing in the corner of the
+ * classroom, in full view of twenty desks. The fix is real walls — and the way
+ * real walls go wrong is that somebody squeezes in one more cell until the
+ * doorway is a slot nobody fits through, or lays a wall across the front door.
+ * These hold the geometry to the promise: every cell is enterable **by
+ * construction**, and the strip never reaches the way in.
+ */
+describe('the service strip', () => {
+  const strips = VENUE_LOTS.map((lot) => ({ lot, strip: stripFor(lot) }))
+
+  /**
+   * The census, measured on the plan as it stands (cells = lavatories plus the
+   * staff room). Left here as a record rather than as an assertion, because the
+   * allocator is free to move a lot and these follow the floor plan:
+   *
+   *   chapel 12×15 2 · office 16×11 2 · school 22×13 **4** · first-aid 12×9 2
+   *   police 12×9 2 · fuel 18×13 2 · canteen 17×11 **3** · fire 11×14 2
+   *   store 14×10 2 · club 18×12 2 · dairy 16×22 2 · sawmill 20×14 2
+   *   brickworks 16×12 2
+   */
+  it('divides every venue into rooms', () => {
+    for (const { lot, strip } of strips) {
+      expect(strip.cells.length, `${lot.label} is still one open room`).toBeGreaterThanOrEqual(1)
+    }
+    // the school is the building the owner complained about, and the one whose
+    // 22 m far wall makes more than one lavatory physically possible
+    const school = strips.find(({ lot }) => lot.id === 'venue-school')!.strip
+    expect(
+      school.cells.filter((c) => c.kind === 'lavatory').length,
+      'the school still has one bog for twenty children',
+    ).toBeGreaterThanOrEqual(2)
+  })
+
+  it('gives every cell a doorway wide enough to walk through', () => {
+    for (const { lot, strip } of strips) {
+      for (const cell of strip.cells) {
+        const doorway = doorwayOf(cell)
+        for (const wall of strip.walls) {
+          expect(
+            hits(doorway, wall),
+            `a wall in ${lot.label} closes the way into its ${cell.kind}`,
+          ).toBe(false)
+        }
+      }
+    }
+  })
+
+  it('never emits a cell too short to hold a doorway and its piers', () => {
+    for (const { lot, strip } of strips) {
+      for (const cell of strip.cells) {
+        const run = Math.max(cell.inner.w, cell.inner.d)
+        expect(run, `a ${cell.kind} in ${lot.label} is narrower than its own door`).toBeGreaterThanOrEqual(
+          DOORWAY + 2 * LAYOUT.minPier - 1e-6,
+        )
+      }
+    }
+  })
+
+  it('leaves the way in clear', () => {
+    for (const { lot, strip } of strips) {
+      // straight in from the front door, as far as the middle of the building
+      const dx = lot.door.x - lot.x
+      const dz = lot.door.z - lot.z
+      const alongZ = Math.abs(dz) / (lot.d / 2) >= Math.abs(dx) / (lot.w / 2)
+      const corridor: Box = alongZ
+        ? { x: lot.x, z: lot.z + Math.sign(dz) * (lot.d / 4), w: DOORWAY, d: lot.d / 2 }
+        : { x: lot.x + Math.sign(dx) * (lot.w / 4), z: lot.z, w: lot.w / 2, d: DOORWAY }
+      for (const wall of strip.walls) {
+        expect(hits(corridor, wall), `a wall in ${lot.label} stands across its front door`).toBe(
+          false,
+        )
+      }
+    }
+  })
+
+  it('keeps every wall inside the building it divides', () => {
+    for (const { lot, strip } of strips) {
+      for (const wall of strip.walls) {
+        expect(
+          Math.abs(wall.x - lot.x) + wall.w / 2,
+          `a wall sticks out of ${lot.label}`,
+        ).toBeLessThanOrEqual(lot.w / 2 + 1e-6)
+        expect(
+          Math.abs(wall.z - lot.z) + wall.d / 2,
+          `a wall sticks out of ${lot.label}`,
+        ).toBeLessThanOrEqual(lot.d / 2 + 1e-6)
+      }
+    }
+  })
+
+  it('builds walls the navmesh can see, as tall as the shell they divide', () => {
+    // GOTCHAS: the town mesh voxelises at cs 0.35, so anything much thinner
+    // than this exists in the data and not on the mesh
+    expect(LAYOUT.wallHeight, 'a partition shorter than its shell is a wall with a gap over it').toBe(
+      VENUE_HEIGHT,
+    )
+    for (const wall of TOWN_PARTITIONS) {
+      // one axis is exactly the shell's own thickness — thinner than that and
+      // the wall exists in the data and not on the mesh
+      const slab =
+        Math.abs(wall.w - WALL_THICKNESS) < 1e-6 || Math.abs(wall.d - WALL_THICKNESS) < 1e-6
+      expect(slab, 'a partition the mesh would let a sim walk through').toBe(true)
+      // and a pier narrower than this is a seam rather than a wall
+      expect(Math.min(wall.w, wall.d)).toBeGreaterThanOrEqual(LAYOUT.minPier - 1e-6)
+      expect(wall.h).toBe(VENUE_HEIGHT)
+    }
+  })
+
+  it('accounts for every wall it built', () => {
+    const counted = VENUE_LOTS.reduce(
+      (n, lot) => n + partitionsIn(lot.id).length,
+      0,
+    )
+    expect(counted).toBe(TOWN_PARTITIONS.length)
+    expect(TOWN_PARTITIONS.length).toBeGreaterThan(0)
+    const stray: PartitionWall[] = TOWN_PARTITIONS.filter(
+      (w) => !VENUE_LOTS.some((lot) => lot.id === w.building),
+    )
+    expect(stray).toEqual([])
   })
 })
