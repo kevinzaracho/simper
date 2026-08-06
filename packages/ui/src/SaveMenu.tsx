@@ -1,4 +1,5 @@
 import type { CSSProperties } from 'react'
+import { DOCK_RIGHT, DOCK_TOP, DOCK_WIDTH } from './theme'
 import type { SaveSlotInfo } from './CreationScreen'
 import { useT } from './i18n'
 
@@ -14,9 +15,9 @@ const MANUAL_SLOTS = ['slot-1', 'slot-2', 'slot-3']
 
 const panelStyle: CSSProperties = {
   position: 'fixed',
-  top: 52,
-  right: 296,
-  width: 320,
+  top: DOCK_TOP,
+  right: DOCK_RIGHT,
+  width: DOCK_WIDTH,
   padding: 14,
   borderRadius: 14,
   background: 'rgba(43, 49, 64, 0.96)',

@@ -1,4 +1,5 @@
 import type { CSSProperties } from 'react'
+import { DOCK_RIGHT, DOCK_TOP, DOCK_WIDTH } from './theme'
 import { useT } from './i18n'
 
 /** One standing claim on the player's week. */
@@ -46,11 +47,11 @@ export interface SchedulePanelProps {
 
 const panel: CSSProperties = {
   position: 'fixed',
-  top: 60,
-  right: 12,
+  top: DOCK_TOP,
+  right: DOCK_RIGHT,
   maxHeight: '70vh',
   overflowY: 'auto',
-  width: 320,
+  width: DOCK_WIDTH,
   padding: 14,
   borderRadius: 12,
   background: 'rgba(28, 32, 42, 0.94)',

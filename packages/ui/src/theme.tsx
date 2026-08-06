@@ -30,6 +30,19 @@
  *   because it renders no words of its own.
  */
 
+/**
+ * The one right-hand dock, shared by all five panels that live in it.
+ *
+ * They used to anchor themselves: settings at `right: 392`, saves at `296`,
+ * and the agenda, the relationships list and the catalogue all at `right: 12`
+ * — three panels stacked in one corner with nothing closing the others. The
+ * store now allows exactly one of them open at a time (`rightPanel`), and
+ * these are the coordinates it opens at. Below the toolbar, not beside it.
+ */
+export const DOCK_TOP = 58
+export const DOCK_RIGHT = 12
+export const DOCK_WIDTH = 320
+
 export const UI_CSS = `
 .simper-ui {
   /* ── neutrals: deliberately hue-biased, never #808080 ─────────────── */

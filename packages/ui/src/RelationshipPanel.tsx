@@ -1,4 +1,5 @@
 import type { CSSProperties } from 'react'
+import { DOCK_RIGHT, DOCK_TOP, DOCK_WIDTH } from './theme'
 import { useT } from './i18n'
 
 export interface RelationshipRow {
@@ -26,9 +27,9 @@ export interface RelationshipPanelProps {
 
 const panelStyle: CSSProperties = {
   position: 'fixed',
-  top: 60,
-  right: 12,
-  width: 250,
+  top: DOCK_TOP,
+  right: DOCK_RIGHT,
+  width: DOCK_WIDTH,
   maxHeight: '60vh',
   overflowY: 'auto',
   padding: 12,

@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import type { CSSProperties } from 'react'
+import { DOCK_RIGHT, DOCK_TOP, DOCK_WIDTH } from './theme'
 import { useName, useT } from './i18n'
 import type { ComposedName } from './i18n'
 
@@ -24,10 +25,10 @@ export interface BuyCatalogProps {
 
 const panelStyle: CSSProperties = {
   position: 'fixed',
-  top: 60,
-  right: 12,
+  top: DOCK_TOP,
+  right: DOCK_RIGHT,
   bottom: 76,
-  width: 260,
+  width: DOCK_WIDTH,
   display: 'flex',
   flexDirection: 'column',
   gap: 8,

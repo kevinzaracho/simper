@@ -170,9 +170,25 @@ lastAutosaveDay(ref, starts 0)` — after loading a day-N save it autosaves
 - **Graphics preset changes remount the Canvas** (`key={graphics}`) — R3F
   doesn't reliably re-apply `shadows` live. Anything holding refs into the
   old GL context must re-acquire (cameraHolder does, via useFrame).
-- **Save/settings panels are mutually exclusive** (their fixed positions
-  overlap). If you add another top-right panel, extend the exclusivity in
-  both store toggles.
+- **There is one right-hand dock and one panel in it.** `rightPanel`
+  (`'buy' | 'saves' | 'settings' | 'relationships' | 'schedule' | null`) is the
+  whole of it; the `toggleX` actions are wrappers over `openDock`. This entry
+  used to read "save/settings panels are mutually exclusive — if you add
+  another top-right panel, extend the exclusivity in both store toggles", and
+  then three more panels were added and not one of them did, so the agenda drew
+  itself on top of the relationships list and neither toggle closed the other.
+  A single value cannot be got wrong that way. **`buyMode` stays
+  authoritative** — it also drives `BuyController`, the placement cursor and
+  the ghost — and the dock mirrors it; opening any other panel turns it off,
+  because a live placement ghost with its catalogue hidden is worse than a
+  closed one.
+- **Chrome buttons do not place themselves.** Every top-right toggle used to be
+  `position: fixed` at a hand-typed `right:` offset declared inside the panel it
+  opened, and two of them were given the same number — the save menu became
+  unclickable and `m11-saves` failed both its tests. They live in `Toolbar`
+  now, laid out by flexbox and composed in `App.tsx`. The suite could not see
+  the bug because the offsets were tuned to English label widths and every spec
+  ran in English; the Spanish labels overlapped their neighbours too.
 - **Postprocessing**: auto-disabled on software GL (`isSoftwareRenderer`) AND
   gated to the 'high' preset. Headless CI is SwiftShader — never gate a test
   on effects being on.

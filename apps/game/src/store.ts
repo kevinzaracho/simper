@@ -39,6 +39,22 @@ const GRAPHICS_KEY = 'simper-graphics'
 /** Nothing claims your time until you have a job or a bell to answer. */
 const EMPTY_SCHEDULE: Schedule = { commitments: [], conflicts: [], freeHoursToday: 16 }
 
+/** The five panels that share the right-hand dock. One at a time. */
+export type RightPanel = 'buy' | 'saves' | 'settings' | 'relationships' | 'schedule' | null
+
+/**
+ * Open a dock panel, or close it if it is the one already showing.
+ *
+ * Turning buy mode off alongside it is not tidiness: `buyMode` keeps the
+ * placement cursor and `BuyController` alive, so leaving it on while its
+ * catalogue is hidden behind the settings panel means a ghost the player is
+ * still dropping furniture with and no list to pick from.
+ */
+function openDock(state: { rightPanel: RightPanel }, panel: Exclude<RightPanel, null | 'buy'>) {
+  const open = state.rightPanel === panel
+  return { rightPanel: open ? null : panel, buyMode: false } as const
+}
+
 /** Did the player ever choose a preset, or is this just the default? */
 function hasStoredGraphics(): boolean {
   if (typeof localStorage === 'undefined') return false
@@ -223,14 +239,27 @@ interface GameUiState {
 
   sims: SimView[]
   socialMenu: SocialMenuState | null
-  relPanelOpen: boolean
+  /**
+   * Which of the five right-hand panels is showing. One at a time, always.
+   *
+   * They were five independent booleans and they all anchored to the same
+   * corner, so opening the agenda drew it straight on top of the relationships
+   * list and neither toggle closed the other. GOTCHAS had said "if you add
+   * another top-right panel, extend the exclusivity" since the save and
+   * settings panels first collided; three panels were added after that and
+   * none of them did. A single value cannot be got wrong the same way.
+   *
+   * `buy` is a mirror, not the truth: `buyMode` also drives `BuyController`,
+   * the placement cursor and the ghost, so it stays authoritative and this
+   * follows it.
+   */
+  rightPanel: RightPanel
   relationships: Array<{ name: string; friendship: number; romance: number }>
   memories: MemoryRow[]
   billPending: number
   jobLabel: string | null
   /** The player's week, worked out from their career and their bedtime. */
   schedule: Schedule
-  scheduleOpen: boolean
   /** Which volunteer list the player is on, if any. */
   brigadeRole: 'fire' | 'medical' | null
   /** Weekday index today, matched against a career's `workDays`. */
@@ -240,9 +269,7 @@ interface GameUiState {
   weather: { kind: string; intensity: number; snowCover: number; wetness: number; airTemp: number }
   duty: { taskLabel: string; score: number; target: { x: number; z: number } | null } | null
   gameOver: { name: string; cause: string; day: number } | null
-  saveMenuOpen: boolean
   slots: SlotMeta[]
-  settingsOpen: boolean
   graphics: GraphicsPreset
   locale: Locale
   volumes: { master: number; sfx: number; ambience: number }
@@ -426,19 +453,16 @@ export const useGameStore = create<GameUiState>()((set, get) => ({
   sims: [],
   groundMenu: null,
   socialMenu: null,
-  relPanelOpen: false,
+  rightPanel: null,
   relationships: [],
   memories: [],
   billPending: 0,
   jobLabel: null,
   schedule: EMPTY_SCHEDULE,
-  scheduleOpen: false,
   brigadeRole: null,
   today: 0,
   gameOver: null,
-  saveMenuOpen: false,
   slots: [],
-  settingsOpen: false,
   graphics: loadGraphics(),
   graphicsChosen: hasStoredGraphics(),
   adaptiveQuality: true,
@@ -475,7 +499,7 @@ export const useGameStore = create<GameUiState>()((set, get) => ({
       brigadeRole: null,
     })
   },
-  toggleSettings: () => set((s) => ({ settingsOpen: !s.settingsOpen, saveMenuOpen: false })),
+  toggleSettings: () => set((s) => openDock(s, 'settings')),
   setGraphics: (preset) => {
     try {
       localStorage.setItem(GRAPHICS_KEY, preset)
@@ -512,7 +536,7 @@ export const useGameStore = create<GameUiState>()((set, get) => ({
     audio.setVolume(channel, value)
     set({ volumes: audio.settings })
   },
-  toggleSaveMenu: () => set((s) => ({ saveMenuOpen: !s.saveMenuOpen, settingsOpen: false })),
+  toggleSaveMenu: () => set((s) => openDock(s, 'saves')),
   refreshSlots: async () => {
     set({ slots: await listSlots() })
   },
@@ -532,7 +556,8 @@ export const useGameStore = create<GameUiState>()((set, get) => ({
     set({
       created: runtime.player !== null,
       gameOver: null,
-      saveMenuOpen: false,
+      rightPanel: null,
+      buyMode: false,
       menu: null,
       groundMenu: null,
       socialMenu: null,
@@ -769,6 +794,9 @@ export const useGameStore = create<GameUiState>()((set, get) => ({
   toggleBuyMode: () =>
     set((s) => ({
       buyMode: !s.buyMode,
+      // the catalogue is a dock panel like the other four, so opening it
+      // closes whatever was there — and closing buy mode empties the dock
+      rightPanel: s.buyMode ? null : 'buy',
       buildMode: false,
       selectedBuyItem: null,
       buyGhost: null,
@@ -1008,8 +1036,8 @@ export const useGameStore = create<GameUiState>()((set, get) => ({
     audio.uiClick()
     set({ socialMenu: null })
   },
-  toggleRelPanel: () => set((s) => ({ relPanelOpen: !s.relPanelOpen })),
-  toggleSchedule: () => set((s) => ({ scheduleOpen: !s.scheduleOpen })),
+  toggleRelPanel: () => set((s) => openDock(s, 'relationships')),
+  toggleSchedule: () => set((s) => openDock(s, 'schedule')),
   joinBrigade: (role) => {
     const runtime = rt()
     if (runtime.player === null) return

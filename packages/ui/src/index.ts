@@ -11,7 +11,7 @@ export {
   useT,
 } from './i18n'
 export type { ComposedName, Locale, TranslationParams, Translator } from './i18n'
-export { UI_CSS, UiStyles } from './theme'
+export { DOCK_RIGHT, DOCK_TOP, DOCK_WIDTH, UI_CSS, UiStyles } from './theme'
 export { DebugHud } from './DebugHud'
 export type { DebugHudProps } from './DebugHud'
 export { TimeControls } from './TimeControls'

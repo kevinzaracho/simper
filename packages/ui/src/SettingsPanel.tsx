@@ -1,4 +1,5 @@
 import type { CSSProperties } from 'react'
+import { DOCK_RIGHT, DOCK_TOP, DOCK_WIDTH } from './theme'
 import { LOCALES, useT } from './i18n'
 import type { Locale } from './i18n'
 
@@ -20,9 +21,9 @@ export interface SettingsPanelProps {
 
 const panelStyle: CSSProperties = {
   position: 'fixed',
-  top: 52,
-  right: 392,
-  width: 300,
+  top: DOCK_TOP,
+  right: DOCK_RIGHT,
+  width: DOCK_WIDTH,
   padding: 16,
   borderRadius: 14,
   background: 'rgba(43, 49, 64, 0.96)',
