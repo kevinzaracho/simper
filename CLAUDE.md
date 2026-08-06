@@ -63,3 +63,33 @@ Definition of done, always:
 Never claim something works without having verified it (headless test or real
 browser). Never leave HANDOFF.md stale: it is this project's memory and the
 next session depends on it.
+
+## How work is done here — orchestrate, don't grind
+
+The main session is an **orchestrator**, not a labourer. Owner's standing
+instruction: use as many subagents as the task can absorb — to think, to plan,
+to build and to deliver — and keep the main context clean.
+
+- **Delegate by default.** Noisy work (greps across the repo, reading whole
+  subsystems, test trawls, screenshot inspection) belongs in a subagent. The
+  main session keeps the conclusions, not the file dumps.
+- **Plan and build are separate agents.** One or more planning agents produce
+  the plan; different agents implement it. A planning agent never edits source.
+- **Fan out on independent work.** Launch parallel agents in a single message
+  when their files do not overlap, and say in each brief which other
+  workstreams are live so collisions get flagged rather than discovered.
+- **The repo is the shared RAM between agents.** Agents do not talk to each
+  other; they hand off through files. Plans go in `docs/plans/<id>-<topic>.md`
+  in the format *symptom → root cause with `file:line` evidence → change per
+  file → couplings/risks → how it is verified*, ending in numbered steps each
+  sized for one implementation agent. An implementation agent is given its plan
+  file, not a paraphrase of it. Delete or fold a plan into HANDOFF/BACKLOG once
+  it has shipped — a stale plan is worse than none.
+- **Every agent brief carries the environment.** This is a git worktree (work
+  only there); on Windows `pnpm`/`node` are not on the default PATH, so Bash
+  needs `export PATH="$PATH:/c/Users/kevin/AppData/Roaming/npm:/c/Program Files/nodejs"`;
+  and if a dev server is already up on 5173 the owner may be playing on it —
+  never kill it, never bind another server to that port.
+- **Delegation does not delegate the standards.** Every hard constraint and the
+  definition of done above apply to subagent output. The orchestrator verifies
+  before reporting: agent reports are evidence, not proof.
