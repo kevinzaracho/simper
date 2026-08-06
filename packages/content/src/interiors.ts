@@ -192,6 +192,19 @@ class Room {
     })
   }
 
+  /**
+   * Keep a patch of floor clear for something this room cannot see.
+   *
+   * The hall is furnished after the cells and knows nothing about them, so a
+   * blackboard fitted against the spine wall would be a blackboard across a
+   * lavatory door. The cells' doorways are reserved here before anything goes
+   * in, which is what keeps "every cell can be walked into" true once the
+   * furniture arrives and not merely while the walls are still bare.
+   */
+  reserve(box: Box): void {
+    this.blockers.push({ ...box })
+  }
+
   /** The four walls, in the order pieces should prefer them. */
   wallSides(): number[] {
     // The far wall first, then the two flanks, then whatever is left beside the
@@ -451,6 +464,8 @@ export interface RoomCell {
   inner: Box
   /** A point out in the hall, straight through the cell's doorway. */
   door: Vec2
+  /** The floor in the hall this doorway needs kept clear. */
+  approach: Box
   kind: 'lavatory' | 'staff' | 'service'
 }
 
@@ -585,6 +600,12 @@ export function serviceStrip(
       door: alongX
         ? { x: centre, z: stripCentre - sign * doorReach }
         : { x: stripCentre - sign * doorReach, z: centre },
+      approach: box(
+        centre,
+        inward(PLASTER + strip + WALL_THICKNESS + LAYOUT.doorApproach / 2),
+        DOORWAY,
+        LAYOUT.doorApproach,
+      ),
       kind,
     })
   }
@@ -845,15 +866,51 @@ export function stripFor(lot: PlannedLot): ServiceStrip {
   )
 }
 
-function furnishVenue(lot: PlannedLot): FurnitureItem[] {
-  const room = new Room(
-    lot.id,
-    insetOf({ x: lot.x, z: lot.z, w: lot.w, d: lot.d }, WALL),
-    lot.door,
-    null,
-  )
+/**
+ * What goes in each kind of cell.
+ *
+ * `needed` is what makes the cell that room — a lavatory without a lavatory in
+ * it is a cupboard — and anything of it that will not fit is handed back to the
+ * hall rather than dropped, so "every building has a toilet and a basin" stays
+ * true whatever the floor plan does. `extra` is furnishing: nice to have, and
+ * no worse than an empty corner if it does not fit.
+ */
+const CELL_FITTINGS: Record<RoomCell['kind'], { needed: string[]; extra: string[] }> = {
+  lavatory: { needed: ['toilet-basic', 'sink-basic'], extra: [] },
+  staff: { needed: [], extra: ['sofa-basic', 'trash-can', 'sink-basic'] },
+  // the whole strip in one room: the plumbing and the break area together
+  service: { needed: ['toilet-basic', 'sink-basic'], extra: ['sofa-basic', 'trash-can'] },
+}
+
+/**
+ * Furnish one venue: the small rooms first, then what is left of the floor.
+ *
+ * The order is the whole safety argument. The walls are drawn before a single
+ * piece is placed, and each room is then fitted inside its own four walls, so
+ * no piece can end up inside a partition — not because something checks, but
+ * because no piece is ever offered the space a wall is standing in.
+ */
+function furnishVenue(lot: PlannedLot): { items: FurnitureItem[]; walls: PartitionWall[] } {
+  const strip = stripFor(lot)
   const plan = PROGRAMME[lot.kind] ?? {}
-  const [far, left, right] = room.wallSides() as [number, number, number]
+  const items: FurnitureItem[] = []
+  /** What a cell could not take. It goes in the hall rather than nowhere. */
+  const leftover: string[] = []
+
+  for (const cell of strip.cells) {
+    const room = new Room(lot.id, cell.inner, cell.door, null)
+    const fittings = CELL_FITTINGS[cell.kind]
+    for (const defId of fittings.needed) {
+      if (!room.anyWall(defId)) leftover.push(defId)
+    }
+    for (const defId of fittings.extra) room.anyWall(defId)
+    items.push(...room.items)
+  }
+
+  const hall = new Room(lot.id, strip.hall, lot.door, null)
+  // Nothing stands in front of a lavatory door. The hall cannot see the cells,
+  // so it is told where their doorways come out before anything goes in.
+  for (const cell of strip.cells) hall.reserve(cell.approach)
 
   /**
    * Put this against the wall its zone belongs on, or anywhere rather than
@@ -862,21 +919,23 @@ function furnishVenue(lot: PlannedLot): FurnitureItem[] {
    * The zone matters. `anyWall` alone walks the same wall until it is full,
    * so a sawmill came out as twelve things in a row along the back and three
    * bare walls — which reads, correctly, as an empty room with some clutter
-   * shoved in it. A workshop has its tools at the back, its break area down
-   * one side and its washroom down the other, and that is all this is.
+   * shoved in it. A workshop has its tools down one side and its fittings down
+   * the other, and that is all this is.
    */
   const zone = (defId: string, side: number) =>
-    room.againstWall(defId, side) ?? room.anyWall(defId)
+    hall.againstWall(defId, side) ?? hall.anyWall(defId)
 
-  // The trade first, on the far wall — the one you see on walking in, which is
-  // where the thing the building is *for* belongs.
-  for (const defId of plan.work ?? []) zone(defId, far)
+  // The trade first, on the longest wall the service strip did not take. That
+  // used to be hard-wired to the far wall — which is exactly where the strip
+  // now goes, so a class hard-wired to face it would be a class facing a row
+  // of lavatory doors.
+  for (const defId of plan.work ?? []) zone(defId, strip.workSide)
 
-  // Rows of pupils looking at the board. `facing(far)` points at the far wall,
-  // which is where the blackboard just went, so the class faces the teacher
-  // without either position being written down.
+  // Rows of pupils looking at the board: `facing(workSide)` points at the wall
+  // the blackboard just went against, so the class faces the teacher without
+  // either position being written down.
   if (plan.pupils) {
-    room.rows('pupil-desk', plan.pupils, far, { needsAisle: false, needsBack: 0.7 })
+    hall.rows('pupil-desk', plan.pupils, strip.workSide, { needsAisle: false, needsBack: 0.7 })
   }
 
   // A place to sit down: the canteen a dozen, the office one clerk and a
@@ -886,20 +945,23 @@ function furnishVenue(lot: PlannedLot): FurnitureItem[] {
     const want = Math.min(4, (plan.seats ?? 0) - seated)
     let table: FurnitureItem
     try {
-      table = room.table('table-dining', 'chair-dining', want)
+      table = hall.table('table-dining', 'chair-dining', want)
     } catch {
       break // the room is full; the rest of the congregation stands
     }
-    const placed = room.seat('chair-dining', table, want).length
+    const placed = hall.seat('chair-dining', table, want).length
     if (placed === 0) break
     seated += placed
   }
 
-  for (const defId of plan.fittings ?? []) zone(defId, left)
-  // Last, and down the other flank: the washroom is never the first thing you
-  // see from the door. Last, but never skipped — that is the whole point.
-  for (const defId of STAFF_ROOM) zone(defId, right)
-  return room.items
+  for (const defId of plan.fittings ?? []) zone(defId, strip.fittingSide)
+  // A building too small to divide keeps the old open plan, and with it the old
+  // rule: the washroom goes in, last, but never skipped.
+  for (const defId of strip.cells.length === 0 ? STAFF_ROOM : leftover) {
+    zone(defId, strip.fittingSide)
+  }
+  items.push(...hall.items)
+  return { items, walls: strip.walls }
 }
 
 // ── the whole village ──────────────────────────────────────────────────────
@@ -910,12 +972,14 @@ function furnishVenue(lot: PlannedLot): FurnitureItem[] {
  * A house that cannot fit a bed, a stove or a table throws here rather than
  * spawning a family with nowhere to sleep.
  */
+const VENUE_INTERIORS = VENUE_LOTS.map((lot) => furnishVenue(lot))
+
 export const TOWN_FURNITURE: FurnitureItem[] = [
   ...HOUSE_LOTS.flatMap((lot) => {
     const size = HOUSEHOLDS.find((h) => h.lotId === lot.id)?.size ?? 2
     return furnishHome(lot, size)
   }),
-  ...VENUE_LOTS.flatMap((lot) => furnishVenue(lot)),
+  ...VENUE_INTERIORS.flatMap((venue) => venue.items),
 ]
 
 /** Everything inside one building, for tests and for the debug overlay. */
@@ -929,7 +993,7 @@ export const furnitureIn = (buildingId: string): FurnitureItem[] =>
  * single-source rule the shells already follow: two copies of this geometry is
  * how you get a doorway drawn open and blocked on the mesh.
  */
-export const TOWN_PARTITIONS: PartitionWall[] = VENUE_LOTS.flatMap((lot) => stripFor(lot).walls)
+export const TOWN_PARTITIONS: PartitionWall[] = VENUE_INTERIORS.flatMap((venue) => venue.walls)
 
 /** Every internal wall in one building, for tests and for the debug overlay. */
 export const partitionsIn = (buildingId: string): PartitionWall[] =>

@@ -139,6 +139,14 @@ export const LAYOUT = {
    * can actually walk through rather than one that exists only in the data.
    */
   minPier: 0.7,
+  /**
+   * Floor kept clear in the hall in front of a cell's doorway.
+   *
+   * The hall is furnished after the cells, and it knows nothing about them: a
+   * blackboard fitted against the spine wall would be a blackboard across the
+   * lavatory door. This is the patch the hall is told to leave alone.
+   */
+  doorApproach: 1.4,
   /** One lavatory per this many people the building is programmed for. */
   occupantsPerLavatory: 10,
   /** Nobody needs four bogs in a hamlet. */

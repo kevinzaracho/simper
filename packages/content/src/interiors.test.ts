@@ -322,6 +322,70 @@ describe('the service strip', () => {
     }
   })
 
+  /**
+   * The owner's bug, stated as a test.
+   *
+   * "está el inodoro y una bacha ahí en una esquinita, sin paredes sin
+   * puerta!!!" — the toilet stood 0.8 m from the east wall of the classroom, in
+   * the open, twenty desks away and in full view of all of them. A toilet is
+   * now inside a room or it is a bug.
+   */
+  it('puts every lavatory in a room and not in a corner of the hall', () => {
+    for (const { lot, strip } of strips) {
+      if (strip.cells.length === 0) continue
+      for (const item of furnitureIn(lot.id).filter((i) => i.defId.startsWith('toilet-'))) {
+        const box = boxOf(item.defId, item.x, item.z, item.rotation)
+        const housed = strip.cells.some(
+          (cell) =>
+            Math.abs(box.x - cell.inner.x) + box.w / 2 <= cell.inner.w / 2 + 1e-6 &&
+            Math.abs(box.z - cell.inner.z) + box.d / 2 <= cell.inner.d / 2 + 1e-6,
+        )
+        expect(housed, `the toilet in ${lot.label} is standing in the open`).toBe(true)
+      }
+      const inCells = furnitureIn(lot.id).filter(
+        (i) =>
+          i.defId.startsWith('sink-') &&
+          strip.cells.some(
+            (cell) =>
+              Math.abs(i.x - cell.inner.x) <= cell.inner.w / 2 &&
+              Math.abs(i.z - cell.inner.z) <= cell.inner.d / 2,
+          ),
+      )
+      expect(inCells.length, `nothing to wash your hands in in ${lot.label}`).toBeGreaterThan(0)
+    }
+  })
+
+  it('never puts a piece of furniture inside a wall', () => {
+    for (const lot of VENUE_LOTS) {
+      const walls = partitionsIn(lot.id)
+      for (const item of furnitureIn(lot.id)) {
+        const box = boxOf(item.defId, item.x, item.z, item.rotation)
+        for (const wall of walls) {
+          expect(hits(box, wall), `the ${item.defId} in ${lot.label} is inside a wall`).toBe(false)
+        }
+      }
+    }
+  })
+
+  it('leaves every cell door clear of the hall furniture', () => {
+    for (const { lot, strip } of strips) {
+      for (const cell of strip.cells) {
+        for (const item of furnitureIn(lot.id)) {
+          const box = boxOf(item.defId, item.x, item.z, item.rotation)
+          // pieces in the cell itself sit behind the doorway, not in it
+          const inCell =
+            Math.abs(item.x - cell.inner.x) <= cell.inner.w / 2 &&
+            Math.abs(item.z - cell.inner.z) <= cell.inner.d / 2
+          if (inCell) continue
+          expect(
+            hits(box, cell.approach),
+            `the ${item.defId} in ${lot.label} blocks the way into its ${cell.kind}`,
+          ).toBe(false)
+        }
+      }
+    }
+  })
+
   it('accounts for every wall it built', () => {
     const counted = VENUE_LOTS.reduce(
       (n, lot) => n + partitionsIn(lot.id).length,
