@@ -1,4 +1,8 @@
-# GOTCHAS
+# GOTCHAS — read before touching anything
+
+Non-obvious couplings and landmines, learned the hard way. Format: what →
+why → what to do. `[enforced]` = a test/lint rule guards it; `[TODO-guard]` =
+no cheap enforcement yet, tread carefully.
 
 ## A ghost that only redraws on mouse-move is a ghost you cannot aim
 
@@ -76,11 +80,7 @@ hand:
 
 `meshId: \`sign-${lotById(id)?.kind ?? 'store'}\`` flew a grocer's awning over
 the plaza, because the plaza's lot is called `plaza` and not `venue-plaza`.
-Prefer throwing over `??` when the fallback is not a real answer. — read before touching anything
-
-Non-obvious couplings and landmines, learned the hard way. Format: what →
-why → what to do. `[enforced]` = a test/lint rule guards it; `[TODO-guard]` =
-no cheap enforcement yet, tread carefully.
+Prefer throwing over `??` when the fallback is not a real answer.
 
 ## Simulation core
 
@@ -120,6 +120,32 @@ no cheap enforcement yet, tread carefully.
 - **Social pathing uses `stopShort()`** (trims 0.75 m off the last segment)
   because plain `path.pop()` stalled 2-point paths when the target moved.
   Don't "simplify" it back.
+- **Reserve on selection, not on arrival.** `inUseBy` used to be written when a
+  sim *arrived*, and every selector filters on that same flag — while
+  `tickAutonomy` walks every idle sim inside a single tick. So six sims saw one
+  free washbasin, six chose it, and one got it. `queueInteraction` marks the
+  object at enqueue time and `isTaken` is now the only question `tickAutonomy`,
+  `freeStation`, `seatFor`, `tryAutoSeat` and `sendToBed` ask. A claim is
+  released on arrival, on failure and on cancel, and a per-tick sweep clears
+  orphans — the same repair `tickMeals` gives a plate left in a hand, and for
+  the same reason. Measured seed 41, 08:00→midnight: six sims walking at one
+  desk → two, `no-path` 304 → 0, `in-use` 72 → 7. [enforced:
+  `testkit/crowding.test.ts`]
+- **An action that fails to path is discarded in silence, and re-chosen for
+  ever.** `startAction` returns without setting `queue.current`, and the action
+  was already `shift()`ed off the queue, so nothing remembers it failed — 304
+  identical `no-path` failures in sixteen sim-hours from one bed whose standing
+  room landed inside a wall, and 6,062 in six sim-hours from the shelter
+  instinct queueing an unreachable tile. `Autonomy.avoid` remembers for
+  `avoidMinutes`; `tickAutonomy`, `freeStation` and `sendToBed` consult it.
+  **Anything new that can fail to path needs the same memory**, and anything
+  that queues a *position* must ask the pathfinder before committing.
+- **Autonomy is O(sims × objects) per tick and `idleTicks` only resets on
+  success.** With the village awake and nobody dormant, a sim with nothing
+  worth doing rescanned every object and every body every tick, for ever:
+  measured, **52 s of a 67 s run**. The two lists are gathered once per pass and
+  an idle sim reconsiders once per sim-minute, staggered by entity id — except
+  the player's sim, which is the one being watched.
 
 ## Navigation
 
@@ -143,6 +169,30 @@ no cheap enforcement yet, tread carefully.
   about walls.
 - **`CompositeNav` stitches at the gate `{x:0.5, z:12}`** — also the carpool
   spot. Moving the front gate means updating both.
+- **A road route's last waypoint is the destination, not a road node.**
+  `RoadGraph.route` appends its `to` verbatim, and `SimWorld` passed the trip's
+  destination — for a venue, the door anchor. So the last leg of every drive
+  left the carriageway, crossed the setback and stopped on the doorstep: six
+  cars measured at **0.00 m** from a door at 600 sim-minutes, and four more at
+  exactly 3.40 m, which was `PARKING_SPACE` and nothing else. Trips aim at a
+  `ParkingSlot` now and the rider walks the last stretch through the `to-door`
+  stage. **Anything that consumes a route must decide for itself where the road
+  ends.** [enforced: `core/traffic.test.ts`]
+- **`parkCar` is the only place in the game that writes a stationary car's
+  rotation, and before it existed nothing did.** Cars were placed at rotation 0
+  and `tickCars` only writes `heading` while moving, so a 1.9 × 4.2 m hatchback
+  had its long axis along z and **every car on an east–west street was parked
+  broadside**, ~2.1 m into the carriageway and ~2.1 m into the verge. A slot
+  carries its street's rotation; a car placed anywhere without one is a car
+  parked sideways.
+- **`PARKING_SPACE` was 3.4 m and a car is 4.2 m long**, so
+  `traffic.test.ts > never parks two cars in the same space` passed for months
+  at a threshold where two cars overlap by 80 cm. It asserts the real length now.
+- **`npcParkingSpots` was never the parking bug** — `home-1`'s car sits at
+  exactly `lot.kerb.x`, because a door is 1.5 m off the face and the setback is
+  6 m, so `door + 3` lands on the kerb. Initial positions were right; only
+  orientation was wrong, and only *driving* put a car on a doorstep. Don't
+  "fix" it again.
 
 ## App / bridge
 
@@ -150,14 +200,22 @@ no cheap enforcement yet, tread carefully.
   (0.15 s) in `SimDriver`. Never put per-frame data (positions) in the store —
   views read the ECS directly inside `useFrame`. Putting positions in React
   state was the difference between 60 fps and slideshow.
-- **`SimsView` filters `!dormant && !driving`** — if a sim "disappears"
-  visually, check those flags before suspecting the renderer. `atWork` used to
-  be in that list and was the single worst bug the game has shipped: walking to
-  your own job deleted your sim for eight hours while their needs drained and
-  their menu still worked. A shift is a real loop in a real room now
-  (`tickShift`); **never put a game-state flag back in this filter** — if a sim
-  should not be seen, it is because they are somewhere else, not because they
-  are invisible where they stand.
+- **`SimsView` filters on `!driving` and nothing else, and it must stay that
+  way.** Two game-state flags have been in that list and both were the same
+  bug. `atWork` deleted the player's own sim for eight hours a day while their
+  needs drained and their menu still worked. `dormant` was worse because it was
+  everybody: `tickNpcs` set it within 1.5 m of `homeSpot`, and `homeSpot` *is*
+  the front door — nudged ~2 m off the façade for the navmesh erosion band — so
+  fifty neighbours evaporated **on the doorstep, outdoors**. Measured HIDE/SHOW
+  distances from the sim's own door: 0.31 m, 0.31 m, 1.46 m, 1.50 m, 1.43 m;
+  37 of 51 dormant at midnight, 16 at 16:00. While hidden they regenerated
+  every need at 0.6/sim-minute, so nothing ever scored high enough for autonomy
+  to fire — a person standing invisibly on their own step for two hours.
+  Neighbours walk indoors to their own bed now (`tickNpcs`), and `restore()`
+  clears the flag so old saves do not load with twelve invisible residents.
+  **Never put a game-state flag back in this filter** — if a sim should not be
+  seen, it is because they are somewhere else, not because they are invisible
+  where they stand.
 - **`game.ts` runs at import in Node (vitest)** — anything touching `window`
   must stay behind `typeof window !== 'undefined'` / `import.meta.env.DEV`.
 - **The debug API (`window.__simper`) is dev-only.** Prod smoke tests must
@@ -275,6 +333,36 @@ lastAutosaveDay(ref, starts 0)` — after loading a day-N save it autosaves
   `liveNavObstacles(simWorld)` — the furniture. So an interior that is
   unwalkable in the real game can be perfectly green headless. Anything that
   adds furniture to a venue has to be looked at in a browser.
+- **An approach spot is a navmesh number, not a furniture number.** `act()` in
+  `bases.ts` defaults `standOffset` to `{x: 0, z: 0.8}` and cannot see a
+  footprint, so every deep piece in the catalogue stood its user inside itself:
+  the brick kiln (1.6 m deep) put its worker **0.0 m** off its own edge, the
+  repair bay 0.1 m, `bed-basic` 0.4 m off the side of the bed. Recast rasterises
+  an obstacle out to the voxel grid and *then* erodes a cell, so anything within
+  ~0.7 m of a box has no polygon under it. `APPROACH` (0.75) and
+  `clearOwnFootprint` push every spot clear — **outwards only, direction
+  untouched**, so a bed is still entered from the side and a chair from behind.
+  Write the direction you mean and let the rule do the distance.
+- **Nothing used to ask whether a piece was still reachable once the next piece
+  went down beside it.** Every check in the interior generator was about a piece
+  and its neighbours; none was about the room, so the piece that closed the last
+  route was placed *after* the twelve it stranded and nobody was ever in a
+  position to notice — that is how `venue-restaurant`'s eastern third became a
+  walkable island. Each `Room` now keeps its own eroded walkability grid, floods
+  it from the doorway, and `commit` **undoes a placement that strands
+  anything**, its own approach spot included. Three numbers not to re-guess:
+  `BAND` 0.35 (the erosion), `FOOTING` 0.7 (floor under a sim's feet), `SLACK`
+  0.35 (half the clear width a corridor keeps). [enforced:
+  `testkit/furnishedReach.test.ts`]
+- **A room without a doorway is worse than no room.** Partition cells are only
+  emitted when they are long enough to hold a `DOORWAY` gap plus two `minPier`s
+  — 2.6 + 1.4 = 4.0 m. Never relax that to squeeze in one more lavatory; a
+  building that cannot be divided is not a crash, it is one big room.
+- **A station is an object with a `careerPerformance` interaction, and nothing
+  else.** A `CareerDef.stations` entry naming an object without one names
+  nothing: the sim walks in, finds no work interaction, and stands there. That
+  is exactly how the canteen came to have a stove its cook never used.
+  [enforced: `testkit/shifts.test.ts`]
 - **A workplace needs a lavatory, and it is not decoration.** `tickShift`
   hands the tick back to autonomy whenever a worker's need drops below
   `SHIFT_BREAK_NEED`, and autonomy can only act on what is in the building. A
@@ -349,6 +437,17 @@ lastAutosaveDay(ref, starts 0)` — after loading a day-N save it autosaves
   GPU contexts starve each other). Full-suite runs usually pass with
   workers:2 by scheduling luck; when verifying perf specifically, run them
   with `--workers=1`.
+- **Do not edit source files while a Playwright run is going.** The suite reuses
+  the `:5199` dev server, so Vite HMR full-reloads the page mid-test and you get
+  a failure that looks like a layout bug — a spec reported a missing toolbar
+  button and the page snapshot showed the character-creation screen, because the
+  bundle had been swapped underneath it.
+- **A test budget is part of the scene.** `m4-buy > catalog search` and
+  `m3-build > delete tool` both fail at the 60 s default and both pass at 300 s
+  on an idle machine, and the page snapshot at the failure shows the element
+  they are waiting for already on screen. The interiors work made boot and every
+  navmesh rebuild more expensive; nobody moved the numbers. **A timeout failure
+  is not a behaviour failure — read the snapshot before believing it is.**
 - **`--workers=1` is not serial if you start a second browser.** The suite
   reuses the `:5199` dev server (`reuseExistingServer`), so a second
   `npx playwright test` — or a "quick" one-off spec run — while a suite is going
@@ -402,6 +501,14 @@ lastAutosaveDay(ref, starts 0)` — after loading a day-N save it autosaves
   recorded before 2026-08-05 is a close-up of the player's lot under a
   town-wide label. Drive the zoom through `setCameraZoom(0)`, the same store
   action the camera bar's slider uses.
+- **The camera does not stay where you put it.** `setCameraZoom(0)` moves it
+  past 80 m and a few seconds later it is back at **(16, 13, 16)** — exactly the
+  literal in `<PerspectiveCamera position={[16, 13, 16]}>` — with the store
+  reporting `cameraZoom: 0.892`. Anything that measures the town-wide view must
+  check the camera **at the moment it reads its number**, not when it asked for
+  the zoom; `getRenderStats().camera` exists for that and `m8-perf` asserts on
+  it. The census tells you too: town-wide is ~410 calls with **0** object
+  meshes, a close-up is ~1,000 calls with several hundred. BACKLOG P1.
 - **A distance cull is only a LOD if the camera moves.** `CulledObject` and the
   `Character` stand-in both measure distance from the camera *position*, and
   in the view they were written for the camera had not moved, so they culled

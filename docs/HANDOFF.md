@@ -1,601 +1,660 @@
 # HANDOFF — to the next session
 
-Updated: 2026-08-06.
+Updated: 2026-08-06. Branch `feat/camera-world-ux`, ~55 commits on top of
+`adcf944`, eleven agents.
 
 ## Where things stand
 
-The village rebuild (E0–E11) is on `main`. Stage **F** is below, and it is
-still worth reading for F4's account of how to measure anything here. Stage
-**G3** is at the bottom of this file and it is where the current work is: rooms
-with real walls, and the discovery that **one sentence in F1 was false for a
-day** — the class did not sit down, three desks out of twenty could be walked
-to, and nothing in the test suite could see it. Read G3 before F.
+The owner played the game and said two things: it looks cheap, and the people
+in it do not behave like people. Stage **G** is the answer to both, in three
+workstreams — the interface (G1), behaviour (G2) and the world (G3). All three
+shipped. The three plan files that drove them (`docs/plans/g1-ui.md`,
+`g2-behaviour.md`, `g3-world.md`) are **deleted**: everything in them that was
+still true is below or in GOTCHAS, and a stale plan is worse than no plan.
 
-The two sections that close G3 are **"The plan and the mesh now say the same
-thing"** (395/575 pieces reachable → 545/568, and why it was never one bad
-number) and **"A trade has more than two tools"** (a shift went from a median
-of two distinct jobs to four). Both are near the bottom, above "Still
-unverified".
-
-## F1 — going to work deleted your sim
-
-Walking to your own workplace made you vanish. Not "walk inside and become
-hidden" — vanish: needs kept draining, the menu kept working, the panel kept
-updating, and there was nobody there. The owner found it by taking the Yard
-Hand job and watching himself evaporate on the doorstep beside his own car.
-
-The cause was two lines a long way apart:
-
-- `tickCareers` set `career.atWork = true` on arriving within 2.5 m, and
-- `SimsView` filtered `!dormant && !atWork && !driving`.
-
-That was the "rabbit hole": deliberate for a town of ten NPCs with no
-interiors, indefensible now that every building is furnished and enterable.
-
-**A shift is now a loop, not an absence.** `CareerDef.stations` lists the tools
-of a trade; `tickShift` takes a free one inside the workplace, uses it, takes
-another. Each one pays `careerPerformance`, so doing the work climbs the
-ladder in the same currency studying pays in. Two rules worth keeping:
-
-- **`freeStation` only looks inside the workplace.** `WorkplaceSpot` carries
-  the building's footprint for this. Without it the nearest "counter" to the
-  sawmill is the one behind the till of the shop across the street.
-- **A shift yields.** Any need under `SHIFT_BREAK_NEED` (34) hands the tick
-  back to autonomy, which is why F3 put a lavatory in every workplace. A shift
-  that never yields is a shift that starves people.
-
-The school was the same bug wearing different clothes: the door anchor takes
-one child at a time, so one pupil got a lesson and the other fourteen stood on
-the step for five hours. Twenty desks went in.
-
-> **This paragraph used to end "and the class sits down". It did not.** Twenty
-> desks went in and **three of them could be walked to**; the other seventeen
-> stood on floor that has no walkable polygon under it. The children were still
-> on the step, and this file said they were seated for a day. Measured and
-> fixed in stage G3 below — read it before trusting any reachability claim in
-> this document, including this one.
-
-Covered by `packages/testkit/src/shifts.test.ts` — four tests: everyone on
-shift is inside their own walls, they are holding the tools of their trade,
-the day moves `performance`, and the class sits at more than one desk.
-
-## F2/F3 — the interiors
-
-Twenty-one new objects, each with a mesh, a work interaction, a Spanish name
-and a sound: saw bench, log stack, lumber rack, brick kiln, clay press,
-milking stall, milk churn, shop shelving, shop till, repair bay, tool board,
-blackboard, pupil desk, examination couch, medicine cabinet, prep station,
-service pass, filing cabinet, case board, hose rack, kit locker.
-
-`interiors.ts` went from one flat equipment list per trade to a programme of
-rooms — `work`, `pupils`, `seats`, `fittings` — plus `STAFF_ROOM` appended to
-every building without exception. The owner's rule, and he is right: a place
-where people spend nine hours has a lavatory in it. Two tests hold it: every
-venue has a toilet and a sink, and every career's `stations` exist inside its
-own workplace.
-
-## F4 — performance, and why every number here was wrong
-
-**Read this before optimising anything.**
-
-### The perf spec was never measuring the town
-
-`m8-perf.spec.ts` pulled the camera out with `page.mouse.wheel(0, 3000)` and
-then asserted on the frame rate "across the whole town view". Measured, the
-wheel moved the camera from `(16, 13, 16)` to `(16.8, 13.7, 16.8)`. Eighty
-centimetres. **Every frame-rate number this project has ever recorded — the
-55, the 20, the 23, the 33 — is a close-up of the player's lot with a
-town-wide label on it.** The zoom now goes through the same store action the
-camera bar's slider uses (`setCameraZoom(0)` is the far stop), and the camera
-ends up at `(117, 92, 117)` where it belongs.
-
-### Which means both distance culls were culling nothing
-
-`CulledObject` (46 m) and the `Character` stand-in (32 m) measure distance
-from the camera's *position*. The camera never moved, so they were not
-level-of-detail at all — they were a permanent "only draw what is near the
-origin". Measured in the real town-wide view before the fix: **733 visible
-object meshes**, i.e. the cull was doing nothing in precisely the view it was
-written for. The test is 3-D now (height counts) and the same view draws **0**.
-
-### What the draw calls actually were
-
-`window.__simper.getRenderStats()` is new and is the reason this section can
-be trusted. It reports draw calls, triangles and a census of visible meshes
-per named group. Use it. Note that `gl.info` auto-resets at the top of every
-`render()` and a frame is three of them — the first version of this counter
-read it from outside the loop and cheerfully answered "1 draw call".
-
-Town-wide, before → after:
-
-| group | before | after |
-| --- | --- | --- |
-| objects | 733 | 0 |
-| town (roads, shells, signs) | 284 | 56 |
-| sims | 147 | 147 |
-| **draw calls** | **~980** | **432** |
-
-Two merges did the town group: every wall, floor and roof in the village into
-one vertex-coloured geometry, and every road, kerb and centre-line dash into
-another. The building the player is standing in stays separate, because it is
-the only one that changes.
-
-### The real cost on this machine is the ambient occlusion pass
-
-Owner's card is a Radeon RX 550. Town-wide, 432 draw calls, 27k triangles:
-
-| preset | what runs | fps |
-| --- | --- | --- |
-| high | postprocessing + shadows | 2 |
-| medium | shadows only | 12 |
-| low | neither | 19 |
-
-**Six times the frame time for one screen-space pass** (`N8AO` in
-`Effects.tsx`). The geometry was never this machine's problem, and two
-sessions have now been spent optimising it. The game also *defaulted* to
-`high` for everybody, so on this card it defaulted to a slideshow and left the
-player to find the settings panel and guess. `adaptQuality` in `SimDriver`
-now steps the preset down once after five sustained seconds under 30 fps —
-never back up, and never over a preset the player chose themselves.
-
-### The target is met, and how it is met matters
-
-`m8-perf` passes, three runs in a row, in the town-wide view it never actually
-reached before. Measured with the machine idle:
-
-| preset | fps, whole village in frame |
-| --- | --- |
-| high | 38 |
-| medium | **70** |
-| low | 65 |
-
-`high` does not clear 50 on this card and the ambient-occlusion pass is already
-at its cheapest setting, so `adaptQuality` in `SimDriver` steps the preset down
-after five sustained seconds under 45 fps — once, never back up, and never over
-a preset the player chose for themselves. The floor is the target rather than
-some lower "playable" number on purpose: at a floor of 30 the game would have
-parked at 38 fps forever, above the threshold and permanently below the goal.
-
-**A warning about measuring any of this.** Half a session was spent chasing
-numbers that turned out to be the owner playing Valorant on the other half of
-the same GPU: unmodified `main` measured 3 fps, and identical builds measured
-19 and 11 in consecutive runs. Frame rate here is only meaningful on an idle
-machine. Draw calls and the visible-mesh census are not — use them.
-
-### Two traps that adaptive quality set, both now sprung
-
-1. **Changing the preset remounts the Canvas.** In headless Playwright the
-   renderer is SwiftShader at ~20 fps, so the step-down fired in every spec and
-   remounted the Canvas twice mid-test. Twenty-four specs failed. It is gated
-   on `isSoftwareRenderer` now (`disableAdaptiveQuality`) — on software GL the
-   frame rate says nothing about the player's card and no preset can help.
-2. **Level of detail is not free in software GL either.** Raising the character
-   LOD from 32 m to 70 m — to stop sims turning into boxes at an ordinary
-   indoor zoom — took the headless suite from 147 visible sim meshes to 519 and
-   knocked it over. It sits at 44 m: just past the indoor zoom, which is all it
-   needs to be.
-
-### E2E status, stated plainly
-
-`pnpm check` is 20/20 green. The Playwright suite passes **serially** but not
-at the configured `workers: 2` on this host — the flakiness BACKLOG P1 already
-describes ("two headed GPU contexts starve each other"), made worse by a
-heavier scene. One specific failure is worth re-checking on a rested machine
-before assuming it is load: `m4-buy > catalog search and quality filters`
-waiting on `buy-item-bathtub`. **Do not treat the parallel run as a signal
-until `workers: 1` is green first.**
-
-**Next, in order, and measure with `getRenderStats` rather than guessing:**
-
-1. **Fill rate, not draw calls.** 302 calls and 18k triangles with no shadows
-   and no postprocessing should not be 9–19 fps on any discrete card. Suspect
-   overdraw: the river and lake are large transparent planes, and
-   `WeatherParticles` deliberately runs with frustum culling off and rewrites
-   every position every frame. Check what the weather is doing at boot.
-2. **The 119 `unlabelled` meshes.** Name the remaining groups (BuildView, the
-   trees, the lot) so the census attributes them; unattributed is unmeasured.
-3. **The directional light's shadow camera** is still 160×160 m at 2048².
-4. **Instance the sims** — 147 meshes for 51 stand-ins is three boxes each and
-   they are all identical.
-
-## Traps worth knowing before you touch anything
-
-Full list in GOTCHAS.md. The ones this session added or earned:
-
-1. **Never put a game-state flag in the renderer's sim filter.** That is what
-   `atWork` was, and it cost the owner his own sim for eight hours a day.
-2. **Measure before you optimise, and check the measurement itself.** This
-   project has now been wrong twice: once about *what* was slow (the sims, who
-   were worth three frames) and once about *what was being measured at all*
-   (a close-up labelled as the town).
-3. **Furniture is a nav obstacle in the app but not in the testkit.** The town
-   scenario builds its mesh from `townNavObstacles` alone, so a interior that
-   is unwalkable in the game can still be green headless. Verify interiors in
-   a browser.
-4. **Saves serialize ECS components by NAME** — still the biggest landmine.
-5. **Anything that earns or spends must be household-scoped.**
-6. **Verify like a player.** Headless green is not done.
+Read this file top to bottom before touching anything. It is longer than usual
+because this session found three separate cases of **a document in this repo
+asserting something that measurement contradicted**, and one of them was this
+file.
 
 ---
 
-# G3 — the world: what was verified, and what was found while verifying it
+## The interface
 
-Added 2026-08-06 on `feat/camera-world-ux`, closing out the interiors half of
-`docs/plans/g3-world.md` (steps 8 and 9). Everything below is a number somebody
-ran, on the mesh the game actually uses. Where a thing is unverified it says so.
+### The save button could not be clicked, and no test could see it
 
-## The classroom: three desks, not twenty
+Six chrome buttons — settings, save, week, friends, buy, camera — were each
+`position: fixed` at a hand-typed `right:` offset, and each offset was declared
+inside the panel the button opened: **392, 296, 296, 200, 110, 12**. E10 had
+added the schedule toggle by copying the save button's coordinates, so two of
+them carried the same number; with equal `z-index` paint and hit order fall to
+DOM order, `App.tsx` mounts `SaveMenu` before `SchedulePanel`, and the schedule
+button swallowed every click aimed at save. Playwright says it in one line —
+`<button data-testid="schedule-toggle">🗓 week</button> intercepts pointer
+events` — and `m11-saves` had been failing **both** of its tests.
 
-`docs/plans/g3-world.md` promised twenty desks and F1 above claimed the class
-sat down. Measured from the school's own door, against a town navmesh built
-**with the furniture in it** — `townNavObstacles(TOWN)` plus every blocking
-`TOWN_FURNITURE` box, which is what `liveNavObstacles` feeds the running game:
+The duplicated number was the smaller half. Those offsets were measured against
+**English** labels; `ajustes`, `vínculos` and `comprar` are longer, so in
+Spanish every chip sat under its neighbour. **The whole E2E suite ran in
+English, so nothing in it could ever have seen that.** Fixing the `296` would
+have left the class of bug alive for the next button, the next word, the next
+language.
 
-| | desks a child can path to |
-| --- | --- |
-| before | **3 of 20** |
-| after | **15 of 20** |
+The panels lost their toggles entirely. `Toolbar` lays the row out with flexbox
+and wraps; `App.tsx` composes it, because deciding where a button sits relative
+to five other buttons is the composition root's job. Every `data-testid`
+survived the move. The five right-hand panels also collided independently of
+their buttons — `SchedulePanel`, `RelationshipPanel` and `BuyCatalog` were all
+at `right: 12` and only save↔settings were ever exclusive — so the five
+booleans became one `rightPanel` enum, with `buyMode` still authoritative
+because it also drives `BuyController`, the cursor and the ghost.
 
-Fifteen is the whole class (`STUDENTS.length`), and the test asserts that
-figure rather than a round number.
+The guard is `apps/game/e2e/g1-ui.spec.ts`, and it runs **in both locales**: no
+two `[data-toolbar-item]` boxes intersect, each one is the top element at its
+own centre, and the dock never shows two panels at once. Green, four tests,
+`--workers=1`.
 
-**The cause is the navmesh, not the furniture.** The town mesh voxelises at
-`cs: 0.35` and erodes one cell around every obstacle, so a clear gap under
-roughly 1.05 m leaves no walkable polygon at all — the aisle is on the floor
-plan and not on the mesh. Two numbers were below that line and both had been
-read off the furniture's own dimensions:
+### The agenda spoke English inside Spanish sentences
 
-- `Room.rows` spaced desks by `footprint + 0.65`. It is `ROW_AISLE` (1.25) now.
-- `pupil-desk`'s `standOffset` was 0.85 on a desk 1.15 deep, so the child stood
-  0.275 m *outside* the desk's own edge, inside the erosion band. It is 1.15.
+With the game in Spanish the week panel printed `Mon Tue Wed Thu Fri`, and the
+free-hours line read *"Te quedan 7 h libres el Mon."* Three things lined up and
+the middle one was **a comment that lied**: `SchedulePanel` documented
+`dayNames` as "already translated", `App.tsx` passed the raw `WEEKDAYS` array,
+and nothing translated it on the way in. The worse half is a rule worth
+remembering: **`translate()` splices parameters, it never translates them**, so
+a Spanish sentence with a day name passed in as a `t()` parameter renders the
+day in English by construction. The panel translates at both use sites now, and
+the bottom bar says which weekday it is at all, which it never did.
 
-`packages/testkit/src/lavatories.test.ts` builds the furnished mesh and holds
-it. That file is the only reachability test in the repo that can see furniture;
-`createTownScenario` still cannot (GOTCHAS), so **headless green from anywhere
-else says nothing about whether a room can be used.**
+### 70 hand-typed colours, and an architecture that forbade a hover state
 
-Commit `fe0e98b`.
+There was no CSS in this repo. Inline `style={}` objects cannot express
+`:hover`, `:focus-visible`, `:active` or `@media`, so the HUD had **zero
+interaction states anywhere** — not a stylistic choice, an architectural one.
+The census that opened the work: **70 hand-typed colour literals, eighteen
+shades of one panel background, three box-shadows in the whole product**, and
+prose sentences set in the code font.
 
-## The render census, town-wide and indoors
+`packages/ui/src/theme.tsx` is the design system as one string, injected by one
+`<style>` and scoped to `.simper-ui`. A string rather than a `.css` file on
+purpose: `packages/ui` is consumed as TypeScript source, has no vite or vitest
+config of its own, and its tests render through `renderToStaticMarkup` with no
+DOM. Petrol/bone ramps, five named colours (clay, olive, brass, azulejo, vino),
+semantic surface aliases, enamel elevation (a hard rim, not a blur), and
+`.ui-btn` / `.ui-panel` / `.ui-chip` / `.ui-meter` / `.ui-field`.
 
-`window.__simper.getRenderStats()`, headed, whole village in frame
-(`setCameraZoom(0)`, camera at (117.6, 92.4, 117.6)):
+Then the contrast was **measured, not eyeballed**: all **86** text-on-background
+pairs the interface can produce, in both themes. **30 failed.** `--text-3` at
+the ink-300 step gave **3.08:1** on a row and it is the colour of every section
+label, every catalogue category and every placeholder. Vino as text gave
+**2.21:1** — and vino is the price you cannot afford and the delete button.
+Real text at 3:1 is not a style decision. `--text-danger`, `--text-money` and
+`--text-heart` exist for that reason.
 
-| | calls | triangles | drawn |
-| --- | --- | --- | --- |
-| F4 baseline | 432 | ~27k | town 56, sims 147, unlabelled 119 |
-| with partitions | **410** | 27,904 | town **56**, sims 147, unlabelled 119 |
+**The day theme** followed, because a HUD over a 3-D scene is nocturnal by
+nature but the village is white when it snows and at two in the afternoon in
+summer, where dark chips had no contrast strategy at all. `auto` follows the OS
+and keeps listening; an explicit choice by the player is never corrected. The
+five colours are not a second palette in daylight — they are the same pigments
+ground thicker, which is what happens to paint on enamel and the only way any
+of them clears 3:1 on bone.
 
-**The partitions cost nothing town-wide.** They joined the merged shell
-geometry as the plan said they would: the `town` group is still 56 meshes and
-the call count went down rather than up. 621 world objects either way.
+---
 
-Standing in the school (`focusCamera(-46, 43, 20)`):
+## The door teleport: `dormant`, the third time
 
-| calls | triangles | drawn |
-| --- | --- | --- |
-| 1,203 | 39,036 | objects 596, sims 279, town 56, unlabelled 119 |
+The owner followed a neighbour to his front door and watched him **vanish on
+the step**, reappear indoors hours later, walk out and be nowhere.
 
-Indoors is where the cost is, and it is furniture and articulated bodies rather
-than walls. Nobody has measured this view before, so there is no "before" to
-compare it against — it is a baseline, not a regression.
+`Npc.dormant` was set within 1.5 m of `homeSpot` — and `homeSpot` *is* the
+front door, deliberately nudged ~2 m off the façade so the navmesh erosion band
+does not eat it — and `SimDriver`'s sim filter discarded anyone carrying it.
+**This is the exact mistake this file records as the worst bug the game has
+shipped, in a second flag, and the comment directly above that filter explained
+at length why `atWork` had been removed from it.** `atWork` cost the owner one
+sim. `dormant` cost him the whole village.
 
-## Performance
+Measured HIDE/SHOW transitions, distance from the sim's own door: 0.31, 0.31,
+1.46, 1.50, 1.43 m — every one of them on the doorstep, outdoors. **37 of 51
+NPCs dormant at midnight, 16 at 16:00.** While hidden, the dormant branch
+regenerated every need at 0.6/sim-minute, which kept every score below
+`minScore` so autonomy never fired: a person standing invisibly on their own
+step for two hours while their needs refilled by magic. There was no entering
+animation because there was no entering — the house interior was never used.
 
-`m8-perf --workers=1`: **green**. Town-wide with the whole village in frame the
-counter read **64 fps** against the 50 fps bar, machine idle. Frame rate on this
-host is worth a factor of two (GOTCHAS) — the census above is the number to
-hold, not that one.
+The house is a room now. `tickNpcs` walks them inside to their own bed, which
+has existed since E3 and which `mayUse` already knew was theirs. `restore()`
+clears the flag so an old save does not load with twelve invisible residents.
 
-## The school doorway: it is not the doorway
+**Three things the flag had been hiding, and they are the interesting part:**
 
-The sim-behaviour workstream handed over four students deadlocked on the school
-threshold at 21:00 (`docs/shots/g2-school-21h-close.png`), diagnosed as a
-navmesh pinch at the classroom door. **It is not a pinch and it is not the
-door.** Measured:
+1. **Beds whose standing room is inside a wall.** `sendToBed` picked the
+   nearest bed without asking the pathfinder. Some houses have a bed whose
+   stand spot lands a metre inside the rear wall, off the mesh entirely, and
+   eight neighbours asked for that bed every tick all night: **29,116 `no-path`
+   failures in eight sim-hours, every one of them `sleep`.** It asks first now.
+2. **Only the player's roof counted as a roof.** `isIndoors` reads the tiles of
+   `BuildState`, which is one building — the thirteen venues and thirty-three
+   houses of the village were invisible to it. That did not matter while a sim
+   indoors was exempt from weather by being dormant. A winter night at −12 °C
+   kills a sim without shelter in four hours, and they sleep in those houses
+   now.
+3. **Autonomy was thinking twenty times a sim-minute.** `idleTicks` only resets
+   on success, so a sim with nothing worth doing rescanned every object and
+   every body every tick, for ever. With the village awake that measured **52 s
+   of a 67 s run.** The two lists are gathered once per pass and an idle sim
+   reconsiders once a sim-minute, staggered by entity id — except the player's
+   sim, which is the one being looked at.
 
-- the doorway's *walkable* band is 1.9–2.0 m (`DOORWAY` 2.6 less the erosion
-  band either side) — three sims abreast at `RADIUS` 0.62 would fit;
-- the stuck sims are **outside** the building, on open ground.
+---
 
-Traced tick by tick in the headless town scenario, two sims sat at
-**exactly 0.62 m apart — `tickPersonalSpace`'s `RADIUS` — with byte-identical
-coordinates for forty consecutive ticks**, both in phase `moving`, both with a
-live `Movement` whose next waypoint was the same point: `(-44.95, 35.55)`, the
-eroded corner of the school's own door jamb. Recast's funnel puts that vertex in
-every path through that door, so everybody heading in or out wants to stand on
-it, and two of them cannot: the step toward it and the push away from each other
-cancel to zero and neither yields. A stable equilibrium, not a jitter.
+## The pile-up at the lavatory door
 
-It is **not** a school problem. Reproduced in a real browser, three separate
-married couples were frozen at their own front doors, each pair 0.62 m apart to
-the centimetre, unmoved through sixteen seconds of wall time at triple speed —
-`(52.78, 0.22)`/`(53.22, -0.22)`, `(52.43, 35.43)`/`(51.99, 34.99)`,
-`(16.40, 35.40)`/`(16.84, 35.83)`. The same three pairs, the same figure, every
-run.
+The census that opened the behaviour work, whole village, seed 41, a full
+sim-day: during school and work hours **the largest clump of people anywhere in
+the village is two.** From 16:00 it climbs — 17h largest clump 8 with 22 sims in
+a clump of three or more, 19h largest clump 10 with 23 sims in one. And **ten
+sims were still standing in the school at 20:00, seven hours after the 13:00
+bell.** Half of them were permanently in phase `moving` toward the same toilet,
+in the 1.5 m corner that held the toilet and the washbasin.
 
-**Fixed in `6ec086d`, and the mechanism is worth stating.** A body that is
-walking now keeps only the part of the separation push that is **square to its
-heading**: it sidesteps and carries on, and its speed along the path is exactly
-what `tickMovement` gave it. Where the push is dead ahead or dead astern there
-is no square part to keep, so one is made — a step to the walker's own left for
-somebody in the way, to its right for somebody on its heels. The hand is fixed
-for everybody, so two sims meeting nose to nose (opposite headings, same hand)
-go to opposite sides of the street, and two in single file (same heading,
-opposite hands) part company. **No dice are rolled: the asymmetry is each sim's
-own heading.** Nothing else changed — a standing body still takes the full push
-and two sims at rest still settle at exactly 0.62 m, which is what personal
-space is for.
+Five causes, all fixed, and none of them was "the doorway is too narrow":
 
-One thing that looks tidier and is a trap: **do not accumulate the pushes and
-apply one vector per body at the end.** Fifty-two sims dropped on the identical
-square centimetre have no line between them to push along, and the
-deterministic tie-break only works because each pair sees where the pairs
-before it have already moved everybody to. Summed, the opposing pushes cancel
-and the pile never separates — `personalSpace.test.ts > sims stacked on one
-another` catches it in 300 ms.
+- **`inUseBy` was written on arrival, not on selection.** Every selector filters
+  on that same flag, and `tickAutonomy` walks every idle sim inside a single
+  tick — so six sims saw one free basin, six chose it, one got it and five were
+  bounced at the last step with nothing queued to replace it. `queueInteraction`
+  marks the object at enqueue time now, and a per-tick sweep clears a claim
+  whose owner is no longer coming — the same repair `tickMeals` gives a plate
+  left in a hand. Measured seed 41, 08:00→midnight: six sims walking at one desk
+  → two, `no-path` **304 → 0**, `in-use` **72 → 7**.
+- **An action that fails to path is discarded in silence and re-chosen for
+  ever.** `Autonomy.avoid` remembers for `avoidMinutes`: in a unit test with a
+  wall between the sim and the food, **19 identical failures in forty
+  sim-minutes → 1**.
+- **"Nothing worth doing" was literally nothing.** There is a floor now — go
+  home, find someone to talk to, take a few steps, all through `Rng.fork`. Four
+  separate deadlocks surfaced while measuring it: the village constable had
+  nobody to walk him (a duty script belongs to a *playable* career), `arrest`
+  was a task that could never advance, autonomy counted a **refused** order as
+  an action taken and reset `idleTicks` anyway, and `interruptWhenCritical`
+  threw a sim out of bed in the same tick they got in — one child went to bed
+  eleven times in an hour. Longest stationary-with-empty-queue streak **484
+  sim-minutes → under 20**.
+- **The shelter instinct queued the first floor tile it found** without asking
+  the pathfinder, and a go-here with no path is dropped silently, so it queued
+  it again next tick for ever — and because `body-temp` runs *before* `autonomy`,
+  a queue that is never empty when autonomy looks means the sim can do nothing
+  at all. Measured: **6,062 `no-path` failures in six sim-hours** and a player
+  freezing to −100 on the lawn twelve metres from his own door, never once
+  trying the lavatory he was wetting himself over. **6,062 → 0.**
+- **`tickPersonalSpace` skipped both `dormant` and `atWork`** — a third and
+  fourth place where a game-state flag meant "this sim is not really on the
+  map". Since F1 a sim on shift is standing at a workbench in front of the
+  player, and two of them could occupy the same square centimetre.
 
-Measured, `crowding.test.ts` at seed 41 over 16 sim-hours, same content, runs
-minutes apart: largest 1.6 m clump **4 → 3**, most sims walking at one object
-**3 → 1**, `actionFailed in-use` **11 → 3**, and — not the point but worth
-having — the run itself **17.6 s → 9.1 s**, because a deadlocked sim asks for a
-path and rescores every object every tick, for ever. All five crowding tests
-green. New guard: `personalSpace.test.ts > two sims walking at the same spot do
-not deadlock on it`, ten metres of open lawn and nothing else in the way.
+And nobody ever went home. The children stayed among the desks until 20:00 and
+the workers stood where the last task left them; leaving a shift now sends you
+home, by car if it is worth it, never the player's sim.
 
-What the browser does show as fixed: at 20:45 the classroom is full of children
-spread across their desks rather than heaped in the corner with the toilet in it
-(`docs/shots/g3v-school-door.png`, against `g2-school-21h-close.png`).
+### The queue was built, measured, and reverted — keep this
 
-### How the browser check was made, because the obvious one lies
+The plan's centrepiece for this was a real queue: a `WaitingFor` component and a
+`tickQueues` system registered between `actions` and `npcs`, with deterministic
+lateral stand slots (`standOffset + lateral * 1.1 * (slot + 1)`, so a line forms
+instead of a heap), slot compaction, and eviction past a patience threshold "so
+a queue can never become the new way to stand still".
 
-Headless is not enough here — GOTCHAS: the testkit's town mesh has no furniture
-and this bug lives at a door jamb. Driven headed from 16:30 at triple speed,
-seventy one-second samples, the whole roster read off `getSims()` each time,
-counting pairs within 0.75 m where both sims had a live `Movement` and neither
-moved at all between samples. The same run was then made with `simWorld.ts`
-reverted to the commit before the fix, ten minutes apart on the same machine
-and the same content:
+**It was implemented, measured, and taken back out, because it made the
+crowding worse.** A queue is a reason to stand near a busy object; the design
+anticipated that and its patience eviction did not prevent it. Nothing of it is
+in git history — it was reverted before it was committed — and the only trace it
+left was an orphan `queuePatienceMinutes: 25` in `balance.ts`, declared in
+`SimBalance`, mirrored in two test fixtures and read by no line of code, under a
+comment describing a mechanism that does not exist. That constant is deleted
+(`5741c98`).
 
-| | frozen walking pairs | worst |
-| --- | --- | --- |
-| before | **8** | 69 consecutive seconds |
-| after | **0** | — |
+**The win came from somewhere else entirely**: claim-on-selection, the avoid
+list, personal space applying to everybody, the idle floor, and the `giveWay`
+sidestep below. If you are tempted to build a queue, this paragraph is the
+reason not to — or at least the reason to measure the clump size before and
+after and not just the fairness.
 
-The worst of the eight is the owner's own complaint, to the centimetre: Norma
-and Rubén Gómez, both `__go_here/moving`, 0.620 m apart, motionless outside
-their own front door for sixty-nine seconds of wall time at triple speed. Three
-more were stacked on `(-45.0, 35.9)` — the school door jamb the diagnosis
-named — for forty-four seconds each.
+---
 
-The first pass at this measurement said the opposite, and it was wrong in a way
-worth knowing about: without the phase it flagged **fifty-four pairs at exactly
-0.620 m** *after* the fix, several of them for twenty seconds, and every one of
-them was a married couple *standing next to each other* — 0.62 m is `RADIUS`,
-so it is precisely where two bodies at rest come to a stop. Three of the pairs
-were mid-conversation (`chat/performing` against `__social_partner/performing`).
-**A pair at 0.62 m is the fix working; a pair at 0.62 m with two live
-`Movement`s is the bug.** `window.__simper.getSims()` now reports `walking` and
-`doing` for exactly that reason — nothing else in the debug API could tell a
-deadlock from two neighbours having a chat.
+## The standoff at the doorstep
 
-Screenshots: `docs/shots/dusk-front-door.png` (a lit house at 19:34, walls
-down), `dusk-school.png` (17:51 — pupils spread across the desks, none heaped
-at the door) and `dusk-village.png` (21:26, whole village).
+Four students were handed over deadlocked on the school threshold at 21:00,
+diagnosed as a navmesh pinch at the classroom door. **It is not a pinch and it
+is not the door**: the doorway's walkable band is 1.9–2.0 m, three sims abreast
+at `RADIUS` 0.62 would fit, and the stuck sims were *outside* the building on
+open ground.
 
-## The audit nobody had run: 180 pieces of furniture stand on nothing
+Traced tick by tick: two sims **exactly 0.62 m apart — `tickPersonalSpace`'s
+`RADIUS` — with byte-identical coordinates for forty consecutive ticks**, both
+in phase `moving`, both with a live `Movement` whose next waypoint was the same
+point, `(-44.95, 35.55)`: the eroded corner of the school's own door jamb.
+Recast's funnel puts that vertex in every path through that door, so everybody
+wants to stand on it, and the step toward it and the push away from each other
+cancel to zero. A stable equilibrium, not a jitter. In a real browser three
+separate married couples were frozen at their own front doors, each pair 0.62 m
+apart to the centimetre, the same three pairs every run.
 
-> **Closed** (`3ef70a9`). The measurement below stands as the "before" and is
-> reproduced exactly by `packages/testkit/src/furnishedReach.test.ts`. What was
-> done about it is two sections down, "The plan and the mesh now say the same
-> thing".
+**The fix, and the mechanism matters.** A walking body keeps only the part of
+the separation push that is **square to its heading**: it sidesteps and carries
+on, and its speed along the path is exactly what `tickMovement` gave it. Where
+the push is dead ahead or dead astern there is no square part to keep, so one is
+made — a step to the walker's own left for somebody in the way, to its right for
+somebody on its heels. The hand is fixed for everybody, so two sims meeting nose
+to nose go to opposite sides of the street and two in single file part company.
+**No dice are rolled: the asymmetry is each sim's own heading.** A standing body
+still takes the full push and two sims at rest still settle at 0.62 m, which is
+what personal space is for.
 
-Every piece of furniture in every building in the village, every stand spot,
-against the furnished town mesh, walked from the street outside its own door:
+**The trap, which looks like a tidy-up:** do not accumulate the pushes and apply
+one vector per body at the end. Fifty-two sims dropped on the identical square
+centimetre have no line between them to push along, and the deterministic
+tie-break only works because each pair sees where the earlier pairs have already
+moved everybody to. Summed, the opposing pushes cancel and the pile never
+separates. `personalSpace.test.ts > sims stacked on one another` catches it in
+300 ms.
 
-```
-reachable                       395 / 575
-stand spots outside a shell       0
-stand spots inside a partition    0
-```
+Measured, `crowding.test.ts`, seed 41 over 16 sim-hours: largest 1.6 m clump
+**4 → 3**, sims walking at one object **3 → 1**, `in-use` failures **11 → 3**,
+and — not the point, but worth having — the run itself **17.6 s → 9.1 s**,
+because a deadlocked sim asks for a path and rescores every object every tick,
+for ever.
 
-The two things the partition work could have broken are clean: **no piece was
-put inside a wall and no piece was put outside its building.** That is the
-generator's ordering argument holding — cells are furnished before the hall, so
-it is true by construction rather than by a check.
+**How that browser check was made, because the obvious one lies.** Driven headed
+from 16:30 at triple speed, seventy one-second samples, the whole roster read
+off `getSims()`, counting pairs within 0.75 m where both sims had a live
+`Movement` and neither moved between samples: **8 frozen walking pairs before, 0
+after**, worst 69 consecutive seconds. The first pass at that measurement said
+the opposite — without the phase it flagged **fifty-four pairs at exactly
+0.620 m after the fix**, and every one was a married couple *standing next to
+each other*, three of them mid-conversation. **A pair at 0.62 m is the fix
+working; a pair at 0.62 m with two live `Movement`s is the bug.**
+`window.__simper.getSims()` reports `walking` and `doing` for exactly that
+reason.
 
-The rest is not clean, and it predates all of this:
+---
 
-| | reachable |
-| --- | --- |
-| venues | 210 / 232 |
-| houses | 185 / 343 |
+## Trade variety
 
-- **`venue-restaurant` is cut in half.** The eastern third of the canteen —
-  x above about 3 — is a walkable island with **no connection to the front
-  door**: a chair 1.0 m from the front wall leaves 0.30 m of band after erosion,
-  under one voxel, and it collapses. Twelve pieces are stranded behind it,
-  including the whole staff room. `lavatories.test.ts`'s "every cell is
-  enterable" test does not catch it, because it paths from the cell's own
-  doorway — which is inside the island.
-- **The houses are worse than the venues, and always were.** Nine of nineteen
-  pieces in `home-3` are unreachable, including beds, a toilet and a shower. The
-  village house is 10 x 8 and the generator packs it to
-  `overlaps(..., pad = 0.05)` — five centimetres between two solid boxes, where
-  the mesh needs a metre.
-
-None of this is visible to any existing test, because `createTownScenario`
-builds its mesh from `townNavObstacles` alone. `coming-home.test.ts` asserts
-three-quarters of the village is in bed by 02:00 and passes on a mesh with no
-beds in it. **Treat every "a sim can reach X" claim in this repo as unproven
-unless the mesh under it had furniture on it.** BACKLOG P1.
-
-## The plan and the mesh now say the same thing
-
-The 180 are fixed, and the root cause was wider than the `pad = 0.05` the
-BACKLOG named. Two things were missing, and the second is the important one:
-
-1. **Approach spots stood inside their own furniture.** `act()` in `bases.ts`
-   defaults `standOffset` to `{x: 0, z: 0.8}` and cannot see a footprint, so
-   the brick kiln (1.6 m deep) put its worker **0.0 m** off its own edge and
-   the repair bay 0.1 m; `bed-basic` put its sleeper 0.4 m off the side of the
-   bed. Recast rasterises an obstacle *out* to the voxel grid and only then
-   erodes a cell, so anything within about 0.7 m of a box has no polygon under
-   it at all. `APPROACH` (0.75) and `clearOwnFootprint` now push every spot in
-   the catalogue clear of its own footprint — **outwards only, direction
-   untouched**, so a bed is still got into from the side and a chair from
-   behind. Applied once over the whole catalogue rather than object by object,
-   because the next object somebody adds will have the same problem.
-2. **Nothing ever asked whether a piece was still reachable once the next piece
-   went down beside it.** Every check in the generator was about a piece and
-   its neighbours; none was about the room. Each `Room` now carries its own
-   walkability grid — eroded the way recast erodes — and floods it from the
-   doorway. `fits` requires a piece's user to stand on open floor *joined to
-   the way in*, and `commit` re-floods and **undoes itself** if it has stranded
-   anything, its own approach spot included. That is what killed the canteen
-   island: the piece that closed the last route was placed after the twelve it
-   stranded, so nothing had ever been in a position to notice.
-
-Three numbers in `interiors.ts` are worth not re-guessing: `BAND` (0.35, the
-erosion), `FOOTING` (0.7, the floor a sim needs under their own feet) and
-`SLACK` (0.35, half the clear width a corridor must keep). `SLACK` exists
-because of one measured case — a 0.4 m channel between the end of a bed and a
-fridge in `home-5`, a way through on the plan and nothing on the mesh.
-
-**The village house is 11 × 9 now, i.e. exactly its own lot.** At 10 × 8 it
-could not hold four beds, a table with four chairs and a bathroom that were
-*also* all reachable — measured, it ran out at three beds. The front-door
-anchor is consequently 1.5 m off the wall face rather than 2.0; still well
-outside the erosion band, and the reach test paths from every door anchor, so
-that is proven rather than assumed. `rows()` also slides rather than stepping
-now: a fixed grid lost a whole desk every time a cell landed on the door
-corridor, eight of twenty in the school.
-
-Measured on the same furnished mesh:
-
-| | before | after |
-| --- | --- | --- |
-| every piece, decoration included | 395 / 575 | **545 / 568** |
-| pieces a sim is ever *sent* to | — | **403 / 403** |
-| venues (sent-to) | | 193 / 193 |
-| houses (sent-to) | | 210 / 210 |
-
-All 23 of the remainder are paintings, lamps, plants, wardrobes and tables:
-pieces with no interaction anybody walks to, whose stand spot the generator
-invents purely so it leaves an aisle in front of them. Asserting recast can
-reach one is asserting a fiction, and the test says so in as many words.
-
-The restaurant island is gone.
-
-## A trade has more than two tools
-
-Measured over a four-hour shift, seed 48, the same scenario both sides: a
-worker performed a **median of 2** distinct station interactions (max 3), and
-13 of the village's 20 tools were ever touched. `freeStation` already draws at
-random among the free stations in the building, so the dice were never the
-shortage — most trades simply owned two tools, and nine hours of two things
-looks, correctly, like nothing.
+Measured over a four-hour shift, seed 48: a worker performed a **median of 2**
+distinct station interactions (max 3), and 13 of the village's 20 tools were
+ever touched. Two causes. `freeStation` returned the **nearest** free station —
+and a sawyer standing at the saw bench is at distance zero from the saw bench,
+so the next task was the same bench, and the one after that too; a shift was one
+animation on a loop. And most trades simply owned two tools, some fewer stations
+than workers (the brickworks had three for three, no slack at all).
 
 Fifteen new stations, each with a mesh, a Spanish name, a sound and i18n:
 service counter, ledger desk, notice board, kitchen range, wash-up sink, radio
 desk, evidence locker, laboratory bench, cheese press, feed bin, planer bench,
 drying rack, pallet stack, parts shelving, teacher's desk. **Every career names
-four**; every workplace holds at least one more station than it has workers.
-The brickworks had three for three, which is no slack at all.
+four**, and every workplace holds at least one more station than it has workers.
+`freeStation` draws among the free ones with a forked `Rng`, discarding the one
+just released; "nearest" survives only as the tie-break.
 
-The canteen's stove and fridge stay, but they are a kitchen and not a trade:
-cooking dinner pays no `careerPerformance`, and `freeStation` finds the work
-interaction by looking for exactly that field, so the cook never touched
-either. It has a `kitchen-range` and a `wash-up-sink` of its own now — and the
-first rung of the culinary ladder is called Dish Scrubber.
+**The dice are for the trades and not for the classroom** — twenty desks are
+twenty of the same thing, and a pupil who picks a random desk after each lesson
+spends the morning hopping around the room; measured, that left one child in the
+room at 14:00 and four elbow-to-elbow at 10:00.
 
 After: **median 4** distinct stations per shift, max 4, 22 of 35 tools touched.
-`packages/testkit/src/tradeVariety.test.ts` is red on the old career list and
-green on the new one.
+`packages/testkit/src/tradeVariety.test.ts` is red on the old career list.
 
-### Two landmines that belong in GOTCHAS
+The canteen's stove and fridge stay, but they are a kitchen and not a trade:
+cooking dinner pays no `careerPerformance`, and `freeStation` finds work by
+looking for exactly that field, so the cook never touched either. It has a
+`kitchen-range` and a `wash-up-sink` of its own now.
 
-They are not in `docs/GOTCHAS.md` because the parallel workstream was mid-edit
-in that file for the whole window. **Move them across.**
+Also shipped here: **`tickNeedsDecay` stopped skipping sims on shift.** That skip
+said "the rabbit-hole workplace covers basic needs" and had survived the rabbit
+hole F1 deleted — a worker who found no free bench had their needs **frozen**.
+It is what makes `SHIFT_BREAK_NEED` mean anything, and it could only land once
+G3 gave every building more than one lavatory.
 
-- **An approach spot is a navmesh number, not a furniture number.** `act()`'s
-  default cannot see a footprint, so every deep piece in the catalogue stood
-  its user inside itself. `clearOwnFootprint` corrects the distance and never
-  the direction — write the direction you mean and let the rule do the rest.
-- **A station is an object with a `careerPerformance` interaction**, and
-  nothing else. A `CareerDef.stations` entry naming an object without one names
-  nothing: the sim walks in, finds no work interaction, and stands there. That
-  is exactly how the canteen came to have a stove its cook never used.
+---
 
-## m8-town was red, and it was the spec that had rotted
+## The interiors, and the day this file was wrong
 
-`npx playwright test --workers=1 m8-town.spec.ts` failed **both** tests at
-`clickForMenu(-48, 2, -38, 'Zimbo-Mart')` — "menu for Zimbo-Mart never opened"
-— and it reproduced at the pre-change baseline, so two sessions had correctly
-concluded it was not theirs. Nothing was broken. Two stacked reasons, and both
-are the same lesson:
+Nothing in the repo could express an interior wall. `Room` modelled a building
+as one rectangle, `buildingShell()` emits four outer faces with one gap, and
+both the navmesh and `TownView` read only those. A school was one 22 × 13 m box
+with the toilet 0.8 m from the east wall, 0.6 m from the south wall, twenty
+desks away and in full view of all of them. That was a missing feature, not a
+broken one.
 
-1. **There is no Zimbo-Mart.** E1 redrew every lot from `townPlan.ts` and the
-   supermarket became the *General Store* on Calle Belgrano at `(22, -41.5)`.
-   `(-48, -38)` is now inside the **Village Office** — so a menu *did* open,
-   with the wrong name in it, and the helper's "wrong menu → retry" branch ran
-   four times and threw. The venue defs in `venues.ts` are derived from the
-   plan; `town.ts` still carries a dead `venue-supermarket` definition that
-   nothing places.
-2. **`y: 2` in the middle of a venue is furniture now.** It used to be empty
-   air inside an empty shell. Measured at the town zoom: `(22, 2, -41.5)` opens
-   *Shop Shelving — Stock the Shelves*, `(22, 0.2, -41.5)` opens the venue.
-   Both are correct; only one of them is this test.
+Buildings are cut into a hall and a strip of rooms now, with real partitions
+that reach both the mesh and the drawing (one exported array, so there is
+exactly one source). Lavatory count is programme-driven rather than area-driven,
+because occupancy is what a lavatory serves: `occupants = pupils + seats + work
++ 2 staff`, `want = clamp(ceil(occupants / 10), 1, 3)` — the school gets three
+(capped by the length of its own far wall), the canteen two, the club two, the
+first-aid post one. A cell is only emitted if it can hold a `DOORWAY` gap plus
+two piers, **2.6 + 1.4 = 4.0 m**; a building that cannot be divided is not a
+crash, it is one big room.
 
-Fixed in `1cf6fd1`, which also drops the spec's `mouse.wheel(0, 2600)` for
-`setCameraZoom(0)` — F4 measured that wheel at eighty centimetres of camera
-travel, so "zoom out until the supermarket is on screen" never did. Green,
-both tests, `--workers=1`, nothing else holding a browser.
+### Three desks out of twenty, and what this file said about it
 
-Alongside it, and with nothing else holding a browser either: `pnpm check`
-**20/20 green** on a settled tree (testkit 102/102, crowding included), and
-`smoke`, `m5-social` and `m2-simper` **9 passed** serially — the specs most
-likely to notice a change to how every body on the map moves. The full suite
-at `workers: 2` is still the open BACKLOG P1 and was not attempted.
+Last session's F1 ended *"and the class sits down."* **It did not.** Twenty
+desks went in and **three of them could be walked to**; the other seventeen
+stood on floor with no walkable polygon under it. The children were still on the
+step, and **this document asserted they were seated for a day.** That is the
+single most useful line in this file: it is the second time HANDOFF has carried
+a confident number that measurement contradicted, and both times somebody
+believed it.
 
-## Still unverified, stated plainly
+The cause is the navmesh, not the furniture. The town mesh voxelises at
+`cs: 0.35` and erodes one cell around every obstacle, so a clear gap under about
+1.05 m leaves no polygon at all — the aisle is on the floor plan and not on the
+mesh. Two numbers were below that line and both had been read off the
+furniture's own dimensions: `Room.rows` spaced desks by `footprint + 0.65` (it
+is `ROW_AISLE` 1.25 now), and `pupil-desk`'s `standOffset` was 0.85 on a desk
+1.15 deep, so the child stood 0.275 m *outside* its own edge and inside the
+erosion band (it is 1.15). **3 of 20 → 15 of 20**, and fifteen is the whole
+class (`STUDENTS.length`) rather than a round number.
 
-- **No browser check was done for the fifteen new station meshes.** The
-  parallel workstream held `:5199` for the whole window, and GOTCHAS is
-  explicit that a second browser contaminates a run. `pnpm check` was otherwise
-  green — the single failure was `apps/game/e2e/__probe.spec.ts` (`'stats' is
-  possibly null`), a temporary probe belonging to the standoff workstream,
-  since deleted. **Look at the new stations in the browser before trusting
-  them.**
-- The houses are a metre bigger in both directions. Nothing in the plan needed
-  changing for it and every test is green, but **it has not been looked at**,
-  and eighteen buildings changing size is a visual change.
+### Reachability: the audit nobody had run
 
-- The **full Playwright suite at `--workers=1` is not a usable signal from this
-  session, and the reason is worth writing down.** It reported 24 passed / 14
-  failed, and at least that many of the failures are self-inflicted: two other
-  headed Playwright sessions were driven against the same `:5199` server while
-  it ran, which is the *precise* thing GOTCHAS says starves a run ("two headed
-  GPU contexts"), and one probe spec was deleted mid-flight so it counted as a
-  failure of its own. On top of that a second workstream was mid-edit in
-  `simWorld.ts`, `game.ts`, `townPlan.ts` and `townScenario.ts` throughout.
-  **`--workers=1` only means serial if nothing else is holding a browser.**
+Every piece of furniture in every building, every stand spot, against the
+furnished town mesh, walked from the street outside its own door:
 
-  Re-run afterwards with nothing else running, `m2-simper` and `m4-buy`
-  serially: **8 passed, 1 failed**, and the one failure is
-  `m4-buy > catalog search and quality filters work` — which is the single test
-  BACKLOG already had open under "re-check on a rested machine". So it is not
-  new and it is not the desk fix. `m8-perf` was also run on its own and is
-  green. Everything else from the big run describes a tree that was never
-  committed and should be re-measured on a settled one.
-- `pnpm check` was not run to completion on a settled tree for the same reason.
-  `packages/content` (53 tests) and `packages/testkit` (97 tests) were both run
-  directly and are green apart from `crowding.test.ts > never stacks more than a
-  handful of sims in one spot`, which is the personal-space standoff above
-  surfacing now that fifteen children can actually get to a desk. It measured
-  green with the desk fix reverted and red with it in, but the two runs are
-  minutes apart on a worktree a second agent was editing, so **treat that A/B
-  as an indication and not as proof**. The standoff itself is proven; what the
-  desk fix changed is how many sims arrive at one door at once.
-- The **restaurant island** and the **house reachability** figures are measured,
-  but nothing is fixed and no test guards them yet.
+| | reachable |
+| --- | --- |
+| before | **395 / 575** — venues 210/232, houses 185/343 |
+| after | **559 / 581**, and **417 / 417** of the pieces a sim is ever *sent* to |
+
+`venue-restaurant`'s eastern third really was a walkable island with no route to
+its own front door: a chair 1.0 m from the front wall leaves 0.30 m of band
+after erosion, under one voxel, and it collapses. Twelve pieces and a whole
+staff room were stranded behind it.
+
+Two causes, and the second is the one to remember:
+
+1. **Approach spots stood inside their own furniture.** `act()` defaults
+   `standOffset` to `{x: 0, z: 0.8}` and cannot see a footprint, so the brick
+   kiln (1.6 m deep) put its worker **0.0 m** off its own edge, the repair bay
+   0.1 m, `bed-basic` 0.4 m off the side of the bed. `APPROACH` (0.75) and
+   `clearOwnFootprint` push every spot in the catalogue clear — **outwards only,
+   direction untouched** — applied once over the whole catalogue, because the
+   next object somebody adds will have the same problem.
+2. **Nothing ever asked whether a piece was still reachable once the next piece
+   went down beside it.** Every check was about a piece and its neighbours; none
+   was about the room. Each `Room` now carries its own eroded walkability grid
+   and floods it from the doorway, and `commit` **undoes a placement that
+   strands anything**, its own approach spot included. That is what killed the
+   canteen island: the piece that closed the last route was placed after the
+   twelve it stranded, so nothing had ever been in a position to notice.
+
+Three numbers in `interiors.ts` not to re-guess: `BAND` 0.35 (the erosion),
+`FOOTING` 0.7 (floor under a sim's feet), `SLACK` 0.35 (half the clear width a
+corridor keeps). `SLACK` exists because of one measured case: a 0.4 m channel
+between a bed and a fridge in `home-5`, a way through on the plan and nothing on
+the mesh.
+
+**The village house is 11 × 9 now, i.e. exactly its own lot.** At 10 × 8 it ran
+out at three beds — it could not hold four beds, a table with four chairs and a
+bathroom that were *also* all reachable. The front-door anchor is consequently
+1.5 m off the wall face rather than 2.0.
+
+The 22 pieces still unreachable are paintings, lamps, plants, wardrobes and
+tables: pieces with no interaction anybody walks to, whose stand spot the
+generator invents purely so it leaves an aisle in front of them. Asserting
+recast can reach one is asserting a fiction, and
+`packages/testkit/src/furnishedReach.test.ts` says so in as many words. Those
+totals move whenever the catalogue does — they read 545/568 and 403/403 before
+the fifteen stations landed — so read them off the run, not off a doc.
+
+---
+
+## Parking: cars on doorsteps
+
+The village had no parking. A car stopped where its route ran out, and **the
+last coordinate of a road route is the destination** — for a trip to a venue,
+the door itself. `RoadGraph.route` appends its `to` verbatim and `SimWorld`
+passed the destination, so the last leg of every drive left the carriageway,
+crossed the setback and stopped on the doorstep somebody was walking through.
+
+Measured at 600 sim-minutes: **six cars at 0.00 m from a door** — the Village
+Office, the police station, the general store, the sawmill, the brickworks and
+the petrol station — and four more at exactly 3.40 m, which was `PARKING_SPACE`
+and nothing else.
+
+Three causes stacked:
+
+1. The route's last waypoint (above).
+2. **`freeParkingNear` only ever avoided other cars**, at 3.4 m — which is
+   shorter than a car (4.2 m), so `traffic.test.ts > never parks two cars in the
+   same space` had been passing at a threshold where two cars overlap by 80 cm.
+   It has no idea buildings, doors, kerbs or roads exist; its own comment says
+   so honestly. It was written to stop two nurses' cars occupying one square
+   metre and it does that correctly. **It was never a parking system.**
+3. **Nothing anywhere ever set a stationary car's rotation.** Both roots placed
+   cars at rotation 0 and `tickCars` only writes `heading` while moving. A
+   hatchback is 1.9 × 4.2 m, so rotation 0 puts the long axis along z: **every
+   car on an east–west street was parked broadside**, about 2.1 m into the
+   carriageway and 2.1 m into the verge.
+
+`PARKING_SLOTS` walks both kerb lines of every street, discards anything that
+overlaps a lot, an intersection, water or the five metres every door needs, and
+thins what is left to six metres between cars: **217 slots, 31 claimed.** Lots
+choose first, on their own frontage, so a house still parks at home — beside the
+pavement now instead of on it. The check runs at import, like the rest of the
+plan: a slot on a doorstep does not compile. `parkCar` is the only place in the
+game that writes a stationary car's rotation, and it writes the slot's, which is
+its street's.
+
+**A false lead recorded so nobody re-fixes it:** `npcParkingSpots` was correct
+all along. `home-1`'s car sits at exactly `lot.kerb.x`, because a door is 1.5 m
+off the face and the setback is 6 m, so `door + 3` lands on the kerb. Initial
+positions were right; only orientation was wrong, and only *driving* put a car
+on a doorstep.
+
+Verified in the browser over five sim-hours: the petrol station and the Village
+Office, both measured at 0.00 m that morning, sit at 5.00 m; so do the sawmill,
+the brickworks and the general store. On Calle Alvear — east to west — the cars
+point along the street instead of across it.
+
+---
+
+## How to measure anything in this project
+
+The three rules this repo has paid for twice each:
+
+1. **Check that the measurement measures what it says.** `m8-perf` zoomed out
+   with `page.mouse.wheel(0, 3000)` and asserted on "the whole town view".
+   Measured, that moved the camera **eighty centimetres**. Every frame-rate
+   number recorded before 2026-08-05 is a close-up of the player's lot under a
+   town-wide label — and both distance culls were therefore culling nothing (733
+   visible object meshes town-wide, now 0). Drive the zoom through
+   `setCameraZoom(0)`.
+2. **Frame rate on this host is worth a factor of two.** Identical builds have
+   measured 19 and 11 fps in consecutive runs, and unmodified `main` measured 3
+   where the notes claimed 33 — half a session went to the owner playing
+   Valorant on the other half of the same GPU. `window.__simper.getRenderStats()`
+   gives draw calls, triangles and a census of visible meshes per named group,
+   and those are deterministic. **Conclude from the census; use fps only as a
+   pass/fail against the bar, on an idle machine.**
+3. **The document you are reading can be wrong.** This file carried "52 sims took
+   the town from 55 fps to 33, so stop ticking sims nobody can see" for a
+   fortnight (the sims are worth three frames; it was 517 placed objects), and
+   it carried "the class sits down" for a day (three desks of twenty). Neither
+   was malice and both were believed.
+
+Two more, learned this session:
+
+- **`--workers=1` is not serial if anything else opens a browser**, because the
+  suite reuses the `:5199` dev server. A one-off spec run beside a suite is two
+  headed GPU contexts on one machine, and that is the P1 flakiness.
+- **Do not edit source files while a Playwright run is going.** Vite HMR
+  full-reloads the page mid-test and you get a failure that looks like a layout
+  bug. It happened once in this session, on `g1-ui.spec.ts`, and cost a five
+  minute run.
+
+The dominant frame cost on the owner's RX 550 is the **ambient-occlusion pass**,
+not geometry: town-wide at 432 draw calls, `high` 2 fps / `medium` 12 / `low` 19
+before the fix, and 38 / 70 / 65 after. `adaptQuality` in `SimDriver` steps the
+preset down once after five sustained seconds under 45 fps — never back up,
+never over a preset the player chose — and is gated on `isSoftwareRenderer`,
+because changing the preset remounts the Canvas and in headless the frame rate
+says nothing about anybody's card.
+
+---
+
+## What was verified, and what came out of verifying it
+
+Everything below was run on a settled tree with nothing else holding a browser.
+
+**`pnpm check`: 20/20 tasks green** — but **9 of those 20 were served from
+Turbo's cache**, which GOTCHAS says twice is not a signal. Re-run directly:
+`packages/testkit` **29 files / 102 tests green** (140 s), `packages/content`
+**4 files / 53 tests green**, `packages/core` 7 files / 46 tests green,
+`apps/game` 4 files / 25 tests green. `packages/ui` and the rest went through
+turbo. **Run the package directly when you have changed it.**
+
+**The new guard, `apps/game/e2e/g1-ui.spec.ts`: 4/4 green, `--workers=1`**, both
+locales, both invariants. It cost one wasted five-minute run first: the `es`
+overlap case failed with the creation screen back on screen, and the cause was
+me editing source files while the suite was running — **Vite HMR full-reloads
+the page mid-test**. That is in GOTCHAS now.
+
+**The full Playwright suite, `--workers=1`, nothing else running: 38 passed, 3
+failed, 44.7 minutes.** All three failures are `m3-build.spec.ts > AC: build a
+2-floor annex`, `m3-build.spec.ts > delete tool removes walls`, and
+`m4-buy.spec.ts > catalog search and quality filters`. Re-run alone they failed
+again — **so they are not the `workers: 2` flakiness and not load.** Re-run alone
+with `--timeout=300000`, six of seven passed: **`m4-buy` and `delete tool` are
+budget, not behaviour.** The page snapshot at `m4-buy`'s failure shows the
+Soaker Tub sitting in the catalogue exactly as asserted; it simply ran out of
+the 60 s the spec allows. **The scene got heavier this session and the specs'
+budgets did not move with it.** Raising them is a one-line change per spec and
+was left for whoever is comfortable owning the number.
+
+`m3-build > AC: build a 2-floor annex` fails at **300 s** as well, hanging inside
+`page.getByTestId('floor-up').click()` at "performing click action" — the input
+never lands, which means the renderer's main thread is wedged. The most likely
+suspect is the synchronous WASM navmesh rebuild deferred to build-mode exit
+(`afterBuildEdit`), now running over a town mesh that carries every partition
+and every new station. **Unproven.** BACKLOG P1.
+
+### `m8-perf` is green for the wrong reason, and it is red now on purpose
+
+This is the finding of the closing pass and it is the third time this project has
+been wrong about a measurement.
+
+`m8-perf` calls `setCameraZoom(0)` and then waits fourteen seconds for the
+quality step-down before reading the frame rate. Measured with a census printed
+next to the assertion:
+
+- immediately after the zoom the camera **is** past 80 m from the origin, so the
+  zoom itself works;
+- **fourteen seconds later it is back at (16, 13, 16)** — exactly the literal in
+  `<PerspectiveCamera position={[16, 13, 16]}>` — distance 26.1, with the store
+  reporting `cameraZoom: 0.892`;
+- the census at that moment is **1067 calls, 38,788 triangles, 380 object meshes,
+  420 sim meshes**. G3 measured the real town-wide view at 410 calls, **0**
+  object meshes and 147 sim meshes. This is a close-up of the player's lot.
+
+So the ≥50 fps that spec has been asserting is the lot, not the village, and
+**"the 50 fps bar is met" should not be believed until this is fixed.** The spec
+now asserts the camera is still out when the frame rate is read, and it is
+**red**. A green test that measures nothing is the exact failure mode this file
+has recorded twice; leave it red until the camera stops snapping back.
+
+The `graphics` preset had stepped `high` → `medium` in that window, so the
+Canvas remount is the obvious suspect — but **re-issuing the zoom command on the
+preset change did not fix it**, so the remount alone does not explain it, and
+that attempted fix was reverted rather than shipped unverified. The camera
+lands on the mount literal, so look at whether `<PerspectiveCamera position>` is
+re-applied on a `CameraRig` re-render before blaming the remount.
+
+**This is not only a test problem.** A player who pulls the camera out to look at
+the village gets dropped back on their own doorstep a few seconds later, for no
+reason they can see. The montage has the same disease from the other end:
+`m8-town.png` is captured with `mouse.wheel(0, 2600)`, which F4 measured at
+eighty centimetres of camera travel, so **the file called `m8-town.png` is a
+picture of the starter lot.**
+
+### The montage
+
+`pnpm screenshot` did not run at all on Windows — `spawn('pnpm')` is ENOENT
+because the launcher is `pnpm.cmd`. `shell: true` fixes it; the montage has
+presumably been unrunnable on this machine for as long as it has existed here.
+
+27 shots captured, including the new Spanish pass (`g1-toolbar-es`,
+`g1-schedule-es`, `g1-hud-es`). Looked at, and judged as a player would:
+
+**It does not look cheap any more, and the reason is the HUD.** The panels read
+as dark enamel plates with hairline headers and real rows; the toolbar is six
+even chips with a matched 16px line-icon set instead of five emoji from four
+fonts; the needs meters have a colour ramp and a critical state; the catalogue
+has chips, a star segmented control, a tinted category mark and tabular prices
+instead of 130 identical lines; the settings panel has segmented controls and
+`kbd` chips and no Chrome-blue slider and no Windows scrollbar. The Spanish
+toolbar is evenly spaced with no overlap anywhere, which is the whole point of
+the guard. The agenda reads *"Cadete 08:00–16:00 · lun mar mié vie sáb"* and
+*"Te quedan 8 h libres el mar."* — the bug that shipped, gone and visible.
+
+The 3-D is competent low-poly: night has a warm interior glow through the
+cutaway and a lit streetlamp, winter has snow and a pale ground, the buy ghost
+and the selected row agree with each other.
+
+Two honest visual complaints: **`m1-dusk` at 18:48 is fully lit daylight** — the
+atmosphere ease has not moved at all 600 ms after the clock jump, so dusk reads
+as noon in the montage and possibly in the game. And the winter shot still has
+green trees and one bright green lot beside a snow-covered one.
+
+---
+
+## Still open
+
+- **`m8-perf` is red**, on purpose, because the camera returns to the player's
+  lot before the frame rate is read (above). Until that is fixed there is no
+  trustworthy town-wide frame-rate number in this project.
+- **`m3-build > AC: build a 2-floor annex` is red** at 300 s, wedged on a click
+  that never lands. Diagnosis above; unproven.
+- **`m4-buy > catalog search` and `m3-build > delete tool` need bigger budgets.**
+  Both pass at `--timeout=300000` and fail at 60 s; the behaviour is correct.
+- **The Playwright suite at `workers: 2`.** Not attempted and not a signal until
+  serial is green; the standing P1 is that two headed GPU contexts starve each
+  other, and the scene is heavier now. The cheap fix is still to move
+  `m1-perf`/`m8-perf` into their own project with `workers: 1`.
+- **The dairy and the sawmill read as mostly empty floor.** They have their
+  stations and their lavatory and they are reachable, but a working building
+  should look worked-in; there is a lot of bare boards between the pieces.
+- **22 pieces are unreachable by design** — paintings, lamps, plants, wardrobes,
+  tables. Nobody is sent to them, so the test excludes them explicitly rather
+  than silently. If one of them ever gains an interaction, it will fail, which
+  is correct.
+- **Two questions for the owner that nobody has asked.** (a) The clinic is a
+  12 × 9 first-aid post; he named "the hospital" alongside the school, and two
+  lavatories in a first-aid post would be a lie about the building. The honest
+  change is one line in `townPlan.ts` (`w: 12, d: 9` → e.g. `20 × 12`), which
+  the import-time overlap check re-verifies for free. (b) Houses are not
+  partitioned, deliberately — he asked for "cocina-comedor-living todo junto" —
+  and `furnishHome` **throws** if a bed, stove or toilet will not fit, which at
+  import takes the whole game down at boot. If houses are ever partitioned it
+  must be with a fallback, never a throw.
+- **The interior generator is ~4.5 s cold at import** (was ~1 s), because F3
+  roughly doubled the pieces and placement is a scan per piece. Two content
+  tests carry a 60 s timeout with a comment because of it. Making the scan
+  cheaper would be better than the timeout.
+- **Fill rate has never been investigated.** 302 draw calls and 18k triangles
+  with no shadows and no postprocessing should not be 9–19 fps on a discrete
+  card. Suspect overdraw: the river and lake are large transparent planes and
+  `WeatherParticles` deliberately runs with frustum culling off, rewriting every
+  position every frame. Check what the weather is doing at boot.
+- **119 meshes are still `unlabelled`** in the census (BuildView, the trees, the
+  lot). Unattributed is unmeasured.
+- **The shadow camera** is still 160 × 160 m at 2048².
+- **The sims are not instanced** — three identical boxes each, 147 meshes for 51
+  stand-ins.
+- **`career.test.ts` is the longest test in the repo** and its wall clock is the
+  host's. A *"hunger collapsed"* failure is the balance margin BACKLOG warns
+  about and is real; *"Test timed out"* is the machine.
+- **Lighthouse mobile is 0.34** (desktop 0.97) — the synchronous recast WASM
+  navmesh boot dominates TBT under throttle. The real fix is the worker navmesh
+  in BACKLOG P2.

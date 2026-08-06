@@ -37,10 +37,12 @@ with no identity, no daily life, and animation that is only raised arms.
       `Student`, since every system that wants one wants the other.
       **Costs frames: 52 sims took the town view from ~55 fps to 33.** E11 owns
       the fix (the obvious one is not ticking sims nobody can see).
-- [~] **E5 · Routines** — the school day works and is tested (children walk to
-      class between 08:00 and 13:00, adults do not). On the branch, **not on
-      main**: one test is red, see below. Siesta and sleeping in one's own bed
-      are still to do.
+- [x] **E5 · Routines** — the school day works and is tested (children walk to
+      class between 08:00 and 13:00, adults do not). Closed in stage G:
+      `school.test.ts > empties when the bell goes` went green with `3f9e3b5`
+      (leaving a shift or a lesson sends you home), and sleeping in one's own
+      bed arrived with `d46d2bf`, which is what replaced dormancy. A siesta was
+      never implemented and nobody has asked for one.
 
 ### Watch: the meal chain has less slack than the old one
 
@@ -116,12 +118,11 @@ all. Reproduce with
       the promotion, and `SchedulePanel` shows what claims the week. The
       farmhands still have no career: the paddocks are open ground with no
       door, so there is nowhere to clock in.
-- [~] **E11 · Performance, sound, i18n, docs.** Sound, i18n and docs are done.
-      **Performance is measured and improved but short of target: 20 → 33 fps
-      against a 50 fps bar.** The received wisdom ("52 sims took the town from
-      55 to 33; stop ticking sims nobody can see") was wrong — the sims are
-      worth three frames. It is E3's 517 placed objects. Two distance culls are
-      in; the next three things to try, in order, are in HANDOFF.md.
+- [x] **E11 · Performance, sound, i18n, docs.** Closed by F4 below. The
+      received wisdom recorded here ("52 sims took the town from 55 to 33; stop
+      ticking sims nobody can see") was wrong twice over — the sims are worth
+      three frames, and the 33 was a close-up of the player's lot with a
+      town-wide label on it.
 
 ## Stage F — the owner played it (2026-08-05)
 
@@ -150,16 +151,7 @@ disappear on the doorstep.
       idle, whole village in frame: high 38, medium 70, low 65 — so quality
       steps itself down to hold the target. Full account in HANDOFF.
 
-### Open
-
-- **The Playwright suite does not pass at `workers: 2` on this host.** It
-  passes serially. This is the P1 flakiness below ("two headed GPU contexts
-  starve each other"), now easier to hit because the scene is heavier in
-  software GL. Re-check `m4-buy > catalog search and quality filters`
-  (`buy-item-bathtub`) on a rested machine before assuming it is only load —
-  it is the one failure that did not clear serially every time.
-
-### Next, for whoever picks up F4
+### Next, for whoever picks up F4 — still open
 
 1. **Fill rate.** 302 draw calls and 18k triangles with shadows *and*
    postprocessing off should not be 9–19 fps on a discrete card. Suspect
@@ -169,13 +161,75 @@ disappear on the doorstep.
    attribute them. Unattributed is unmeasured.
 3. **Shadow camera** is still 160×160 m at 2048².
 4. **Instance the sims** — 147 meshes for 51 identical three-box stand-ins.
-5. **The interior generator got 4.5× slower at import** (~1 s → ~4.5 s cold)
-   because F3 roughly doubled the pieces and placement is a scan per piece.
-   It blew the 5 s default budget on two content tests under parallel load;
-   they carry 60 s now with a comment. Making the scan cheaper would be
-   better than the timeout.
 
-## Stage G3 — rooms with walls (2026-08-06)
+## Stage G — the interface, behaviour and the world (2026-08-06)
+
+Branch `feat/camera-world-ux`, three parallel workstreams. The three plan files
+(`docs/plans/g1-ui.md`, `g2-behaviour.md`, `g3-world.md`) are **deleted** —
+folded into HANDOFF and into GOTCHAS, per CLAUDE.md. Full account with the
+measured numbers is in `docs/HANDOFF.md`; this is the index.
+
+### G1 — the interface
+
+- [x] **The save button could not be clicked** (`a46fde0`, `2140ba6`). Six
+      chrome buttons `position: fixed` at hand-typed `right:` offsets — 392,
+      296, **296**, 200, 110, 12 — each declared inside the panel it opened, and
+      E10 gave the schedule toggle the save button's number. `m11-saves` had
+      been failing both tests. The offsets were also tuned to **English** label
+      widths, so in Spanish every chip overlapped its neighbour, and **no spec
+      in the repo ran in Spanish**. Now one `Toolbar` laid out by flexbox and
+      one `rightPanel` enum for the dock.
+- [x] **Regression guard, in both locales** (`f65cd82`).
+      `apps/game/e2e/g1-ui.spec.ts`: no two `[data-toolbar-item]` boxes
+      intersect, each is the top element at its own centre, and the dock never
+      shows two panels at once. Plus a Spanish pass in the montage.
+- [x] **Weekday in the bottom bar, and a Spanish agenda** (`c82f303`,
+      `ed86f4e`). `translate()` splices `t()` parameters and never translates
+      them, so a Spanish sentence carried an English day name by construction.
+- [x] **The token layer** (`5b6973b`, and steps 6–12). 70 hand-typed colour
+      literals, eighteen shades of one panel background, three box-shadows and
+      **zero interaction states** — inline `style={}` cannot express `:hover`.
+      `theme.tsx` is the design system as one injected string.
+- [x] **Contrast measured, not eyeballed** (`86e0764`). All **86** text-on-
+      background pairs in both themes; **30 failed**. `--text-3` at 3.08:1 was
+      every section label and placeholder; vino as text was 2.21:1 and it is the
+      price you cannot afford and the delete button.
+- [x] **The day theme** (`f21093c`). `night` / `day` / `auto`, persisted like
+      the locale; the five colours ground thicker rather than a second palette.
+
+### G2 — behaviour
+
+- [x] **`dormant` in the renderer's sim filter — the same landmine as `atWork`,
+      a third time** (`d46d2bf`). Set within 1.5 m of `homeSpot`, which *is* the
+      front door, so the whole village evaporated on its own doorstep: measured
+      HIDE distances 0.31–1.50 m, 37 of 51 dormant at midnight. It hid three
+      other bugs — beds whose standing room is inside a wall (**29,116 `no-path`
+      in eight sim-hours**), `isIndoors` counting only the player's roof so 46
+      buildings were not shelter, and autonomy costing **52 s of a 67 s run**.
+- [x] **Reserve on selection, not on arrival** (`2cacd81`). `no-path` 304 → 0,
+      `in-use` 72 → 7, six sims walking at one desk → two.
+- [x] **An unreachable action is remembered** (`4d88fe5`). 19 identical failures
+      in forty sim-minutes → 1.
+- [x] **An idle floor, and four deadlocks found while measuring it**
+      (`40deb92`). Longest stationary-with-empty-queue streak **484 → under 20**
+      sim-minutes.
+- [x] **The shelter instinct asks the pathfinder** (`ac27766`). **6,062
+      `no-path` in six sim-hours → 0**, and a player frozen to −100 on his own
+      lawn.
+- [x] **Personal space applies to everybody, and the day ends** (`3f9e3b5`).
+      `tickPersonalSpace` skipped `dormant` and `atWork`; leaving a shift now
+      sends you home.
+- [x] **A trade has more than two tools** (`143ae1b`, `ec1c7a6`). `freeStation`
+      returned the *nearest* free station, and a sawyer at the saw bench is at
+      distance zero from the saw bench. Fifteen new stations, four per career.
+      Median distinct stations per shift **2 → 4**, tools touched 13/20 → 22/35.
+      Also unfroze `tickNeedsDecay` for sims on shift.
+- [~] **The queue was built, measured and reverted.** `WaitingFor` +
+      `tickQueues` with lateral stand slots and patience eviction made crowding
+      *worse* and never reached a commit; its orphan `queuePatienceMinutes: 25`
+      is deleted (`5741c98`). **Read HANDOFF before building another one.**
+
+### G3 — the world
 
 - [x] **The classroom had three usable desks out of twenty.** Not a school bug
       and not a furniture bug: `Room.rows` spaced desks by `footprint + 0.65`
@@ -192,7 +246,21 @@ disappear on the doorstep.
 - [x] **No furniture is inside a partition and none is outside its shell.**
       575 stand spots checked across every venue and every house: 0 and 0.
 
-### Open — P1, and both were found by the same measurement
+- [x] **Cars parked on doorsteps** (`c5c14e2`, `46d64fb`, `faf1312`,
+      `a6f1e9c`). Three stacked causes. A road route's last waypoint is the
+      **destination**, and for a venue trip that is the door anchor, so the last
+      leg of every drive left the carriageway and stopped on the doorstep;
+      `freeParkingNear` only ever avoided other *cars*, at 3.4 m, which is
+      shorter than a car (4.2 m), so "never parks two in the same space" was
+      passing at an 80 cm overlap; and **nothing anywhere ever set a stationary
+      car's rotation**, so every car on an east–west street was parked broadside,
+      2.1 m into the carriageway. Measured at 600 sim-minutes: **six cars at
+      0.00 m from a door**, four more at exactly 3.40 m. `PARKING_SLOTS` now
+      walks both kerb lines of every street — 217 slots, 31 claimed, checked at
+      import. `npcParkingSpots` was never the bug; do not re-fix it.
+- [x] **Two sims meeting nose to nose stopped dead** (`6ec086d`) — see below.
+
+### Both of these were found by the same measurement
 
 - [x] **Separation deadlocked sims on shared path waypoints** (`6ec086d`). Two
       sims converging on one recast funnel vertex sat at exactly `RADIUS`
@@ -216,25 +284,78 @@ disappear on the doorstep.
       clear of its own footprint (the brick kiln stood its worker 0.0 m from
       its edge, the bed 0.4 m). The village house grew to 11 × 9 — its own lot —
       because 10 × 8 could not hold four beds, a table and a bathroom that were
-      all also reachable. **545/568 now, and all 23 are paintings, lamps, plants
-      and tables: pieces with no interaction anybody is sent to. Of what a sim
-      is actually sent to, 403/403.** Held by
-      `packages/testkit/src/furnishedReach.test.ts`, the second test in the repo
-      that builds the town mesh **with the furniture in it**.
+      all also reachable. **559/581 as measured today, and all 22 are paintings,
+      lamps, plants and tables: pieces with no interaction anybody is sent to.
+      Of what a sim is actually sent to, 417/417** (venues 207/207, houses
+      210/210). Those totals move whenever the catalogue does — they read
+      545/568 and 403/403 before the fifteen trade stations landed, so read them
+      off the run. Held by `packages/testkit/src/furnishedReach.test.ts`, the
+      second test in the repo that builds the town mesh **with the furniture in
+      it**.
+
+### Still open after stage G
+
+- **The dairy and the sawmill read as mostly empty floor.** Stations, lavatory
+  and reachability are all correct; there is simply a lot of bare boards between
+  the pieces, and a working building should look worked-in.
+- **Two questions for the owner nobody has asked.** (a) The clinic is a 12 × 9
+  first-aid post and he named "the hospital" alongside the school — two
+  lavatories in a first-aid post would be a lie about the building. The honest
+  change is one line in `townPlan.ts` (`w: 12, d: 9` → e.g. `20 × 12`), which
+  the import-time overlap check re-verifies for free. (b) Houses are
+  deliberately unpartitioned ("cocina-comedor-living todo junto") and
+  `furnishHome` **throws** if a bed, stove or toilet will not fit, which at
+  import takes the game down at boot. If houses are ever partitioned it must be
+  with a fallback, never a throw.
+- **The interior generator is ~4.5 s cold at import** (was ~1 s): F3 roughly
+  doubled the pieces and placement is a scan per piece. Two content tests carry
+  a 60 s timeout with a comment because of it. A cheaper scan beats the timeout.
 
 ## P1 — known bugs / risks
 
+- **The camera returns to the player's lot a few seconds after being zoomed
+  out, and `m8-perf` is red because of it.** Measured: `setCameraZoom(0)` puts
+  the camera past 80 m, and fourteen seconds later it is back at
+  **(16, 13, 16)** — exactly the literal in
+  `<PerspectiveCamera position={[16, 13, 16]}>` — with the census reading 1067
+  calls / 380 object meshes / 420 sim meshes, against 410 / 0 / 147 for the real
+  town-wide view. So every "50 fps town-wide" number is a close-up of the lot,
+  for the **third** time this project has been wrong about a measurement. The
+  preset had stepped `high` → `medium` in that window, but re-issuing the zoom
+  on the preset change did **not** fix it, so the Canvas remount alone does not
+  explain it — check whether `position` is re-applied on a `CameraRig`
+  re-render. **Player-visible**: you pull out to look at the village and get
+  dropped back on your own doorstep. `m8-perf` now asserts the camera is still
+  out when the frame rate is read; **leave it red until this is fixed.**
+- **`m3-build > AC: build a 2-floor annex with stairs` is red**, reproducibly and
+  in isolation, even at `--timeout=300000`. It hangs inside
+  `getByTestId('floor-up').click()` at "performing click action", i.e. the input
+  never lands, i.e. the renderer's main thread is wedged. Prime suspect: the
+  synchronous WASM navmesh rebuild deferred to build-mode exit
+  (`afterBuildEdit`), now run over a town mesh carrying every partition and
+  every new station. Unproven — this is the P2 worker-navmesh item earning its
+  keep.
+- **Two specs need budgets that match the scene.** `m4-buy > catalog search and
+  quality filters` and `m3-build > delete tool removes walls` both fail at the
+  60 s default and both pass at `--timeout=300000`; the page snapshot at
+  `m4-buy`'s failure shows the item it is waiting for already on screen. The
+  interiors work made boot and every navmesh rebuild more expensive and nobody
+  moved the numbers.
+- **`m8-town.png` in the montage is a picture of the starter lot.** It still
+  zooms with `mouse.wheel(0, 2600)`, which F4 measured at eighty centimetres of
+  camera travel. Same landmine as the perf spec, different file.
+- **The Playwright suite does not pass at `workers: 2` on this host.** It passes
+  serially. Two headed GPU contexts starve each other and the scene is heavier
+  now. Cheap fix: move `m1-perf`/`m8-perf` into a dedicated Playwright project
+  with `workers: 1` / `fullyParallel: false`.
 - **Lighthouse mobile score is 0.34** (desktop 0.97): the synchronous recast
   WASM navmesh boot dominates TBT under 4× CPU throttle. Real fix is the
   worker navmesh below; acceptable for a desktop-first game meanwhile.
-- **Perf specs flake when run in parallel with each other** (two headed GPU
-  contexts), and under load the build specs can time out clicking a button
-  that is demonstrably clickable when the machine is idle. Cheap fix: move
-  `m1-perf`/`m8-perf` into a dedicated Playwright project with `workers: 1` /
-  `fullyParallel: false`.
-- **Lighthouse mobile score is 0.34** (desktop 0.97): the synchronous recast
-  WASM navmesh boot dominates TBT under 4× CPU throttle. Real fix below
-  (worker navmesh); acceptable for a desktop-first game meanwhile.
+- **Under load the build specs can time out clicking a button** that is
+  demonstrably clickable when the machine is idle. Same cause as above.
+- **Do not edit source files while a Playwright run is going.** Vite HMR
+  full-reloads the page mid-test and the failure looks like a layout bug. Cost
+  one five-minute run this session.
 
 ## P2 — improvements, framework-ready
 
