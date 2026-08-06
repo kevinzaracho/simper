@@ -28,8 +28,8 @@ const server = spawn(
   { cwd: repoRoot, stdio: 'ignore' },
 )
 
-const shoot = async (page, name) => {
-  await page.screenshot({ path: `${outDir}${name}.png` })
+const shoot = async (page, name, clip) => {
+  await page.screenshot({ path: `${outDir}${name}.png`, ...(clip ? { clip } : {}) })
   console.log(`captured ${name}.png`)
 }
 
@@ -300,6 +300,26 @@ try {
   await page.click('[data-testid="settings-toggle"]')
   await page.waitForTimeout(400)
   await shoot(page, 'm11-settings')
+
+  // ── G1: the interface in Spanish ─────────────────────────────────────────
+  // Every shot above this line is in English, and so was every E2E spec — which
+  // is exactly why nobody saw six chrome buttons overlapping each other until
+  // the owner played the game in his own language. `ajustes`, `vínculos` and
+  // `comprar` are the long labels; the toolbar and the agenda are where they
+  // land. These are cropped rather than full-frame so the chips are actually
+  // legible at review size.
+  await page.click('[data-testid="locale-es"]')
+  await page.waitForTimeout(400)
+  await page.click('[data-testid="settings-toggle"]') // close the dock
+  await page.waitForTimeout(400)
+  await shoot(page, 'g1-toolbar-es', { x: 700, y: 0, width: 740, height: 60 })
+
+  await page.click('[data-testid="schedule-toggle"]')
+  await page.waitForTimeout(500)
+  await shoot(page, 'g1-schedule-es', { x: 1040, y: 0, width: 400, height: 620 })
+  // the whole HUD in Spanish, for the bottom bar's weekday and the needs panel
+  await shoot(page, 'g1-hud-es')
+  await page.click('[data-testid="schedule-toggle"]')
 
   await browser.close()
 } finally {
