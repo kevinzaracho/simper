@@ -354,8 +354,6 @@ export interface AutonomyBalance {
    * for ever.
    */
   claimMinutes: number
-  /** How long a sim will stand in line for something before giving up. */
-  queuePatienceMinutes: number
   /** How long a sim ignores an object they could not find a path to. */
   avoidMinutes: number
   /** Idle this long with nothing worth doing → go home, chat, or wander. */

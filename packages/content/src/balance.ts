@@ -36,10 +36,6 @@ export const BALANCE: SimBalance = {
     // every indoor walk with room to spare, and a claim that outlives its
     // walker is swept every tick anyway.
     claimMinutes: 20,
-    // Long enough that a queue for the school lavatory is worth joining (a
-    // visit is 6–10 minutes and the line is rarely more than three deep),
-    // short enough that a queue can never become the new way to stand still.
-    queuePatienceMinutes: 25,
     // Measured: without a memory, one bed whose standing room lands inside a
     // wall drew 304 identical `no-path` failures in sixteen sim-hours. Long
     // enough to stop the loop, short enough that a door unblocked by a moved

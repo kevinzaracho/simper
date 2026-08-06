@@ -34,10 +34,15 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
  * whether a piece could still be got at from the door once the next piece went
  * down beside it.
  *
- * After: **545 of 568**, and every one of the 23 is a painting, a lamp, a plant
+ * After: **559 of 581**, and every one of the 22 is a painting, a lamp, a plant
  * or a table — pieces with no interaction anybody is ever sent to, whose stand
  * spot the generator invents so it can leave an aisle. Of the pieces a sim is
- * actually sent to, **403 of 403**.
+ * actually sent to, **417 of 417** (venues 207/207, houses 210/210).
+ *
+ * Those totals move whenever the catalogue does — fifteen trade stations landed
+ * after the first figures were written, which is why they read 545/568 and
+ * 403/403 for a day. The assertion is on the *stranded* list, never on a total,
+ * and the run prints both; re-read them from the run rather than from here.
  */
 describe('the furnished village is walkable', () => {
   let mesh: LotNavMesh

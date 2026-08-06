@@ -31,7 +31,6 @@ const balance: SimBalance = {
     bossedCommandCount: 3,
     bossedWindowMinutes: 20,
     claimMinutes: 20,
-    queuePatienceMinutes: 25,
     avoidMinutes: 45,
     idleFallbackMinutes: 12,
   },
