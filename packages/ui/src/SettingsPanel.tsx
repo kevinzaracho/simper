@@ -5,9 +5,23 @@ import type { Locale } from './i18n'
 
 export type GraphicsPreset = 'low' | 'medium' | 'high'
 
+/**
+ * Which enamel the HUD is painted in.
+ *
+ * `auto` follows the operating system. A heads-up display over a 3-D scene is
+ * night by nature and that stays the default, but the town is genuinely white
+ * in snow and at summer noon, and dark chips on a white ground had no contrast
+ * strategy at all.
+ */
+export type UiTheme = 'night' | 'day' | 'auto'
+
+export const UI_THEMES: UiTheme[] = ['night', 'day', 'auto']
+
 export interface SettingsPanelProps {
   open: boolean
   graphics: GraphicsPreset
+  uiTheme: UiTheme
+  onUiTheme: (theme: UiTheme) => void
   volumes: { master: number; sfx: number; ambience: number }
   cameraMode: string
   cutaway: string
@@ -46,6 +60,8 @@ const KEYBINDS: Array<[string, string]> = [
 export function SettingsPanel({
   open,
   graphics,
+  uiTheme,
+  onUiTheme,
   volumes,
   cameraMode,
   cutaway,
@@ -77,6 +93,24 @@ export function SettingsPanel({
                   onClick={() => onLocale(option.id)}
                 >
                   {option.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="ui-caps" style={section}>
+              {t('Theme')}
+            </div>
+            <div className="ui-seg ui-seg--fill" role="group" aria-label={t('Theme')}>
+              {UI_THEMES.map((option) => (
+                <button
+                  key={option}
+                  type="button"
+                  className="ui-seg__item"
+                  data-testid={`ui-theme-${option}`}
+                  aria-pressed={uiTheme === option}
+                  onClick={() => onUiTheme(option)}
+                >
+                  {t(option)}
                 </button>
               ))}
             </div>
@@ -149,12 +183,17 @@ export function SettingsPanel({
               {t('keybinds')}
             </div>
             {KEYBINDS.map(([key, what]) => (
-              <div key={key} style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
-                {/* fixed column so five keycaps of five widths still line up */}
-                <span style={{ flex: 'none', width: 62 }}>
+              <div key={key} style={{ display: 'flex', gap: 10, alignItems: 'baseline' }}>
+                {/* A column, so five keycaps of five widths still line up —
+                    but a minimum rather than a fixed width, because Spanish
+                    turns `drag` into `arrastrar` and the cap has to grow. */}
+                <span style={{ flex: 'none', minWidth: 62 }}>
                   <kbd className="ui-kbd">{t(key)}</kbd>
                 </span>
-                <span className="ui-meta">{t(what)}</span>
+                {/* wraps rather than pushing the panel sideways */}
+                <span className="ui-meta" style={{ flex: 1, minWidth: 0 }}>
+                  {t(what)}
+                </span>
               </div>
             ))}
           </div>

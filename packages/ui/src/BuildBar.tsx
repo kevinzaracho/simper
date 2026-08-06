@@ -61,17 +61,27 @@ function SwatchRow({
   )
 }
 
-/** Position and layout only — everything else is `.ui-tray`. */
+/**
+ * Position and layout only — everything else is `.ui-tray`.
+ *
+ * It used to be vertically centred (`top: 50%` + a translate), which is fine
+ * for the three rows it shows at rest and wrong for the eleven it shows in
+ * build mode: at 1440×900 the open bar ran from y≈260 to y≈640 and its last
+ * forty pixels sat on top of the needs panel. Anchored under the debug HUD it
+ * grows downwards into empty space instead, and the cap plus `overflowY` mean
+ * it can never reach the panel below however many tools get added.
+ */
 const panelStyle: CSSProperties = {
   position: 'fixed',
-  top: '50%',
+  top: 128,
   left: 12,
-  transform: 'translateY(-50%)',
   display: 'flex',
   flexDirection: 'column',
   gap: 5,
   padding: 8,
   width: 148,
+  maxHeight: 'calc(100vh - 128px - 280px)',
+  overflow: 'hidden auto',
   fontSize: 12,
 }
 

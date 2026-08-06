@@ -26,7 +26,7 @@ const panelStyle: CSSProperties = {
   bottom: 16,
   left: 16,
   width: 232,
-  padding: '11px 13px 8px',
+  padding: '11px 13px 6px',
 }
 
 /**

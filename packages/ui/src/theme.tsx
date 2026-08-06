@@ -70,16 +70,30 @@ export const UI_CSS = `
   --surface-3: var(--ink-600);  /* rows, chips, buttons at rest         */
   --surface-4: var(--ink-500);  /* hover                                */
   --text-1: var(--bone-000);  --text-2: var(--bone-100);
-  --text-3: var(--ink-300);
+  /* Not the ink-300 ramp step, which is what the plan said: measured, it hits
+     3.08:1 on a row and 3.6:1 on a panel, and this is the colour the section
+     labels, the catalogue's category lines and every placeholder are set in.
+     Real text at 3:1 is not a style choice, it is a defect. */
+  --text-3: #9DAEB2;
+  /* Text sitting on a named colour, and named colours used *as* text. These
+     are aliases rather than the raw pigment because the raw pigment cannot
+     pass on both a near-black and a bone ground — the day theme overrides
+     each of them. Every pair below was measured, not eyeballed. */
+  --text-money:  var(--brass);
+  --text-danger: #E68997;
+  --text-heart:  #EF8A66;
   --edge:   rgb(255 255 255 / .09);   /* the lit top bevel              */
   --rim:    var(--ink-900);           /* the hard shadowed bottom       */
   --hair:   rgb(255 255 255 / .06);   /* internal dividers              */
-  --accent: var(--clay);  --accent-text: #1A0E08;
+  --accent: var(--clay);  --accent-text: #120803;
   /* A tray floats over a living 3-D scene, so it is not quite opaque —
      the village should still breathe through the enamel. Panels are. */
   --tray:   rgb(27 37 41 / .93);
   --scrim:  rgb(14 20 22 / .62);
-  --tint:   rgb(200 85 47 / .18);     /* selection wash: clay at 18%    */
+  /* Every wash in the interface is mixed from a named colour rather than
+     typed as an rgba(), so the day theme's darker pigments carry through
+     without twenty more literals to keep in sync. */
+  --tint:   color-mix(in srgb, var(--clay) 18%, transparent);
 
   /* Paint chips in the build bar. These are not theme colours — they are
      the actual pigments the renderer puts on the wall, which is why they
@@ -147,10 +161,19 @@ export const UI_CSS = `
   --edge: rgb(255 255 255 / .85);
   --rim: rgb(20 28 31 / .28);
   --hair: rgb(20 28 31 / .12);
-  --accent-text: #FFF6EE;
   --tray: rgb(233 232 220 / .94);
   --scrim: rgb(70 78 74 / .55);
-  --tint: rgb(200 85 47 / .16);
+  /* The pigments deepen in daylight. This is not a second palette: it is the
+     same five colours ground thicker, which is what actually happens to paint
+     on tin. It is also the only way any of them clears 3:1 against a bone
+     ground — the night values measure 1.2–2.4:1 on it, i.e. invisible. */
+  --clay: #AB4520;  --clay-up: #B4522C;  --clay-dn: #7C2F13;
+  --olive: #5D6B2B; --brass: #7E5A0D;
+  --azulejo: #35607C; --vino: #8B2F3C;
+  --accent-text: #FFF7F0;
+  --text-money: #7A5510;
+  --text-danger: var(--vino);
+  --text-heart: var(--clay);
 }
 
 /* Every HUD surface inherits the humanist stack. Components that still carry
@@ -243,7 +266,7 @@ export const UI_CSS = `
 }
 .simper-ui .ui-btn--sm { padding: var(--sp-1) var(--sp-2); font-size: var(--fs-100); }
 /* Destructive: quiet until you are over it, then unmistakable. */
-.simper-ui .ui-btn--danger { color: var(--vino); }
+.simper-ui .ui-btn--danger { color: var(--text-danger); }
 .simper-ui .ui-btn--danger:hover {
   background: var(--vino);
   border-color: var(--vino);
@@ -358,10 +381,10 @@ export const UI_CSS = `
 .simper-ui .ui-sep--h { align-self: center; width: 22px; height: 1px; margin: 2px 0; }
 /* On duty. The tiled blue is the informational voice, and this bar is the
    one piece of chrome that is telling you what to do next. */
-.simper-ui .ui-tray--duty { border-color: var(--azulejo); box-shadow: var(--e-2), 0 0 0 1px rgb(78 134 168 / .35); }
+.simper-ui .ui-tray--duty { border-color: var(--azulejo); box-shadow: var(--e-2), 0 0 0 1px color-mix(in srgb, var(--azulejo) 35%, transparent); }
 .simper-ui .ui-meta { color: var(--text-2); }
-.simper-ui .ui-money { color: var(--brass); font-weight: 700; }
-.simper-ui .ui-heart { color: var(--clay-up); margin-left: 4px; }
+.simper-ui .ui-money { color: var(--text-money); font-weight: 700; }
+.simper-ui .ui-heart { color: var(--text-heart); margin-left: 4px; }
 .simper-ui .ui-caps {
   font-size: var(--fs-100);
   font-weight: 700;
@@ -480,7 +503,11 @@ export const UI_CSS = `
   gap: var(--sp-2);
   min-height: 0;
   padding: var(--sp-3);
-  overflow-y: auto;
+  /* Setting overflow on one axis makes the other compute to auto, which is
+     why every panel in the dock had a stray horizontal scrollbar lying along
+     its bottom edge. Naming both kills it. */
+  overflow: hidden auto;
+  overscroll-behavior: contain;
 }
 .simper-ui .ui-panel__foot {
   flex: none;
@@ -526,9 +553,9 @@ export const UI_CSS = `
   color: var(--text-2);
   padding: 3px 0;
 }
-.simper-ui .ui-row--info  { background: rgb(78 134 168 / .16); border-color: var(--azulejo); }
-.simper-ui .ui-row--warn  { background: rgb(217 164 65 / .16); border-color: var(--brass); }
-.simper-ui .ui-row--clash { background: rgb(166 64 77 / .20);  border-color: var(--vino); }
+.simper-ui .ui-row--info  { background: color-mix(in srgb, var(--azulejo) 16%, transparent); border-color: var(--azulejo); }
+.simper-ui .ui-row--warn  { background: color-mix(in srgb, var(--brass) 16%, transparent); border-color: var(--brass); }
+.simper-ui .ui-row--clash { background: color-mix(in srgb, var(--vino) 20%, transparent); border-color: var(--vino); }
 /* The trailing numeric column: quiet at rest, full strength under the
    pointer, so a long list still has somewhere for the eye to land. */
 .simper-ui .ui-row__num {
@@ -565,17 +592,15 @@ export const UI_CSS = `
   font-weight: 700;
   line-height: 1;
   text-transform: uppercase;
+  /* One ink for every tone: the wash behind it is what carries the rhythm,
+     and five bespoke inks per theme is ten literals nobody can keep true. */
+  color: var(--text-1);
 }
-.simper-ui .ui-mark[data-tone="clay"]    { background: rgb(200 85 47 / .26);  color: #F0B79E; }
-.simper-ui .ui-mark[data-tone="olive"]   { background: rgb(143 163 71 / .26); color: #CBDA8E; }
-.simper-ui .ui-mark[data-tone="brass"]   { background: rgb(217 164 65 / .24); color: #EBCB87; }
-.simper-ui .ui-mark[data-tone="azulejo"] { background: rgb(78 134 168 / .28); color: #A6CBE0; }
-.simper-ui .ui-mark[data-tone="vino"]    { background: rgb(166 64 77 / .26);  color: #E8A2AA; }
-.simper-ui[data-ui-theme="day"] .ui-mark[data-tone="clay"]    { color: #7E2F14; }
-.simper-ui[data-ui-theme="day"] .ui-mark[data-tone="olive"]   { color: #4B5720; }
-.simper-ui[data-ui-theme="day"] .ui-mark[data-tone="brass"]   { color: #6B4E13; }
-.simper-ui[data-ui-theme="day"] .ui-mark[data-tone="azulejo"] { color: #26495F; }
-.simper-ui[data-ui-theme="day"] .ui-mark[data-tone="vino"]    { color: #6B2029; }
+.simper-ui .ui-mark[data-tone="clay"]    { background: color-mix(in srgb, var(--clay) 26%, transparent); }
+.simper-ui .ui-mark[data-tone="olive"]   { background: color-mix(in srgb, var(--olive) 26%, transparent); }
+.simper-ui .ui-mark[data-tone="brass"]   { background: color-mix(in srgb, var(--brass) 26%, transparent); }
+.simper-ui .ui-mark[data-tone="azulejo"] { background: color-mix(in srgb, var(--azulejo) 28%, transparent); }
+.simper-ui .ui-mark[data-tone="vino"]    { background: color-mix(in srgb, var(--vino) 26%, transparent); }
 .simper-ui .ui-buy__name { display: block; }
 .simper-ui .ui-buy__meta {
   display: block;
@@ -583,7 +608,7 @@ export const UI_CSS = `
   color: var(--text-3);
 }
 .simper-ui .ui-buy__price { font-weight: 700; color: var(--text-1); }
-.simper-ui .ui-buy__price[data-afford="no"] { color: var(--vino); }
+.simper-ui .ui-buy__price[data-afford="no"] { color: var(--text-danger); }
 /* The filter strip: its own band under the header, on its own hairline, so
    the list below it starts somewhere the eye can find. */
 .simper-ui .ui-panel__tools {
@@ -640,10 +665,10 @@ export const UI_CSS = `
 }
 /* Tinted by meaning, never by hand: a moodlet is good or bad, a bill is
    overdue or it is not. */
-.simper-ui .ui-chip--pos  { background: rgb(143 163 71 / .22); border-color: var(--olive); }
-.simper-ui .ui-chip--neg  { background: rgb(166 64 77 / .26);  border-color: var(--vino); }
-.simper-ui .ui-chip--warn { background: rgb(217 164 65 / .20); border-color: var(--brass); }
-.simper-ui .ui-chip--info { background: rgb(78 134 168 / .22); border-color: var(--azulejo); }
+.simper-ui .ui-chip--pos  { background: color-mix(in srgb, var(--olive) 22%, transparent); border-color: var(--olive); }
+.simper-ui .ui-chip--neg  { background: color-mix(in srgb, var(--vino) 26%, transparent); border-color: var(--vino); }
+.simper-ui .ui-chip--warn { background: color-mix(in srgb, var(--brass) 20%, transparent); border-color: var(--brass); }
+.simper-ui .ui-chip--info { background: color-mix(in srgb, var(--azulejo) 22%, transparent); border-color: var(--azulejo); }
 
 /* ── action-queue chip ──────────────────────────────────────────────── */
 /* The overshoot is the point. A queued action appearing instantly reads as a
@@ -672,7 +697,7 @@ export const UI_CSS = `
 .simper-ui .ui-queue[data-phase="performing"] { border-color: var(--clay); }
 .simper-ui .ui-queue[data-phase="abandoning"] {
   border-color: var(--vino);
-  background: rgb(166 64 77 / .55);
+  background: color-mix(in srgb, var(--vino) 55%, transparent);
 }
 .simper-ui .ui-queue__icon { font-size: var(--fs-200); color: var(--text-2); }
 .simper-ui .ui-queue__x {
@@ -761,13 +786,13 @@ export const UI_CSS = `
   font-size: var(--fs-300);
   cursor: pointer;
   pointer-events: auto;
-  --alert-ring: rgb(200 85 47 / .30);
+  --alert-ring: color-mix(in srgb, var(--clay) 30%, transparent);
   animation: simper-pop var(--dur-3) var(--ease-pop), simper-alert 1.8s var(--ease) infinite;
   transition: background var(--dur-1) var(--ease), transform var(--dur-1) var(--ease);
 }
 .simper-ui .ui-alert[data-kind="injury"] {
   border-color: var(--vino);
-  --alert-ring: rgb(166 64 77 / .32);
+  --alert-ring: color-mix(in srgb, var(--vino) 32%, transparent);
 }
 .simper-ui .ui-alert:hover { background: var(--surface-3); transform: translateY(-1px); }
 .simper-ui .ui-alert:focus-visible { outline: none; box-shadow: var(--ring); }
@@ -903,6 +928,29 @@ export const UI_CSS = `
   z-index: 12;
 }
 .simper-ui .ui-toolbar .ui-btn { padding: var(--sp-2) var(--sp-3); }
+
+/* ── scrollbars ─────────────────────────────────────────────────────── */
+/* The catalogue's list is 130 rows deep and the browser was drawing a light
+   grey Windows scrollbar down the side of a petrol panel. Same tell as the
+   Chrome-blue slider: a control the interface never chose. */
+.simper-ui *::-webkit-scrollbar { width: 10px; height: 10px; }
+.simper-ui *::-webkit-scrollbar-track { background: transparent; }
+.simper-ui *::-webkit-scrollbar-thumb {
+  background: var(--surface-4);
+  border: 3px solid transparent;
+  border-radius: var(--r-pill);
+  background-clip: padding-box;
+}
+.simper-ui *::-webkit-scrollbar-thumb:hover { background-color: var(--text-3); }
+.simper-ui * { scrollbar-color: var(--surface-4) transparent; scrollbar-width: thin; }
+
+/* Nothing in this interface may take focus without saying so. The ring is
+   two rings — a dark spacer then clay — so it reads on any surface. */
+.simper-ui a:focus-visible,
+.simper-ui [tabindex]:focus-visible {
+  outline: none;
+  box-shadow: var(--ring);
+}
 
 /* One escape hatch for everything above. */
 @media (prefers-reduced-motion: reduce) {
