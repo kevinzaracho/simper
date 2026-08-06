@@ -26,21 +26,6 @@ const barStyle: CSSProperties = {
   pointerEvents: 'none',
 }
 
-const alertStyle = (kind: 'fire' | 'injury'): CSSProperties => ({
-  display: 'flex',
-  alignItems: 'center',
-  gap: 10,
-  padding: '8px 14px',
-  borderRadius: 12,
-  border: `1px solid ${kind === 'fire' ? '#f0a375' : '#e88f8f'}`,
-  background: kind === 'fire' ? 'rgba(120, 52, 30, 0.92)' : 'rgba(112, 40, 46, 0.92)',
-  color: '#f7efe6',
-  fontFamily: 'var(--font-ui)',
-  fontSize: 13,
-  cursor: 'pointer',
-  pointerEvents: 'auto',
-})
-
 /**
  * "Something is on fire on the other side of town."
  *
@@ -57,33 +42,21 @@ export function AlertBanner({ alerts, onFocus }: AlertBannerProps) {
         <button
           key={alert.id}
           type="button"
+          className="ui-alert"
+          data-kind={alert.kind}
           data-testid={`alert-${alert.kind}`}
-          style={alertStyle(alert.kind)}
           onClick={() => onFocus(alert.id)}
         >
           <span style={{ fontSize: 16 }}>{alert.kind === 'fire' ? '🔥' : '🚑'}</span>
           <span style={{ fontWeight: 700 }}>
             {t(alert.kind === 'fire' ? 'Fire in town!' : 'Somebody is hurt!')}
           </span>
-          <span style={{ opacity: 0.85 }}>{t('go there')}</span>
-          <span
-            style={{
-              width: 60,
-              height: 5,
-              borderRadius: 3,
-              background: 'rgba(255,255,255,0.22)',
-              overflow: 'hidden',
-            }}
-          >
-            <span
+          <span className="ui-meta">{t('go there')}</span>
+          {/* how far the responders have got, on the same meter the needs use */}
+          <span className="ui-meter ui-meter--slim" data-level="warn" style={{ width: 60 }}>
+            <i
               data-testid="alert-progress"
-              style={{
-                display: 'block',
-                height: '100%',
-                width: `${Math.round(alert.progress * 100)}%`,
-                background: '#f5d98f',
-                transition: 'width 0.4s',
-              }}
+              style={{ width: `${Math.round(alert.progress * 100)}%` }}
             />
           </span>
         </button>
