@@ -1,0 +1,186 @@
+import { ActionQueue, CarTrip, Identity, Position } from '@simper/core'
+import type { Entity, SimWorld } from '@simper/core'
+import { CALENDAR } from '@simper/content'
+import { beforeAll, describe, expect, it } from 'vitest'
+import { createTownScenario } from './townScenario'
+
+/**
+ * Taking turns, and never standing still for four hours.
+ *
+ * The owner watched his village in the evening and said everyone piles onto
+ * whatever spot they are heading for — at the school they stack into the one
+ * corner that holds the toilet and the washbasin instead of queueing — while a
+ * few sit and study and the rest appear to be doing nothing at all.
+ *
+ * Measured on this branch before any fix, seed 41, 08:00 → midnight:
+ *
+ * | what | before |
+ * | --- | --- |
+ * | largest clump of sims within 1.6 m | 10, at 19:00 |
+ * | most sims walking at one object at once | 6 |
+ * | longest stationary-with-an-empty-queue streak | 235 sim-minutes |
+ * | `actionFailed` no-path / in-use | 235 / 74 |
+ *
+ * Four causes, all of them in `SimWorld`: reservation happened on *arrival*
+ * rather than on selection, so every idle sim in one tick picked the same free
+ * toilet; a sim whose target was taken on arrival gave up and did nothing; a
+ * failed path was silently discarded and re-chosen for ever; and nothing sent
+ * anybody home when their day's business was done.
+ *
+ * One run, four questions. The scenario costs two recast meshes to build, so
+ * the day is simulated once in `beforeAll` and the tests read the tally.
+ */
+
+/** How close two bodies have to be to read as one heap. */
+const CLUMP_RADIUS = 1.6
+
+/** Below this a sim has not moved. Walk speed is 2.6 m per sim-minute. */
+const STILL = 0.05
+
+interface DayStats {
+  /** Largest number of sims within `CLUMP_RADIUS` of one of them, and when. */
+  maxCluster: number
+  maxClusterHour: number
+  maxClusterWho: string[]
+  /** Most sims in phase `moving` at the same object, and when. */
+  maxChasers: number
+  maxChasersHour: number
+  maxChasersWhat: string
+  /** Longest run of sim-minutes stationary with an empty queue, and who. */
+  longestFreeze: number
+  longestFreezeWho: string
+  failures: Record<string, number>
+}
+
+async function measureDay(hours: number): Promise<DayStats> {
+  const town = await createTownScenario({ seed: 41, randomIncidents: false })
+  const { simWorld } = town
+  const failures: Record<string, number> = {}
+  simWorld.bus.on('actionFailed', ({ reason }) => {
+    failures[reason] = (failures[reason] ?? 0) + 1
+  })
+
+  const stats: DayStats = {
+    maxCluster: 0,
+    maxClusterHour: 0,
+    maxClusterWho: [],
+    maxChasers: 0,
+    maxChasersHour: 0,
+    maxChasersWhat: '',
+    longestFreeze: 0,
+    longestFreezeWho: '',
+    failures,
+  }
+
+  const bodies = (): Array<[Entity, { x: number; z: number }]> => {
+    const out: Array<[Entity, { x: number; z: number }]> = []
+    for (const [e, , pos] of simWorld.world.query(Identity, Position)) out.push([e, pos])
+    return out
+  }
+
+  /** Per sim: where they were last sim-minute, and how long they have been idle there. */
+  const last = new Map<Entity, { x: number; z: number; minutes: number }>()
+
+  const dt = CALENDAR.simMinutesPerTick
+  const ticksPerMinute = Math.round(1 / dt)
+  for (let minute = 0; minute < hours * 60; minute++) {
+    for (let t = 0; t < ticksPerMinute; t++) simWorld.world.tick(dt)
+    const hour = simWorld.clock.hourOfDay
+
+    // ── nobody freezes ────────────────────────────────────────────────────
+    for (const [sim, pos] of bodies()) {
+      const queue = simWorld.world.getComponent(sim, ActionQueue)
+      const idle = !queue?.current && (queue?.queue.length ?? 0) === 0
+      const seen = last.get(sim)
+      const moved = seen ? Math.hypot(pos.x - seen.x, pos.z - seen.z) : Infinity
+      const minutes = idle && moved < STILL && seen ? seen.minutes + 1 : 0
+      last.set(sim, { x: pos.x, z: pos.z, minutes })
+      if (minutes > stats.longestFreeze) {
+        stats.longestFreeze = minutes
+        stats.longestFreezeWho = `${simWorld.simName(sim)} @${pos.x.toFixed(1)},${pos.z.toFixed(1)} h=${hour.toFixed(1)}`
+      }
+    }
+
+    if (minute % 30 !== 0) continue
+
+    // ── nobody stacks ─────────────────────────────────────────────────────
+    const all = bodies()
+    for (const [sim, pos] of all) {
+      // a sim in a car is where the car is, and a car is not a crowd
+      if (simWorld.world.hasComponent(sim, CarTrip)) continue
+      const near = all.filter(
+        ([, other]) => Math.hypot(other.x - pos.x, other.z - pos.z) <= CLUMP_RADIUS,
+      )
+      if (near.length > stats.maxCluster) {
+        stats.maxCluster = near.length
+        stats.maxClusterHour = hour
+        stats.maxClusterWho = near.map(([e, p]) => `${simWorld.simName(e)}@${p.x.toFixed(1)},${p.z.toFixed(1)}`)
+      }
+    }
+
+    // ── no two sims chase the same object ─────────────────────────────────
+    const chasing = new Map<Entity, Entity[]>()
+    for (const [sim] of all) {
+      const current = simWorld.world.getComponent(sim, ActionQueue)?.current
+      if (!current || current.phase !== 'moving' || current.objectEntity === null) continue
+      const list = chasing.get(current.objectEntity) ?? []
+      list.push(sim)
+      chasing.set(current.objectEntity, list)
+    }
+    for (const [object, sims] of chasing) {
+      if (sims.length <= stats.maxChasers) continue
+      stats.maxChasers = sims.length
+      stats.maxChasersHour = hour
+      stats.maxChasersWhat = `${describeObject(simWorld, object)} ← ${sims.map((s) => simWorld.simName(s)).join(', ')}`
+    }
+  }
+
+  town.dispose()
+  return stats
+}
+
+function describeObject(simWorld: SimWorld, entity: Entity): string {
+  const found = simWorld.listObjects().find((o) => o.entity === entity)
+  if (!found) return `entity ${entity}`
+  return `${found.data.defId}@${found.data.position.x.toFixed(1)},${found.data.position.z.toFixed(1)}`
+}
+
+describe('a village that takes turns', () => {
+  let stats: DayStats
+
+  beforeAll(async () => {
+    // 08:00 to midnight: the school day, every shift, and the evening the
+    // owner was watching when he reported the pile-up.
+    stats = await measureDay(16)
+  }, 300_000)
+
+  it('never stacks more than a handful of sims in one spot', () => {
+    expect(
+      stats.maxCluster,
+      `${stats.maxCluster} sims in one 1.6 m clump at ${stats.maxClusterHour.toFixed(1)}h: ${stats.maxClusterWho.join(' | ')}`,
+    ).toBeLessThanOrEqual(3)
+  })
+
+  it('does not send a crowd walking at one object', () => {
+    expect(
+      stats.maxChasers,
+      `${stats.maxChasers} sims walking at the same object at ${stats.maxChasersHour.toFixed(1)}h: ${stats.maxChasersWhat}`,
+    ).toBeLessThanOrEqual(2)
+  })
+
+  it('never leaves a sim standing still with nothing queued', () => {
+    expect(
+      stats.longestFreeze,
+      `stood still with an empty queue for ${stats.longestFreeze} sim-minutes: ${stats.longestFreezeWho}`,
+    ).toBeLessThanOrEqual(20)
+  })
+
+  it('stays inside its failure budget', () => {
+    const { 'no-path': noPath = 0, 'in-use': inUse = 0 } = stats.failures
+    const all = Object.entries(stats.failures)
+      .map(([reason, count]) => `${reason}=${count}`)
+      .join(', ')
+    expect(noPath, `unreachable targets retried all day (${all})`).toBeLessThanOrEqual(20)
+    expect(inUse, `arrived to find it taken (${all})`).toBeLessThanOrEqual(20)
+  })
+})

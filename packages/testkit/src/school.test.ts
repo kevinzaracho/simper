@@ -53,6 +53,32 @@ describe('the school day', () => {
     town.dispose()
   }, 120_000)
 
+  it('empties when the bell goes', async () => {
+    const town = await createTownScenario({ seed: 41, randomIncidents: false })
+    const { simWorld } = town
+    const school = TOWN.venues.find((v) => v.id === 'venue-school')!
+    const inSchool = (sim: number) => {
+      const p = simWorld.world.getComponent(sim, Position)!
+      return Math.abs(p.x - school.x) <= school.w / 2 && Math.abs(p.z - school.z) <= school.d / 2
+    }
+    const students = town.npcs.filter(
+      (sim) => simWorld.world.getComponent(sim, Resident)?.role === 'student',
+    )
+
+    // 08:00 → 14:00: class runs to 13:00, and an hour is long enough to walk
+    // home from anywhere in the village.
+    runSimMinutes(simWorld, 6 * 60)
+
+    const left = students.filter(inSchool)
+    // Ten children were still standing in the classroom at 20:00, seven hours
+    // after the bell, because nothing anywhere told them the day was over.
+    expect(
+      left.map((sim) => simWorld.simName(sim)),
+      `still in the classroom an hour after the bell: ${left.length} of ${students.length}`,
+    ).toEqual([])
+    town.dispose()
+  }, 300_000)
+
   it('does not send the grown-ups to class', async () => {
     const town = await createTownScenario({ withCareers: false })
     const { simWorld } = town
