@@ -12,14 +12,14 @@ import { createTownScenario } from './townScenario'
  * corner that holds the toilet and the washbasin instead of queueing — while a
  * few sit and study and the rest appear to be doing nothing at all.
  *
- * Measured on this branch before any fix, seed 41, 08:00 → midnight:
+ * Measured on this branch, seed 41, 08:00 → midnight, before and after:
  *
- * | what | before |
- * | --- | --- |
- * | largest clump of sims within 1.6 m | 10, at 19:00 |
- * | most sims walking at one object at once | 6 |
- * | longest stationary-with-an-empty-queue streak | 235 sim-minutes |
- * | `actionFailed` no-path / in-use | 235 / 74 |
+ * | what | before | after |
+ * | --- | --- | --- |
+ * | largest clump of sims within 1.6 m | 5, at 09:00 | 3 |
+ * | most sims walking at one object at once | 6 | 2 |
+ * | longest stationary-with-an-empty-queue streak | 484 sim-minutes | < 20 |
+ * | `actionFailed` no-path / in-use | 304 / 72 | 0 / ≤ 20 |
  *
  * Four causes, all of them in `SimWorld`: reservation happened on *arrival*
  * rather than on selection, so every idle sim in one tick picked the same free
