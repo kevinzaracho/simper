@@ -19,28 +19,20 @@ export interface SettingsPanelProps {
   onCycleCutaway: () => void
 }
 
+/** Position and size only — everything else is `.ui-panel`. */
 const panelStyle: CSSProperties = {
   position: 'fixed',
   top: DOCK_TOP,
   right: DOCK_RIGHT,
   width: DOCK_WIDTH,
-  padding: 16,
-  borderRadius: 14,
-  background: 'rgba(43, 49, 64, 0.96)',
-  border: '1px solid #5c6578',
-  color: '#f4f2ec',
-  fontFamily: 'var(--font-ui)',
-  fontSize: 12,
+  maxHeight: '82vh',
   zIndex: 20,
+  display: 'flex',
+  flexDirection: 'column',
 }
 
-const sectionTitle: CSSProperties = {
-  fontSize: 11,
-  textTransform: 'uppercase',
-  letterSpacing: 1,
-  opacity: 0.6,
-  margin: '12px 0 6px',
-}
+/** A little air above each section label, none below it. */
+const section: CSSProperties = { marginTop: 6 }
 
 const KEYBINDS: Array<[string, string]> = [
   ['WASD', 'drive the camera'],
@@ -68,130 +60,104 @@ export function SettingsPanel({
   return (
     <>
       {open && (
-        <div style={panelStyle} data-testid="settings-panel">
-          <div style={{ ...sectionTitle, marginTop: 0 }}>{t('Language')}</div>
-          <div style={{ display: 'flex', gap: 6 }}>
-            {LOCALES.map((option) => (
-              <button
-                key={option.id}
-                type="button"
-                data-testid={`locale-${option.id}`}
-                onClick={() => onLocale(option.id)}
-                style={{
-                  flex: 1,
-                  padding: '7px 0',
-                  borderRadius: 8,
-                  border: 'none',
-                  fontFamily: 'inherit',
-                  fontSize: 12,
-                  cursor: 'pointer',
-                  background: locale === option.id ? '#f08a75' : 'rgba(255,255,255,0.1)',
-                  color: locale === option.id ? '#2b3140' : '#f4f2ec',
-                  fontWeight: locale === option.id ? 700 : 400,
-                }}
-              >
-                {option.label}
-              </button>
-            ))}
+        <div className="ui-panel" style={panelStyle} data-testid="settings-panel">
+          <div className="ui-panel__head">
+            <span className="ui-panel__title">{t('settings')}</span>
           </div>
-
-          <div style={sectionTitle}>{t('Graphics')}</div>
-          <div style={{ display: 'flex', gap: 6 }}>
-            {(['low', 'medium', 'high'] as const).map((preset) => (
-              <button
-                key={preset}
-                type="button"
-                data-testid={`graphics-${preset}`}
-                onClick={() => onGraphics(preset)}
-                style={{
-                  flex: 1,
-                  padding: '7px 0',
-                  borderRadius: 8,
-                  border: 'none',
-                  fontFamily: 'inherit',
-                  fontSize: 12,
-                  cursor: 'pointer',
-                  background: graphics === preset ? '#f08a75' : 'rgba(255,255,255,0.1)',
-                  color: graphics === preset ? '#2b3140' : '#f4f2ec',
-                  fontWeight: graphics === preset ? 700 : 400,
-                }}
-              >
-                {t(preset)}
-              </button>
-            ))}
-          </div>
-
-          <div style={sectionTitle}>{t('Volume')}</div>
-          {(['master', 'sfx', 'ambience'] as const).map((channel) => (
-            <label
-              key={channel}
-              style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}
-            >
-              <span style={{ width: 70 }}>{t(channel)}</span>
-              <input
-                type="range"
-                min={0}
-                max={100}
-                value={Math.round(volumes[channel] * 100)}
-                data-testid={`volume-${channel}`}
-                onChange={(e) => onVolume(channel, Number(e.target.value) / 100)}
-                style={{ flex: 1 }}
-              />
-              <span style={{ width: 32, textAlign: 'right', opacity: 0.7 }}>
-                {Math.round(volumes[channel] * 100)}
-              </span>
-            </label>
-          ))}
-
-          <div style={sectionTitle}>
-            {t('Camera')} &amp; {t('Walls')}
-          </div>
-          <div style={{ display: 'flex', gap: 6 }}>
-            <button
-              type="button"
-              data-testid="settings-camera"
-              onClick={onCameraToggle}
-              style={{
-                flex: 1,
-                padding: '7px 0',
-                borderRadius: 8,
-                border: 'none',
-                fontFamily: 'inherit',
-                fontSize: 12,
-                cursor: 'pointer',
-                background: 'rgba(255,255,255,0.1)',
-                color: '#f4f2ec',
-              }}
-            >
-              {t('Camera')}: {cameraMode === 'perspective' ? t('persp') : t('ortho')}
-            </button>
-            <button
-              type="button"
-              data-testid="settings-cutaway"
-              onClick={onCycleCutaway}
-              style={{
-                flex: 1,
-                padding: '7px 0',
-                borderRadius: 8,
-                border: 'none',
-                fontFamily: 'inherit',
-                fontSize: 12,
-                cursor: 'pointer',
-                background: 'rgba(255,255,255,0.1)',
-                color: '#f4f2ec',
-              }}
-            >
-              {t('Walls')}: {t(cutaway)}
-            </button>
-          </div>
-
-          <div style={sectionTitle}>{t('keybinds')}</div>
-          {KEYBINDS.map(([key, what]) => (
-            <div key={key} style={{ display: 'flex', gap: 10, marginBottom: 3, opacity: 0.85 }}>
-              <span style={{ width: 52, fontWeight: 700 }}>{t(key)}</span>
-              <span>{t(what)}</span>
+          <div className="ui-panel__body">
+            <div className="ui-caps">{t('Language')}</div>
+            <div className="ui-seg ui-seg--fill" role="group" aria-label={t('Language')}>
+              {LOCALES.map((option) => (
+                <button
+                  key={option.id}
+                  type="button"
+                  className="ui-seg__item"
+                  data-testid={`locale-${option.id}`}
+                  aria-pressed={locale === option.id}
+                  onClick={() => onLocale(option.id)}
+                >
+                  {option.label}
+                </button>
+              ))}
             </div>
-          ))}
+
+            <div className="ui-caps" style={section}>
+              {t('Graphics')}
+            </div>
+            <div className="ui-seg ui-seg--fill" role="group" aria-label={t('Graphics')}>
+              {(['low', 'medium', 'high'] as const).map((preset) => (
+                <button
+                  key={preset}
+                  type="button"
+                  className="ui-seg__item"
+                  data-testid={`graphics-${preset}`}
+                  aria-pressed={graphics === preset}
+                  onClick={() => onGraphics(preset)}
+                >
+                  {t(preset)}
+                </button>
+              ))}
+            </div>
+
+            <div className="ui-caps" style={section}>
+              {t('Volume')}
+            </div>
+            {(['master', 'sfx', 'ambience'] as const).map((channel) => (
+              <label key={channel} className="ui-setting">
+                <span className="ui-setting__label">{t(channel)}</span>
+                <input
+                  type="range"
+                  // the Chrome default blue appeared nowhere else in the game
+                  // and was the loudest "unfinished" tell in this panel
+                  className="ui-range"
+                  min={0}
+                  max={100}
+                  value={Math.round(volumes[channel] * 100)}
+                  data-testid={`volume-${channel}`}
+                  onChange={(e) => onVolume(channel, Number(e.target.value) / 100)}
+                  style={{ ['--fill']: `${Math.round(volumes[channel] * 100)}%` } as CSSProperties}
+                />
+                <span className="ui-setting__val">{Math.round(volumes[channel] * 100)}</span>
+              </label>
+            ))}
+
+            <div className="ui-caps" style={section}>
+              {t('Camera')} &amp; {t('Walls')}
+            </div>
+            <div style={{ display: 'flex', gap: 6 }}>
+              <button
+                type="button"
+                className="ui-btn"
+                style={{ flex: 1, justifyContent: 'center' }}
+                data-testid="settings-camera"
+                onClick={onCameraToggle}
+              >
+                {t('Camera')}: {cameraMode === 'perspective' ? t('persp') : t('ortho')}
+              </button>
+              <button
+                type="button"
+                className="ui-btn"
+                style={{ flex: 1, justifyContent: 'center' }}
+                data-testid="settings-cutaway"
+                onClick={onCycleCutaway}
+              >
+                {t('Walls')}: {t(cutaway)}
+              </button>
+            </div>
+
+            <div className="ui-caps" style={section}>
+              {t('keybinds')}
+            </div>
+            {KEYBINDS.map(([key, what]) => (
+              <div key={key} style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+                {/* fixed column so five keycaps of five widths still line up */}
+                <span style={{ flex: 'none', width: 62 }}>
+                  <kbd className="ui-kbd">{t(key)}</kbd>
+                </span>
+                <span className="ui-meta">{t(what)}</span>
+              </div>
+            ))}
+          </div>
         </div>
       )}
     </>
