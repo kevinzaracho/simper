@@ -1718,13 +1718,43 @@ export class SimWorld {
    * Several sims routinely target the identical spot — the same `standOffset`
    * of a queued object, the same go-here click, the same bathroom door — and
    * with nothing pushing them apart they stacked into one flickering pile.
-   * This nudges any overlapping pair apart along the line between them and
-   * snaps the result back onto the navmesh so nobody is shoved through a wall.
-   * Sims are few (the town runs on sim-LOD), so the O(n²) sweep is free.
+   * This nudges any overlapping pair apart and snaps the result back onto the
+   * navmesh so nobody is shoved through a wall. Sims are few (the town runs on
+   * sim-LOD), so the O(n²) sweep is free.
+   *
+   * **A walker is steered, never braked.** Pushing straight down the line
+   * between two bodies is what a physics engine does, and between two sims
+   * walking at the *same* point it is a perfect standoff: the step toward the
+   * waypoint and the push away from the other body are equal and opposite, so
+   * both stop dead. Measured on this branch, seed 41: seven sims at the school
+   * with byte-identical coordinates for forty consecutive ticks, all of them
+   * still in phase `moving`, every one of them aimed at the same recast funnel
+   * vertex `(-44.95, 35.55)` — the eroded corner of the door jamb, which every
+   * path through that door shares. Three married couples did the same thing on
+   * their own doorsteps in the browser. It reads as a jammed doorway and has
+   * nothing to do with doorways; that one is 1.9 m of walkable width.
+   *
+   * So a body that is walking keeps only the part of the push that is square
+   * to its heading — it sidesteps and carries on, and its speed along the path
+   * is exactly what `tickMovement` gave it. When the push is dead ahead or
+   * dead astern there is no square part to keep, so it becomes a step to the
+   * walker's own left; everybody uses the same hand, which is why two sims
+   * meeting head-on step apart instead of mirroring each other into a dance.
+   * Nothing here rolls dice: the asymmetry is each sim's own heading.
    */
   private tickPersonalSpace(): void {
     const RADIUS = 0.62
-    const bodies: Array<[Entity, PositionData]> = []
+    /** A nudge is never bigger than a walking step — that way it reads as a body giving way. */
+    const maxPush = this.balance.walkSpeed * this.minutesPerTick
+    interface Body {
+      entity: Entity
+      pos: PositionData
+      /** Unit heading, when this body is walking somewhere. */
+      hx: number
+      hz: number
+      walking: boolean
+    }
+    const bodies: Body[] = []
     for (const [e, pos] of this.world.query(Position)) {
       // Everybody. Both skips that used to sit here — `dormant` and `atWork` —
       // said "this sim is not really on the map", and since F1 and the village
@@ -1733,31 +1763,87 @@ export class SimWorld {
       // could occupy the same square centimetre. That is the same wrong
       // assumption the renderer's filter made twice, in a third place.
       if (!this.world.hasComponent(e, Identity)) continue
-      bodies.push([e, pos])
+      const movement = this.world.getComponent(e, Movement)
+      const target = movement?.path[movement.nextIndex]
+      let hx = 0
+      let hz = 0
+      let walking = false
+      if (target) {
+        const dx = target.x - pos.x
+        const dz = target.z - pos.z
+        const len = Math.hypot(dx, dz)
+        if (len > 1e-4) {
+          hx = dx / len
+          hz = dz / len
+        } else {
+          // standing on the waypoint itself: the way they are facing is the
+          // only heading they have
+          hx = Math.sin(pos.facing)
+          hz = Math.cos(pos.facing)
+        }
+        walking = true
+      }
+      bodies.push({ entity: e, pos, hx, hz, walking })
     }
     for (let i = 0; i < bodies.length; i++) {
       for (let j = i + 1; j < bodies.length; j++) {
-        const a = bodies[i]![1]
-        const b = bodies[j]![1]
-        if (Math.abs(a.y - b.y) > 1.2) continue // different floors
-        let dx = b.x - a.x
-        let dz = b.z - a.z
+        const a = bodies[i]!
+        const b = bodies[j]!
+        if (Math.abs(a.pos.y - b.pos.y) > 1.2) continue // different floors
+        let dx = b.pos.x - a.pos.x
+        let dz = b.pos.z - a.pos.z
         let dist = Math.hypot(dx, dz)
         if (dist >= RADIUS) continue
         if (dist < 1e-4) {
           // exactly coincident: break the tie deterministically, never randomly
-          const spread = ((bodies[i]![0] + bodies[j]![0]) % 8) / 8
+          const spread = ((a.entity + b.entity) % 8) / 8
           dx = Math.cos(spread * Math.PI * 2)
           dz = Math.sin(spread * Math.PI * 2)
           dist = 1
         }
         const push = ((RADIUS - dist) / dist) * 0.5
-        const ox = dx * push
-        const oz = dz * push
-        this.nudge(a, -ox, -oz)
-        this.nudge(b, ox, oz)
+        // One pair at a time, applied as it is computed: fifty-two sims dropped
+        // on the identical square centimetre have no line between them to push
+        // along, and the deterministic tie-break only works because each pair
+        // sees where the pairs before it have already moved everybody to.
+        this.giveWay(a, -dx * push, -dz * push, maxPush)
+        this.giveWay(b, dx * push, dz * push, maxPush)
       }
     }
+  }
+
+  /**
+   * Move a body out of another's way — sideways, when it is walking somewhere.
+   * See `tickPersonalSpace` for why that matters.
+   */
+  private giveWay(
+    body: { pos: PositionData; hx: number; hz: number; walking: boolean },
+    px: number,
+    pz: number,
+    maxPush: number,
+  ): void {
+    let qx = px
+    let qz = pz
+    if (body.walking) {
+      const along = px * body.hx + pz * body.hz
+      qx = px - along * body.hx
+      qz = pz - along * body.hz
+      if (Math.hypot(qx, qz) < 1e-3) {
+        // Dead ahead or dead astern, so there is no sideways part to keep:
+        // make one. Somebody in the way goes to this walker's left, somebody
+        // treading on their heels to their right. Both cases send the pair to
+        // opposite sides — two sims nose to nose have opposite headings and
+        // take the same hand, two in single file share a heading and take
+        // opposite hands.
+        const hand = along < 0 ? 1 : -1
+        qx = body.hz * Math.abs(along) * hand
+        qz = -body.hx * Math.abs(along) * hand
+      }
+    }
+    const mag = Math.hypot(qx, qz)
+    if (mag < 1e-6) return
+    const scale = mag > maxPush ? maxPush / mag : 1
+    this.nudge(body.pos, qx * scale, qz * scale)
   }
 
   /** Shift a body, keeping it on walkable ground. */
