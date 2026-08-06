@@ -314,17 +314,74 @@ the centimetre, unmoved through sixteen seconds of wall time at triple speed —
 `(16.40, 35.40)`/`(16.84, 35.83)`. The same three pairs, the same figure, every
 run.
 
-**Why it is not fixed here.** The fix is in `tickPersonalSpace`
-(`packages/core/src/sim/simWorld.ts`) — separation must not be allowed to cancel
-a walker's forward motion; push perpendicular to the heading, or clamp the push
-below the walk step. That file was being rewritten by the parking workstream
-while this was measured, and `docs/plans/g3-world.md` says in as many words not
-to take it while it is held. **The diagnosis is complete; the change is one
-method and belongs to whoever holds that file next.** BACKLOG P1.
+**Fixed in `6ec086d`, and the mechanism is worth stating.** A body that is
+walking now keeps only the part of the separation push that is **square to its
+heading**: it sidesteps and carries on, and its speed along the path is exactly
+what `tickMovement` gave it. Where the push is dead ahead or dead astern there
+is no square part to keep, so one is made — a step to the walker's own left for
+somebody in the way, to its right for somebody on its heels. The hand is fixed
+for everybody, so two sims meeting nose to nose (opposite headings, same hand)
+go to opposite sides of the street, and two in single file (same heading,
+opposite hands) part company. **No dice are rolled: the asymmetry is each sim's
+own heading.** Nothing else changed — a standing body still takes the full push
+and two sims at rest still settle at exactly 0.62 m, which is what personal
+space is for.
+
+One thing that looks tidier and is a trap: **do not accumulate the pushes and
+apply one vector per body at the end.** Fifty-two sims dropped on the identical
+square centimetre have no line between them to push along, and the
+deterministic tie-break only works because each pair sees where the pairs
+before it have already moved everybody to. Summed, the opposing pushes cancel
+and the pile never separates — `personalSpace.test.ts > sims stacked on one
+another` catches it in 300 ms.
+
+Measured, `crowding.test.ts` at seed 41 over 16 sim-hours, same content, runs
+minutes apart: largest 1.6 m clump **4 → 3**, most sims walking at one object
+**3 → 1**, `actionFailed in-use` **11 → 3**, and — not the point but worth
+having — the run itself **17.6 s → 9.1 s**, because a deadlocked sim asks for a
+path and rescores every object every tick, for ever. All five crowding tests
+green. New guard: `personalSpace.test.ts > two sims walking at the same spot do
+not deadlock on it`, ten metres of open lawn and nothing else in the way.
 
 What the browser does show as fixed: at 20:45 the classroom is full of children
 spread across their desks rather than heaped in the corner with the toilet in it
 (`docs/shots/g3v-school-door.png`, against `g2-school-21h-close.png`).
+
+### How the browser check was made, because the obvious one lies
+
+Headless is not enough here — GOTCHAS: the testkit's town mesh has no furniture
+and this bug lives at a door jamb. Driven headed from 16:30 at triple speed,
+seventy one-second samples, the whole roster read off `getSims()` each time,
+counting pairs within 0.75 m where both sims had a live `Movement` and neither
+moved at all between samples. The same run was then made with `simWorld.ts`
+reverted to the commit before the fix, ten minutes apart on the same machine
+and the same content:
+
+| | frozen walking pairs | worst |
+| --- | --- | --- |
+| before | **8** | 69 consecutive seconds |
+| after | **0** | — |
+
+The worst of the eight is the owner's own complaint, to the centimetre: Norma
+and Rubén Gómez, both `__go_here/moving`, 0.620 m apart, motionless outside
+their own front door for sixty-nine seconds of wall time at triple speed. Three
+more were stacked on `(-45.0, 35.9)` — the school door jamb the diagnosis
+named — for forty-four seconds each.
+
+The first pass at this measurement said the opposite, and it was wrong in a way
+worth knowing about: without the phase it flagged **fifty-four pairs at exactly
+0.620 m** *after* the fix, several of them for twenty seconds, and every one of
+them was a married couple *standing next to each other* — 0.62 m is `RADIUS`,
+so it is precisely where two bodies at rest come to a stop. Three of the pairs
+were mid-conversation (`chat/performing` against `__social_partner/performing`).
+**A pair at 0.62 m is the fix working; a pair at 0.62 m with two live
+`Movement`s is the bug.** `window.__simper.getSims()` now reports `walking` and
+`doing` for exactly that reason — nothing else in the debug API could tell a
+deadlock from two neighbours having a chat.
+
+Screenshots: `docs/shots/dusk-front-door.png` (a lit house at 19:34, walls
+down), `dusk-school.png` (17:51 — pupils spread across the desks, none heaped
+at the door) and `dusk-village.png` (21:26, whole village).
 
 ## The audit nobody had run: 180 pieces of furniture stand on nothing
 
@@ -470,15 +527,40 @@ in that file for the whole window. **Move them across.**
   nothing: the sim walks in, finds no work interaction, and stands there. That
   is exactly how the canteen came to have a stove its cook never used.
 
+## m8-town was red, and it was the spec that had rotted
+
+`npx playwright test --workers=1 m8-town.spec.ts` failed **both** tests at
+`clickForMenu(-48, 2, -38, 'Zimbo-Mart')` — "menu for Zimbo-Mart never opened"
+— and it reproduced at the pre-change baseline, so two sessions had correctly
+concluded it was not theirs. Nothing was broken. Two stacked reasons, and both
+are the same lesson:
+
+1. **There is no Zimbo-Mart.** E1 redrew every lot from `townPlan.ts` and the
+   supermarket became the *General Store* on Calle Belgrano at `(22, -41.5)`.
+   `(-48, -38)` is now inside the **Village Office** — so a menu *did* open,
+   with the wrong name in it, and the helper's "wrong menu → retry" branch ran
+   four times and threw. The venue defs in `venues.ts` are derived from the
+   plan; `town.ts` still carries a dead `venue-supermarket` definition that
+   nothing places.
+2. **`y: 2` in the middle of a venue is furniture now.** It used to be empty
+   air inside an empty shell. Measured at the town zoom: `(22, 2, -41.5)` opens
+   *Shop Shelving — Stock the Shelves*, `(22, 0.2, -41.5)` opens the venue.
+   Both are correct; only one of them is this test.
+
+Fixed in `1cf6fd1`, which also drops the spec's `mouse.wheel(0, 2600)` for
+`setCameraZoom(0)` — F4 measured that wheel at eighty centimetres of camera
+travel, so "zoom out until the supermarket is on screen" never did. Green,
+both tests, `--workers=1`, nothing else holding a browser.
+
 ## Still unverified, stated plainly
 
 - **No browser check was done for the fifteen new station meshes.** The
-  parallel workstream held `:5199` with five headless Chrome processes for the
-  whole window, and GOTCHAS is explicit that a second browser contaminates a
-  run. `pnpm check` is otherwise green — the single failure is
-  `apps/game/e2e/__probe.spec.ts` (`'stats' is possibly null`), an **untracked
-  temporary probe** belonging to that workstream, not to this one. **Look at
-  the new stations in the browser before trusting them.**
+  parallel workstream held `:5199` for the whole window, and GOTCHAS is
+  explicit that a second browser contaminates a run. `pnpm check` was otherwise
+  green — the single failure was `apps/game/e2e/__probe.spec.ts` (`'stats' is
+  possibly null`), a temporary probe belonging to the standoff workstream,
+  since deleted. **Look at the new stations in the browser before trusting
+  them.**
 - The houses are a metre bigger in both directions. Nothing in the plan needed
   changing for it and every test is green, but **it has not been looked at**,
   and eighteen buildings changing size is a visual change.

@@ -194,30 +194,33 @@ disappear on the doorstep.
 
 ### Open — P1, and both were found by the same measurement
 
-- **Separation deadlocks sims on shared path waypoints.** The four students
-  frozen on the school threshold at 21:00 are not a doorway pinch. Two sims
-  converging on one recast funnel vertex sit at exactly `RADIUS` (0.62 m) with
-  byte-identical coordinates for forty consecutive ticks, both in phase
-  `moving`; three married couples do it on their own front doorsteps in the
-  browser, same coordinates every run. Fix is one method —
-  `tickPersonalSpace` in `packages/core/src/sim/simWorld.ts` must not let the
-  push cancel a walker's forward step (push perpendicular to the heading, or
-  clamp it below the walk step). **Not done here because that file was held by
-  the parking workstream.** `crowding.test.ts > never stacks more than a
-  handful of sims in one spot` is red on it, and only went green before because
-  the children could not reach the school at all. Detail in HANDOFF G3.
-- **180 of the village's 575 pieces of furniture stand on floor no sim can
-  reach.** Venues 210/232, houses 185/343 — nine of nineteen pieces in
-  `home-3`, beds and toilet and shower among them. `venue-restaurant` is worse
-  than a count suggests: its eastern third is a **walkable island with no route
-  to the front door**, twelve pieces and the whole staff room behind it,
-  because a chair 1.0 m from the front wall leaves 0.30 m of band after
-  erosion. Root cause is one number: the generator packs to
-  `overlaps(..., pad = 0.05)`. No existing test can see any of it —
-  `createTownScenario` builds its mesh from `townNavObstacles` alone, so
-  `coming-home.test.ts` proves the village is in bed on a mesh with no beds in
-  it. The measurement is a furnished-mesh audit; `lavatories.test.ts` is the
-  only test in the repo set up to run one.
+- [x] **Separation deadlocked sims on shared path waypoints** (`6ec086d`). Two
+      sims converging on one recast funnel vertex sat at exactly `RADIUS`
+      (0.62 m) with byte-identical coordinates for forty consecutive ticks,
+      both in phase `moving`; three married couples did it on their own front
+      doorsteps. A walking body now keeps only the part of the separation push
+      square to its heading, and takes a fixed-hand sidestep when there is no
+      square part — so a walker is steered and never braked, and no dice are
+      rolled. `crowding.test.ts` green: largest clump 4 → 3, sims walking at
+      one object 3 → 1, `in-use` failures 11 → 3, and the 16-sim-hour town run
+      17.6 s → 9.1 s. Guarded by a new `personalSpace.test.ts` case.
+- [x] **180 of the village's 575 pieces of furniture stood on floor no sim
+      could reach** (`3ef70a9`). Reproduced exactly — 395/575, venues 210/232,
+      houses 185/343 — and `venue-restaurant`'s eastern third really was a
+      walkable island. The root cause was broader than the `pad = 0.05`: the
+      generator reasoned about furniture where it had to reason about the mesh,
+      and **nothing anywhere asked whether a piece was still reachable once the
+      next piece went down beside it**. Every `Room` now keeps its own eroded
+      walkability grid and floods it from the doorway; a placement that strands
+      anything is undone. `APPROACH` in `bases.ts` pushes every approach spot
+      clear of its own footprint (the brick kiln stood its worker 0.0 m from
+      its edge, the bed 0.4 m). The village house grew to 11 × 9 — its own lot —
+      because 10 × 8 could not hold four beds, a table and a bathroom that were
+      all also reachable. **545/568 now, and all 23 are paintings, lamps, plants
+      and tables: pieces with no interaction anybody is sent to. Of what a sim
+      is actually sent to, 403/403.** Held by
+      `packages/testkit/src/furnishedReach.test.ts`, the second test in the repo
+      that builds the town mesh **with the furniture in it**.
 
 ## P1 — known bugs / risks
 

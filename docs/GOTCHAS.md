@@ -244,17 +244,29 @@ lastAutosaveDay(ref, starts 0)` — after loading a day-N save it autosaves
   0.05)` still permits two solid pieces five centimetres apart everywhere else,
   which is why 180 of the village's 575 pieces stand on floor nobody can reach
   (BACKLOG P1). [enforced for the classroom only: `testkit/lavatories.test.ts`]
-- **Two sims cannot stand on one waypoint, and neither will give way.**
-  `tickPersonalSpace` pushes bodies apart at `RADIUS` 0.62 while `tickMovement`
-  pulls them toward the next path vertex. Recast's funnel gives every path
-  through a doorway the *same* jamb-corner vertex, so two sims converging on it
-  reach a fixed point where the two forces cancel exactly: measured, 0.62 m
-  apart to the centimetre, byte-identical coordinates for forty consecutive
-  ticks, both still in phase `moving`. It reads as "the doorway is jammed" and
-  it is nothing to do with the doorway — the school's is 1.9 m of walkable
-  width. Every married couple in the village does it on their own doorstep.
-  Separation must not be allowed to cancel a walker's forward motion.
-  [TODO-guard: `crowding.test.ts > never stacks…` catches it indirectly]
+- **Separation may push a walker sideways, never backwards.** `tickMovement`
+  pulls a sim toward the next path vertex and `tickPersonalSpace` pushes bodies
+  apart at `RADIUS` 0.62 — and for two sims walking at the *same* point those
+  two are exactly equal and opposite, so both stop dead. Recast's funnel gives
+  every path through a doorway the same jamb-corner vertex, which is how it
+  happens: measured, seven sims 0.62 m apart to the centimetre with
+  byte-identical coordinates for forty consecutive ticks, all still in phase
+  `moving`, and three married couples doing it on their own doorsteps in the
+  browser. It reads as a jammed doorway and has nothing to do with doorways —
+  the school's is 1.9 m of walkable width. A walking body now keeps only the
+  part of the push square to its heading (`giveWay`), and when there is none —
+  dead ahead, dead astern — takes a step to its own left or right instead; the
+  hand is fixed, so a pair always separates and no dice are rolled. **If you
+  ever restore a push that opposes the heading, the village freezes at its
+  doors again.** [enforced: `testkit/personalSpace.test.ts > two sims walking
+  at the same spot do not deadlock on it`, and `crowding.test.ts`]
+- **Applying separation pair by pair is load-bearing.** Accumulating every
+  pair's push and applying it once per body at the end looks tidier and breaks
+  the worst case: fifty-two sims on the identical square centimetre have no
+  line between them, and the deterministic tie-break only works because each
+  pair sees where the pairs before it have already moved everybody to. Summed,
+  the opposing pushes cancel to zero and the pile never separates.
+  [enforced: `testkit/personalSpace.test.ts > sims stacked on one another`]
 - **Venue furniture is a nav obstacle.** Keep interiors sparse and against the
   back wall — a shop furnished to taste is a shop nobody can walk into.
   [enforced: `testkit/interiors.test.ts`]
@@ -319,6 +331,16 @@ lastAutosaveDay(ref, starts 0)` — after loading a day-N save it autosaves
   their own every couple of sim-hours, so an unrelated one resolving nearby
   makes "how long did that take" meaningless. Measure the scene's own
   `workLeft`.
+- **A world coordinate in a spec is a fact with a shelf life, and so is the
+  height you aim at.** `m8-town` clicked `(-48, 2, -38)` for a "Zimbo-Mart
+  Supermarket": E1 redrew every lot from `townPlan.ts`, the supermarket became
+  the General Store on the other side of the map, and that point is now inside
+  the Village Office — so a menu opened with the wrong name in it and the spec
+  said "menu never opened". The second half is newer: `y: 2` in the middle of a
+  venue used to be empty air and is now a shop shelf, because E3/F3/G3
+  furnished every building. Measured at the town zoom, `(22, 2, -41.5)` opens
+  *Shop Shelving*, `(22, 0.2, -41.5)` opens the venue. **Aim at the floor or at
+  the doorstep, and take the coordinates from the plan.**
 - **Playwright viewport must be set AFTER `...devices['Desktop Chrome']`**
   in `apps/game/playwright.config.ts` — the spread resets it to 1280×720 and
   all viewport-relative clicks land wrong.
