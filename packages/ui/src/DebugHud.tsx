@@ -9,48 +9,43 @@ export interface DebugHudProps {
   onToggle: () => void
 }
 
+/** Position and layout only — everything else is `.ui-tray`. */
 const hudStyle: CSSProperties = {
   position: 'fixed',
   top: 12,
   left: 12,
-  padding: '10px 14px',
-  borderRadius: 10,
-  background: 'rgba(43, 49, 64, 0.85)',
-  color: '#f4f2ec',
-  fontFamily: 'var(--font-ui)',
-  fontSize: 13,
-  lineHeight: 1.7,
-  userSelect: 'none',
-}
-
-const buttonStyle: CSSProperties = {
-  display: 'block',
-  marginBottom: 6,
-  padding: '4px 10px',
-  borderRadius: 6,
-  border: 'none',
-  background: '#f08a75',
-  color: '#2b3140',
-  fontWeight: 700,
-  cursor: 'pointer',
+  padding: '8px 10px',
+  fontSize: 12,
+  lineHeight: 1.6,
 }
 
 /** Dev overlay proving the sim → Zustand → React bridge, plus the perf readout. */
 export function DebugHud({ ticks, entityCount, fps, expanded, onToggle }: DebugHudProps) {
   const t = useT()
   return (
-    <div style={hudStyle} data-testid="debug-hud">
-      <button style={buttonStyle} data-testid="hud-toggle" onClick={onToggle}>
-        SIMPER {t('debug')} {expanded ? '▾' : '▸'}
+    <div className="ui-tray" style={hudStyle} data-testid="debug-hud">
+      <button
+        type="button"
+        className="ui-btn ui-btn--sm ui-btn--block"
+        style={{ marginBottom: 6 }}
+        aria-expanded={expanded}
+        data-testid="hud-toggle"
+        onClick={onToggle}
+      >
+        <span style={{ fontWeight: 800, letterSpacing: '0.08em' }}>SIMPER</span>
+        <span className="ui-meta">{t('debug')}</span>
+        <span className="ui-meta" style={{ marginLeft: 'auto' }}>
+          {expanded ? '▾' : '▸'}
+        </span>
       </button>
-      <div>
+      <div className="ui-num">
         <span data-testid="tick-counter">{t('tick {n}', { n: ticks })}</span>{' '}
-        <span data-testid="fps" style={{ opacity: 0.85 }}>
+        <span className="ui-meta" data-testid="fps">
           {t('fps {n}', { n: fps })}
         </span>
       </div>
       {expanded && (
-        <div data-testid="hud-details">
+        <div className="ui-num ui-meta" data-testid="hud-details">
           <div data-testid="entity-count">{t('entities {n}', { n: entityCount })}</div>
           <div>{t('sim 20 ticks/s')}</div>
         </div>

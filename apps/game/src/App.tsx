@@ -151,7 +151,7 @@ function ChromeToolbar() {
     <Toolbar>
       <ToolbarButton
         testId="settings-toggle"
-        icon="⚙"
+        icon="settings"
         label={t('settings')}
         active={settingsOpen}
         onClick={onSettings}
@@ -159,7 +159,7 @@ function ChromeToolbar() {
       {created && (
         <ToolbarButton
           testId="save-toggle"
-          icon="💾"
+          icon="save"
           label={t('save')}
           active={saveMenuOpen}
           onClick={onSaveMenu}
@@ -168,7 +168,7 @@ function ChromeToolbar() {
       {created && (
         <ToolbarButton
           testId="schedule-toggle"
-          icon="🗓"
+          icon="calendar"
           label={t('week')}
           active={scheduleOpen}
           onClick={onSchedule}
@@ -177,7 +177,7 @@ function ChromeToolbar() {
       {created && (
         <ToolbarButton
           testId="rel-toggle"
-          icon="☺"
+          icon="friends"
           label={t('friends')}
           active={relPanelOpen}
           onClick={onRelPanel}
@@ -186,7 +186,7 @@ function ChromeToolbar() {
       {created && (
         <ToolbarButton
           testId="buy-toggle"
-          icon="🛋"
+          icon="buy"
           label={t('buy')}
           active={buyMode}
           onClick={onBuyMode}
@@ -194,6 +194,7 @@ function ChromeToolbar() {
       )}
       <ToolbarButton
         testId="camera-toggle"
+        icon="camera"
         label={`${t('cam')}: ${cameraMode === 'perspective' ? t('persp') : t('ortho')}`}
         onClick={toggleCameraMode}
       />

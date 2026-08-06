@@ -75,6 +75,20 @@ export const UI_CSS = `
   --rim:    var(--ink-900);           /* the hard shadowed bottom       */
   --hair:   rgb(255 255 255 / .06);   /* internal dividers              */
   --accent: var(--clay);  --accent-text: #1A0E08;
+  /* A tray floats over a living 3-D scene, so it is not quite opaque —
+     the village should still breathe through the enamel. Panels are. */
+  --tray:   rgb(27 37 41 / .93);
+  --scrim:  rgb(14 20 22 / .62);
+  --tint:   rgb(200 85 47 / .18);     /* selection wash: clay at 18%    */
+
+  /* Paint chips in the build bar. These are not theme colours — they are
+     the actual pigments the renderer puts on the wall, which is why they
+     do not move between day and night. They live here so no component
+     carries a colour literal. */
+  --paint-plaster: #F4E9D4;  --paint-sage: #CFE0C3;
+  --paint-white:   #F2EFE8;  --paint-coral: #F5A98F;
+  --paint-wood:    #E2CBA4;  --paint-tile: #D8E2E4;
+  --paint-carpet:  #D9B8C4;  --paint-concrete: #C9C8C0;
 
   /* ── type ─────────────────────────────────────────────────────────── */
   --font-ui: "Segoe UI Variable Text", "Segoe UI", system-ui,
@@ -134,6 +148,9 @@ export const UI_CSS = `
   --rim: rgb(20 28 31 / .28);
   --hair: rgb(20 28 31 / .12);
   --accent-text: #FFF6EE;
+  --tray: rgb(233 232 220 / .94);
+  --scrim: rgb(70 78 74 / .55);
+  --tint: rgb(200 85 47 / .16);
 }
 
 /* Every HUD surface inherits the humanist stack. Components that still carry
@@ -205,6 +222,217 @@ export const UI_CSS = `
   font-weight: 700;
 }
 .simper-ui .ui-btn--accent:hover { background: var(--clay-up); }
+/* A pressed toggle is a pressed toggle wherever it lives — the toolbar, the
+   build bar, the camera rail. This used to be scoped to the toolbar alone, which
+   meant every other toggle in the HUD had to re-invent "on" for itself. */
+.simper-ui .ui-btn[aria-pressed="true"],
+.simper-ui .ui-iconbtn[aria-pressed="true"] {
+  background: var(--clay);
+  color: var(--accent-text);
+  border-color: var(--clay-dn);
+  box-shadow: 0 1px 0 var(--clay-dn), inset 0 1px 0 rgb(255 255 255 / .18);
+  font-weight: 700;
+}
+.simper-ui .ui-btn[aria-pressed="true"]:hover,
+.simper-ui .ui-iconbtn[aria-pressed="true"]:hover { background: var(--clay-up); }
+/* Full-width, left-aligned: the build bar's column of tools. */
+.simper-ui .ui-btn--block {
+  width: 100%;
+  justify-content: flex-start;
+  text-align: left;
+}
+.simper-ui .ui-btn--sm { padding: var(--sp-1) var(--sp-2); font-size: var(--fs-100); }
+/* Quiet: reads as a link that happens to be a button. */
+.simper-ui .ui-btn--ghost {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  color: var(--text-2);
+}
+.simper-ui .ui-btn--ghost:hover {
+  background: var(--surface-3);
+  border-color: var(--hair);
+  color: var(--text-1);
+}
+
+/* ── square icon button: zoom rail, steppers ────────────────────────── */
+.simper-ui .ui-iconbtn {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid var(--hair);
+  border-radius: var(--r-btn);
+  background: var(--surface-3);
+  color: var(--text-1);
+  font: inherit;
+  font-size: var(--fs-400);
+  line-height: 1;
+  cursor: pointer;
+  box-shadow: var(--e-1);
+  transition: background var(--dur-1) var(--ease),
+              transform var(--dur-1) var(--ease),
+              box-shadow var(--dur-1) var(--ease);
+}
+.simper-ui .ui-iconbtn:hover {
+  background: var(--surface-4);
+  box-shadow: var(--e-2);
+  transform: translateY(-1px);
+}
+.simper-ui .ui-iconbtn:active { transform: translateY(1px); box-shadow: var(--e-in); }
+.simper-ui .ui-iconbtn:focus-visible { outline: none; box-shadow: var(--ring); }
+.simper-ui .ui-iconbtn:disabled {
+  opacity: .4;
+  box-shadow: none;
+  cursor: not-allowed;
+  transform: none;
+}
+
+/* ── segmented control ──────────────────────────────────────────────── */
+/* A recessed track with one raised chip in it. Four flat rectangles that
+   happen to have one highlighted is a radio group; this is a switch. */
+.simper-ui .ui-seg {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--hair);
+  border-radius: var(--r-btn);
+  background: var(--surface-0);
+  box-shadow: var(--e-in);
+}
+.simper-ui .ui-seg--fill { display: flex; width: 100%; }
+.simper-ui .ui-seg--fill > .ui-seg__item { flex: 1; justify-content: center; }
+.simper-ui .ui-seg__item {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  padding: 4px 10px;
+  border: 0;
+  border-radius: var(--r-seg);
+  background: transparent;
+  color: var(--text-2);
+  font: inherit;
+  font-size: var(--fs-200);
+  line-height: var(--lh-tight);
+  cursor: pointer;
+  transition: background var(--dur-2) var(--ease), color var(--dur-2) var(--ease);
+}
+.simper-ui .ui-seg__item:hover { background: var(--surface-3); color: var(--text-1); }
+.simper-ui .ui-seg__item[aria-pressed="true"] {
+  background: var(--clay);
+  color: var(--accent-text);
+  font-weight: 700;
+  box-shadow: var(--e-1);
+}
+.simper-ui .ui-seg__item[aria-pressed="true"]:hover { background: var(--clay-up); }
+.simper-ui .ui-seg__item:focus-visible { outline: none; box-shadow: var(--ring); }
+
+/* ── tray: a bar hung over the world ────────────────────────────────── */
+.simper-ui .ui-tray {
+  background: var(--tray);
+  border: 1px solid var(--hair);
+  border-radius: var(--r-panel);
+  box-shadow: var(--e-2);
+  color: var(--text-1);
+  user-select: none;
+}
+/* The 4% vertical sheen that makes a flat rectangle read as enamel. The one
+   gradient this design system allows itself. */
+.simper-ui .ui-tray,
+.simper-ui .ui-panel {
+  background-image: linear-gradient(rgb(255 255 255 / .04), rgb(255 255 255 / 0) 42%);
+}
+.simper-ui .ui-sep {
+  align-self: stretch;
+  width: 1px;
+  background: var(--hair);
+}
+.simper-ui .ui-sep--h { align-self: center; width: 22px; height: 1px; margin: 2px 0; }
+/* On duty. The tiled blue is the informational voice, and this bar is the
+   one piece of chrome that is telling you what to do next. */
+.simper-ui .ui-tray--duty { border-color: var(--azulejo); box-shadow: var(--e-2), 0 0 0 1px rgb(78 134 168 / .35); }
+.simper-ui .ui-meta { color: var(--text-2); }
+.simper-ui .ui-money { color: var(--brass); font-weight: 700; }
+.simper-ui .ui-caps {
+  font-size: var(--fs-100);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: var(--tr-caps);
+  color: var(--text-3);
+}
+.simper-ui .ui-icon { flex: none; display: block; }
+
+/* ── paint chips ────────────────────────────────────────────────────── */
+.simper-ui .ui-swatch {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 2px solid var(--rim);
+  border-radius: var(--r-btn);
+  cursor: pointer;
+  box-shadow: var(--e-1);
+  transition: transform var(--dur-1) var(--ease), box-shadow var(--dur-1) var(--ease);
+}
+.simper-ui .ui-swatch:hover { transform: translateY(-1px); box-shadow: var(--e-2); }
+.simper-ui .ui-swatch:focus-visible { outline: none; box-shadow: var(--ring); }
+.simper-ui .ui-swatch[aria-pressed="true"] {
+  border-color: var(--clay);
+  box-shadow: 0 0 0 2px var(--clay-dn), var(--e-1);
+}
+.simper-ui .ui-swatch[data-paint="plaster"]  { background: var(--paint-plaster); }
+.simper-ui .ui-swatch[data-paint="sage"]     { background: var(--paint-sage); }
+.simper-ui .ui-swatch[data-paint="white"]    { background: var(--paint-white); }
+.simper-ui .ui-swatch[data-paint="coral"]    { background: var(--paint-coral); }
+.simper-ui .ui-swatch[data-paint="wood"]     { background: var(--paint-wood); }
+.simper-ui .ui-swatch[data-paint="tile"]     { background: var(--paint-tile); }
+.simper-ui .ui-swatch[data-paint="carpet"]   { background: var(--paint-carpet); }
+.simper-ui .ui-swatch[data-paint="concrete"] { background: var(--paint-concrete); }
+
+/* ── range: kills the Chrome default blue ───────────────────────────── */
+/* The filled portion comes from \`--fill\`, which the component sets as a
+   percentage — a track gradient is the only way WebKit will draw one. */
+.simper-ui .ui-range {
+  appearance: none;
+  -webkit-appearance: none;
+  height: 18px;
+  background: transparent;
+  cursor: pointer;
+}
+.simper-ui .ui-range::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: var(--r-pill);
+  background: linear-gradient(to right,
+    var(--azulejo) 0 var(--fill, 0%), var(--surface-0) var(--fill, 0%) 100%);
+  box-shadow: var(--e-in), inset 0 0 0 1px var(--hair);
+}
+.simper-ui .ui-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 14px;
+  height: 14px;
+  margin-top: -4px;
+  border: 1px solid var(--rim);
+  border-radius: 50%;
+  background: var(--bone-000);
+  box-shadow: var(--e-1);
+  transition: width var(--dur-1) var(--ease), height var(--dur-1) var(--ease),
+              margin-top var(--dur-1) var(--ease);
+}
+.simper-ui .ui-range:hover::-webkit-slider-thumb {
+  width: 16px; height: 16px; margin-top: -5px;
+}
+.simper-ui .ui-range:focus-visible { outline: none; }
+.simper-ui .ui-range:focus-visible::-webkit-slider-thumb { box-shadow: var(--ring); }
+.simper-ui .ui-range::-moz-range-track {
+  height: 6px; border-radius: var(--r-pill); background: var(--surface-0);
+}
+.simper-ui .ui-range::-moz-range-progress {
+  height: 6px; border-radius: var(--r-pill); background: var(--azulejo);
+}
+.simper-ui .ui-range::-moz-range-thumb {
+  width: 14px; height: 14px; border: 1px solid var(--rim);
+  border-radius: 50%; background: var(--bone-000);
+}
 
 /* ── panel ──────────────────────────────────────────────────────────── */
 .simper-ui .ui-panel {
@@ -229,9 +457,65 @@ export const UI_CSS = `
   border: 1px solid var(--hair);
   border-radius: var(--r-pill);
   background: var(--surface-3);
+  color: var(--text-1);
   font-size: var(--fs-100);
   line-height: var(--lh-tight);
 }
+/* Tinted by meaning, never by hand: a moodlet is good or bad, a bill is
+   overdue or it is not. */
+.simper-ui .ui-chip--pos  { background: rgb(143 163 71 / .22); border-color: var(--olive); }
+.simper-ui .ui-chip--neg  { background: rgb(166 64 77 / .26);  border-color: var(--vino); }
+.simper-ui .ui-chip--warn { background: rgb(217 164 65 / .20); border-color: var(--brass); }
+.simper-ui .ui-chip--info { background: rgb(78 134 168 / .22); border-color: var(--azulejo); }
+
+/* ── action-queue chip ──────────────────────────────────────────────── */
+/* The overshoot is the point. A queued action appearing instantly reads as a
+   log line; the same chip arriving with a 6px rise and a little bounce reads
+   as the sim having taken the order. It costs one keyframe. */
+.simper-ui .ui-queue {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: 5px 6px 5px 11px;
+  border: 1px solid var(--hair);
+  border-radius: var(--r-pill);
+  background: var(--tray);
+  color: var(--text-1);
+  box-shadow: var(--e-2);
+  animation: simper-pop var(--dur-3) var(--ease-pop);
+}
+@keyframes simper-pop {
+  from { opacity: 0; transform: translateY(6px) scale(.94); }
+  to   { opacity: 1; transform: none; }
+}
+.simper-ui .ui-queue[data-phase="queued"] {
+  color: var(--text-2);
+  box-shadow: var(--e-1);
+}
+.simper-ui .ui-queue[data-phase="performing"] { border-color: var(--clay); }
+.simper-ui .ui-queue[data-phase="abandoning"] {
+  border-color: var(--vino);
+  background: rgb(166 64 77 / .55);
+}
+.simper-ui .ui-queue__icon { font-size: var(--fs-200); color: var(--text-2); }
+.simper-ui .ui-queue__x {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: transparent;
+  color: var(--text-3);
+  font: inherit;
+  font-size: 10px;
+  line-height: 1;
+  cursor: pointer;
+  transition: background var(--dur-1) var(--ease), color var(--dur-1) var(--ease);
+}
+.simper-ui .ui-queue__x:hover { background: var(--vino); color: var(--bone-000); }
+.simper-ui .ui-queue__x:focus-visible { outline: none; box-shadow: var(--ring); }
 
 /* ── meter ──────────────────────────────────────────────────────────── */
 .simper-ui .ui-meter {
@@ -280,13 +564,7 @@ export const UI_CSS = `
   max-width: calc(100vw - var(--sp-6));
   z-index: 12;
 }
-.simper-ui .ui-toolbar .ui-btn[aria-pressed="true"] {
-  background: var(--clay);
-  color: var(--accent-text);
-  border-color: var(--clay-dn);
-  font-weight: 700;
-}
-.simper-ui .ui-toolbar .ui-btn[aria-pressed="true"]:hover { background: var(--clay-up); }
+.simper-ui .ui-toolbar .ui-btn { padding: var(--sp-2) var(--sp-3); }
 
 /* One escape hatch for everything above. */
 @media (prefers-reduced-motion: reduce) {

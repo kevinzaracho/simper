@@ -20,8 +20,8 @@ const barStyle: CSSProperties = {
   left: '50%',
   transform: 'translateX(-50%)',
   display: 'flex',
-  gap: 8,
-  fontFamily: 'var(--font-ui)',
+  alignItems: 'center',
+  gap: 6,
   fontSize: 12,
 }
 
@@ -41,35 +41,19 @@ export function ActionQueueBar({ actions, onCancel }: ActionQueueBarProps) {
       {actions.map((action) => (
         <div
           key={action.id}
+          className="ui-queue"
           data-testid={`action-chip-${action.id}`}
           data-phase={action.phase}
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: 6,
-            padding: '6px 10px',
-            borderRadius: 10,
-            background:
-              action.phase === 'abandoning' ? 'rgba(120,60,50,0.85)' : 'rgba(43,49,64,0.88)',
-            color: '#f4f2ec',
-            opacity: action.phase === 'queued' ? 0.75 : 1,
-          }}
         >
-          <span>{PHASE_ICON[action.phase]}</span>
+          <span className="ui-queue__icon">{PHASE_ICON[action.phase]}</span>
           <span>{t(action.label)}</span>
           {action.phase !== 'abandoning' && (
             <button
+              type="button"
+              className="ui-queue__x"
               data-testid={`action-cancel-${action.id}`}
+              aria-label={t('cancel')}
               onClick={() => onCancel(action.id)}
-              style={{
-                border: 'none',
-                borderRadius: 6,
-                padding: '1px 6px',
-                cursor: 'pointer',
-                background: 'rgba(240,138,117,0.9)',
-                color: '#2b3140',
-                fontWeight: 700,
-              }}
             >
               ✕
             </button>

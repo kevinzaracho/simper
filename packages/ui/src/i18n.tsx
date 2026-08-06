@@ -78,6 +78,8 @@ const ES: Record<string, string> = {
   persp: 'persp',
   ortho: 'orto',
   cam: 'cám',
+  speed: 'velocidad',
+  cancel: 'cancelar',
 
   // ── ground / interaction menus ──────────────────────────────────────────
   Spot: 'Lugar',
@@ -135,6 +137,8 @@ const ES: Record<string, string> = {
   carpet: 'alfombra',
   concrete: 'cemento',
   'floor {n}': 'piso {n}',
+  'lower floor': 'piso de abajo',
+  'upper floor': 'piso de arriba',
 
   // ── buy catalog ─────────────────────────────────────────────────────────
   'Catalog ({n})': 'Catálogo ({n})',

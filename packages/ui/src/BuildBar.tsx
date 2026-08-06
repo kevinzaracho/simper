@@ -24,52 +24,44 @@ export interface BuildBarProps {
   onFloorFinish: (id: string) => void
 }
 
-const WALL_SWATCHES: Array<{ id: string; color: string }> = [
-  { id: 'plaster', color: '#f4e9d4' },
-  { id: 'sage', color: '#cfe0c3' },
-  { id: 'white', color: '#f2efe8' },
-  { id: 'coral', color: '#f5a98f' },
-]
-
-const FLOOR_SWATCHES: Array<{ id: string; color: string }> = [
-  { id: 'wood', color: '#e2cba4' },
-  { id: 'tile', color: '#d8e2e4' },
-  { id: 'carpet', color: '#d9b8c4' },
-  { id: 'concrete', color: '#c9c8c0' },
-]
+/**
+ * The paints, by id. The pigments themselves are `--paint-*` in `theme.tsx`
+ * so nothing here carries a colour literal — and so a swatch and the wall it
+ * paints can never drift apart by one hand-typed hex.
+ */
+const WALL_SWATCHES = ['plaster', 'sage', 'white', 'coral']
+const FLOOR_SWATCHES = ['wood', 'tile', 'carpet', 'concrete']
 
 function SwatchRow({
   swatches,
   selected,
   onPick,
 }: {
-  swatches: Array<{ id: string; color: string }>
+  swatches: string[]
   selected: string
   onPick: (id: string) => void
 }) {
   const t = useT()
   return (
-    <div style={{ display: 'flex', gap: 5, justifyContent: 'center' }}>
-      {swatches.map((s) => (
+    <div style={{ display: 'flex', gap: 5, justifyContent: 'center', padding: '2px 0' }}>
+      {swatches.map((id) => (
         <button
-          key={s.id}
-          data-testid={`swatch-${s.id}`}
-          title={t(s.id)}
-          onClick={() => onPick(s.id)}
-          style={{
-            width: 22,
-            height: 22,
-            borderRadius: 6,
-            cursor: 'pointer',
-            background: s.color,
-            border: selected === s.id ? '2px solid #f08a75' : '2px solid rgba(0,0,0,0.25)',
-          }}
+          key={id}
+          type="button"
+          className="ui-swatch"
+          data-paint={id}
+          data-testid={`swatch-${id}`}
+          title={t(id)}
+          aria-label={t(id)}
+          aria-pressed={selected === id}
+          onClick={() => onPick(id)}
         />
       ))}
     </div>
   )
 }
 
+/** Position and layout only — everything else is `.ui-tray`. */
 const panelStyle: CSSProperties = {
   position: 'fixed',
   top: '50%',
@@ -77,27 +69,11 @@ const panelStyle: CSSProperties = {
   transform: 'translateY(-50%)',
   display: 'flex',
   flexDirection: 'column',
-  gap: 6,
-  padding: 10,
-  borderRadius: 12,
-  background: 'rgba(43, 49, 64, 0.88)',
-  color: '#f4f2ec',
-  fontFamily: 'var(--font-ui)',
+  gap: 5,
+  padding: 8,
+  width: 148,
   fontSize: 12,
 }
-
-const buttonStyle = (active: boolean): CSSProperties => ({
-  padding: '7px 10px',
-  borderRadius: 8,
-  border: 'none',
-  cursor: 'pointer',
-  fontFamily: 'inherit',
-  fontSize: 12,
-  fontWeight: 700,
-  textAlign: 'left',
-  background: active ? '#f08a75' : 'rgba(244, 242, 236, 0.12)',
-  color: active ? '#2b3140' : '#f4f2ec',
-})
 
 const TOOLS: Array<{ id: BuildTool; label: string }> = [
   { id: 'wall', label: '▭ Wall' },
@@ -143,15 +119,23 @@ export function BuildBar({
 }: BuildBarProps) {
   const t = useT()
   return (
-    <div style={panelStyle} data-testid="build-bar">
-      <button style={buttonStyle(buildMode)} data-testid="build-toggle" onClick={onToggleBuild}>
+    <div className="ui-tray" style={panelStyle} data-testid="build-bar">
+      <button
+        type="button"
+        className="ui-btn ui-btn--block"
+        aria-pressed={buildMode}
+        data-testid="build-toggle"
+        onClick={onToggleBuild}
+      >
         🔨 {buildMode ? t('BUILD') : t('build')}
       </button>
       {buildMode &&
         TOOLS.map((entry) => (
           <button
             key={entry.id}
-            style={buttonStyle(tool === entry.id)}
+            type="button"
+            className="ui-btn ui-btn--block"
+            aria-pressed={tool === entry.id}
             data-testid={`tool-${entry.id}`}
             onClick={() => onSelectTool(entry.id)}
           >
@@ -165,32 +149,50 @@ export function BuildBar({
         <SwatchRow swatches={FLOOR_SWATCHES} selected={floorFinish} onPick={onFloorFinish} />
       )}
       {buildMode && (
-        <button style={buttonStyle(false)} data-testid="roof-toggle" onClick={onCycleRoof}>
+        <button
+          type="button"
+          className="ui-btn ui-btn--block"
+          data-testid="roof-toggle"
+          onClick={onCycleRoof}
+        >
           {t(ROOF_LABEL[roofStyle])}
         </button>
       )}
       <div style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
         <button
-          style={buttonStyle(false)}
+          type="button"
+          className="ui-iconbtn"
           data-testid="floor-down"
+          aria-label={t('lower floor')}
           disabled={activeFloor <= 0}
           onClick={() => onFloor(-1)}
         >
           ▼
         </button>
-        <span data-testid="floor-indicator" style={{ flex: 1, textAlign: 'center' }}>
+        <span
+          className="ui-num ui-meta"
+          data-testid="floor-indicator"
+          style={{ flex: 1, textAlign: 'center' }}
+        >
           {t('floor {n}', { n: activeFloor })}
         </span>
         <button
-          style={buttonStyle(false)}
+          type="button"
+          className="ui-iconbtn"
           data-testid="floor-up"
+          aria-label={t('upper floor')}
           disabled={activeFloor >= maxFloor}
           onClick={() => onFloor(1)}
         >
           ▲
         </button>
       </div>
-      <button style={buttonStyle(false)} data-testid="cutaway-toggle" onClick={onCycleCutaway}>
+      <button
+        type="button"
+        className="ui-btn ui-btn--block"
+        data-testid="cutaway-toggle"
+        onClick={onCycleCutaway}
+      >
         {t(CUTAWAY_LABEL[cutaway])}
       </button>
     </div>

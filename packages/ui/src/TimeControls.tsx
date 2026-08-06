@@ -25,6 +25,7 @@ export interface TimeControlsProps {
   weatherLabel?: string
 }
 
+/** Position and layout only — everything else is `.ui-tray`. */
 const barStyle: CSSProperties = {
   position: 'fixed',
   bottom: 16,
@@ -32,26 +33,9 @@ const barStyle: CSSProperties = {
   transform: 'translateX(-50%)',
   display: 'flex',
   alignItems: 'center',
-  gap: 14,
-  padding: '10px 16px',
-  borderRadius: 12,
-  background: 'rgba(43, 49, 64, 0.88)',
-  color: '#f4f2ec',
-  fontFamily: 'var(--font-ui)',
-  fontSize: 14,
-  userSelect: 'none',
+  gap: 12,
+  padding: '9px 14px',
 }
-
-const speedButton = (active: boolean): CSSProperties => ({
-  padding: '5px 11px',
-  borderRadius: 8,
-  border: 'none',
-  cursor: 'pointer',
-  fontWeight: 700,
-  fontFamily: 'inherit',
-  background: active ? '#f08a75' : 'rgba(244, 242, 236, 0.12)',
-  color: active ? '#2b3140' : '#f4f2ec',
-})
 
 const SPEED_LABELS: Record<SpeedSetting, string> = { 0: '⏸', 1: '▶', 2: '▶▶', 3: '▶▶▶' }
 
@@ -69,59 +53,51 @@ export function TimeControls({
 }: TimeControlsProps) {
   const t = useT()
   return (
-    <div style={barStyle} data-testid="time-controls">
-      <div>
-        <span className="ui-num" data-testid="clock-time" style={{ fontWeight: 700, fontSize: 16 }}>
+    <div className="ui-tray" style={barStyle} data-testid="time-controls">
+      <div style={{ display: 'flex', alignItems: 'baseline', gap: 6 }}>
+        <span className="ui-num" data-testid="clock-time" style={{ fontWeight: 700, fontSize: 17 }}>
           {timeLabel}
-        </span>{' '}
+        </span>
         {/* Its own element on purpose: `m11-saves` asserts `clock-day`
             contains `day 2`, and folding the weekday in there would make the
             new behaviour invisible to any test of its own. */}
         {weekday !== undefined && weekday !== '' && (
-          <>
-            <span data-testid="clock-weekday" style={{ opacity: 0.8 }}>
-              {t(weekday)}
-            </span>{' '}
-            <span style={{ opacity: 0.5 }}>·</span>{' '}
-          </>
+          <span className="ui-meta" data-testid="clock-weekday" style={{ fontWeight: 700 }}>
+            {t(weekday)}
+          </span>
         )}
-        <span data-testid="clock-day" style={{ opacity: 0.8 }}>
+        <span className="ui-meta" data-testid="clock-day">
           {t('day')} {day} · {t(season)}
         </span>
       </div>
+      <span className="ui-sep" />
       {weatherLabel && (
-        <span data-testid="weather-badge" style={{ opacity: 0.9 }}>
+        <span className="ui-meta" data-testid="weather-badge">
           {weatherLabel}
         </span>
       )}
       {funds !== undefined && (
-        <span className="ui-num" data-testid="funds-bar" style={{ color: '#8fd18c', fontWeight: 700 }}>
+        <span className="ui-num ui-money" data-testid="funds-bar">
           Ƶ{funds.toLocaleString('en-US')}
         </span>
       )}
       {jobLabel && (
-        <span data-testid="job-label" style={{ opacity: 0.85 }}>
+        <span className="ui-meta" data-testid="job-label">
           💼 {t(jobLabel)}
         </span>
       )}
       {billPending > 0 && (
-        <span
-          data-testid="bill-chip"
-          style={{
-            padding: '3px 8px',
-            borderRadius: 8,
-            background: 'rgba(240,138,117,0.3)',
-            border: '1px solid #f08a75',
-          }}
-        >
+        <span className="ui-chip ui-chip--warn ui-num" data-testid="bill-chip">
           📬 Ƶ{billPending}
         </span>
       )}
-      <div style={{ display: 'flex', gap: 6 }}>
+      <span className="ui-sep" />
+      <div className="ui-seg" role="group" aria-label={t('speed')}>
         {([0, 1, 2, 3] as const).map((value) => (
           <button
             key={value}
-            style={speedButton(speed === value)}
+            type="button"
+            className="ui-seg__item"
             data-testid={`speed-${value}`}
             aria-pressed={speed === value}
             onClick={() => onSpeedChange(value)}
