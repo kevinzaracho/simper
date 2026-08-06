@@ -35,6 +35,20 @@ const shoot = async (page, name) => {
 
 const setTod = (page, hour) => page.evaluate((h) => window.__simper?.setTimeOfDay(h), hour)
 const setSpeed = (page, s) => page.evaluate((v) => window.__simper?.setSpeed(v), s)
+/**
+ * Whoever the padrón deals first, other than the player.
+ *
+ * This montage used to move, chat to and eventually bury "Rita", who has not
+ * existed since the ten hand-written neighbours became a generated padrón. The
+ * three shots that needed her came out of a game where nothing had happened.
+ */
+const firstNeighbour = async (page, playerName) => {
+  const sims = (await page.evaluate(() => window.__simper?.getSims() ?? [])) ?? []
+  const sim = sims.find((s) => s.name !== playerName)
+  if (!sim) throw new Error('the village has nobody in it but the player')
+  return { firstName: sim.name.split(' ')[0], fullName: sim.name }
+}
+
 const pollPose = async (page, pose, timeoutMs = 30_000) => {
   const deadline = Date.now() + timeoutMs
   while (Date.now() < deadline) {
@@ -62,9 +76,13 @@ try {
   await page.waitForTimeout(1500)
 
   // ── M5: a chat with a neighbor ────────────────────────────────────────────
-  await page.evaluate(() => window.__simper?.moveSim('Rita', 2.2, 6))
+  const neighbour = await firstNeighbour(page, 'Nova Simper')
+  await page.evaluate((name) => window.__simper?.moveSim(name, 2.2, 6), neighbour.firstName)
   await page.waitForTimeout(400)
-  await page.evaluate(() => window.__simper?.queueSocialByName('Rita', 'chat'))
+  await page.evaluate(
+    (name) => window.__simper?.queueSocialByName(name, 'chat'),
+    neighbour.firstName,
+  )
   await pollPose(page, 'talking', 20_000)
   await page.waitForTimeout(1200)
   await page.click('[data-testid="rel-toggle"]')
@@ -262,7 +280,10 @@ try {
 
   // ── M10: the cemetery after a funeral ─────────────────────────────────────
   await setSpeed(page, 0)
-  await page.evaluate(() => window.__simper?.killSimByName('Rita', 'starvation'))
+  await page.evaluate(
+    (name) => window.__simper?.killSimByName(name, 'starvation'),
+    neighbour.firstName,
+  )
   await page.evaluate(() => window.__simper?.runMinutes(30 * 60))
   await page.evaluate(() => {
     const grave = window.__simper?.getGraves()[0]

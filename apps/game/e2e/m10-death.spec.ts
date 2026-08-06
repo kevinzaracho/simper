@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { bootGame } from './helpers'
+import { bootGame, firstNeighbour } from './helpers'
 
 test('AC: an NPC death schedules a funeral and raises a gravestone in the cemetery', async ({
   page,
@@ -8,8 +8,16 @@ test('AC: an NPC death schedules a funeral and raises a gravestone in the cemete
   await bootGame(page)
   await page.evaluate(() => window.__simper!.setAutonomy(false))
 
-  // befriend nobody — Rita still gets a funeral; the town handles its dead
-  expect(await page.evaluate(() => window.__simper!.killSimByName('Rita', 'starvation'))).toBe(true)
+  // befriend nobody — the neighbour still gets a funeral; the town handles its
+  // dead. Which neighbour is asked of the game rather than written down: the
+  // padrón is generated and the roll changes whenever the map does.
+  const neighbour = await firstNeighbour(page, 'Bella Prueba')
+  expect(
+    await page.evaluate(
+      (name) => window.__simper!.killSimByName(name, 'starvation'),
+      neighbour.firstName,
+    ),
+  ).toBe(true)
   expect(await page.evaluate(() => window.__simper!.getFuneralStages())).toEqual(['scheduled'])
 
   // fast-forward through the next day's 10:00 service and 11:30 burial
@@ -19,7 +27,7 @@ test('AC: an NPC death schedules a funeral and raises a gravestone in the cemete
     .toEqual(['done'])
   const graves = await page.evaluate(() => window.__simper!.getGraves())
   expect(graves).toHaveLength(1)
-  expect(graves[0]!.inscription).toBe('R.I.P. Rita Charla')
+  expect(graves[0]!.inscription).toBe(`R.I.P. ${neighbour.fullName}`)
 
   // see it like a player: aim the camera at the cemetery plot and check it's on screen
   expect(

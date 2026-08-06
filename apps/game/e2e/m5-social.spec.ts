@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
-import { bootGame } from './helpers'
+import { bootGame, firstNeighbour } from './helpers'
 
 const at = (page: Page, x: number, y: number, z: number) =>
   page.evaluate(([wx, wy, wz]) => window.__simper!.screenPosAt(wx, wy, wz), [x, y, z] as const)
@@ -12,38 +12,46 @@ test('AC: the full social loop — meet, chat, relationship and memories update'
   await bootGame(page)
   await page.evaluate(() => window.__simper!.setAutonomy(false))
 
-  // Midday first: residents keep their own hours now, and Rita sleeps until
-  // nine. Teleporting her onto the lawn at 08:00 just starts her walking
-  // home again, and the click lands on the grass she has left.
+  // Midday first: residents keep their own hours now, and a neighbour may well
+  // sleep until nine. Teleporting one onto the lawn at 08:00 just starts them
+  // walking home again, and the click lands on the grass they have left.
   await page.evaluate(() => window.__simper!.setTimeOfDay(12))
   await page.waitForTimeout(300)
-  expect(await page.evaluate(() => window.__simper!.moveSim('Rita', 3, 6))).toBe(true)
+  // whoever the padrón deals first, rather than a name that goes stale
+  const neighbour = await firstNeighbour(page, 'Bella Prueba')
+  expect(
+    await page.evaluate((name) => window.__simper!.moveSim(name, 3, 6), neighbour.firstName),
+  ).toBe(true)
   await page.waitForTimeout(600)
 
-  // click her → social menu
-  const ritaPos = await at(page, 3, 0.8, 6)
-  await page.mouse.click(ritaPos!.x, ritaPos!.y)
+  // click them → social menu
+  const theirPos = await at(page, 3, 0.8, 6)
+  await page.mouse.click(theirPos!.x, theirPos!.y)
   await expect(page.getByTestId('interaction-menu')).toBeVisible()
-  await expect(page.getByTestId('interaction-menu')).toContainText('Rita Charla')
+  await expect(page.getByTestId('interaction-menu')).toContainText(neighbour.fullName)
   // gated socials hidden at friendship 0
   await expect(page.getByTestId('interaction-deep-talk')).toHaveCount(0)
   await page.getByTestId('interaction-chat').click()
-  await expect(page.getByTestId('action-queue')).toContainText('Chat (Rita Charla)')
+  await expect(page.getByTestId('action-queue')).toContainText(`Chat (${neighbour.fullName})`)
 
   // let the conversation play out
   await page.getByTestId('speed-3').click()
   await expect
-    .poll(() => page.evaluate(() => window.__simper!.getFriendship('Rita')), {
-      timeout: 60_000,
-    })
+    .poll(
+      () =>
+        page.evaluate((name) => window.__simper!.getFriendship(name), neighbour.firstName),
+      { timeout: 60_000 },
+    )
     .toBeGreaterThan(0)
 
-  // relationship panel shows her, with the memory of meeting
+  // relationship panel shows them, with the memory of meeting
   await page.getByTestId('rel-toggle').click()
-  await expect(page.getByTestId('rel-row-rita-charla')).toBeVisible()
-  const value = Number(await page.getByTestId('rel-friendship-rita-charla').textContent())
+  await expect(page.getByTestId(`rel-row-${neighbour.slug}`)).toBeVisible()
+  const value = Number(await page.getByTestId(`rel-friendship-${neighbour.slug}`).textContent())
   expect(value).toBeGreaterThan(0)
-  await expect(page.locator('[data-testid="memory-item"]').first()).toContainText('Met Rita')
+  await expect(page.locator('[data-testid="memory-item"]').first()).toContainText(
+    `Met ${neighbour.firstName}`,
+  )
 })
 
 test('neighbors are out living their lives during the day', async ({ page }) => {
