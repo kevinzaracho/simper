@@ -79,7 +79,9 @@ const panelStyle: CSSProperties = {
   flexDirection: 'column',
   gap: 5,
   padding: 8,
-  width: 148,
+  // wide enough for `techo: a dos aguas` on one line — Spanish is the long
+  // one, and a wrapped button in a column of unwrapped ones reads as a bug
+  width: 172,
   maxHeight: 'calc(100vh - 128px - 280px)',
   overflow: 'hidden auto',
   fontSize: 12,
