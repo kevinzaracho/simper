@@ -28,9 +28,24 @@ export interface TownVenue {
   tall?: boolean
 }
 
+/** An internal wall, in world coordinates, tagged with the building it divides. */
+export interface TownPartition {
+  x: number
+  z: number
+  w: number
+  d: number
+  h: number
+  building: string
+}
+
 export interface TownLike {
   roads: TownRoad[]
   venues: TownVenue[]
+  /**
+   * Optional so older callers — `tools/screenshots/capture.mjs`, the tests —
+   * still typecheck. A village with no partitions draws exactly as it did.
+   */
+  partitions?: TownPartition[]
   river: { x: number; width: number; z1: number; z2: number }
   lake: { x: number; z: number; radius: number }
   bridges: Array<{ x: number; z: number; w: number; d: number }>
@@ -81,6 +96,19 @@ const SHELL_HEIGHT: Record<ShellMode, number> = { full: 1, cutaway: 1, down: 0.2
 const OCCUPIED_HEIGHT = 0.34
 
 /**
+ * A partition is the same plaster as the shell, one shade back.
+ *
+ * Carried as a colour rather than a second material: an internal wall painted
+ * the same as the outer one reads as a single blob from above, and a wall in a
+ * contrasting colour reads as furniture. A tint of the building's own colour
+ * says "this is the same building, further in", which is what it is.
+ */
+const PARTITION_TINT = 0.72
+const scratchColour = new THREE.Color()
+const shade = (color: string, factor: number): string =>
+  `#${scratchColour.set(color).multiplyScalar(factor).getHexString()}`
+
+/**
  * A building drawn as four walls with its doorway open.
  *
  * The wall slabs come from `buildingShell` in core — the very same call the
@@ -95,6 +123,7 @@ function Shell({
   color,
   mode,
   occupied,
+  partitions = [],
 }: {
   w: number
   d: number
@@ -104,6 +133,8 @@ function Shell({
   mode: ShellMode
   /** Someone is inside: open it up regardless of the global setting. */
   occupied: boolean
+  /** Internal walls, in the building's own frame. */
+  partitions?: Array<{ x: number; z: number; w: number; d: number }>
 }) {
   const walls = useMemo(
     () => buildingShell(0, 0, w, d, { x: door.x, z: door.z }, height),
@@ -127,6 +158,16 @@ function Shell({
         >
           <boxGeometry args={[wall.w, wallHeight, wall.d]} />
           <Mat color={color} />
+        </mesh>
+      ))}
+      {/* The internal walls of the one building the player is standing in.
+          A handful of meshes, in the cheapest camera position in the game —
+          and the only view in which knowing where the lavatory door is
+          actually matters. */}
+      {partitions.map((wall, i) => (
+        <mesh key={`p${i}`} position={[wall.x, wallHeight / 2, wall.z]} receiveShadow>
+          <boxGeometry args={[wall.w, wallHeight, wall.d]} />
+          <Mat color={shade(color, PARTITION_TINT)} />
         </mesh>
       ))}
     </>
@@ -261,6 +302,22 @@ function MergedTown({
       if (venue.kind === 'park' || venue.kind === 'cemetery') continue
       const height = venue.tall ? 7 : 4
       shellSlabsAll.push(...shellSlabs(venue, height, height * SHELL_HEIGHT[mode]))
+      // The internal walls join the merge rather than becoming their own
+      // meshes: fifty-eight partitions is +0 draw calls this way and +58 the
+      // obvious way, on a town view that was 980 calls before stage F.
+      for (const wall of town.partitions ?? []) {
+        if (wall.building !== venue.id) continue
+        const wallHeight = wall.h * SHELL_HEIGHT[mode]
+        shellSlabsAll.push({
+          x: wall.x,
+          y: wallHeight / 2,
+          z: wall.z,
+          w: wall.w,
+          h: wallHeight,
+          d: wall.d,
+          color: shade(venue.color, PARTITION_TINT),
+        })
+      }
       if (roofed) {
         roofSlabs.push({
           x: venue.x,
@@ -410,6 +467,7 @@ function VenueBuilding({
   onPointerOver,
   occupant,
   mode,
+  partitions = [],
 }: {
   venue: TownVenue
   onClick?: ((venue: TownVenue, e: ThreeEvent<MouseEvent>) => void) | undefined
@@ -417,6 +475,8 @@ function VenueBuilding({
   /** Player position; the shell opens up while they're inside. */
   occupant?: { x: number; z: number } | null
   mode: ShellMode
+  /** This building's own internal walls, in world coordinates. */
+  partitions?: TownPartition[]
 }) {
   const height = venue.tall ? 7 : 4
   const open = isInside(occupant, venue.x, venue.z, venue.w, venue.d)
@@ -493,6 +553,12 @@ function VenueBuilding({
         color={venue.color}
         mode={mode}
         occupied={open}
+        partitions={partitions.map((wall) => ({
+          x: wall.x - venue.x,
+          z: wall.z - venue.z,
+          w: wall.w,
+          d: wall.d,
+        }))}
       />
       {/* the roof lifts away entirely once the walls come down, Sims-style */}
       {mode === 'full' && !open && (
@@ -825,6 +891,7 @@ export function TownView({
             onPointerOver={onVenuePointerOver}
             occupant={occupant}
             mode={mode}
+            partitions={(town.partitions ?? []).filter((w) => w.building === venue.id)}
           />
         ) : (
           <VenueTrim key={venue.id} venue={venue} mode={mode} />

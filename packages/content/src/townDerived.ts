@@ -1,5 +1,5 @@
 import type { Vec2 } from '@simper/core'
-import { HOME_SHELL } from './interiors'
+import { HOME_SHELL, TOWN_PARTITIONS } from './interiors'
 import {
   ARROYO,
   HOUSE_LOTS,
@@ -168,6 +168,9 @@ export const PLANNED_TOWN: TownDefinition = {
   lake: { x: ARROYO.x + 400, z: 0, radius: 1 },
   bridges: BRIDGES,
   venues: PLANNED_VENUES,
+  // the interior generator's own walls, carried through untouched: the navmesh
+  // blocks these and the renderer draws these, and there is only one of them
+  partitions: TOWN_PARTITIONS.map((wall) => ({ ...wall })),
   streetlights: streetlights(),
   npcHomes: PLANNED_HOMES,
   homeCurb: PLAYER_KERB,

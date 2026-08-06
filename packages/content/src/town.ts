@@ -7,6 +7,7 @@ import type {
   WorkplaceSpot,
 } from '@simper/core'
 import { HOME_SHELL } from './interiors'
+import type { PartitionWall } from './interiors'
 
 /**
  * Simperton: a small American-style town around the player's lot (origin).
@@ -56,6 +57,15 @@ export interface RoadSegment {
 
 export interface TownDefinition {
   venues: VenueSpec[]
+  /**
+   * Every internal wall in the village.
+   *
+   * One array, blocked by the navmesh and drawn by the renderer — the same
+   * single-source rule the shells follow, and a stricter one: `buildingShell`
+   * is a function two callers agree to call, this is the geometry itself. Two
+   * copies is how you get a lavatory door drawn open and closed on the mesh.
+   */
+  partitions: PartitionWall[]
   roads: RoadSegment[]
   /** Road-graph nodes for car routing (intersections + venue curbs). */
   roadNodes: Vec2[]
@@ -349,6 +359,11 @@ export function townNavObstacles(town: TownDefinition): TownNavObstacle[] {
   for (const home of town.npcHomes) {
     const { w, d } = HOME_FOOTPRINT
     out.push(...buildingShell(home.x, home.z, w, d, home.door, HOME_HEIGHT))
+  }
+  // The internal walls, from the same array the renderer draws. A lavatory the
+  // mesh does not know about is a lavatory whose walls a sim walks through.
+  for (const wall of town.partitions) {
+    out.push({ x: wall.x, z: wall.z, w: wall.w, d: wall.d, h: wall.h })
   }
   // river with gaps at the bridges
   const { river, bridges } = town
