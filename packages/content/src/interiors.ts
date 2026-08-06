@@ -40,18 +40,19 @@ export interface Box {
   d: number
 }
 
-/** Wall thickness, so furniture sits against plaster rather than in it. */
-const WALL = 0.3
 /**
- * Half the real wall, i.e. where the plaster actually is.
+ * Where the plaster actually is.
  *
  * `WALL_THICKNESS` slabs are centred on the footprint edge, so the inner face
- * of a building is 0.45 m in. Partitions are real geometry and are measured
- * from that face; furniture still uses the older, more forgiving `WALL`, which
- * is why a wardrobe may overlap the inner 0.15 m of plaster (cosmetic, and
- * older than this file's memory).
+ * of a building is half a wall in. This used to be a flat 0.3, which is 0.15 m
+ * short of the truth — furniture was legally allowed to overlap the inside of
+ * its own walls, and did. Everything is measured from the real face now: the
+ * partitions because they are real geometry, and the furniture because a
+ * wardrobe sunk into the plaster looks exactly like a bug.
  */
 const PLASTER = WALL_THICKNESS / 2
+/** Kept for the pieces still fitted against a shell rather than a partition. */
+const WALL = PLASTER
 /** Kept empty at each corner, so pieces on meeting walls cannot collide. */
 const CORNER = 0.8
 /** Free span across the doorway. */
