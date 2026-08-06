@@ -226,6 +226,38 @@ describe('SimWorld', () => {
     expect(failures.filter((r) => r === 'no-path').length).toBeLessThanOrEqual(1)
   })
 
+  it('takes turns at one snack box instead of all four walking at it', () => {
+    const sw = makeWorld()
+    sw.placeObject('snackbox', { x: 0, z: 0 })
+    const sims = [-4, -2, 2, 4].map((x, i) =>
+      sw.spawnSim({ firstName: `S${i}`, lastName: 'Turno', isPlayer: true }, { x, z: -4 }),
+    )
+    for (const sim of sims) sw.getNeeds(sim)!.hunger = 20
+    const ate = new Set<number>()
+    sw.bus.on('actionCompleted', ({ sim, action }) => {
+      if (action.interactionId === 'eat') ate.add(sim)
+    })
+
+    // The claim is what makes this a turn: before it, `inUseBy` was only
+    // written on *arrival* and every selector read that flag, so all four saw
+    // a free box, all four picked it, and three were turned away at the last
+    // step with nothing queued to replace it.
+    let mostWalkingAtIt = 0
+    const ticks = Math.round(90 / calendar.simMinutesPerTick)
+    for (let i = 0; i < ticks; i++) {
+      sw.world.tick(calendar.simMinutesPerTick)
+      const chasing = sims.filter((s) => {
+        const current = sw.getQueue(s)?.current
+        // walking *at the box*; an idle wander is a go-here with no object
+        return current?.phase === 'moving' && current.objectEntity !== null
+      }).length
+      mostWalkingAtIt = Math.max(mostWalkingAtIt, chasing)
+    }
+
+    expect(mostWalkingAtIt, 'a crowd walking at one snack box').toBeLessThanOrEqual(1)
+    expect(ate.size, `only ${ate.size} of four were ever fed`).toBe(4)
+  })
+
   it('cancel mid-performing abandons cleanly and stays consistent', () => {
     const sw = makeWorld()
     const sim = sw.spawnSim({ firstName: 'A', lastName: 'B', isPlayer: true }, { x: 0, z: 0 })

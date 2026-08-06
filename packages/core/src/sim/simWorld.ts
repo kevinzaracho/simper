@@ -1416,7 +1416,10 @@ export class SimWorld {
   getPose(sim: Entity): SimPose {
     const queue = this.world.getComponent(sim, ActionQueue)
     const current = queue?.current
-    if (!current) return 'idle'
+    // A body can be walking with no action owning it — a criminal running from
+    // the law gets a bare `Movement` — and reading the pose from the action
+    // alone slid them across the ground standing to attention.
+    if (!current) return this.world.hasComponent(sim, Movement) ? 'walking' : 'idle'
     if (current.phase === 'moving') return 'walking'
     if (current.phase === 'abandoning') return 'idle'
     if (current.targetSim !== undefined) return 'talking'
