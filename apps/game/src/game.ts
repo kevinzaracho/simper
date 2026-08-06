@@ -32,7 +32,7 @@ import type {
   SimPose,
 } from '@simper/core'
 import { CompositeNav, LotNavMesh, RoadGraph } from '@simper/nav'
-import { applySave, captureSave } from '@simper/save'
+import { applySave, captureSave, needsRefurnish } from '@simper/save'
 import type { SlotRecord } from '@simper/save'
 import { scatterPoints } from '@simper/procgen'
 import type { ScatterPoint } from '@simper/procgen'
@@ -119,6 +119,40 @@ export function liveNavObstacles(simWorld: SimWorld) {
         h: 1.2,
       }
     })
+}
+
+/** A placed thing, by what it is and where it stands. */
+const placementKey = (defId: string, at: { x: number; z: number }): string =>
+  `${defId}@${at.x.toFixed(2)},${at.z.toFixed(2)}`
+
+/**
+ * Put the village's fittings back after loading a save from before the walls.
+ *
+ * The v2 → v3 migration throws away the town's public furniture, because a saw
+ * bench restored at its old coordinates now stands inside a partition. It
+ * cannot put anything back itself — `@simper/save` has no idea what a village
+ * is, and the testkit's scenarios load saves into worlds that have no village
+ * in them. So `needsRefurnish` is a message to this file, and this is the reply:
+ * without it a pre-v3 save loads into a town whose venues are empty shells with
+ * nowhere to work, nowhere to sit and no lavatory.
+ *
+ * Anything already standing where the plan wants it is left alone rather than
+ * doubled — a v2 save keeps every household's own things, and an older one
+ * (`wasReplanned`) keeps none of them.
+ */
+function refurnishTown(simWorld: SimWorld): void {
+  const present = new Set(
+    simWorld.listObjects().map(({ data }) => placementKey(data.defId, data.position)),
+  )
+  for (const venue of TOWN.venues) {
+    if (!simWorld.getDefinition(venue.id)) continue
+    if (present.has(placementKey(venue.id, venue.door))) continue
+    simWorld.placeObject(venue.id, { ...venue.door }, 0, null)
+  }
+  for (const item of TOWN_FURNITURE) {
+    if (present.has(placementKey(item.defId, item))) continue
+    simWorld.placeObject(item.defId, { x: item.x, z: item.z }, item.rotation, item.owner)
+  }
 }
 
 async function buildRuntime(): Promise<AppRuntime> {
@@ -350,7 +384,17 @@ async function buildRuntime(): Promise<AppRuntime> {
       }
     },
     applySlot(record) {
+      const refurnish = needsRefurnish(record.save)
       runtime.player = applySave(simWorld, record.save)
+      if (refurnish) refurnishTown(simWorld)
+      // The anchors are entities of the *restored* world, so the ids the venue
+      // menu holds are the old world's until this runs. Refreshed on every
+      // load, not just a refurnished one: a stale id is a shop you can see and
+      // cannot walk into, and it costs one pass over the object list.
+      venueEntities.clear()
+      for (const { entity, data } of simWorld.listObjects()) {
+        if (data.defId.startsWith('venue-')) venueEntities.set(data.defId, entity)
+      }
       // walls may have moved between save and now — both navmeshes must follow
       runtime.scheduleNavRebuild()
     },
