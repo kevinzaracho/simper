@@ -444,6 +444,37 @@ export class SimWorld {
     }
   }
 
+  // ── Unreachable things ───────────────────────────────────────────────────
+
+  /**
+   * Remember that this sim could not get there, for a while.
+   *
+   * See `AutonomyData.avoid`: this is the difference between 304 identical
+   * failures and one.
+   */
+  private avoidObject(sim: Entity, entity: Entity | null | undefined): void {
+    if (entity === null || entity === undefined) return
+    const auto = this.world.getComponent(sim, Autonomy)
+    if (!auto) return
+    const untilMinutes = this.clock.totalMinutes + this.balance.autonomy.avoidMinutes
+    const list = (auto.avoid ??= [])
+    const known = list.find((a) => a.object === entity)
+    if (known) known.untilMinutes = untilMinutes
+    else list.push({ object: entity, untilMinutes })
+  }
+
+  /** What this sim is currently giving up on; expired entries are pruned here. */
+  private avoiding(sim: Entity): Set<Entity> | null {
+    const auto = this.world.getComponent(sim, Autonomy)
+    const list = auto?.avoid
+    if (!auto || !list || list.length === 0) return null
+    const now = this.clock.totalMinutes
+    const live = list.filter((a) => a.untilMinutes > now)
+    if (live.length !== list.length) auto.avoid = live
+    if (live.length === 0) return null
+    return new Set(live.map((a) => a.object))
+  }
+
   /** Debug/test view: object entities currently earmarked, and by whom. */
   listClaims(): Array<{ object: Entity; sim: Entity }> {
     const out: Array<{ object: Entity; sim: Entity }> = []
@@ -1293,8 +1324,10 @@ export class SimWorld {
       target: Vec2
       distance: number
     }> = []
+    const avoid = this.avoiding(sim)
     for (const [entity, object] of this.world.query(WorldObject)) {
       if (this.isTaken(object, sim)) continue
+      if (avoid?.has(entity)) continue
       // their own bed, never the neighbours' and never the player's
       if (object.household !== household) continue
       const def = this.catalog.get(object.defId)
@@ -1616,6 +1649,8 @@ export class SimWorld {
     const path = this.pathFinder.findPath(pos, target)
     if (!path) {
       this.releaseClaim(sim, objectEntity)
+      // and do not walk into that wall again this afternoon
+      this.avoidObject(sim, objectEntity)
       this.bus.emit('actionFailed', { sim, action, reason: 'no-path' })
       return
     }
@@ -2363,9 +2398,11 @@ export class SimWorld {
   ): { entity: Entity; interactionId: string } | null {
     if (defIds.length === 0) return null
     const wanted = new Set(defIds)
+    const avoid = this.avoiding(sim)
     let best: { entity: Entity; interactionId: string; distance: number } | null = null
     for (const [entity, object] of this.world.query(WorldObject)) {
       if (this.isTaken(object, sim)) continue
+      if (avoid?.has(entity)) continue
       if (!wanted.has(object.defId)) continue
       if (!SimWorld.inWorkplace(workplace, object.position)) continue
       const def = this.catalog.get(object.defId)
@@ -3581,9 +3618,11 @@ export class SimWorld {
       if (!this.world.getComponent(sim, Identity)?.isPlayer) {
         if ((auto.idleTicks + sim) % rethinkTicks !== 0) continue
       }
+      const avoid = this.avoiding(sim)
       let best: { object: Entity; interactionId: string; score: number } | null = null
       for (const [objectEntity, object, def] of objects) {
         if (this.isTaken(object, sim)) continue
+        if (avoid?.has(objectEntity)) continue
         // Nobody helps themselves to someone else's fridge, bed or bathroom.
         // Without this every NPC in town treated the player's house as a public
         // amenity — it holds the only furniture in the world.

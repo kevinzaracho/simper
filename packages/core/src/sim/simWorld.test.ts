@@ -192,6 +192,40 @@ describe('SimWorld', () => {
     expect(sw.getPose(sim)).toBe('idle')
   })
 
+  it('gives up on something it cannot reach instead of retrying it all day', () => {
+    // A wall between the sim and the snack box. This is not hypothetical: one
+    // bed in the village has its standing room inside a back wall, and without
+    // a memory autonomy re-picked it every grace period for ever — 29,116
+    // identical `no-path` failures in eight sim-hours, all of them one bed.
+    const sw = new SimWorld({
+      calendar,
+      balance,
+      catalog,
+      moodlets,
+      seed: 42,
+      pathFinder: {
+        findPath: (from, to) =>
+          to.x > 3
+            ? null
+            : [
+                { x: from.x, z: from.z },
+                { x: to.x, z: to.z },
+              ],
+      },
+    })
+    const sim = sw.spawnSim({ firstName: 'A', lastName: 'B', isPlayer: true }, { x: 0, z: 0 })
+    sw.placeObject('snackbox', { x: 5, z: 0 })
+    sw.getNeeds(sim)!.hunger = 20
+    const failures: string[] = []
+    sw.bus.on('actionFailed', ({ reason }) => failures.push(reason))
+
+    // `graceMinutes` is 2 in this fixture and `avoidMinutes` is 45, so forty
+    // minutes is twenty chances to walk into the same wall. Measured: 19
+    // identical failures without the memory, 1 with it.
+    minutes(sw, 40)
+    expect(failures.filter((r) => r === 'no-path').length).toBeLessThanOrEqual(1)
+  })
+
   it('cancel mid-performing abandons cleanly and stays consistent', () => {
     const sw = makeWorld()
     const sim = sw.spawnSim({ firstName: 'A', lastName: 'B', isPlayer: true }, { x: 0, z: 0 })

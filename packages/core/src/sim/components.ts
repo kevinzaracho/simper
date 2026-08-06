@@ -71,6 +71,19 @@ export interface AutonomyData {
   idleTicks: number
   /** Clock minutes at which the player issued commands (bossed-around tracking). */
   playerCommandMinutes: number[]
+  /**
+   * Objects this sim could not find a path to, and when to forget that.
+   *
+   * An action that fails to path is *discarded*: `startAction` returns without
+   * setting `queue.current`, and it was already shifted off the queue. Nothing
+   * recorded the failure, so autonomy re-scored, picked the identical
+   * unreachable thing and failed again every grace period — measured, 304
+   * identical failures in sixteen sim-hours, and once 29,116 in eight, all of
+   * them one bed whose standing room landed inside a back wall. Anything that
+   * can fail to path needs a memory. Optional: saves written before it load
+   * with a clean slate, which is the right default anyway.
+   */
+  avoid?: Array<{ object: Entity; untilMinutes: number }>
 }
 
 export interface NpcData {
