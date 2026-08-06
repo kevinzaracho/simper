@@ -37,7 +37,8 @@ import {
   translate,
   useT,
 } from '@simper/ui'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import type { UiTheme } from '@simper/ui'
 import type { WebGLRenderer } from 'three'
 import { audio } from '@simper/audio'
 import { BuildController } from './BuildController'
@@ -53,6 +54,36 @@ const WEATHER_ICONS: Record<string, string> = {
   snow: '❄',
   fog: '🌫',
   heatwave: '🔥',
+}
+
+/**
+ * Resolve `auto` against the operating system, and keep resolving it.
+ *
+ * A player who flips their machine to light mode at dusk should not have to
+ * find the settings panel; a player who picked `night` or `day` explicitly
+ * should never be overruled, which is why this only ever answers the `auto`
+ * case. `matchMedia` is absent under `renderToStaticMarkup` and in old
+ * headless contexts, so the miss falls back to night rather than throwing.
+ */
+const LIGHT_QUERY = '(prefers-color-scheme: light)'
+const subscribeToScheme = (onChange: () => void) => {
+  if (typeof matchMedia !== 'function') return () => {}
+  const query = matchMedia(LIGHT_QUERY)
+  query.addEventListener('change', onChange)
+  return () => query.removeEventListener('change', onChange)
+}
+const systemPrefersLight = () =>
+  typeof matchMedia === 'function' && matchMedia(LIGHT_QUERY).matches
+
+function useResolvedTheme(preference: UiTheme): 'night' | 'day' {
+  const systemLight = useSyncExternalStore(
+    subscribeToScheme,
+    systemPrefersLight,
+    // no window to ask during a static render: the HUD's default is night
+    () => false,
+  )
+  if (preference !== 'auto') return preference
+  return systemLight ? 'day' : 'night'
 }
 
 /** Software GL (headless CI) can't afford the postprocessing chain. */
@@ -265,6 +296,8 @@ function Game() {
   const startNewSim = useGameStore((s) => s.startNewSim)
   const settingsOpen = useGameStore((s) => s.rightPanel === 'settings')
   const graphics = useGameStore((s) => s.graphics)
+  const uiTheme = useGameStore((s) => s.uiTheme)
+  const setUiTheme = useGameStore((s) => s.setUiTheme)
   const locale = useGameStore((s) => s.locale)
   const setLocale = useGameStore((s) => s.setLocale)
   const volumes = useGameStore((s) => s.volumes)
@@ -305,6 +338,7 @@ function Game() {
   const confirmSell = useGameStore((s) => s.confirmSell)
   const startMoving = useGameStore((s) => s.startMoving)
 
+  const resolvedTheme = useResolvedTheme(uiTheme)
   const runtime = rt()
   const rotateEnabled = !buildMode || (buildTool !== 'wall' && buildTool !== 'floor')
   // Build and placement own the pointer outright; otherwise whatever the last
@@ -378,7 +412,7 @@ function Game() {
       <UiStyles />
       <div
         className="simper-ui"
-        data-ui-theme="night"
+        data-ui-theme={resolvedTheme}
         style={{ position: 'fixed', inset: 0, cursor: cursorFor(activeCursor) }}
       >
         <Canvas
@@ -512,6 +546,8 @@ function Game() {
         <SettingsPanel
           open={settingsOpen}
           graphics={graphics}
+          uiTheme={uiTheme}
+          onUiTheme={setUiTheme}
           volumes={volumes}
           cameraMode={cameraMode}
           cutaway={cutaway}

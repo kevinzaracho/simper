@@ -81,6 +81,9 @@ const ES: Record<string, string> = {
   ortho: 'orto',
   cam: 'cám',
   speed: 'velocidad',
+  Theme: 'Tema',
+  night: 'noche',
+  auto: 'auto',
   cancel: 'cancelar',
 
   // ── ground / interaction menus ──────────────────────────────────────────

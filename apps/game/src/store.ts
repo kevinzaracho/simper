@@ -27,6 +27,7 @@ import type {
   MoodletInfo,
   NeedInfo,
   QueueChip,
+  UiTheme,
 } from '@simper/ui'
 import { LOCALE_STORAGE_KEY, storedLocale } from '@simper/ui'
 import { create } from 'zustand'
@@ -35,6 +36,18 @@ import { audio } from '@simper/audio'
 import { rt } from './game'
 
 const GRAPHICS_KEY = 'simper-graphics'
+/**
+ * Which enamel the HUD wears. Remembered the same way the language is, and
+ * for the same reason: it is a preference about this machine and this player,
+ * not part of the save, so it must survive starting a new sim.
+ */
+const UI_THEME_KEY = 'simper-ui-theme'
+
+function loadUiTheme(): UiTheme {
+  if (typeof localStorage === 'undefined') return 'night'
+  const raw = localStorage.getItem(UI_THEME_KEY)
+  return raw === 'day' || raw === 'auto' || raw === 'night' ? raw : 'night'
+}
 
 /** Nothing claims your time until you have a job or a bell to answer. */
 const EMPTY_SCHEDULE: Schedule = { commitments: [], conflicts: [], freeHoursToday: 16 }
@@ -271,6 +284,8 @@ interface GameUiState {
   gameOver: { name: string; cause: string; day: number } | null
   slots: SlotMeta[]
   graphics: GraphicsPreset
+  /** night / day / follow the operating system. */
+  uiTheme: UiTheme
   locale: Locale
   volumes: { master: number; sfx: number; ambience: number }
 
@@ -286,6 +301,7 @@ interface GameUiState {
   /** The player picked a preset themselves, so leave it alone. */
   graphicsChosen: boolean
   setLocale: (locale: Locale) => void
+  setUiTheme: (theme: UiTheme) => void
   setVolume: (channel: 'master' | 'sfx' | 'ambience', value: number) => void
   createSim: (firstName: string, lastName: string) => void
   startNewSim: () => void
@@ -464,6 +480,7 @@ export const useGameStore = create<GameUiState>()((set, get) => ({
   gameOver: null,
   slots: [],
   graphics: loadGraphics(),
+  uiTheme: loadUiTheme(),
   graphicsChosen: hasStoredGraphics(),
   adaptiveQuality: true,
   locale: storedLocale(),
@@ -523,6 +540,14 @@ export const useGameStore = create<GameUiState>()((set, get) => ({
     if (!adaptiveQuality || graphicsChosen || graphics === 'low') return false
     set({ graphics: graphics === 'high' ? 'medium' : 'low' })
     return true
+  },
+  setUiTheme: (theme) => {
+    try {
+      localStorage.setItem(UI_THEME_KEY, theme)
+    } catch {
+      /* private mode */
+    }
+    set({ uiTheme: theme })
   },
   setLocale: (locale) => {
     try {
