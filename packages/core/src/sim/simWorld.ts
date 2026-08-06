@@ -37,6 +37,7 @@ import {
 } from './components'
 import type {
   ActionQueueData,
+  AutonomyData,
   EmergencyData,
   OnCallData,
   VolunteerData,
@@ -2199,6 +2200,17 @@ export class SimWorld {
     const done =
       action.remainingTicks <= 0 || (fullNeed !== undefined && needs[fullNeed] >= 100) || critical
     if (!done) return
+    // Interrupted before it did anything — and it will be interrupted again the
+    // instant it is chosen again, because nothing about the sim has changed.
+    // Measured: a pupil with hunger at 0 and energy at 0 lay down on the same
+    // bed eleven times in one hour, `interruptWhenCritical` threw him off on
+    // the tick he arrived every time, and because arriving reset his idle
+    // counter he never reached any fallback either — thirty-nine sim-minutes of
+    // a boy standing on one tile "sleeping". Remembering it is what makes the
+    // next choice a different one.
+    if (critical && action.remainingTicks >= action.totalTicks - 1) {
+      this.avoidObject(sim, action.objectEntity)
+    }
     this.applyCompletion(sim, interaction, needs)
     // the larder and the emergency delivery charge are the player household's;
     // a neighbour cooking at the diner is not eating out of their fridge
@@ -3393,13 +3405,48 @@ export class SimWorld {
         continue
       }
       if (task.kind === 'arrest') {
-        if (duty.criminal === undefined || !this.world.isAlive(duty.criminal)) advance()
+        if (duty.criminal === undefined || !this.world.isAlive(duty.criminal)) {
+          advance()
+          continue
+        }
+        // Same half of the same bug as the walk below: the player chases their
+        // own suspect, and an NPC constable had nobody to do it for them — so
+        // `arrest` was a task that could never advance, and `Duty` switches
+        // autonomy off, so she stood wherever she happened to be until the
+        // shift ended. The ordinary social machinery already chases a target
+        // that keeps running, and `tickSocialPerforming` already closes the
+        // case and destroys the suspect.
+        if (this.world.getComponent(sim, Identity)?.isPlayer) continue
+        const queue = this.world.getComponent(sim, ActionQueue)
+        if (!queue || queue.current || queue.queue.length > 0) continue
+        const criminalPos = this.world.getComponent(duty.criminal, Position)
+        if (!criminalPos || !this.pathFinder.findPath(pos, criminalPos)) continue
+        this.queueSocial(sim, duty.criminal, 'arrest', 'autonomy')
         continue
       }
       // goto
       const target = task.location === 'crime-scene' ? duty.crimeScene : task.location
       if (!target) continue
-      if (Math.hypot(target.x - pos.x, target.z - pos.z) < 3) advance()
+      if (Math.hypot(target.x - pos.x, target.z - pos.z) < 3) {
+        advance()
+        continue
+      }
+      // Nothing walked them there.
+      //
+      // A duty script is a *playable* career's script, and the player walks
+      // their own beat — the task list on screen is the instruction. An NPC
+      // officer has nobody to click for them, and `Duty` switches autonomy off,
+      // so the village policeman stood on his own front doorstep for the whole
+      // eight-hour shift, every single day: measured, 484 sim-minutes
+      // stationary with an empty queue, four times the next-longest freeze in
+      // the village and the whole of that statistic. The pathfinder is asked
+      // first because a go-here that cannot be pathed is discarded silently and
+      // would be re-queued the next tick, twenty times a sim-minute.
+      if (this.world.getComponent(sim, Identity)?.isPlayer) continue
+      const queue = this.world.getComponent(sim, ActionQueue)
+      if (!queue || queue.current || queue.queue.length > 0) continue
+      if (!this.pathFinder.findPath(pos, target)) continue
+      this.queueGoHere(sim, target, 'autonomy', { drive: true })
     }
   }
 
@@ -3605,6 +3652,11 @@ export class SimWorld {
     const graceTicks = Math.max(1, Math.round(graceMinutes / this.minutesPerTick))
     /** One sim-minute, in whole ticks: how often an idle sim reconsiders. */
     const rethinkTicks = Math.max(1, Math.round(1 / this.minutesPerTick))
+    /** Idle this long with nothing worth doing and the floor takes over. */
+    const fallbackTicks = Math.max(
+      1,
+      Math.round(this.balance.autonomy.idleFallbackMinutes / this.minutesPerTick),
+    )
     /**
      * The two candidate lists, gathered once for the whole pass.
      *
@@ -3634,6 +3686,8 @@ export class SimWorld {
     for (const [entity, , position] of this.world.query(Identity, Position)) {
       bodies.push([entity, position])
     }
+    /** Conversations spoken for during this pass — a claim, but on a person. */
+    const courted = new Set<Entity>()
     for (const [sim, auto, queue, needs, pos] of this.world.query(
       Autonomy,
       ActionQueue,
@@ -3698,8 +3752,10 @@ export class SimWorld {
           const score = socialUrgency * socialUrgency * 45 - nearest.dist * distanceCost
           if (score > (best?.score ?? -Infinity) && score >= minScore) {
             const options = ['chat', 'tell-joke'].filter((id) => this.socialDefs.has(id))
-            if (options.length > 0) {
+            if (
+              options.length > 0 &&
               this.queueSocial(sim, nearest.entity, this.rng.pick(options), 'autonomy')
+            ) {
               auto.idleTicks = 0
               continue
             }
@@ -3707,8 +3763,118 @@ export class SimWorld {
         }
       }
       if (best && best.score >= minScore) {
-        this.queueInteraction(sim, best.object, best.interactionId, 'autonomy')
+        if (this.queueInteraction(sim, best.object, best.interactionId, 'autonomy')) {
+          auto.idleTicks = 0
+          continue
+        }
+        // **A refused order used to count as an action taken.** The return
+        // value was thrown away and `idleTicks` reset regardless, so a sim
+        // whose best choice `queueInteraction` refuses — it costs money the
+        // household has not got, it produces a meal while their hands are
+        // already full, the queue is full — picked the identical thing every
+        // grace period and did nothing, for ever, without ever accumulating
+        // enough idle to reach any fallback. Measured: a starving pupil
+        // (hunger 0, energy 0) stood on the same tile from 22:51 to 23:30
+        // having "chosen" twenty-six times. Remembering the refusal is what
+        // lets the next pass choose something else.
+        this.avoidObject(sim, best.object)
+      }
+      // Nothing in the world scored high enough to bother with — and that used
+      // to be the end of the method, so the sim did nothing this tick and every
+      // tick after it. Measured: **484 sim-minutes** of one neighbour standing
+      // perfectly still on his own doorstep with an empty queue. Eight hours.
+      if (auto.idleTicks >= fallbackTicks) this.idleFallback(sim, auto, pos, bodies, courted)
+    }
+  }
+
+  /** How far a sim will wander when there is genuinely nothing to do. */
+  private static readonly WANDER_RANGE: readonly [number, number] = [1.5, 5]
+
+  /** …and a step shorter than this is not a step anybody can see. */
+  private static readonly WANDER_MIN = 1
+
+  /** How close somebody has to be to be worth walking over to for a chat. */
+  private static readonly IDLE_SOCIAL_REACH = 14
+
+  /**
+   * Something rather than nothing.
+   *
+   * A ladder, in order: go home if that is where you should be, find somebody
+   * to talk to, or take a few steps. It is deliberately last — anything the sim
+   * actually wants outscores it — and it is what makes "idle" a thing a player
+   * can watch instead of a statue with a bladder bar.
+   */
+  private idleFallback(
+    sim: Entity,
+    auto: AutonomyData,
+    pos: PositionData,
+    bodies: Array<[Entity, PositionData]>,
+    courted: Set<Entity>,
+  ): void {
+    // (a) home. Asking the pathfinder first, because a go-here that cannot be
+    // pathed is discarded silently and would simply be re-chosen next time —
+    // and unlike an object, a destination has nothing for `avoid` to key on.
+    const npc = this.world.getComponent(sim, Npc)
+    if (npc && !this.atHome(npc, pos) && this.pathFinder.findPath(pos, npc.homeSpot)) {
+      if (this.queueGoHere(sim, npc.homeSpot, 'autonomy')) {
         auto.idleTicks = 0
+        return
+      }
+    }
+    // (b) somebody to talk to, without the score gate the main branch applies:
+    // this is the floor, and standing still is what it is competing against.
+    //
+    // Only somebody who is themselves idle, and only one suitor each: without
+    // both rules this is problem A wearing a friendlier face — four bored
+    // neighbours all pick the same nearest person and walk into a huddle. A
+    // conversation claimed for this pass is the same idea as a claimed object.
+    if (this.socialDefs.size > 0) {
+      let nearest: { entity: Entity; dist: number } | null = null
+      for (const [entity, otherPos] of bodies) {
+        if (entity === sim || courted.has(entity)) continue
+        const theirs = this.world.getComponent(entity, ActionQueue)
+        if (!theirs || theirs.current || theirs.queue.length > 0) continue
+        const dist = Math.hypot(otherPos.x - pos.x, otherPos.z - pos.z)
+        if (dist > SimWorld.IDLE_SOCIAL_REACH) continue
+        if (!nearest || dist < nearest.dist) nearest = { entity, dist }
+      }
+      const options = ['chat', 'tell-joke'].filter((id) => this.socialDefs.has(id))
+      if (nearest && options.length > 0) {
+        const rng = this.rng.fork(`idle-chat-${sim}-${Math.floor(this.clock.totalMinutes)}`)
+        if (this.queueSocial(sim, nearest.entity, rng.pick(options), 'autonomy')) {
+          courted.add(nearest.entity)
+          courted.add(sim)
+          auto.idleTicks = 0
+          return
+        }
+      }
+    }
+    // (c) a few steps. Seeded, per sim and per minute, so the village is the
+    // same village on the same save — `Math.random()` in sim logic breaks both
+    // determinism and save/load repro.
+    //
+    // Four tries, and the snapped spot has to be somewhere else. Indoors most
+    // directions land in a wall, `closestPoint` answers with the sim's own
+    // feet, and a walk of three centimetres is a walk nobody can see: measured,
+    // a pupil pottering at home at 23:30 "set off" nine times in thirty-nine
+    // sim-minutes and stood on the same tile for every one of them.
+    const rng = this.rng.fork(`idle-wander-${sim}-${Math.floor(this.clock.totalMinutes)}`)
+    const snap = this.pathFinder.closestPoint?.bind(this.pathFinder)
+    for (let attempt = 0; attempt < 4; attempt++) {
+      const angle = rng.float(0, Math.PI * 2)
+      const radius = rng.float(...SimWorld.WANDER_RANGE)
+      const wanted = {
+        x: pos.x + Math.cos(angle) * radius,
+        y: pos.y,
+        z: pos.z + Math.sin(angle) * radius,
+      }
+      const spot = snap ? snap(wanted) : wanted
+      if (!spot) continue
+      if (Math.hypot(spot.x - pos.x, spot.z - pos.z) < SimWorld.WANDER_MIN) continue
+      if (!this.pathFinder.findPath(pos, spot)) continue
+      if (this.queueGoHere(sim, { x: spot.x, y: spot.y, z: spot.z }, 'autonomy')) {
+        auto.idleTicks = 0
+        return
       }
     }
   }
