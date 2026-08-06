@@ -97,6 +97,132 @@ describe('a shift is somewhere you are', () => {
     town.dispose()
   })
 
+  it('gives a worker more than one thing to do all morning', async () => {
+    const town = await createTownScenario({ seed: 45, randomIncidents: false })
+    const { simWorld } = town
+    const stationIds = new Set(CAREERS.flatMap((c) => c.stations ?? []))
+    /** Each worker's run of tasks, in order, one entry per task started. */
+    const runs = new Map<number, string[]>()
+
+    // Four hours of the morning, sampled every sim-minute: a task is a few
+    // minutes long, so an hourly sample would miss most of them.
+    const holding = new Map<number, number>()
+    for (let minute = 0; minute < 4 * 60; minute++) {
+      runSimMinutes(simWorld, 1)
+      for (const sim of town.npcs) {
+        if (!simWorld.world.getComponent(sim, Career)?.atWork) continue
+        const target = simWorld.world.getComponent(sim, ActionQueue)?.current?.objectEntity
+        if (target === null || target === undefined) continue
+        const defId = simWorld.world.getComponent(target, WorldObject)?.defId
+        if (defId === undefined || !stationIds.has(defId)) continue
+        if (holding.get(sim) === target) continue // still the same task
+        holding.set(sim, target)
+        const run = runs.get(sim) ?? []
+        run.push(defId)
+        runs.set(sim, run)
+      }
+    }
+
+    const workers = [...runs.entries()].filter(([, run]) => run.length >= 3)
+    expect(workers.length, 'nobody did three tasks all morning').toBeGreaterThan(2)
+
+    // Distinct tools, and — the number that actually moves — how often the next
+    // task is the same tool as the last. `freeStation` returned the *nearest*
+    // free station, and a sawyer who has just finished at the saw bench is at
+    // distance zero from the saw bench.
+    let repeats = 0
+    let changes = 0
+    for (const [, run] of workers) {
+      for (let i = 1; i < run.length; i++) {
+        if (run[i] === run[i - 1]) repeats++
+        changes++
+      }
+    }
+    const rate = repeats / Math.max(1, changes)
+    expect(
+      rate,
+      `${repeats} of ${changes} tasks were the same tool twice running: ${workers
+        .map(([sim, run]) => `${simWorld.simName(sim)}=${run.join('>')}`)
+        .join(' | ')}`,
+    ).toBeLessThan(0.25)
+    const varied = workers.filter(([, run]) => new Set(run).size >= 2)
+    expect(
+      varied.length,
+      `only ${varied.length} of ${workers.length} workers touched a second tool`,
+    ).toBeGreaterThanOrEqual(Math.ceil(workers.length / 2))
+    town.dispose()
+  }, 300_000)
+
+  it('lets a shift wear a body down, so the breaks mean something', async () => {
+    const town = await createTownScenario({ seed: 46, randomIncidents: false })
+    const { simWorld } = town
+    runSimMinutes(simWorld, 90)
+    const workers = town.npcs.filter(
+      (sim) => simWorld.world.getComponent(sim, Career)?.atWork === true,
+    )
+    expect(workers.length, 'nobody had started a shift by 09:30').toBeGreaterThan(0)
+    const before = workers.map((sim) => simWorld.getNeeds(sim)!.hygiene)
+
+    runSimMinutes(simWorld, 3 * 60)
+    // `tickNeedsDecay` skipped anyone with `atWork`, so a worker who could not
+    // find a free bench had their needs frozen — half a rabbit hole, and the
+    // reason `SHIFT_BREAK_NEED` could never fire.
+    const dropped = workers.filter((sim, i) => simWorld.getNeeds(sim)!.hygiene < before[i]!)
+    expect(dropped.length, 'three hours on the tools cost nobody anything').toBe(workers.length)
+    town.dispose()
+  }, 300_000)
+
+  it('spends a shift on the tools, not in the staff lavatory', async () => {
+    const town = await createTownScenario({ seed: 47, randomIncidents: false })
+    const { simWorld } = town
+    const stationIds = new Set(CAREERS.flatMap((c) => c.stations ?? []))
+    /** Per worker: sim-minutes on shift, on a tool, and in the plumbing. */
+    const tally = new Map<number, { onShift: number; onTools: number; inPlumbing: number }>()
+
+    for (let minute = 0; minute < 3 * 60; minute++) {
+      runSimMinutes(simWorld, 1)
+      for (const sim of town.npcs) {
+        if (!simWorld.world.getComponent(sim, Career)?.atWork) continue
+        const row = tally.get(sim) ?? { onShift: 0, onTools: 0, inPlumbing: 0 }
+        row.onShift++
+        const target = simWorld.world.getComponent(sim, ActionQueue)?.current?.objectEntity
+        const defId =
+          target === null || target === undefined
+            ? undefined
+            : simWorld.world.getComponent(target, WorldObject)?.defId
+        if (defId !== undefined && stationIds.has(defId)) row.onTools++
+        if (defId === 'toilet-basic' || defId === 'sink-basic') row.inPlumbing++
+        tally.set(sim, row)
+      }
+    }
+
+    // A break is fine — `SHIFT_BREAK_NEED` (34) is what it is for, and it is
+    // why every venue has a lavatory. A *shift* spent in one is the shrug this
+    // test exists for: `tickShift` hands the tick back to generic autonomy the
+    // moment every bench is taken, and generic autonomy in a workshop finds the
+    // toilet. It is not asserted at zero on purpose — a worker whose benches
+    // really are all busy going for a wash is the system working.
+    const workers = [...tally.entries()].filter(([, row]) => row.onShift >= 30)
+    expect(workers.length, 'nobody was on shift long enough to measure').toBeGreaterThan(2)
+    const loafing = workers.filter(([, row]) => row.inPlumbing > row.onShift * 0.15)
+    expect(
+      loafing.map(
+        ([sim, row]) =>
+          `${simWorld.simName(sim)} ${row.inPlumbing}/${row.onShift} min in the plumbing`,
+      ),
+      'a shift spent in the staff lavatory',
+    ).toEqual([])
+    // …and the same shift is mostly spent on the tools.
+    const idlers = workers.filter(([, row]) => row.onTools < row.onShift * 0.5)
+    expect(
+      idlers.map(
+        ([sim, row]) => `${simWorld.simName(sim)} ${row.onTools}/${row.onShift} min on a tool`,
+      ),
+      'on shift and not working',
+    ).toEqual([])
+    town.dispose()
+  }, 300_000)
+
   it('sits the whole class down rather than one child at a time', async () => {
     const town = await createTownScenario({ seed: 44, randomIncidents: false })
     const { simWorld } = town

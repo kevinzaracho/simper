@@ -1229,7 +1229,7 @@ export class SimWorld {
             school.stations ?? [],
             { x: school.door.x, z: school.door.z, ...(school.area ? { area: school.area } : {}) },
             pos,
-            school.interactionId,
+            { interactionId: school.interactionId },
           )
           const attending =
             desk !== null && this.queueInteraction(e, desk.entity, desk.interactionId, 'autonomy')
@@ -1500,9 +1500,14 @@ export class SimWorld {
 
   private tickNeedsDecay(): void {
     const decay = this.balance.needs.decayPerMinute
-    for (const [e, needs] of this.world.query(NeedsC)) {
-      // the rabbit-hole workplace covers basic needs
-      if (this.world.getComponent(e, Career)?.atWork) continue
+    for (const [, needs] of this.world.query(NeedsC)) {
+      // Everybody, including the sim on shift. The skip that used to sit here
+      // said "the rabbit-hole workplace covers basic needs", and that comment
+      // outlived the rabbit hole F1 deleted: a worker who could not find a free
+      // bench had their needs **frozen** and their separation switched off —
+      // half a rabbit hole, still there. It is also what makes
+      // `SHIFT_BREAK_NEED` mean anything at all, so it lands only now that G3
+      // has given every venue more than one lavatory to break to.
       for (const need of NEED_IDS) {
         needs[need] = clamp01to100(needs[need] - decay[need] * this.minutesPerTick)
       }
@@ -2430,24 +2435,34 @@ export class SimWorld {
   }
 
   /**
-   * The nearest free tool of the trade, inside the right building.
+   * A free tool of the trade, inside the right building — picked with the dice.
    *
-   * `inUseBy` is the same occupancy flag autonomy respects, so two sawyers
+   * `isTaken` is the same occupancy test autonomy respects, so two sawyers
    * never reach for the same bench. The building test is what keeps a shift
    * within its own walls: the nearest "counter" to the sawmill is otherwise
    * the one behind the till of the shop across the street.
+   *
+   * **It used to return the nearest, and that is why a workplace read as
+   * static.** A sawyer standing at the saw bench is at distance zero from the
+   * saw bench, so the next task was the saw bench, and the one after that: a
+   * shift was one animation on a loop, by construction, and the seeded `Rng`
+   * that exists for exactly this was not consulted anywhere in the shift path.
+   * Now the free stations in the building are drawn from — dropping the one
+   * they have just finished with when there is anything else — and "nearest"
+   * survives only as the tie-break when a single bench is free.
    */
   private freeStation(
     sim: Entity,
     defIds: readonly string[],
     workplace: WorkplaceSpot,
     from: Vec2,
-    wantedInteraction?: string,
-  ): { entity: Entity; interactionId: string } | null {
+    options: { interactionId?: string; avoidDefId?: string; vary?: boolean } = {},
+  ): { entity: Entity; interactionId: string; defId: string } | null {
     if (defIds.length === 0) return null
     const wanted = new Set(defIds)
     const avoid = this.avoiding(sim)
-    let best: { entity: Entity; interactionId: string; distance: number } | null = null
+    const free: Array<{ entity: Entity; interactionId: string; defId: string; distance: number }> =
+      []
     for (const [entity, object] of this.world.query(WorldObject)) {
       if (this.isTaken(object, sim)) continue
       if (avoid?.has(entity)) continue
@@ -2458,16 +2473,32 @@ export class SimWorld {
       // — by definition, so there is no second list to keep in step with the
       // first. A classroom names its lesson outright.
       const interaction =
-        wantedInteraction === undefined
+        options.interactionId === undefined
           ? def?.interactions.find((i) => i.careerPerformance !== undefined)
-          : def?.interactions.find((i) => i.id === wantedInteraction)
+          : def?.interactions.find((i) => i.id === options.interactionId)
       if (!interaction) continue
-      const distance = Math.hypot(object.position.x - from.x, object.position.z - from.z)
-      if (!best || distance < best.distance) {
-        best = { entity, interactionId: interaction.id, distance }
-      }
+      free.push({
+        entity,
+        interactionId: interaction.id,
+        defId: object.defId,
+        distance: Math.hypot(object.position.x - from.x, object.position.z - from.z),
+      })
     }
-    return best === null ? null : { entity: best.entity, interactionId: best.interactionId }
+    if (free.length === 0) return null
+    const nearest = () => free.reduce((a, b) => (b.distance < a.distance ? b : a))
+    // Only a trade gets the dice. A classroom is twenty of one thing, and a
+    // pupil drawing a desk at random after every lesson hops around the room
+    // all morning and is still hopping an hour after the bell — measured, it
+    // put a child back in the classroom at 14:00 and four of them shoulder to
+    // shoulder at 10:00. A lesson is a desk; a shift is a workshop.
+    if (!options.vary) return nearest()
+    const fresh =
+      options.avoidDefId === undefined ? free : free.filter((s) => s.defId !== options.avoidDefId)
+    const pool = fresh.length > 0 ? fresh : free
+    if (pool.length === 1) return pool[0]!
+    // Seeded and forked per sim per minute, like every other draw in this file.
+    const rng = this.rng.fork(`station-${sim}-${Math.floor(this.clock.totalMinutes)}`)
+    return rng.pick(pool)
   }
 
   /**
@@ -2493,9 +2524,15 @@ export class SimWorld {
     // is why F3 gives every workplace one.
     const needs = this.world.getComponent(sim, NeedsC)
     if (needs && NEED_IDS.some((need) => needs[need] < SimWorld.SHIFT_BREAK_NEED)) return
-    const station = this.freeStation(sim, def.stations ?? [], workplace, pos)
+    const career = this.world.getComponent(sim, Career)
+    const station = this.freeStation(sim, def.stations ?? [], workplace, pos, {
+      vary: true,
+      ...(career?.lastStationDefId === undefined ? {} : { avoidDefId: career.lastStationDefId }),
+    })
     if (station) {
-      this.queueInteraction(sim, station.entity, station.interactionId, 'autonomy')
+      if (this.queueInteraction(sim, station.entity, station.interactionId, 'autonomy')) {
+        if (career) career.lastStationDefId = station.defId
+      }
       return
     }
     // Every bench taken. Yielding to autonomy is the whole fallback: the room

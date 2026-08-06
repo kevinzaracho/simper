@@ -336,6 +336,16 @@ export interface CareerData {
   atWork: boolean
   /** Day number of the last shift that was credited. */
   lastWorkedDay: number
+  /**
+   * The tool they used last, so the next task can be a different one.
+   *
+   * `freeStation` picked the *nearest* free station, and a sawyer standing at
+   * the saw bench is at distance zero from the saw bench — so the next task
+   * was the saw bench again, and the one after that. A shift was one animation
+   * on a loop by construction. Optional: old saves load with no memory of the
+   * last bench, which costs one repeated task.
+   */
+  lastStationDefId?: string
 }
 
 export const Skills = defineComponent<SkillsData>('Skills')
