@@ -1,6 +1,6 @@
 import { CarTrip, WorldObject } from '@simper/core'
 import type { Entity } from '@simper/core'
-import { CAREERS, NPCS, TOWN, npcParkingSpots } from '@simper/content'
+import { CAREERS, NPCS, PARKING, PARKING_SLOTS, TOWN, npcParkingSpots } from '@simper/content'
 import { describe, expect, it } from 'vitest'
 import { runSimMinutes } from './scenario'
 import { createTownScenario } from './townScenario'
@@ -136,9 +136,66 @@ describe('cars on the roads', () => {
         expect(
           Math.hypot(a.x - b.x, a.z - b.z),
           `${a.household} and ${b.household} parked inside each other`,
-        ).toBeGreaterThan(3)
+          // a hatchback is 4.2 m long: the old bar of 3 m was a bar at which
+          // two cars overlap by more than a metre and the test still passed
+        ).toBeGreaterThan(PARKING.carLength)
       }
     }
+    town.dispose()
+  })
+
+  it('never leaves a car on a doorstep', { timeout: 60_000 }, async () => {
+    // The owner's complaint, measured and kept. Before parking became a table
+    // of real kerbside slots, a car simply stopped wherever its road route ran
+    // out — and a route's last waypoint is the destination, which for a venue
+    // trip is the door anchor itself. After 600 sim-minutes two of the
+    // village's cars stood at 0.00 m from a front door (the Village Office and
+    // the fuel station) and two more at 3.40 m, the old spacing constant.
+    const town = await createTownScenario({ seed: 17 })
+    const { simWorld } = town
+    runSimMinutes(simWorld, 600)
+
+    const doors = [
+      ...TOWN.venues.map((v) => ({ label: v.label, ...v.door })),
+      ...TOWN.npcHomes.map((h) => ({ label: h.id, ...h.door })),
+    ]
+    const worst: string[] = []
+    for (const car of carsOf(town)) {
+      // a car in motion is wherever the road put it this tick; parking is what
+      // this is about
+      if (simWorld.world.hasComponent(car.entity, CarTrip)) continue
+      for (const door of doors) {
+        const gap = Math.hypot(car.x - door.x, car.z - door.z)
+        if (gap < PARKING.doorClear - 0.01) {
+          worst.push(`${car.household} está a ${gap.toFixed(2)} m de la puerta de ${door.label}`)
+        }
+      }
+    }
+    expect(worst, worst.join(' | ')).toEqual([])
+    town.dispose()
+  })
+
+  it('leaves every parked car in a real space, pointing along its street', async () => {
+    const town = await createTownScenario({ seed: 18 })
+    const { simWorld } = town
+    runSimMinutes(simWorld, 600)
+
+    const bad: string[] = []
+    for (const car of carsOf(town)) {
+      if (simWorld.world.hasComponent(car.entity, CarTrip)) continue
+      const slot = PARKING_SLOTS.map((s) => ({ s, d: Math.hypot(s.x - car.x, s.z - car.z) })).sort(
+        (a, b) => a.d - b.d,
+      )[0]!
+      if (slot.d > 1) {
+        bad.push(`${car.household} paró a ${slot.d.toFixed(1)} m del espacio más cercano`)
+        continue
+      }
+      const data = simWorld.world.getComponent(car.entity, WorldObject)!
+      if (data.rotation !== slot.s.rotation) {
+        bad.push(`${car.household} está cruzado en ${slot.s.street}`)
+      }
+    }
+    expect(bad, bad.join(' | ')).toEqual([])
     town.dispose()
   })
 

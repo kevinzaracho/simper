@@ -15,6 +15,7 @@ import {
   fireSpots,
   funeralSpots,
   npcParkingSpots,
+  PARKING_SLOTS,
   policeDutyScript,
   schoolDay,
   workplaces,
@@ -102,6 +103,8 @@ export async function createTownScenario(
     workplaces: workplaces(TOWN),
     school: schoolDay(TOWN),
     roadRouter: new RoadGraph(TOWN.roadNodes, TOWN.roadEdges),
+    // the same kerbside spaces the app parks in, or the scenario proves nothing
+    parkingSlots: PARKING_SLOTS,
     dutyScripts: { 'law-enforcement': policeDutyScript(TOWN) },
     crimeSpots: crimeSpots(TOWN),
     fireSpots: fireSpots(TOWN),
@@ -124,11 +127,14 @@ export async function createTownScenario(
   for (const item of TOWN_FURNITURE) {
     simWorld.placeObject(item.defId, { x: item.x, z: item.z }, item.rotation, item.owner)
   }
-  // a car per household, parked outside its own door, exactly as the app does
+  // a car per household, in its own kerbside space and pointing along its own
+  // street, exactly as the app does
   const parking = npcParkingSpots(TOWN)
   for (const [i, house] of TOWN.npcHomes.entries()) {
     const spot = parking[i]
-    if (spot) simWorld.placeObject('car-hatchback', { ...spot }, 0, house.id)
+    if (spot) {
+      simWorld.placeObject('car-hatchback', { x: spot.x, z: spot.z }, spot.rotation, house.id)
+    }
   }
 
   const homeNav = await LotNavMesh.create({

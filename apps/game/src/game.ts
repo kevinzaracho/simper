@@ -5,6 +5,7 @@ import {
   MOODLETS,
   NPCS,
   OBJECTS,
+  PARKING_SLOTS,
   SOCIALS,
   STARTER_LOT,
   TOWN,
@@ -171,6 +172,8 @@ async function buildRuntime(): Promise<AppRuntime> {
     // the children's day, so the school is a place with a class in it
     school: schoolDay(TOWN),
     roadRouter: new RoadGraph(TOWN.roadNodes, TOWN.roadEdges),
+    // the village's kerbside spaces: where a car is allowed to stand still
+    parkingSlots: PARKING_SLOTS,
     dutyScripts: { 'law-enforcement': policeDutyScript(TOWN) },
     crimeSpots: crimeSpots(TOWN),
     fireSpots: fireSpots(TOWN),
@@ -194,7 +197,9 @@ async function buildRuntime(): Promise<AppRuntime> {
   const parking = npcParkingSpots(TOWN)
   for (const [i, home] of TOWN.npcHomes.entries()) {
     const spot = parking[i]
-    if (spot) simWorld.placeObject('car-hatchback', { ...spot }, 0, home.id)
+    // the space carries its street's axis: a car placed at rotation 0 on an
+    // east–west street is a car parked broadside across it
+    if (spot) simWorld.placeObject('car-hatchback', { x: spot.x, z: spot.z }, spot.rotation, home.id)
   }
   for (const spec of NPCS) {
     const house = TOWN.npcHomes[spec.homeIndex]
