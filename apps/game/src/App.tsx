@@ -338,6 +338,7 @@ function Game() {
   const confirmSell = useGameStore((s) => s.confirmSell)
   const startMoving = useGameStore((s) => s.startMoving)
 
+  const dockOpen = useGameStore((s) => s.rightPanel !== null) || buyMode
   const resolvedTheme = useResolvedTheme(uiTheme)
   const runtime = rt()
   const rotateEnabled = !buildMode || (buildTool !== 'wall' && buildTool !== 'floor')
@@ -622,6 +623,8 @@ function Game() {
           follow={cameraFollow}
           onToggleFollow={toggleCameraFollow}
           disabled={!created || playerPos === null}
+          // the dock and the rail were both at right: 12 and the dock wins
+          docked={dockOpen}
         />
         {created && (
           <BuyCatalog

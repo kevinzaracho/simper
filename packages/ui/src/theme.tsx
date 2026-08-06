@@ -44,6 +44,16 @@ export const DOCK_RIGHT = 12
 export const DOCK_WIDTH = 320
 
 export const UI_CSS = `
+/* The page has no reset — nine lines in index.html set margin and background
+   and that is all — so everything here inherited \`content-box\`. A row with
+   \`width: 100%\` plus nine pixels of padding and a one-pixel border was
+   therefore twenty pixels wider than the panel holding it, and the agenda's
+   rows hung visibly over the panel's right edge. Scoped so it cannot reach
+   the canvas or a host page. */
+.simper-ui, .simper-ui *, .simper-ui *::before, .simper-ui *::after {
+  box-sizing: border-box;
+}
+
 .simper-ui {
   /* ── neutrals: deliberately hue-biased, never #808080 ─────────────── */
   /* dark ramp: petrol (green-blue), the colour of enamelled tin        */
