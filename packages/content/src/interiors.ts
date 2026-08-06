@@ -611,33 +611,43 @@ export function serviceStrip(
     })
   }
 
+  /** A wall across the strip: from the outer wall through to the spine. */
+  const crossWall = (at: number) => {
+    const reach = PLASTER + strip + WALL_THICKNESS
+    walls.push({
+      ...box(at, inward(reach / 2), WALL_THICKNESS, reach),
+      h: height,
+      building,
+    })
+  }
+
   if (lavatories === 0) {
     // One room for the lot: a staff room with the plumbing in it. Still a room
     // with a door, which is the whole point.
     addCell(runFrom, runTo, 'service')
   } else {
-    let cursor = runFrom
+    let at = runFrom
     for (let i = 0; i < lavatories; i++) {
-      addCell(cursor, cursor + LAYOUT.lavatoryLength, 'lavatory')
-      cursor += LAYOUT.lavatoryLength
-      // a cross wall between this cell and the next
-      walls.push({
-        ...box(cursor + WALL_THICKNESS / 2, inward((PLASTER + strip + WALL_THICKNESS) / 2),
-          WALL_THICKNESS, PLASTER + strip + WALL_THICKNESS),
-        h: height,
-        building,
-      })
-      cursor += WALL_THICKNESS
+      addCell(at, at + LAYOUT.lavatoryLength, 'lavatory')
+      at += LAYOUT.lavatoryLength
+      crossWall(at + WALL_THICKNESS / 2)
+      at += WALL_THICKNESS
     }
-    addCell(cursor, runTo, 'staff')
+    addCell(at, runTo, 'staff')
   }
 
-  // The spine: one wall along the strip with a doorway per cell.
+  // The spine: one wall along the strip with a doorway per cell. It runs the
+  // full width of the building unless the strip was cut short of the door.
   const spineCentre = inward(PLASTER + strip + WALL_THICKNESS / 2)
-  const spineFrom = doorAlongRun && !doorAtHighEnd ? runFrom - WALL_THICKNESS : runCentre - shellRun / 2 + WALL_THICKNESS / 2
-  const spineTo = doorAlongRun && doorAtHighEnd ? runTo + WALL_THICKNESS : runCentre + shellRun / 2 - WALL_THICKNESS / 2
-  let cursor = spineFrom
-  const push = (from: number, to: number) => {
+  const spineFrom =
+    doorAlongRun && !doorAtHighEnd
+      ? runFrom - WALL_THICKNESS
+      : runCentre - shellRun / 2 + WALL_THICKNESS / 2
+  const spineTo =
+    doorAlongRun && doorAtHighEnd
+      ? runTo + WALL_THICKNESS
+      : runCentre + shellRun / 2 - WALL_THICKNESS / 2
+  const spineSegment = (from: number, to: number) => {
     // a sliver of wall is worse than none: it shows as a seam and blocks
     if (to - from <= 0.05) return
     walls.push({
@@ -646,22 +656,18 @@ export function serviceStrip(
       building,
     })
   }
+  let cursor = spineFrom
   for (const cell of cells) {
     const centre = alongX ? cell.inner.x : cell.inner.z
-    push(cursor, centre - DOORWAY / 2)
+    spineSegment(cursor, centre - DOORWAY / 2)
     cursor = centre + DOORWAY / 2
   }
-  push(cursor, spineTo)
+  spineSegment(cursor, spineTo)
 
-  // And an end wall where the strip was cut short of the door wall.
+  // And an end wall where the strip was cut short of the door wall, so the
+  // strip is closed rather than open onto the entrance.
   if (doorAlongRun) {
-    const at = doorAtHighEnd ? runTo + WALL_THICKNESS / 2 : runFrom - WALL_THICKNESS / 2
-    walls.push({
-      ...box(at, inward((PLASTER + strip + WALL_THICKNESS) / 2), WALL_THICKNESS,
-        WALL + strip + WALL_THICKNESS),
-      h: height,
-      building,
-    })
+    crossWall(doorAtHighEnd ? runTo + WALL_THICKNESS / 2 : runFrom - WALL_THICKNESS / 2)
   }
 
   const hallDepth = usableDepth - strip - WALL_THICKNESS
