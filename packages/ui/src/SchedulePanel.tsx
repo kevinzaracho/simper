@@ -24,7 +24,6 @@ export interface ScheduleConflict {
 
 export interface SchedulePanelProps {
   open: boolean
-  onToggle: () => void
   /**
    * Weekday **source keys** in order — `['Mon','Tue',…]`, English, exactly as
    * `@simper/content` holds them. This panel translates them.
@@ -44,22 +43,6 @@ export interface SchedulePanelProps {
   onJoinBrigade?: () => void
   brigadeRole: 'fire' | 'medical' | null
 }
-
-const toggleStyle = (active: boolean): CSSProperties => ({
-  position: 'fixed',
-  top: 12,
-  right: 296,
-  padding: '8px 12px',
-  borderRadius: 10,
-  border: 'none',
-  cursor: 'pointer',
-  background: active ? '#f08a75' : 'rgba(43, 49, 64, 0.85)',
-  color: active ? '#2b3140' : '#f4f2ec',
-  fontFamily: 'var(--font-ui)',
-  fontSize: 13,
-  fontWeight: 700,
-  zIndex: 11,
-})
 
 const panel: CSSProperties = {
   position: 'fixed',
@@ -109,7 +92,6 @@ const hh = (hour: number) => `${String(Math.floor(hour)).padStart(2, '0')}:00`
  */
 export function SchedulePanel({
   open,
-  onToggle,
   dayNames,
   today,
   commitments,
@@ -122,9 +104,6 @@ export function SchedulePanel({
 
   return (
     <>
-      <button style={toggleStyle(open)} data-testid="schedule-toggle" onClick={onToggle}>
-        🗓 {t('week')}
-      </button>
       {open && (
     <div style={panel} data-testid="schedule-panel">
       <strong>{t('Your week')}</strong>

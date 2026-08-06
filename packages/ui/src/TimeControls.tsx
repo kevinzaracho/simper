@@ -134,30 +134,6 @@ export function TimeControls({
   )
 }
 
-export interface CameraToggleProps {
-  mode: 'perspective' | 'orthographic'
-  onToggle: () => void
-}
-
-const cameraStyle: CSSProperties = {
-  position: 'fixed',
-  top: 12,
-  right: 12,
-  padding: '8px 12px',
-  borderRadius: 10,
-  border: 'none',
-  cursor: 'pointer',
-  background: 'rgba(43, 49, 64, 0.85)',
-  color: '#f4f2ec',
-  fontFamily: 'var(--font-ui)',
-  fontSize: 13,
-}
-
-export function CameraToggle({ mode, onToggle }: CameraToggleProps) {
-  const t = useT()
-  return (
-    <button style={cameraStyle} data-testid="camera-toggle" onClick={onToggle}>
-      {t('cam')}: {mode === 'perspective' ? t('persp') : t('ortho')}
-    </button>
-  )
-}
+// `CameraToggle` used to live here as its own `position: fixed` button at
+// `right: 12`. It is a `ToolbarButton` composed in `App.tsx` now — see
+// `Toolbar.tsx` for why none of the chrome buttons place themselves any more.

@@ -103,7 +103,6 @@ describe('SchedulePanel', () => {
       <I18nProvider locale="es">
         <SchedulePanel
           open
-          onToggle={() => {}}
           dayNames={['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']}
           today={0}
           commitments={[{ kind: 'work', label: 'Sawyer', days: [0, 1], startHour: 8, endHour: 17 }]}

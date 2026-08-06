@@ -22,24 +22,7 @@ export interface RelationshipPanelProps {
   open: boolean
   rows: RelationshipRow[]
   memories: MemoryRow[]
-  onToggle: () => void
 }
-
-const toggleStyle = (active: boolean): CSSProperties => ({
-  position: 'fixed',
-  top: 12,
-  right: 200,
-  padding: '8px 12px',
-  borderRadius: 10,
-  border: 'none',
-  cursor: 'pointer',
-  background: active ? '#f08a75' : 'rgba(43, 49, 64, 0.85)',
-  color: active ? '#2b3140' : '#f4f2ec',
-  fontFamily: 'var(--font-ui)',
-  fontSize: 13,
-  fontWeight: 700,
-  zIndex: 11,
-})
 
 const panelStyle: CSSProperties = {
   position: 'fixed',
@@ -59,13 +42,10 @@ const panelStyle: CSSProperties = {
 
 const slug = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, '-')
 
-export function RelationshipPanel({ open, rows, memories, onToggle }: RelationshipPanelProps) {
+export function RelationshipPanel({ open, rows, memories }: RelationshipPanelProps) {
   const t = useT()
   return (
     <>
-      <button style={toggleStyle(open)} data-testid="rel-toggle" onClick={onToggle}>
-        ☺ {t('friends')}
-      </button>
       {open && (
         <div style={panelStyle} data-testid="rel-panel">
           <div style={{ fontWeight: 700, marginBottom: 8 }}>{t('Relationships')}</div>

@@ -5,28 +5,12 @@ import { useT } from './i18n'
 export interface SaveMenuProps {
   open: boolean
   slots: SaveSlotInfo[]
-  onToggle: () => void
   onSave: (slotId: string) => void
   onLoad: (slotId: string) => void
   onDelete: (slotId: string) => void
 }
 
 const MANUAL_SLOTS = ['slot-1', 'slot-2', 'slot-3']
-
-const buttonStyle: CSSProperties = {
-  position: 'fixed',
-  top: 12,
-  right: 296,
-  padding: '8px 14px',
-  borderRadius: 10,
-  border: 'none',
-  background: 'rgba(43, 49, 64, 0.92)',
-  color: '#f4f2ec',
-  fontFamily: 'var(--font-ui)',
-  fontSize: 13,
-  cursor: 'pointer',
-  zIndex: 11,
-}
 
 const panelStyle: CSSProperties = {
   position: 'fixed',
@@ -65,14 +49,11 @@ const smallButton: CSSProperties = {
 }
 
 /** Save/load panel: three manual slots plus the nightly autosave. */
-export function SaveMenu({ open, slots, onToggle, onSave, onLoad, onDelete }: SaveMenuProps) {
+export function SaveMenu({ open, slots, onSave, onLoad, onDelete }: SaveMenuProps) {
   const t = useT()
   const bySlot = new Map(slots.map((s) => [s.slotId, s]))
   return (
     <>
-      <button type="button" style={buttonStyle} data-testid="save-toggle" onClick={onToggle}>
-        💾 {t('save')}
-      </button>
       {open && (
         <div style={panelStyle} data-testid="save-menu">
           {MANUAL_SLOTS.map((slotId, i) => {

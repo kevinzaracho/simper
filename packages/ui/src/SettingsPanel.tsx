@@ -12,26 +12,10 @@ export interface SettingsPanelProps {
   cutaway: string
   locale: Locale
   onLocale: (locale: Locale) => void
-  onToggle: () => void
   onGraphics: (preset: GraphicsPreset) => void
   onVolume: (channel: 'master' | 'sfx' | 'ambience', value: number) => void
   onCameraToggle: () => void
   onCycleCutaway: () => void
-}
-
-const buttonStyle: CSSProperties = {
-  position: 'fixed',
-  top: 12,
-  right: 392,
-  padding: '8px 14px',
-  borderRadius: 10,
-  border: 'none',
-  background: 'rgba(43, 49, 64, 0.92)',
-  color: '#f4f2ec',
-  fontFamily: 'var(--font-ui)',
-  fontSize: 13,
-  cursor: 'pointer',
-  zIndex: 11,
 }
 
 const panelStyle: CSSProperties = {
@@ -74,7 +58,6 @@ export function SettingsPanel({
   cutaway,
   locale,
   onLocale,
-  onToggle,
   onGraphics,
   onVolume,
   onCameraToggle,
@@ -83,9 +66,6 @@ export function SettingsPanel({
   const t = useT()
   return (
     <>
-      <button type="button" style={buttonStyle} data-testid="settings-toggle" onClick={onToggle}>
-        ⚙ {t('settings')}
-      </button>
       {open && (
         <div style={panelStyle} data-testid="settings-panel">
           <div style={{ ...sectionTitle, marginTop: 0 }}>{t('Language')}</div>

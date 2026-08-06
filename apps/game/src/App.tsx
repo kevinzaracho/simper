@@ -17,7 +17,6 @@ import {
   BuildBar,
   BuyCatalog,
   CameraBar,
-  CameraToggle,
   cursorFor,
   I18nProvider,
   CreationScreen,
@@ -32,8 +31,11 @@ import {
   SellMenu,
   SettingsPanel,
   TimeControls,
+  Toolbar,
+  ToolbarButton,
   UiStyles,
   translate,
+  useT,
 } from '@simper/ui'
 import { useEffect, useMemo, useState } from 'react'
 import type { WebGLRenderer } from 'three'
@@ -113,6 +115,92 @@ export function App() {
   return <Game />
 }
 
+/**
+ * The top-right chrome, composed in the composition root.
+ *
+ * Every one of these buttons used to place itself, from inside the panel it
+ * opened, at a hand-typed `right:` offset — and two of them had been given the
+ * same one, so the save menu could not be clicked at all. Deciding where a
+ * button sits relative to five other buttons is not a panel's job; it is this
+ * file's. The panels now render only their panel.
+ *
+ * It is its own component so that it sits *inside* `<I18nProvider>` and can
+ * call `useT()` — `Game` renders the provider, so it is above it and would
+ * translate against the default locale.
+ *
+ * Every `data-testid` here is the one the panel used to carry. The E2E suite
+ * clicks all six.
+ */
+function ChromeToolbar() {
+  const t = useT()
+  const created = useGameStore((s) => s.created)
+  const cameraMode = useGameStore((s) => s.cameraMode)
+  const toggleCameraMode = useGameStore((s) => s.toggleCameraMode)
+  const settingsOpen = useGameStore((s) => s.settingsOpen)
+  const onSettings = useGameStore((s) => s.toggleSettings)
+  const saveMenuOpen = useGameStore((s) => s.saveMenuOpen)
+  const onSaveMenu = useGameStore((s) => s.toggleSaveMenu)
+  const scheduleOpen = useGameStore((s) => s.scheduleOpen)
+  const onSchedule = useGameStore((s) => s.toggleSchedule)
+  const relPanelOpen = useGameStore((s) => s.relPanelOpen)
+  const onRelPanel = useGameStore((s) => s.toggleRelPanel)
+  const buyMode = useGameStore((s) => s.buyMode)
+  const onBuyMode = useGameStore((s) => s.toggleBuyMode)
+
+  return (
+    <Toolbar>
+      <ToolbarButton
+        testId="settings-toggle"
+        icon="⚙"
+        label={t('settings')}
+        active={settingsOpen}
+        onClick={onSettings}
+      />
+      {created && (
+        <ToolbarButton
+          testId="save-toggle"
+          icon="💾"
+          label={t('save')}
+          active={saveMenuOpen}
+          onClick={onSaveMenu}
+        />
+      )}
+      {created && (
+        <ToolbarButton
+          testId="schedule-toggle"
+          icon="🗓"
+          label={t('week')}
+          active={scheduleOpen}
+          onClick={onSchedule}
+        />
+      )}
+      {created && (
+        <ToolbarButton
+          testId="rel-toggle"
+          icon="☺"
+          label={t('friends')}
+          active={relPanelOpen}
+          onClick={onRelPanel}
+        />
+      )}
+      {created && (
+        <ToolbarButton
+          testId="buy-toggle"
+          icon="🛋"
+          label={t('buy')}
+          active={buyMode}
+          onClick={onBuyMode}
+        />
+      )}
+      <ToolbarButton
+        testId="camera-toggle"
+        label={`${t('cam')}: ${cameraMode === 'perspective' ? t('persp') : t('ortho')}`}
+        onClick={toggleCameraMode}
+      />
+    </Toolbar>
+  )
+}
+
 function Game() {
   const [effectsOn, setEffectsOn] = useState(true)
   const created = useGameStore((s) => s.created)
@@ -179,12 +267,10 @@ function Game() {
   const locale = useGameStore((s) => s.locale)
   const setLocale = useGameStore((s) => s.setLocale)
   const volumes = useGameStore((s) => s.volumes)
-  const toggleSettings = useGameStore((s) => s.toggleSettings)
   const setGraphics = useGameStore((s) => s.setGraphics)
   const setVolume = useGameStore((s) => s.setVolume)
   const saveMenuOpen = useGameStore((s) => s.saveMenuOpen)
   const slots = useGameStore((s) => s.slots)
-  const toggleSaveMenu = useGameStore((s) => s.toggleSaveMenu)
   const refreshSlots = useGameStore((s) => s.refreshSlots)
   const saveGame = useGameStore((s) => s.saveGame)
   const loadGame = useGameStore((s) => s.loadGame)
@@ -195,9 +281,7 @@ function Game() {
   const memories = useGameStore((s) => s.memories)
   const closeSocialMenu = useGameStore((s) => s.closeSocialMenu)
   const pickSocial = useGameStore((s) => s.pickSocial)
-  const toggleRelPanel = useGameStore((s) => s.toggleRelPanel)
   const scheduleOpen = useGameStore((s) => s.scheduleOpen)
-  const toggleSchedule = useGameStore((s) => s.toggleSchedule)
   const schedule = useGameStore((s) => s.schedule)
   const brigadeRole = useGameStore((s) => s.brigadeRole)
   const today = useGameStore((s) => s.today)
@@ -214,7 +298,6 @@ function Game() {
   const dismissNotice = useGameStore((s) => s.dismissNotice)
   const selectedBuyItem = useGameStore((s) => s.selectedBuyItem)
   const sellMenu = useGameStore((s) => s.sellMenu)
-  const toggleBuyMode = useGameStore((s) => s.toggleBuyMode)
   const selectBuyItem = useGameStore((s) => s.selectBuyItem)
   const rotateBuy = useGameStore((s) => s.rotateBuy)
   const closeSellMenu = useGameStore((s) => s.closeSellMenu)
@@ -433,7 +516,6 @@ function Game() {
           cutaway={cutaway}
           locale={locale}
           onLocale={setLocale}
-          onToggle={toggleSettings}
           onGraphics={setGraphics}
           onVolume={setVolume}
           onCameraToggle={toggleCameraMode}
@@ -443,7 +525,6 @@ function Game() {
           <SaveMenu
             open={saveMenuOpen}
             slots={slots}
-            onToggle={toggleSaveMenu}
             onSave={(slotId) => void saveGame(slotId)}
             onLoad={(slotId) => void loadGame(slotId)}
             onDelete={(slotId) => void deleteSave(slotId)}
@@ -496,7 +577,7 @@ function Game() {
           expanded={hudExpanded}
           onToggle={toggleHud}
         />
-        <CameraToggle mode={cameraMode} onToggle={toggleCameraMode} />
+        <ChromeToolbar />
         <CameraBar
           zoom={cameraZoom}
           onZoom={setCameraZoom}
@@ -511,7 +592,6 @@ function Game() {
             items={catalogItems}
             funds={funds}
             selectedId={selectedBuyItem}
-            onToggle={toggleBuyMode}
             onSelect={selectBuyItem}
           />
         )}
@@ -520,13 +600,11 @@ function Game() {
             open={relPanelOpen}
             rows={relationships}
             memories={memories}
-            onToggle={toggleRelPanel}
           />
         )}
         {created && (
           <SchedulePanel
             open={scheduleOpen}
-            onToggle={toggleSchedule}
             dayNames={[...WEEKDAYS]}
             today={today}
             commitments={schedule.commitments}

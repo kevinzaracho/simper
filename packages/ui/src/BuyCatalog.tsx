@@ -19,7 +19,6 @@ export interface BuyCatalogProps {
   items: CatalogItem[]
   funds: number
   selectedId: string | null
-  onToggle: () => void
   onSelect: (id: string | null) => void
 }
 
@@ -41,22 +40,6 @@ const panelStyle: CSSProperties = {
   zIndex: 10,
 }
 
-const toggleStyle = (active: boolean): CSSProperties => ({
-  position: 'fixed',
-  top: 12,
-  right: 110,
-  padding: '8px 12px',
-  borderRadius: 10,
-  border: 'none',
-  cursor: 'pointer',
-  background: active ? '#f08a75' : 'rgba(43, 49, 64, 0.85)',
-  color: active ? '#2b3140' : '#f4f2ec',
-  fontFamily: 'var(--font-ui)',
-  fontSize: 13,
-  fontWeight: 700,
-  zIndex: 11,
-})
-
 const stars = (tier: number) => '★'.repeat(tier) + '☆'.repeat(3 - tier)
 
 export function BuyCatalog({
@@ -64,7 +47,6 @@ export function BuyCatalog({
   items,
   funds,
   selectedId,
-  onToggle,
   onSelect,
 }: BuyCatalogProps) {
   const t = useT()
@@ -93,9 +75,6 @@ export function BuyCatalog({
 
   return (
     <>
-      <button style={toggleStyle(open)} data-testid="buy-toggle" onClick={onToggle}>
-        🛋 {t('buy')}
-      </button>
       {open && (
         <div style={panelStyle} data-testid="buy-catalog">
           <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 700 }}>
