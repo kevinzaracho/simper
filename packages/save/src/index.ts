@@ -1,6 +1,6 @@
 import type { Entity, SimWorld, SimWorldSave } from '@simper/core'
 
-export const SAVE_SCHEMA_VERSION = 2
+export const SAVE_SCHEMA_VERSION = 3
 
 /** A complete game save: the whole town state plus who the player is. */
 export interface GameSave {
@@ -55,6 +55,29 @@ export function migrateSave(save: GameSave): GameSave {
  */
 export function wasReplanned(save: GameSave): boolean {
   return save.schemaVersion < 2
+}
+
+/**
+ * True when a save was written before the buildings had internal walls.
+ *
+ * The v2 → v3 migration throws the town's public furniture away because none of
+ * it can be trusted any more (see below). **The caller has to put it back**:
+ * whoever built the world from `TOWN_FURNITURE` at boot must place it again
+ * after `applySave` when this returns true, or the village loads with its
+ * venues empty. `save` cannot do it itself — it has no idea what a village is,
+ * and the scenarios the testkit loads saves into do not have one.
+ */
+export function needsRefurnish(save: GameSave): boolean {
+  return save.schemaVersion < 3
+}
+
+/** Only the bits of a placed object this file has an opinion about. */
+interface PlacedObject {
+  defId: string
+  /** Undefined = public property: venues, their contents, gravestones. */
+  household?: string
+  /** Gravestones carry the departed's name, and only gravestones do. */
+  inscription?: string
 }
 
 /**
@@ -128,6 +151,62 @@ const MIGRATIONS: Record<number, (save: GameSave) => GameSave> = {
         // one in an overflow row of a plot block that no longer exists
         gravesPlaced: 0,
         funerals: [],
+      },
+    }
+  },
+
+  /**
+   * v2 → v3: the buildings grew internal walls.
+   *
+   * Every venue was one open room, so the "staff room" was a toilet and a basin
+   * standing against whichever wall the generator reached third. Buildings are
+   * now a hall plus a strip of real rooms, and the strip runs along the wall
+   * the trade's tools used to be fitted against. A saved saw bench, blackboard
+   * or toilet restored at its old coordinates therefore lands *inside a
+   * partition* — visible, unreachable, and standing on a navmesh that now says
+   * there is a wall there. There is no honest way to translate a position.
+   *
+   * So the town's public furniture is discarded and re-derived from
+   * `TOWN_FURNITURE` at load (`needsRefurnish`), and two kinds of public
+   * property are deliberately kept:
+   *
+   *  - **venue anchors** (`venue-…`), the object on each doorstep a sim walks
+   *    up to and uses. They sit outside the building, no partition touches
+   *    them, and dropping them would leave a loaded game whose shops nobody
+   *    can enter until something re-places them.
+   *  - **gravestones**, which are somebody's grave. Partitions have nothing to
+   *    do with the cemetery, and a village that forgets its dead on a schema
+   *    bump is a worse bug than the one this fixes.
+   *
+   * Anything with a household — the player's own furniture, the neighbours'
+   * beds, every car — is untouched. Homes are still one open room.
+   */
+  2: (save) => {
+    const world = save.sim.world
+    const objects = world.stores['WorldObject']
+    if (!objects) return { ...save, schemaVersion: 3 }
+    const discarded = new Set<Entity>()
+    for (const [entity, value] of objects) {
+      const object = value as PlacedObject
+      if (object.household !== undefined) continue
+      if (object.defId.startsWith('venue-')) continue
+      if (object.inscription !== undefined) continue
+      discarded.add(entity)
+    }
+    const stores: typeof world.stores = {}
+    for (const [name, entries] of Object.entries(world.stores)) {
+      stores[name] = entries.filter(([entity]) => !discarded.has(entity))
+    }
+    return {
+      ...save,
+      schemaVersion: 3,
+      sim: {
+        ...save.sim,
+        world: {
+          ...world,
+          alive: world.alive.filter((entity) => !discarded.has(entity)),
+          stores,
+        },
       },
     }
   },
