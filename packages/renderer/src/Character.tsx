@@ -8,28 +8,58 @@ import { ACTIVITIES, POSTURES, simVariation } from './clips'
 import { PALETTE } from './palette'
 
 /**
- * Beyond this, in metres, a sim is drawn as three boxes and stops animating.
+ * How small a sim may get on screen before it is drawn as three boxes.
  *
  * Fifty-two neighbours at fifteen shadow-casting meshes each is eight hundred
  * draw calls and eight hundred shadow-map draws. At the far zoom stop an elbow
  * is well under a pixel: the joints would be computed, submitted and shadowed
  * so that nobody can see them.
  *
- * **This is a distance from the camera, and the camera stands back from what
- * it is looking at.** At 32 m it was cutting sims down to three boxes while
- * the player watched them from across a room, because the eye is already ~39 m
- * out at an ordinary indoor zoom.
- *
- * It is a balance, not a maximum. Every metre added here is another full rig —
- * fifteen shadow-casting meshes against three — and at 70 m the headless test
- * suite went from 147 visible sim meshes to 519, which software GL cannot
- * carry: two dozen specs started timing out. Just past the indoor zoom is the
- * right answer; the town view is nowhere near it either way.
+ * This used to be a flat 44 m from the camera, and before that 32 m, and both
+ * were wrong in the same way: **a metre is not a size.** The same sim at the
+ * same distance fills twice as many pixels in a maximised window as in a
+ * quarter one, and the whole question this threshold answers is "can the
+ * player see an elbow". Forty-two pixels of sim is the honest form of the
+ * number that was there: at the 1440 × 900 the E2E suite runs, 42 px works out
+ * at exactly the 44 m it replaces, so software GL draws precisely what it drew
+ * before — which matters, because at 70 m the headless suite went from 147
+ * visible sim meshes to 519 and two dozen specs started timing out.
  */
-const FAR_METRES = 44
+const MIN_PIXELS = 42
+
+/** A sim, head to heel. The rig stands about this tall. */
+const SIM_HEIGHT_M = 1.7
+
+/**
+ * …and a ceiling on it anyway.
+ *
+ * A very tall window would otherwise articulate half the village. Measured
+ * town-wide the camera is 180 m out, so this never bites on the far view; it
+ * is here so that the cost of a big monitor is bounded rather than linear.
+ */
+const FAR_CAP_METRES = 70
 
 /** Reused across every sim and every frame; allocating here would be 52/frame. */
 const scratch = new Vector3()
+
+/**
+ * The distance, squared, at which a sim shrinks past `MIN_PIXELS`.
+ *
+ * Memoised on viewport height and field of view, because it is the same answer
+ * for all fifty-two sims on any given frame and it costs a tangent.
+ */
+let cachedKey = ''
+let cachedLimitSq = FAR_CAP_METRES * FAR_CAP_METRES
+function farLimitSq(height: number, fov: number): number {
+  const key = `${height}|${fov}`
+  if (key !== cachedKey) {
+    const pixelsPerMetreAtOneMetre = height / (2 * Math.tan((fov * Math.PI) / 360))
+    const metres = Math.min(FAR_CAP_METRES, (SIM_HEIGHT_M * pixelsPerMetreAtOneMetre) / MIN_PIXELS)
+    cachedLimitSq = metres * metres
+    cachedKey = key
+  }
+  return cachedLimitSq
+}
 
 export type CharacterPose =
   'idle' | 'walking' | 'standing-use' | 'sitting' | 'lying' | 'eating' | 'talking'
@@ -143,7 +173,9 @@ export function Character({
     // would cost more than the meshes it saved.
     if (detailed.current && stub.current) {
       g.getWorldPosition(scratch)
-      const far = scratch.distanceToSquared(state.camera.position) > FAR_METRES * FAR_METRES
+      const camera = state.camera as THREE.PerspectiveCamera
+      const limitSq = farLimitSq(state.size.height, camera.isPerspectiveCamera ? camera.fov : 45)
+      const far = scratch.distanceToSquared(camera.position) > limitSq
       if (detailed.current.visible === far) {
         detailed.current.visible = !far
         stub.current.visible = far
@@ -302,7 +334,7 @@ export function Character({
         </Billboard>
       )}
       {/*
-        The stand-in for anyone more than `FAR_METRES` away: three boxes, one
+        The stand-in for anyone smaller than `MIN_PIXELS` on screen: three boxes, one
         shadow, no joints. It reads as a person from across the town square,
         which is the only place it is ever shown.
       */}
