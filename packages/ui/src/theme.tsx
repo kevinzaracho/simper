@@ -242,6 +242,13 @@ export const UI_CSS = `
   text-align: left;
 }
 .simper-ui .ui-btn--sm { padding: var(--sp-1) var(--sp-2); font-size: var(--fs-100); }
+/* Destructive: quiet until you are over it, then unmistakable. */
+.simper-ui .ui-btn--danger { color: var(--vino); }
+.simper-ui .ui-btn--danger:hover {
+  background: var(--vino);
+  border-color: var(--vino);
+  color: var(--bone-000);
+}
 /* Quiet: reads as a link that happens to be a button. */
 .simper-ui .ui-btn--ghost {
   background: transparent;
@@ -354,6 +361,7 @@ export const UI_CSS = `
 .simper-ui .ui-tray--duty { border-color: var(--azulejo); box-shadow: var(--e-2), 0 0 0 1px rgb(78 134 168 / .35); }
 .simper-ui .ui-meta { color: var(--text-2); }
 .simper-ui .ui-money { color: var(--brass); font-weight: 700; }
+.simper-ui .ui-heart { color: var(--clay-up); margin-left: 4px; }
 .simper-ui .ui-caps {
   font-size: var(--fs-100);
   font-weight: 700;
@@ -447,6 +455,175 @@ export const UI_CSS = `
   from { opacity: 0; transform: translateY(-6px); }
   to   { opacity: 1; transform: none; }
 }
+/* A header is a row with a hairline under it, not a gap. The gap is what made
+   every panel read as a list of unrelated lines. */
+.simper-ui .ui-panel__head {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  flex: none;
+  padding: var(--sp-3) var(--sp-3) var(--sp-2);
+  border-bottom: 1px solid var(--hair);
+}
+.simper-ui .ui-panel__title {
+  font-family: var(--font-display);
+  font-size: var(--fs-200);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: var(--tr-caps);
+  color: var(--text-1);
+  text-shadow: 0 1px 0 var(--rim);
+}
+.simper-ui .ui-panel__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  min-height: 0;
+  padding: var(--sp-3);
+  overflow-y: auto;
+}
+.simper-ui .ui-panel__foot {
+  flex: none;
+  padding: var(--sp-2) var(--sp-3);
+  border-top: 1px solid var(--hair);
+  color: var(--text-3);
+  font-size: var(--fs-100);
+}
+
+/* ── row: catalogue item, save slot, agenda entry, relationship ─────── */
+/* No left accent bar anywhere. Selection is a clay wash and a clay rim; that
+   is the whole vocabulary, and it is the same in all five panels. */
+.simper-ui .ui-row {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  width: 100%;
+  padding: 7px 9px;
+  border: 1px solid transparent;
+  border-radius: var(--r-btn);
+  background: var(--surface-3);
+  box-shadow: var(--e-0);
+  color: var(--text-1);
+  font: inherit;
+  font-size: var(--fs-200);
+  text-align: left;
+}
+.simper-ui button.ui-row {
+  cursor: pointer;
+  transition: background var(--dur-1) var(--ease), border-color var(--dur-1) var(--ease);
+}
+.simper-ui button.ui-row:hover { background: var(--surface-4); }
+.simper-ui button.ui-row:focus-visible { outline: none; box-shadow: var(--ring); }
+.simper-ui .ui-row[aria-pressed="true"],
+.simper-ui .ui-row[data-selected="true"] {
+  background: var(--tint);
+  border-color: var(--clay);
+}
+.simper-ui .ui-row--stack { flex-direction: column; align-items: stretch; gap: 3px; }
+.simper-ui .ui-row--quiet {
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-2);
+  padding: 3px 0;
+}
+.simper-ui .ui-row--info  { background: rgb(78 134 168 / .16); border-color: var(--azulejo); }
+.simper-ui .ui-row--warn  { background: rgb(217 164 65 / .16); border-color: var(--brass); }
+.simper-ui .ui-row--clash { background: rgb(166 64 77 / .20);  border-color: var(--vino); }
+/* The trailing numeric column: quiet at rest, full strength under the
+   pointer, so a long list still has somewhere for the eye to land. */
+.simper-ui .ui-row__num {
+  font-family: var(--font-num);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-2);
+  transition: color var(--dur-1) var(--ease);
+}
+.simper-ui button.ui-row:hover .ui-row__num { color: var(--text-1); }
+.simper-ui .ui-row__grow {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ── catalogue ──────────────────────────────────────────────────────── */
+/* 130 identical monospace lines with no mark, no thumbnail and no rhythm was
+   the single worst screen in the game. There are no art assets to hang here
+   and inventing some would be a lie, so each row gets a letter mark tinted by
+   its category — five tones, cycled by a stable hash, no new colours — and
+   the eye finally has something to count by. */
+.simper-ui .ui-mark {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border: 1px solid var(--hair);
+  border-radius: var(--r-btn);
+  font-family: var(--font-display);
+  font-size: var(--fs-200);
+  font-weight: 700;
+  line-height: 1;
+  text-transform: uppercase;
+}
+.simper-ui .ui-mark[data-tone="clay"]    { background: rgb(200 85 47 / .26);  color: #F0B79E; }
+.simper-ui .ui-mark[data-tone="olive"]   { background: rgb(143 163 71 / .26); color: #CBDA8E; }
+.simper-ui .ui-mark[data-tone="brass"]   { background: rgb(217 164 65 / .24); color: #EBCB87; }
+.simper-ui .ui-mark[data-tone="azulejo"] { background: rgb(78 134 168 / .28); color: #A6CBE0; }
+.simper-ui .ui-mark[data-tone="vino"]    { background: rgb(166 64 77 / .26);  color: #E8A2AA; }
+.simper-ui[data-ui-theme="day"] .ui-mark[data-tone="clay"]    { color: #7E2F14; }
+.simper-ui[data-ui-theme="day"] .ui-mark[data-tone="olive"]   { color: #4B5720; }
+.simper-ui[data-ui-theme="day"] .ui-mark[data-tone="brass"]   { color: #6B4E13; }
+.simper-ui[data-ui-theme="day"] .ui-mark[data-tone="azulejo"] { color: #26495F; }
+.simper-ui[data-ui-theme="day"] .ui-mark[data-tone="vino"]    { color: #6B2029; }
+.simper-ui .ui-buy__name { display: block; }
+.simper-ui .ui-buy__meta {
+  display: block;
+  font-size: var(--fs-100);
+  color: var(--text-3);
+}
+.simper-ui .ui-buy__price { font-weight: 700; color: var(--text-1); }
+.simper-ui .ui-buy__price[data-afford="no"] { color: var(--vino); }
+/* The filter strip: its own band under the header, on its own hairline, so
+   the list below it starts somewhere the eye can find. */
+.simper-ui .ui-panel__tools {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  flex: none;
+  padding: var(--sp-2) var(--sp-3);
+  border-bottom: 1px solid var(--hair);
+}
+/* A chip you can press. */
+.simper-ui button.ui-chip {
+  cursor: pointer;
+  color: var(--text-2);
+  transition: background var(--dur-1) var(--ease), color var(--dur-1) var(--ease);
+}
+.simper-ui button.ui-chip:hover { background: var(--surface-4); color: var(--text-1); }
+.simper-ui button.ui-chip:focus-visible { outline: none; box-shadow: var(--ring); }
+.simper-ui button.ui-chip[aria-pressed="true"] {
+  background: var(--clay);
+  border-color: var(--clay-dn);
+  color: var(--accent-text);
+  font-weight: 700;
+}
+.simper-ui button.ui-chip[aria-pressed="true"]:hover { background: var(--clay-up); }
+
+/* Weekday pills in the agenda. Today is clay, because clay is "now". */
+.simper-ui .ui-day {
+  padding: 1px 6px;
+  border-radius: var(--r-pill);
+  background: var(--surface-0);
+  color: var(--text-2);
+  font-size: var(--fs-100);
+  line-height: 1.5;
+}
+.simper-ui .ui-day[data-today] {
+  background: var(--clay);
+  color: var(--accent-text);
+  font-weight: 700;
+}
 
 /* ── chip ───────────────────────────────────────────────────────────── */
 .simper-ui .ui-chip {
@@ -518,7 +695,10 @@ export const UI_CSS = `
 .simper-ui .ui-queue__x:focus-visible { outline: none; box-shadow: var(--ring); }
 
 /* ── meter ──────────────────────────────────────────────────────────── */
+/* The 1px lighter top line on the fill is a meniscus: it is what makes a
+   coloured rectangle read as liquid sitting in a groove. */
 .simper-ui .ui-meter {
+  display: flex;
   height: 8px;
   border-radius: var(--r-pill);
   background: var(--surface-0);
@@ -531,7 +711,69 @@ export const UI_CSS = `
   border-radius: inherit;
   background: var(--olive);
   box-shadow: inset 0 1px 0 rgb(255 255 255 / .28);
-  transition: width var(--dur-4) var(--ease);
+  transition: width var(--dur-4) var(--ease), background var(--dur-4) var(--ease);
+}
+.simper-ui .ui-meter[data-level="warn"] > i { background: var(--brass); }
+.simper-ui .ui-meter[data-level="low"]  > i { background: var(--vino); }
+.simper-ui .ui-meter[data-sign="neg"]   > i { background: var(--vino); margin-left: auto; }
+.simper-ui .ui-meter--slim { height: 6px; }
+/* Under fifteen it breathes. Six identical troughs cannot tell you which one
+   is about to end the game; this one can, and it costs an opacity loop. */
+.simper-ui .ui-meter[data-critical] > i { animation: simper-breathe 2s var(--ease) infinite; }
+@keyframes simper-breathe {
+  0%, 100% { opacity: 1; }
+  50%      { opacity: .55; }
+}
+
+/* ── needs panel ────────────────────────────────────────────────────── */
+.simper-ui .ui-needs__head {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding-bottom: var(--sp-2);
+  margin-bottom: var(--sp-2);
+  border-bottom: 1px solid var(--hair);
+}
+.simper-ui .ui-need {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: baseline;
+  gap: 3px var(--sp-2);
+  margin-bottom: 7px;
+}
+.simper-ui .ui-need__label { font-size: var(--fs-200); color: var(--text-2); }
+.simper-ui .ui-need__val { font-size: var(--fs-200); color: var(--text-1); }
+.simper-ui .ui-need > .ui-meter { grid-column: 1 / -1; }
+
+/* ── emergency banner ───────────────────────────────────────────────── */
+/* It has to be seen from across a town, so it breathes a rim. Same trick as
+   the meters, same escape hatch under reduced motion. */
+.simper-ui .ui-alert {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px solid var(--clay);
+  border-radius: var(--r-panel);
+  background: var(--tray);
+  color: var(--text-1);
+  font: inherit;
+  font-size: var(--fs-300);
+  cursor: pointer;
+  pointer-events: auto;
+  --alert-ring: rgb(200 85 47 / .30);
+  animation: simper-pop var(--dur-3) var(--ease-pop), simper-alert 1.8s var(--ease) infinite;
+  transition: background var(--dur-1) var(--ease), transform var(--dur-1) var(--ease);
+}
+.simper-ui .ui-alert[data-kind="injury"] {
+  border-color: var(--vino);
+  --alert-ring: rgb(166 64 77 / .32);
+}
+.simper-ui .ui-alert:hover { background: var(--surface-3); transform: translateY(-1px); }
+.simper-ui .ui-alert:focus-visible { outline: none; box-shadow: var(--ring); }
+@keyframes simper-alert {
+  0%, 100% { box-shadow: var(--e-3); }
+  50%      { box-shadow: var(--e-3), 0 0 0 3px var(--alert-ring); }
 }
 
 /* ── well: text inputs, search boxes ────────────────────────────────── */
@@ -546,10 +788,106 @@ export const UI_CSS = `
   font-size: var(--fs-200);
 }
 .simper-ui .ui-field::placeholder { color: var(--text-3); }
-.simper-ui .ui-field:focus-visible {
+.simper-ui .ui-field:focus-visible,
+.simper-ui .ui-field:focus {
   outline: none;
   border-color: var(--azulejo);
   box-shadow: var(--ring);
+}
+.simper-ui .ui-field--block { width: 100%; box-sizing: border-box; }
+
+/* ── modals ─────────────────────────────────────────────────────────── */
+.simper-ui .ui-scrim {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--scrim);
+}
+.simper-ui .ui-modal {
+  width: 380px;
+  max-width: calc(100vw - var(--sp-8));
+  border: 1px solid var(--hair);
+  border-radius: var(--r-modal);
+  background: var(--surface-2);
+  background-image: linear-gradient(rgb(255 255 255 / .05), rgb(255 255 255 / 0) 34%);
+  box-shadow: var(--e-4);
+  color: var(--text-1);
+  animation: simper-modal-in var(--dur-3) var(--ease);
+}
+@keyframes simper-modal-in {
+  from { opacity: 0; transform: translateY(8px) scale(.985); }
+  to   { opacity: 1; transform: none; }
+}
+.simper-ui .ui-modal__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  padding: var(--sp-6);
+}
+/* Left-aligned, wordmark top-left. Centring a form is the default nobody
+   chose; this reads as a title page. */
+.simper-ui .ui-wordmark {
+  font-family: var(--font-display);
+  font-size: var(--fs-600);
+  font-weight: 800;
+  letter-spacing: .16em;
+  line-height: var(--lh-tight);
+  color: var(--clay);
+  text-shadow: 0 1px 0 var(--rim);
+}
+.simper-ui .ui-display {
+  font-family: var(--font-display);
+  font-size: var(--fs-500);
+  font-weight: 700;
+  letter-spacing: var(--tr-display);
+  line-height: var(--lh-tight);
+  text-shadow: 0 1px 0 var(--rim);
+}
+.simper-ui .ui-lede {
+  color: var(--text-2);
+  font-size: var(--fs-300);
+  line-height: var(--lh-body);
+}
+
+/* ── settings rows ──────────────────────────────────────────────────── */
+.simper-ui .ui-setting {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+}
+.simper-ui .ui-setting__label {
+  flex: none;
+  width: 74px;
+  font-size: var(--fs-200);
+  color: var(--text-2);
+}
+.simper-ui .ui-setting > .ui-range { flex: 1; min-width: 0; }
+.simper-ui .ui-setting__val {
+  flex: none;
+  width: 30px;
+  text-align: right;
+  font-family: var(--font-num);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--fs-200);
+  color: var(--text-3);
+}
+/* A key is a keycap: a hairline, a heavier bottom edge, and the numeral face
+   monospace is now only used for. */
+.simper-ui .ui-kbd {
+  display: inline-grid;
+  place-items: center;
+  min-width: 26px;
+  padding: 1px 6px;
+  border: 1px solid var(--hair);
+  border-bottom-width: 2px;
+  border-radius: var(--r-seg);
+  background: var(--surface-3);
+  box-shadow: var(--e-1);
+  font-family: var(--font-num);
+  font-size: var(--fs-100);
+  color: var(--text-1);
 }
 
 /* ── the toolbar (A3a) ──────────────────────────────────────────────── */

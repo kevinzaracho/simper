@@ -24,17 +24,12 @@ export interface InteractionMenuProps {
   onClose: () => void
 }
 
+/** Position and size only — everything else is `.ui-panel`. */
 const menuStyle = (x: number, y: number): CSSProperties => ({
   position: 'fixed',
   left: Math.min(x, (typeof window !== 'undefined' ? window.innerWidth : 1440) - 190),
   top: Math.min(y, (typeof window !== 'undefined' ? window.innerHeight : 900) - 200),
-  minWidth: 170,
-  padding: 8,
-  borderRadius: 12,
-  background: 'rgba(43, 49, 64, 0.95)',
-  color: '#f4f2ec',
-  fontFamily: 'var(--font-ui)',
-  fontSize: 13,
+  minWidth: 180,
   zIndex: 20,
 })
 
@@ -50,35 +45,27 @@ export function InteractionMenu({ title, options, x, y, onPick, onClose }: Inter
         onClick={onClose}
         style={{ position: 'fixed', inset: 0, zIndex: 19 }}
       />
-      <div style={menuStyle(x, y)} data-testid="interaction-menu">
-        <div style={{ fontWeight: 700, padding: '4px 8px 8px', color: '#f5d98f' }}>{heading}</div>
-        {options.map((option) => (
-          <button
-            key={option.id}
-            data-testid={`interaction-${option.id}`}
-            onClick={() => onPick(option.id)}
-            style={{
-              display: 'block',
-              width: '100%',
-              textAlign: 'left',
-              padding: '7px 10px',
-              marginBottom: 2,
-              border: 'none',
-              borderRadius: 8,
-              background: 'rgba(244,242,236,0.08)',
-              color: '#f4f2ec',
-              cursor: 'pointer',
-              fontFamily: 'inherit',
-              fontSize: 13,
-            }}
-          >
-            {t(
-              option.label,
-              option.params &&
-                Object.fromEntries(Object.entries(option.params).map(([k, v]) => [k, t(v)])),
-            )}
-          </button>
-        ))}
+      <div className="ui-panel" style={menuStyle(x, y)} data-testid="interaction-menu">
+        <div className="ui-panel__head">
+          <span className="ui-panel__title">{heading}</span>
+        </div>
+        <div className="ui-panel__body" style={{ gap: 3 }}>
+          {options.map((option) => (
+            <button
+              key={option.id}
+              type="button"
+              className="ui-row"
+              data-testid={`interaction-${option.id}`}
+              onClick={() => onPick(option.id)}
+            >
+              {t(
+                option.label,
+                option.params &&
+                  Object.fromEntries(Object.entries(option.params).map(([k, v]) => [k, t(v)])),
+              )}
+            </button>
+          ))}
+        </div>
       </div>
     </>
   )

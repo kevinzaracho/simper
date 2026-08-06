@@ -13,40 +13,13 @@ export interface SaveMenuProps {
 
 const MANUAL_SLOTS = ['slot-1', 'slot-2', 'slot-3']
 
+/** Position and size only — everything else is `.ui-panel`. */
 const panelStyle: CSSProperties = {
   position: 'fixed',
   top: DOCK_TOP,
   right: DOCK_RIGHT,
   width: DOCK_WIDTH,
-  padding: 14,
-  borderRadius: 14,
-  background: 'rgba(43, 49, 64, 0.96)',
-  border: '1px solid #5c6578',
-  color: '#f4f2ec',
-  fontFamily: 'var(--font-ui)',
-  fontSize: 12,
   zIndex: 20,
-}
-
-const rowStyle: CSSProperties = {
-  display: 'flex',
-  alignItems: 'center',
-  gap: 6,
-  padding: '7px 8px',
-  marginBottom: 6,
-  borderRadius: 8,
-  background: 'rgba(255,255,255,0.06)',
-}
-
-const smallButton: CSSProperties = {
-  padding: '5px 9px',
-  borderRadius: 7,
-  border: 'none',
-  fontFamily: 'inherit',
-  fontSize: 11,
-  cursor: 'pointer',
-  background: '#5b8dbf',
-  color: '#f4f2ec',
 }
 
 /** Save/load panel: three manual slots plus the nightly autosave. */
@@ -56,71 +29,78 @@ export function SaveMenu({ open, slots, onSave, onLoad, onDelete }: SaveMenuProp
   return (
     <>
       {open && (
-        <div style={panelStyle} data-testid="save-menu">
-          {MANUAL_SLOTS.map((slotId, i) => {
-            const slot = bySlot.get(slotId)
-            return (
-              <div key={slotId} style={rowStyle} data-testid={`save-row-${slotId}`}>
-                <span
-                  style={{
-                    flex: 1,
-                    minWidth: 0,
-                    overflow: 'hidden',
-                    textOverflow: 'ellipsis',
-                    whiteSpace: 'nowrap',
-                  }}
-                >
-                  {slot
-                    ? `${slot.simName ?? t(slot.label)} · ${t('day')} ${slot.day} ${slot.timeLabel}`
-                    : t('Slot {n} — empty', { n: i + 1 })}
+        <div className="ui-panel" style={panelStyle} data-testid="save-menu">
+          <div className="ui-panel__head">
+            <span className="ui-panel__title">{t('Saves')}</span>
+          </div>
+          <div className="ui-panel__body">
+            {MANUAL_SLOTS.map((slotId, i) => {
+              const slot = bySlot.get(slotId)
+              return (
+                <div key={slotId} className="ui-row" data-testid={`save-row-${slotId}`}>
+                  <span className="ui-row__grow">
+                    {slot ? (
+                      <>
+                        {slot.simName ?? t(slot.label)}{' '}
+                        <span className="ui-row__num">
+                          · {t('day')} {slot.day} {slot.timeLabel}
+                        </span>
+                      </>
+                    ) : (
+                      <span className="ui-meta">{t('Slot {n} — empty', { n: i + 1 })}</span>
+                    )}
+                  </span>
+                  <button
+                    type="button"
+                    className="ui-btn ui-btn--sm ui-btn--accent"
+                    data-testid={`save-to-${slotId}`}
+                    onClick={() => onSave(slotId)}
+                  >
+                    {t('save')}
+                  </button>
+                  {slot && (
+                    <>
+                      <button
+                        type="button"
+                        className="ui-btn ui-btn--sm"
+                        data-testid={`load-${slotId}`}
+                        onClick={() => onLoad(slotId)}
+                      >
+                        {t('load')}
+                      </button>
+                      <button
+                        type="button"
+                        className="ui-btn ui-btn--sm ui-btn--danger"
+                        data-testid={`delete-${slotId}`}
+                        aria-label={t('delete')}
+                        onClick={() => onDelete(slotId)}
+                      >
+                        ✕
+                      </button>
+                    </>
+                  )}
+                </div>
+              )
+            })}
+            {bySlot.has('autosave') && (
+              <div className="ui-row" data-testid="save-row-autosave">
+                <span className="ui-row__grow">
+                  {t('autosave')}{' '}
+                  <span className="ui-row__num">
+                    · {t('day')} {bySlot.get('autosave')!.day} {bySlot.get('autosave')!.timeLabel}
+                  </span>
                 </span>
                 <button
                   type="button"
-                  style={smallButton}
-                  data-testid={`save-to-${slotId}`}
-                  onClick={() => onSave(slotId)}
+                  className="ui-btn ui-btn--sm"
+                  data-testid="load-autosave"
+                  onClick={() => onLoad('autosave')}
                 >
-                  {t('save')}
+                  {t('load')}
                 </button>
-                {slot && (
-                  <>
-                    <button
-                      type="button"
-                      style={{ ...smallButton, background: '#3f7a52' }}
-                      data-testid={`load-${slotId}`}
-                      onClick={() => onLoad(slotId)}
-                    >
-                      {t('load')}
-                    </button>
-                    <button
-                      type="button"
-                      style={{ ...smallButton, background: '#8a4b4b' }}
-                      data-testid={`delete-${slotId}`}
-                      onClick={() => onDelete(slotId)}
-                    >
-                      ✕
-                    </button>
-                  </>
-                )}
               </div>
-            )
-          })}
-          {bySlot.has('autosave') && (
-            <div style={rowStyle} data-testid="save-row-autosave">
-              <span style={{ flex: 1 }}>
-                {t('autosave')} · {t('day')} {bySlot.get('autosave')!.day}{' '}
-                {bySlot.get('autosave')!.timeLabel}
-              </span>
-              <button
-                type="button"
-                style={{ ...smallButton, background: '#3f7a52' }}
-                data-testid="load-autosave"
-                onClick={() => onLoad('autosave')}
-              >
-                {t('load')}
-              </button>
-            </div>
-          )}
+            )}
+          </div>
         </div>
       )}
     </>
