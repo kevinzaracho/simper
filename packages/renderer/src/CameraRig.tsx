@@ -1,6 +1,6 @@
 import { OrbitControls, OrthographicCamera, PerspectiveCamera } from '@react-three/drei'
 import { useFrame } from '@react-three/fiber'
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { ComponentRef, RefObject } from 'react'
 import * as THREE from 'three'
 import '@react-three/fiber'
@@ -35,6 +35,61 @@ export const tForZoom = (z: number): number =>
 const clamp01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v)
 
 /**
+ * The direction the camera looks from, and the point it looks at, when nothing
+ * else is known. Everything else about the default view is *derived*: the
+ * distance comes from the zoom fraction the store holds, so there is no camera
+ * position written down anywhere as a literal. There used to be one — `[16, 13,
+ * 16]` on `<PerspectiveCamera>` — and it was the authority, which is how a
+ * player who zoomed out to look at his village got dropped back on his own
+ * doorstep a second and a half later (see `lastView` below).
+ */
+const HOME_TARGET = new THREE.Vector3(0, 0.5, 0)
+const HOME_OFFSET = new THREE.Vector3(16, 12.5, 16)
+/** The distance the old literal happened to sit at — the default zoom stop. */
+export const HOME_DISTANCE = HOME_OFFSET.length()
+const HOME_DIR = HOME_OFFSET.clone().normalize()
+
+/**
+ * The view the camera was last left in, deliberately outside React.
+ *
+ * Changing the graphics preset remounts the whole `<Canvas>` (`key={graphics}`
+ * in App.tsx — R3F will not re-apply `shadows` live), which throws away the
+ * camera, the OrbitControls and every ref in this file. `adaptQuality` steps
+ * the preset down after five sustained seconds under the frame-rate floor, and
+ * the town-wide view is exactly the view that triggers it — so *zooming out
+ * caused the remount that undid the zoom*. Measured before the fix: the camera
+ * reached (117.6, 92.4, 117.6), the preset went high → medium at t+1.5 s, and
+ * at t+1.8 s the camera was back at the old JSX literal with the store still
+ * reporting `cameraZoom: 0`.
+ *
+ * The queued zoom command did not save it: `appliedSeq` is a ref, so a remount
+ * forgets it and the *stale* command would replay — on whichever camera the
+ * first frame happens to hold. A one-shot order cannot be the memory of where
+ * the camera is. This snapshot is: written every frame, read back over the
+ * first frames of the next mount, and it carries the pan target and the orbit
+ * angles too, so a preset change no longer moves the view at all.
+ */
+interface ViewSnapshot {
+  mode: CameraMode
+  position: THREE.Vector3
+  target: THREE.Vector3
+  /** Orthographic only; perspective distance lives in `position`. */
+  zoom: number
+}
+let lastView: ViewSnapshot | null = null
+
+/**
+ * How many frames a fresh mount keeps re-asserting the snapshot.
+ *
+ * One is very nearly enough, but drei's `<PerspectiveCamera makeDefault>` and
+ * `<OrbitControls makeDefault>` agree about which camera is the camera an
+ * effect apart, and a write to the loser is a write to an object about to be
+ * thrown away. Three frames is under fifty milliseconds and nothing else can
+ * touch the camera in that window.
+ */
+const RESTORE_FRAMES = 3
+
+/**
  * One-shot camera order from the UI. `seq` is monotonic: the rig applies a
  * command once and remembers the sequence number, so re-renders never replay
  * it. `kind: 'zoom'` carries `t`; `kind: 'center'` carries `x`/`z`.
@@ -57,6 +112,14 @@ export interface CameraRigProps {
   command?: CameraCommand | null
   /** Reports the zoom fraction back so the slider tracks wheel input. */
   onZoomChange?: (t: number) => void
+  /**
+   * The store's zoom fraction, read **once, at mount**, to place the camera.
+   *
+   * Deliberately not tracked afterwards: R3F re-applies a changed `position`
+   * prop, so a live binding would teleport the camera along the default
+   * diagonal on every wheel tick and throw away the player's orbit angle.
+   */
+  initialZoom?: number
   /** Suspends WASD panning (e.g. while a text field has focus). */
   keyboardEnabled?: boolean
 }
@@ -130,12 +193,34 @@ export function CameraRig({
   follow = null,
   command = null,
   onZoomChange,
+  initialZoom,
   keyboardEnabled = true,
 }: CameraRigProps) {
   const controls = useRef<Controls>(null)
   const held = useHeldKeys(keyboardEnabled)
-  const appliedSeq = useRef(-1)
+  /**
+   * Seeded with whatever order is already outstanding, so a remount never
+   * *replays* it. The command is one-shot by contract; the snapshot below
+   * already carries the view that command produced.
+   */
+  const appliedSeq = useRef(command?.seq ?? -1)
   const reportedT = useRef(-1)
+  const restoreFrames = useRef(RESTORE_FRAMES)
+
+  /**
+   * Computed once — see `initialZoom`, and never re-derived from a prop.
+   * `useState`'s lazy initialiser rather than a ref: a ref written during
+   * render is a lint error and a real hazard, and this value must be stable
+   * anyway or R3F re-applies it as a *changed* prop and teleports the camera.
+   */
+  const [homePosition] = useState<[number, number, number]>(() => {
+    const d = distanceForT(clamp01(initialZoom ?? tForDistance(HOME_DISTANCE)))
+    return [
+      HOME_TARGET.x + HOME_DIR.x * d,
+      HOME_TARGET.y + HOME_DIR.y * d,
+      HOME_TARGET.z + HOME_DIR.z * d,
+    ]
+  })
   /** Pending smooth recentre target, consumed once the camera arrives. */
   const centerTo = useRef<THREE.Vector3 | null>(null)
 
@@ -143,11 +228,31 @@ export function CameraRig({
   const right = useRef(new THREE.Vector3())
   const delta = useRef(new THREE.Vector3())
 
-  useFrame((_, dt) => {
+  useFrame((state, dt) => {
     const ctrl = controls.current
     if (!ctrl) return
     const camera = ctrl.object
+    // On the first frames of a mount the controls and drei's `makeDefault`
+    // camera can still disagree about which camera is the camera. Writing to
+    // the loser is writing to an object that is about to be discarded — and
+    // *consuming* the pending zoom command against it is how the town-wide
+    // view was silently thrown away. Wait one frame instead.
+    if (camera !== state.camera) return
     const step = Math.min(dt, 0.1)
+
+    // ── the view survives a Canvas remount ──────────────────────────────────
+    if (restoreFrames.current > 0) {
+      restoreFrames.current -= 1
+      if (lastView && lastView.mode === mode) {
+        camera.position.copy(lastView.position)
+        ctrl.target.copy(lastView.target)
+        if ((camera as THREE.OrthographicCamera).isOrthographicCamera) {
+          const cam = camera as THREE.OrthographicCamera
+          cam.zoom = lastView.zoom
+          cam.updateProjectionMatrix()
+        }
+      }
+    }
 
     // ── one-shot UI orders ──────────────────────────────────────────────────
     if (command && command.seq !== appliedSeq.current) {
@@ -229,12 +334,24 @@ export function CameraRig({
         onZoomChange(t)
       }
     }
+
+    // ── remember where we are, for the next mount ───────────────────────────
+    lastView ??= {
+      mode,
+      position: new THREE.Vector3(),
+      target: new THREE.Vector3(),
+      zoom: 1,
+    }
+    lastView.mode = mode
+    lastView.position.copy(camera.position)
+    lastView.target.copy(ctrl.target)
+    lastView.zoom = (camera as THREE.OrthographicCamera).zoom ?? 1
   })
 
   return (
     <>
       {mode === 'perspective' ? (
-        <PerspectiveCamera makeDefault position={[16, 13, 16]} fov={45} far={2600} />
+        <PerspectiveCamera makeDefault position={homePosition} fov={45} far={2600} />
       ) : (
         <OrthographicCamera makeDefault position={[24, 24, 24]} zoom={28} far={2600} />
       )}

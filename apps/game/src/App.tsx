@@ -439,6 +439,11 @@ function Game() {
             follow={cameraFollow ? playerPos : null}
             command={cameraCommand}
             onZoomChange={reportCameraZoom}
+            // The store owns how far out we are, not a literal in the rig's
+            // JSX. Read once per mount — and a mount happens whenever the
+            // graphics preset changes, which is precisely when the player is
+            // zoomed out looking at the village.
+            initialZoom={cameraZoom}
             // the creation screen owns the keyboard while the player types a name
             keyboardEnabled={created}
           />

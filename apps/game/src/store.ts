@@ -7,7 +7,7 @@ import type {
   WallData,
 } from '@simper/core'
 import { MAX_FLOOR, Position } from '@simper/core'
-import { tForDistance } from '@simper/renderer'
+import { HOME_DISTANCE, tForDistance } from '@simper/renderer'
 import type {
   CameraCommand,
   CameraMode,
@@ -434,7 +434,11 @@ export const useGameStore = create<GameUiState>()((set, get) => ({
   season: 'spring',
   hourOfDay: 8,
   cameraMode: 'perspective',
-  cameraZoom: tForDistance(Math.hypot(16, 13, 16)),
+  // The rig's own default distance, not a second copy of it. This used to read
+  // `Math.hypot(16, 13, 16)` — the old `<PerspectiveCamera position>` literal,
+  // measured from the origin rather than from the orbit target, so the store
+  // and the camera disagreed by 26 cm from the first frame of every session.
+  cameraZoom: tForDistance(HOME_DISTANCE),
   cameraFollow: false,
   cameraCommand: null,
   playerPos: null,

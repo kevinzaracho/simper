@@ -4,6 +4,7 @@ export {
   CAMERA_BOUND,
   CAMERA_LIMITS,
   CameraRig,
+  HOME_DISTANCE,
   distanceForT,
   tForDistance,
   tForZoom,
