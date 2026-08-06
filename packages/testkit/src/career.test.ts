@@ -13,7 +13,15 @@ describe('M6 acceptance: jobs and bills', () => {
     // the balance margin that BACKLOG warns about reads "hunger collapsed".
     { timeout: 420_000 },
     async () => {
-      const { simWorld, player, nav } = await createStarterScenario({ seed: 2026 })
+      // No neighbours: this test is about one wage and one bill, and the ring
+      // of fifty-one is pure cost here. They used to be nearly free because
+      // they spent the fortnight asleep behind `Npc.dormant`; awake, they walk
+      // and talk and path-find for fourteen sim-days and the run went from
+      // ~150 s to 513 s, past its own 420 s budget, without testing anything.
+      const { simWorld, player, nav } = await createStarterScenario({
+        seed: 2026,
+        withNpcs: false,
+      })
       simWorld.assignCareer(player, 'business')
 
       const paychecks: number[] = []
@@ -49,11 +57,17 @@ describe('M6 acceptance: jobs and bills', () => {
   )
 
   it('unpaid bills cut the power and eventually summon the repo man', async () => {
-    const { simWorld, player, nav } = await createStarterScenario({ seed: 3, deathEnabled: false })
+    // No neighbours, for the same reason as above and for the reason this test
+    // already switched their free will off: they are noise here. Switching off
+    // autonomy is not switching off a sim — `tickNpcs` still walks them home
+    // and `tickPersonalSpace` still separates them — and a village that no
+    // longer sleeps behind a flag put this run past its budget.
+    const { simWorld, player, nav } = await createStarterScenario({
+      seed: 3,
+      deathEnabled: false,
+      withNpcs: false,
+    })
     simWorld.setAutonomyEnabled(player, false)
-    for (const npc of simWorld.listSims()) {
-      if (!npc.identity.isPlayer) simWorld.setAutonomyEnabled(npc.entity, false)
-    }
     const cfg = BALANCE.economy.billing
     const events: string[] = []
     let pendingAfterRepo = -1

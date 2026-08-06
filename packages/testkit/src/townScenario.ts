@@ -148,7 +148,8 @@ export async function createTownScenario(
     STARTER_LOT.spawn,
   )
   const npcs = NPCS.map((spec) => {
-    const home = TOWN.npcHomes[spec.homeIndex]?.door ?? spec.homeSpot
+    const house = TOWN.npcHomes[spec.homeIndex]
+    const home = house?.door ?? spec.homeSpot
     const sim = simWorld.spawnNpc(
       {
         firstName: spec.firstName,
@@ -156,7 +157,14 @@ export async function createTownScenario(
         household: TOWN.npcHomes[spec.homeIndex]?.id ?? `home-${spec.homeIndex}`,
       },
       { ...home },
-      { homeSpot: home, sleepHour: spec.sleepHour, wakeHour: spec.wakeHour },
+      {
+        homeSpot: home,
+        sleepHour: spec.sleepHour,
+        wakeHour: spec.wakeHour,
+        // the same shell the app passes — a scenario asserting on "they are
+        // home" is asserting on the house the game draws
+        ...(house ? { homeArea: { x: house.x, z: house.z, w: house.w, d: house.d } } : {}),
+      },
       {
         age: spec.age,
         role: spec.role,

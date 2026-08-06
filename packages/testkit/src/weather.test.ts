@@ -36,7 +36,7 @@ describe('M7 acceptance: winter is dangerous when underdressed', () => {
   })
 
   it('winterwear and shelter protect against the cold', async () => {
-    const { simWorld, player, npcs, nav } = await createStarterScenario({ seed: 22 })
+    const { simWorld, player, npcs, nav, build } = await createStarterScenario({ seed: 22 })
     simWorld.setAutonomyEnabled(player, false)
     setSeason(simWorld, 'winter')
     simWorld.setWeather('snow', 1)
@@ -50,13 +50,35 @@ describe('M7 acceptance: winter is dangerous when underdressed', () => {
     const inside = npcs[0]!
     simWorld.setAutonomyEnabled(inside, false)
     const pos = simWorld.world.getComponent(inside, (await import('@simper/core')).Position)!
-    pos.x = 0
-    pos.z = 0 // inside the house
+    // Actually indoors, and asserted to be.
+    //
+    // This used to park them at (0, 0) and call it "inside the house". It is
+    // not: `isIndoors` reads the build's floor tiles and there is none at the
+    // origin, so the sim was standing in the snow. The assertion passed anyway
+    // because reaching `homeSpot` set `Npc.dormant`, and a dormant sim's body
+    // temperature was exempted outright — the test was measuring the rabbit
+    // hole, not the roof. Nobody is exempt any more, so stand them on a real
+    // floor tile and let the shelter maths do the work.
+    const floorTile = build.snapshot().tiles.find((t) => t.floor === 0)!
+    pos.x = floorTile.x + 0.5
+    pos.z = floorTile.z + 0.5
+    expect(simWorld.isIndoors(pos), 'the parked NPC is not actually indoors').toBe(true)
     // "parked" means parked: drop any walk order still queued from the cold
-    // snap above, or the NPC strolls back out into the snow mid-assert
+    // snap above, or the NPC strolls back out into the snow mid-assert. Their
+    // front door moves to where they are standing for the same reason —
+    // `tickNpcs` walks a neighbour home the moment a need drops under 28, and
+    // "home" in this scenario is a patch of lawn on the spawn ring.
+    // Clearing the queue is not enough: `Movement` is a separate component and
+    // `tickMovement` keeps walking the path it holds, straight back out of the
+    // door. That never showed up while a parked sim's temperature was exempt.
+    const core = await import('@simper/core')
     const parkedQueue = simWorld.getQueue(inside)!
     parkedQueue.current = null
     parkedQueue.queue.length = 0
+    simWorld.world.removeComponent(inside, core.Movement)
+    const home = simWorld.world.getComponent(inside, (await import('@simper/core')).Npc)!
+    home.homeSpot.x = pos.x
+    home.homeSpot.z = pos.z
     const before = simWorld.getBodyTemp(inside)
     runSimMinutes(simWorld, 240)
     expect(simWorld.getBodyTemp(inside)).toBeGreaterThan(-35)

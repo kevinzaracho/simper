@@ -10,7 +10,7 @@ import {
   collectNavObstacles,
   createStarterBuild,
 } from '@simper/content'
-import { SimWorld } from '@simper/core'
+import { BodyTemp, SimWorld } from '@simper/core'
 import type { BuildState, Entity } from '@simper/core'
 import { LotNavMesh } from '@simper/nav'
 
@@ -99,6 +99,45 @@ export async function createStarterScenario(
         )
       })
     : []
+  /**
+   * Keep the set dressing alive, in the fixture, on purpose.
+   *
+   * This lot is not a village. These fifty-one neighbours stand on a lawn with
+   * no kitchen, no lavatory and no bed: the only furnished building in this
+   * world is the player's, and `mayUse` correctly keeps them out of it. They
+   * survived on magic — reaching `homeSpot` set `Npc.dormant`, and a dormant
+   * sim had every need regenerated at 0.6 a sim-minute — and the moment home
+   * stopped being a rabbit hole, all fifty-one starved to death on day three
+   * of every long-running test. Measured: 51 alive, 51 alive, 0.
+   *
+   * So the magic moves into the fixture, where it is visible, and it feeds
+   * only the body. `fun` and `social` are left to decay, because those are the
+   * needs the tests that use this scenario are actually about. Body
+   * temperature is kept off the lethal ends for the same reason and with the
+   * same history: a summer heatwave is 43 °C on this map and there is no roof
+   * and no fan on that lawn, so the whole ring died of overheating on day ten
+   * of the two-week career run — fifty-one funerals in one afternoon, in a
+   * test about paying the electricity bill. It is a clamp and not a pin, so
+   * the weather still moves them and a test that parks one under a roof still
+   * measures the roof. The town scenario needs none of this: there, an NPC has
+   * a house to shelter in.
+   */
+  if (npcs.length > 0) {
+    const bodyNeeds = ['hunger', 'energy', 'hygiene', 'bladder'] as const
+    /** Just inside `weather.severeThreshold` (68): cold and hot, never fatal. */
+    const survivable = 60
+    simWorld.world.addSystem({
+      name: 'starter-lot-life-support',
+      update: () => {
+        for (const sim of npcs) {
+          const needs = simWorld.getNeeds(sim)
+          if (needs) for (const id of bodyNeeds) needs[id] = Math.max(needs[id], 40)
+          const body = simWorld.world.getComponent(sim, BodyTemp)
+          if (body) body.value = Math.max(-survivable, Math.min(survivable, body.value))
+        }
+      },
+    })
+  }
   return { simWorld, player, npcs, nav, build }
 }
 
