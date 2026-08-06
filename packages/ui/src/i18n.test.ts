@@ -133,6 +133,9 @@ describe('runtime-valued keys are translated too', () => {
     // `t(weekday)` in TimeControls and `t(dayNames[i])` in SchedulePanel. The
     // dictionary held these for months while the agenda printed "Mon".
     ['weekdays', ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']],
+    // `t(option)` over UI_THEMES in the settings panel. `day` is shared with
+    // the clock's "day 3", which is the whole point of keying on the source.
+    ['ui themes', ['night', 'day', 'auto']],
   ]
 
   for (const [what, keys] of cases) {
