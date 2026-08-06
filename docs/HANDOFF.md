@@ -11,6 +11,12 @@ with real walls, and the discovery that **one sentence in F1 was false for a
 day** — the class did not sit down, three desks out of twenty could be walked
 to, and nothing in the test suite could see it. Read G3 before F.
 
+The two sections that close G3 are **"The plan and the mesh now say the same
+thing"** (395/575 pieces reachable → 545/568, and why it was never one bad
+number) and **"A trade has more than two tools"** (a shift went from a median
+of two distinct jobs to four). Both are near the bottom, above "Still
+unverified".
+
 ## F1 — going to work deleted your sim
 
 Walking to your own workplace made you vanish. Not "walk inside and become
@@ -322,6 +328,11 @@ spread across their desks rather than heaped in the corner with the toilet in it
 
 ## The audit nobody had run: 180 pieces of furniture stand on nothing
 
+> **Closed** (`3ef70a9`). The measurement below stands as the "before" and is
+> reproduced exactly by `packages/testkit/src/furnishedReach.test.ts`. What was
+> done about it is two sections down, "The plan and the mesh now say the same
+> thing".
+
 Every piece of furniture in every building in the village, every stand spot,
 against the furnished town mesh, walked from the street outside its own door:
 
@@ -362,7 +373,115 @@ three-quarters of the village is in bed by 02:00 and passes on a mesh with no
 beds in it. **Treat every "a sim can reach X" claim in this repo as unproven
 unless the mesh under it had furniture on it.** BACKLOG P1.
 
+## The plan and the mesh now say the same thing
+
+The 180 are fixed, and the root cause was wider than the `pad = 0.05` the
+BACKLOG named. Two things were missing, and the second is the important one:
+
+1. **Approach spots stood inside their own furniture.** `act()` in `bases.ts`
+   defaults `standOffset` to `{x: 0, z: 0.8}` and cannot see a footprint, so
+   the brick kiln (1.6 m deep) put its worker **0.0 m** off its own edge and
+   the repair bay 0.1 m; `bed-basic` put its sleeper 0.4 m off the side of the
+   bed. Recast rasterises an obstacle *out* to the voxel grid and only then
+   erodes a cell, so anything within about 0.7 m of a box has no polygon under
+   it at all. `APPROACH` (0.75) and `clearOwnFootprint` now push every spot in
+   the catalogue clear of its own footprint — **outwards only, direction
+   untouched**, so a bed is still got into from the side and a chair from
+   behind. Applied once over the whole catalogue rather than object by object,
+   because the next object somebody adds will have the same problem.
+2. **Nothing ever asked whether a piece was still reachable once the next piece
+   went down beside it.** Every check in the generator was about a piece and
+   its neighbours; none was about the room. Each `Room` now carries its own
+   walkability grid — eroded the way recast erodes — and floods it from the
+   doorway. `fits` requires a piece's user to stand on open floor *joined to
+   the way in*, and `commit` re-floods and **undoes itself** if it has stranded
+   anything, its own approach spot included. That is what killed the canteen
+   island: the piece that closed the last route was placed after the twelve it
+   stranded, so nothing had ever been in a position to notice.
+
+Three numbers in `interiors.ts` are worth not re-guessing: `BAND` (0.35, the
+erosion), `FOOTING` (0.7, the floor a sim needs under their own feet) and
+`SLACK` (0.35, half the clear width a corridor must keep). `SLACK` exists
+because of one measured case — a 0.4 m channel between the end of a bed and a
+fridge in `home-5`, a way through on the plan and nothing on the mesh.
+
+**The village house is 11 × 9 now, i.e. exactly its own lot.** At 10 × 8 it
+could not hold four beds, a table with four chairs and a bathroom that were
+*also* all reachable — measured, it ran out at three beds. The front-door
+anchor is consequently 1.5 m off the wall face rather than 2.0; still well
+outside the erosion band, and the reach test paths from every door anchor, so
+that is proven rather than assumed. `rows()` also slides rather than stepping
+now: a fixed grid lost a whole desk every time a cell landed on the door
+corridor, eight of twenty in the school.
+
+Measured on the same furnished mesh:
+
+| | before | after |
+| --- | --- | --- |
+| every piece, decoration included | 395 / 575 | **545 / 568** |
+| pieces a sim is ever *sent* to | — | **403 / 403** |
+| venues (sent-to) | | 193 / 193 |
+| houses (sent-to) | | 210 / 210 |
+
+All 23 of the remainder are paintings, lamps, plants, wardrobes and tables:
+pieces with no interaction anybody walks to, whose stand spot the generator
+invents purely so it leaves an aisle in front of them. Asserting recast can
+reach one is asserting a fiction, and the test says so in as many words.
+
+The restaurant island is gone.
+
+## A trade has more than two tools
+
+Measured over a four-hour shift, seed 48, the same scenario both sides: a
+worker performed a **median of 2** distinct station interactions (max 3), and
+13 of the village's 20 tools were ever touched. `freeStation` already draws at
+random among the free stations in the building, so the dice were never the
+shortage — most trades simply owned two tools, and nine hours of two things
+looks, correctly, like nothing.
+
+Fifteen new stations, each with a mesh, a Spanish name, a sound and i18n:
+service counter, ledger desk, notice board, kitchen range, wash-up sink, radio
+desk, evidence locker, laboratory bench, cheese press, feed bin, planer bench,
+drying rack, pallet stack, parts shelving, teacher's desk. **Every career names
+four**; every workplace holds at least one more station than it has workers.
+The brickworks had three for three, which is no slack at all.
+
+The canteen's stove and fridge stay, but they are a kitchen and not a trade:
+cooking dinner pays no `careerPerformance`, and `freeStation` finds the work
+interaction by looking for exactly that field, so the cook never touched
+either. It has a `kitchen-range` and a `wash-up-sink` of its own now — and the
+first rung of the culinary ladder is called Dish Scrubber.
+
+After: **median 4** distinct stations per shift, max 4, 22 of 35 tools touched.
+`packages/testkit/src/tradeVariety.test.ts` is red on the old career list and
+green on the new one.
+
+### Two landmines that belong in GOTCHAS
+
+They are not in `docs/GOTCHAS.md` because the parallel workstream was mid-edit
+in that file for the whole window. **Move them across.**
+
+- **An approach spot is a navmesh number, not a furniture number.** `act()`'s
+  default cannot see a footprint, so every deep piece in the catalogue stood
+  its user inside itself. `clearOwnFootprint` corrects the distance and never
+  the direction — write the direction you mean and let the rule do the rest.
+- **A station is an object with a `careerPerformance` interaction**, and
+  nothing else. A `CareerDef.stations` entry naming an object without one names
+  nothing: the sim walks in, finds no work interaction, and stands there. That
+  is exactly how the canteen came to have a stove its cook never used.
+
 ## Still unverified, stated plainly
+
+- **No browser check was done for the fifteen new station meshes.** The
+  parallel workstream held `:5199` with five headless Chrome processes for the
+  whole window, and GOTCHAS is explicit that a second browser contaminates a
+  run. `pnpm check` is otherwise green — the single failure is
+  `apps/game/e2e/__probe.spec.ts` (`'stats' is possibly null`), an **untracked
+  temporary probe** belonging to that workstream, not to this one. **Look at
+  the new stations in the browser before trusting them.**
+- The houses are a metre bigger in both directions. Nothing in the plan needed
+  changing for it and every test is green, but **it has not been looked at**,
+  and eighteen buildings changing size is a visual change.
 
 - The **full Playwright suite at `--workers=1` is not a usable signal from this
   session, and the reason is worth writing down.** It reported 24 passed / 14
