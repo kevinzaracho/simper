@@ -12,20 +12,30 @@ test('AC: the full social loop — meet, chat, relationship and memories update'
   await bootGame(page)
   await page.evaluate(() => window.__simper!.setAutonomy(false))
 
-  // Midday first: residents keep their own hours now, and a neighbour may well
-  // sleep until nine. Teleporting one onto the lawn at 08:00 just starts them
-  // walking home again, and the click lands on the grass they have left.
-  await page.evaluate(() => window.__simper!.setTimeOfDay(12))
+  /**
+   * Midday, and the clock stopped.
+   *
+   * Residents keep their own hours, so at 08:00 a neighbour may still be
+   * asleep behind their own front door. And `setAutonomy(false)` switches off
+   * the *player's* free will and nobody else's: a neighbour teleported onto
+   * the lawn while the clock runs immediately decides to go somewhere, and the
+   * click lands on the grass they have already left — which opens the ground
+   * menu. Pausing first is what a player would do anyway.
+   */
+  await page.evaluate(() => {
+    window.__simper!.setSpeed(0)
+    window.__simper!.setTimeOfDay(12)
+  })
   await page.waitForTimeout(300)
   // whoever the padrón deals first, rather than a name that goes stale
   const neighbour = await firstNeighbour(page, 'Bella Prueba')
   expect(
     await page.evaluate((name) => window.__simper!.moveSim(name, 3, 6), neighbour.firstName),
   ).toBe(true)
-  await page.waitForTimeout(600)
+  await page.waitForTimeout(800)
 
   // click them → social menu
-  const theirPos = await at(page, 3, 0.8, 6)
+  const theirPos = await at(page, 3, 0.9, 6)
   await page.mouse.click(theirPos!.x, theirPos!.y)
   await expect(page.getByTestId('interaction-menu')).toBeVisible()
   await expect(page.getByTestId('interaction-menu')).toContainText(neighbour.fullName)
