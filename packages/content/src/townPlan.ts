@@ -1,4 +1,5 @@
 import type { Vec2 } from '@simper/core'
+import { PARKING } from './balance'
 
 /**
  * Simperton, generated rather than drawn.
@@ -412,3 +413,175 @@ function buildRoadGraph(): RoadGraphData {
 }
 
 export const ROAD_GRAPH: RoadGraphData = buildRoadGraph()
+
+// ── parking ────────────────────────────────────────────────────────────────
+// Where a car may stand still, derived from the streets the same way every
+// other coordinate in this file is derived from them.
+//
+// There was no such thing before. A car stopped wherever its road route ran
+// out, and `RoadGraph.route` ends its path at the *destination* — which for a
+// venue trip is the door anchor, the very point a sim walks to in order to go
+// in. Measured after 600 sim-minutes: two of the village's cars stood at
+// **0.00 m** from a front door (the Village Office, the fuel station) and two
+// more at exactly 3.40 m, which was the old spacing constant and nothing else.
+// Nothing set a car's rotation either, so every car on an east–west street was
+// parked broadside across it.
+
+export interface ParkingSlot {
+  x: number
+  z: number
+  /** Quarter turns: nose along the street. 0 for north–south, 1 for east–west. */
+  rotation: number
+  street: string
+  /** The lot that claimed this slot, when one did. */
+  lotId: string | null
+}
+
+/** The ground a car standing here covers, long axis along its street. */
+const carRect = (x: number, z: number, northSouth: boolean): Rect =>
+  rectOf({
+    x,
+    z,
+    w: northSouth ? PARKING.carWidth : PARKING.carLength,
+    d: northSouth ? PARKING.carLength : PARKING.carWidth,
+  })
+
+/** Distance from `p` to the segment `a`–`b` — a front path is a line, not a point. */
+function toSegment(p: Vec2, a: Vec2, b: Vec2): number {
+  const vx = b.x - a.x
+  const vz = b.z - a.z
+  const len2 = vx * vx + vz * vz
+  const t = len2 === 0 ? 0 : Math.max(0, Math.min(1, ((p.x - a.x) * vx + (p.z - a.z) * vz) / len2))
+  return Math.hypot(p.x - (a.x + t * vx), p.z - (a.z + t * vz))
+}
+
+/**
+ * Why a car may not stand at `at`, or null when it may.
+ *
+ * Returned as a sentence rather than a boolean so the import-time check can say
+ * what is wrong instead of only that something is.
+ */
+function parkingProblem(at: Vec2, street: PlannedStreet): string | null {
+  const northSouth = street.x !== undefined
+  const car = carRect(at.x, at.z, northSouth)
+
+  if (Math.abs(at.x) > TOWN_EXTENT - 4 || Math.abs(at.z) > TOWN_EXTENT - 4) return 'off the map'
+  for (const w of waterRects) if (overlaps(car, w, 1)) return `in the ${w.tag}`
+  if (overlaps(car, PLAYER_GROUND)) return "on the player's ground"
+  for (const s of streetRects) {
+    if (s.tag === street.name) continue
+    if (overlaps(car, s, PARKING.junctionPad)) return `in the ${s.tag} junction`
+  }
+  for (const lot of lots) {
+    if (overlaps(car, rectOf(lot))) return `on top of ${lot.label}`
+    if (Math.hypot(at.x - lot.door.x, at.z - lot.door.z) < PARKING.doorClear) {
+      return `across ${lot.label}'s door`
+    }
+    if (lot.kerb && toSegment(at, lot.door, lot.kerb) < PARKING.pathClear) {
+      return `on ${lot.label}'s front path`
+    }
+  }
+  return null
+}
+
+/**
+ * Every legal space in the village, and who gets first refusal on it.
+ *
+ * Both kerb lines of every street are walked at `probeStep`, each sample is put
+ * through `parkingProblem`, and the survivors are thinned to `slotPitch` apart —
+ * but *lots choose first*, nearest to their own kerb on their own side of the
+ * road, so a household still parks outside its own house and only then does the
+ * rest of the street get filled in for visitors.
+ */
+function buildParkingSlots(): ParkingSlot[] {
+  interface Candidate extends ParkingSlot {
+    /** Which side of the centre line, so a lot never claims across the road. */
+    side: number
+  }
+  const candidates: Candidate[] = []
+  for (const st of STREETS) {
+    const northSouth = st.x !== undefined
+    const centre = northSouth ? st.x! : st.z!
+    for (const side of [1, -1]) {
+      const off = centre + side * (st.w / 2 + PARKING.kerbOffset)
+      for (
+        let along = st.from + PARKING.slotPitch;
+        along <= st.to - PARKING.slotPitch;
+        along += PARKING.probeStep
+      ) {
+        const at = northSouth ? { x: off, z: along } : { x: along, z: off }
+        if (parkingProblem(at, st)) continue
+        candidates.push({ ...at, rotation: northSouth ? 0 : 1, street: st.name, lotId: null, side })
+      }
+    }
+  }
+
+  const chosen: Candidate[] = []
+  const roomFor = (c: Candidate): boolean =>
+    chosen.every((o) => Math.hypot(o.x - c.x, o.z - c.z) >= PARKING.slotPitch)
+
+  // Houses first — they are the ones that own a car — then the venues, whose
+  // staff and customers drive in and need somewhere at the kerb to leave it.
+  for (const lot of [...lots.filter((l) => l.kind === 'home'), ...lots.filter((l) => l.kind !== 'home')]) {
+    if (!lot.kerb) continue
+    const st = STREETS.find((s) => s.name === lot.street)
+    if (!st) continue
+    const centre = st.x !== undefined ? st.x : st.z!
+    const mine = Math.sign((st.x !== undefined ? lot.kerb.x : lot.kerb.z) - centre)
+    let best: Candidate | null = null
+    let bestGap = Infinity
+    for (const c of candidates) {
+      if (c.street !== lot.street || c.side !== mine || c.lotId !== null) continue
+      if (!roomFor(c)) continue
+      const gap = Math.hypot(c.x - lot.kerb.x, c.z - lot.kerb.z)
+      if (gap < bestGap) {
+        best = c
+        bestGap = gap
+      }
+    }
+    if (best) {
+      best.lotId = lot.id
+      chosen.push(best)
+    }
+  }
+  // …then the rest of the kerb, in street order, for anyone passing through
+  for (const c of candidates) {
+    if (c.lotId === null && roomFor(c)) chosen.push(c)
+  }
+
+  return chosen.map(({ x, z, rotation, street, lotId }) => ({ x, z, rotation, street, lotId }))
+}
+
+export const PARKING_SLOTS: readonly ParkingSlot[] = buildParkingSlots()
+
+/** The space a lot claimed, when it claimed one. */
+export const parkingSlotFor = (lotId: string): ParkingSlot | undefined =>
+  PARKING_SLOTS.find((s) => s.lotId === lotId)
+
+// A slot on a doorstep is the bug this table exists to end, so it is checked
+// here rather than left to a test: a bad table fails at boot, not in a save.
+{
+  const problems: string[] = []
+  for (const slot of PARKING_SLOTS) {
+    const st = STREETS.find((s) => s.name === slot.street)!
+    const why = parkingProblem(slot, st)
+    if (why) problems.push(`space on ${slot.street} at (${slot.x}, ${slot.z}) is ${why}`)
+  }
+  for (let i = 0; i < PARKING_SLOTS.length; i++) {
+    for (let j = i + 1; j < PARKING_SLOTS.length; j++) {
+      const a = PARKING_SLOTS[i]!
+      const b = PARKING_SLOTS[j]!
+      if (Math.hypot(a.x - b.x, a.z - b.z) < PARKING.slotPitch) {
+        problems.push(`two spaces overlap near (${a.x}, ${a.z})`)
+      }
+    }
+  }
+  for (const lot of lots) {
+    if (lot.kind === 'home' && !parkingSlotFor(lot.id)) {
+      problems.push(`${lot.label} has nowhere to park`)
+    }
+  }
+  if (problems.length > 0) {
+    throw new Error(`townPlan: ${problems.length} parking faults\n  ${problems.join('\n  ')}`)
+  }
+}

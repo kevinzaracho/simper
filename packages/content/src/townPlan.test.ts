@@ -1,13 +1,16 @@
 import { describe, expect, it } from 'vitest'
+import { PARKING } from './balance'
 import {
   ARROYO,
   HOUSE_LOTS,
   LOTS,
+  PARKING_SLOTS,
   PLAYER_GROUND,
   ROAD_GRAPH,
   STREETS,
   TOWN_EXTENT,
   VENUE_LOTS,
+  parkingSlotFor,
 } from './townPlan'
 
 /**
@@ -47,6 +50,14 @@ const streetRects = STREETS.map((s) =>
     : { tag: s.name, x1: s.from, x2: s.to, z1: s.z! - s.w / 2, z2: s.z! + s.w / 2 },
 )
 
+const toSegment = (p: { x: number; z: number }, a: { x: number; z: number }, b: { x: number; z: number }) => {
+  const vx = b.x - a.x
+  const vz = b.z - a.z
+  const len2 = vx * vx + vz * vz
+  const t = len2 === 0 ? 0 : Math.max(0, Math.min(1, ((p.x - a.x) * vx + (p.z - a.z) * vz) / len2))
+  return Math.hypot(p.x - (a.x + t * vx), p.z - (a.z + t * vz))
+}
+
 describe('parking', () => {
   // same story as interiors.test.ts: the budget is the import's, not the test's
   it('never hands two houses the same space', { timeout: 60_000 }, async () => {
@@ -59,9 +70,83 @@ describe('parking', () => {
         expect(
           Math.hypot(a.x - b.x, a.z - b.z),
           `${TOWN.npcHomes[i]!.id} and ${TOWN.npcHomes[j]!.id} park inside each other`,
-        ).toBeGreaterThan(3.5)
+          // a hatchback is 4.2 m long, so the old 3.5 m bar passed on two cars
+          // overlapping by seventy centimetres
+        ).toBeGreaterThanOrEqual(PARKING.slotPitch - 0.01)
       }
     }
+  })
+
+  it('gives the village a street full of spaces', () => {
+    expect(PARKING_SLOTS.length).toBeGreaterThan(40)
+    for (const street of STREETS) {
+      expect(
+        PARKING_SLOTS.some((s) => s.street === street.name),
+        `no room to park anywhere on ${street.name}`,
+      ).toBe(true)
+    }
+  })
+
+  it('never parks a car on a doorstep', () => {
+    // the owner's complaint, stated as an invariant: two cars measured 0.00 m
+    // from a venue door before the table existed
+    const bad: string[] = []
+    for (const slot of PARKING_SLOTS) {
+      for (const lot of LOTS) {
+        const toDoor = Math.hypot(slot.x - lot.door.x, slot.z - lot.door.z)
+        if (toDoor < PARKING.doorClear) {
+          bad.push(`espacio en ${slot.street} a ${toDoor.toFixed(2)} m de la puerta de ${lot.label}`)
+        }
+        if (lot.kerb && toSegment(slot, lot.door, lot.kerb) < PARKING.pathClear) {
+          bad.push(`espacio en ${slot.street} sobre la vereda de ${lot.label}`)
+        }
+      }
+    }
+    expect(bad, bad.join(' | ')).toEqual([])
+  })
+
+  it('gives every parking spot clear ground', () => {
+    // the bug that put a neighbour's car inside the diner
+    const bad: string[] = []
+    for (const slot of PARKING_SLOTS) {
+      const car = {
+        x: slot.x,
+        z: slot.z,
+        w: slot.rotation === 0 ? PARKING.carWidth : PARKING.carLength,
+        d: slot.rotation === 0 ? PARKING.carLength : PARKING.carWidth,
+      }
+      for (const other of LOTS) {
+        if (hits(rectOf(car), rectOf(other))) bad.push(`un auto en ${slot.street} está en ${other.label}`)
+      }
+    }
+    expect(bad, bad.join(' | ')).toEqual([])
+  })
+
+  it('points every parked car along its street', () => {
+    // rotation 0 runs the car's long axis along z, which is broadside on an
+    // east–west street: every car on Calle Alvear used to sit across it
+    const bad: string[] = []
+    for (const slot of PARKING_SLOTS) {
+      const street = STREETS.find((s) => s.name === slot.street)!
+      const want = street.x !== undefined ? 0 : 1
+      if (slot.rotation !== want) bad.push(`${slot.street}: rotación ${slot.rotation}`)
+    }
+    expect(bad, bad.join(' | ')).toEqual([])
+  })
+
+  it('gives every house a space outside its own frontage', () => {
+    const bad: string[] = []
+    for (const lot of HOUSE_LOTS) {
+      const slot = parkingSlotFor(lot.id)
+      if (!slot) {
+        bad.push(`${lot.label} no tiene dónde estacionar`)
+        continue
+      }
+      const gap = Math.hypot(slot.x - lot.kerb!.x, slot.z - lot.kerb!.z)
+      if (gap > 12) bad.push(`${lot.label} estaciona a ${gap.toFixed(1)} m de su propio cordón`)
+      if (slot.street !== lot.street) bad.push(`${lot.label} estaciona en otra calle`)
+    }
+    expect(bad, bad.join(' | ')).toEqual([])
   })
 })
 
@@ -123,7 +208,7 @@ describe('the town plan', () => {
     expect(bad, bad.join(' | ')).toEqual([])
   })
 
-  it('gives every parking spot clear ground', () => {
+  it('keeps every kerb clear of the buildings', () => {
     // the bug that put a neighbour's car inside the diner
     const bad: string[] = []
     for (const lot of LOTS) {

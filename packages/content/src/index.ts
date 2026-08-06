@@ -2,7 +2,7 @@
 export const CONTENT_SCHEMA_VERSION = 1
 
 export { CALENDAR, WEEKDAYS } from './calendar'
-export { BALANCE, LAYOUT } from './balance'
+export { BALANCE, LAYOUT, PARKING } from './balance'
 export { MOODLETS } from './moodlets'
 export { OBJECTS } from './objects'
 export { BASES } from './bases'
@@ -20,13 +20,15 @@ export {
   ARROYO,
   HOUSE_LOTS,
   LOTS,
+  PARKING_SLOTS,
   ROAD_GRAPH,
   STREETS,
   TOWN_EXTENT,
   VENUE_LOTS,
   lotById,
+  parkingSlotFor,
 } from './townPlan'
-export type { LotKind, LotTier, PlannedLot, PlannedStreet } from './townPlan'
+export type { LotKind, LotTier, ParkingSlot, PlannedLot, PlannedStreet } from './townPlan'
 export { TOWN, townNavObstacles } from './town'
 export { VENUE_DEFS } from './venues'
 export type { RoadSegment, TownDefinition, TownNavObstacle, VenueKind, VenueSpec } from './town'

@@ -182,3 +182,50 @@ export const LAYOUT = {
    */
   wallHeight: 4,
 } as const
+
+/**
+ * Where a car is allowed to stand still.
+ *
+ * Kept beside `LAYOUT` and for the same reason: `SimBalance` is a **core** type
+ * and core has never heard of a kerb. These are the numbers `townPlan` derives
+ * the village's parking table from.
+ *
+ * Measured, not guessed. Before this existed a car stopped wherever its road
+ * route ran out — and a road route's last waypoint is the *destination*, which
+ * for a venue trip is the door anchor. Two of the village's cars were parked at
+ * **0.00 m** from a front door (the Village Office and the fuel station) and two
+ * more at exactly 3.40 m, which was the old spacing constant and nothing else.
+ */
+export const PARKING = {
+  /**
+   * Kerb line: how far outside the carriageway edge a parked car's centre sits.
+   *
+   * The same 1.5 m the plan already offsets every lot's `kerb` by, so the
+   * village's cars stay exactly where they are today — a 2.2 m car centred here
+   * stands from 0.4 m to 2.6 m onto the verge and never on the tarmac.
+   */
+  kerbOffset: 1.5,
+  /**
+   * Centre-to-centre along the kerb. A hatchback is 4.2 m long, so the old
+   * 3.4 m "space" was a threshold at which two cars overlap by 80 cm.
+   */
+  slotPitch: 6,
+  /** How finely the kerb line is sampled while looking for legal slots. */
+  probeStep: 1,
+  /**
+   * No slot may be nearer than this to any door in the village.
+   *
+   * A kerb is 3 m from a door here (setback 6, door 1.5 m off the face, kerb
+   * 1.5 m off the tarmac), so this forces every slot at least 4 m *along* the
+   * street from the doorway: a car at the kerb beside the front path rather
+   * than across it. This is the figure `traffic.test.ts` asserts on.
+   */
+  doorClear: 5,
+  /** …and this much clear of the path itself, which is half a car plus a shoe. */
+  pathClear: 2.6,
+  /** Kept out of junctions: clear of a crossing carriageway by this much. */
+  junctionPad: 2,
+  /** The footprint a parked car is checked with — a hatchback plus its mirrors. */
+  carLength: 4.4,
+  carWidth: 2.2,
+} as const

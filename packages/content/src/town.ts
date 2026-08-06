@@ -8,6 +8,7 @@ import type {
 } from '@simper/core'
 import { HOME_SHELL } from './interiors'
 import type { PartitionWall } from './interiors'
+import { parkingSlotFor } from './townPlan'
 
 /**
  * Simperton: a small American-style town around the player's lot (origin).
@@ -195,40 +196,24 @@ export const VENUE_DEFS: ObjectDefinition[] = [
 /**
  * Where each household parks, one space per house.
  *
- * Just past the front door, on the street side — the direction the door faces,
- * pushed out far enough to sit off the path rather than on it. Derived from
- * the house rather than authored, so moving a house moves its car with it.
+ * A lookup into the village's parking table now, not a derivation of its own.
+ * It used to push a spot three metres straight out of the front door, which put
+ * every car squarely on its own front path — and, worse, said nothing about
+ * which way the car was pointing, so `rotation` stayed 0 and every hatchback on
+ * an east–west street sat broadside across it. The slot carries its street's
+ * axis with it.
  */
-export function npcParkingSpots(town: TownDefinition): Vec2[] {
-  /** Two cars closer than this are parked inside each other. */
-  const SPACE = 4
-  const taken: Vec2[] = []
+export function npcParkingSpots(town: TownDefinition): Array<Vec2 & { rotation: number }> {
   return town.npcHomes.map((home) => {
+    const slot = parkingSlotFor(home.id)
+    if (slot) return { x: slot.x, z: slot.z, rotation: slot.rotation }
+    // A house with no slot is a plan fault and `townPlan` throws on import
+    // rather than shipping one. This is only so a hand-built `TownDefinition`
+    // in a test still gets a car somewhere sane.
     const dx = home.door.x - home.x
     const dz = home.door.z - home.z
     const length = Math.hypot(dx, dz) || 1
-    // out from the door towards the street, then along the kerb until clear
-    const out = { x: dx / length, z: dz / length }
-    const along = { x: -out.z, z: out.x }
-    for (let step = 0; step <= 8; step++) {
-      for (const side of step === 0 ? [1] : [1, -1]) {
-        const slide = side * step * (SPACE / 2)
-        const spot = {
-          x: home.door.x + out.x * 3 + along.x * slide,
-          z: home.door.z + out.z * 3 + along.z * slide,
-        }
-        if (taken.every((o) => Math.hypot(o.x - spot.x, o.z - spot.z) >= SPACE)) {
-          taken.push(spot)
-          return spot
-        }
-      }
-    }
-    // Neighbouring houses on a narrow frontage used to be handed spots two
-    // metres apart, and the pair simply overlapped. Sliding along the kerb
-    // fixes every real case; this is the shrug if a frontage is truly full.
-    const spot = { x: home.door.x + out.x * 3, z: home.door.z + out.z * 3 }
-    taken.push(spot)
-    return spot
+    return { x: home.door.x + (dx / length) * 3, z: home.door.z + (dz / length) * 3, rotation: 0 }
   })
 }
 
