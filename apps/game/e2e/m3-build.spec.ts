@@ -52,8 +52,23 @@ async function zoomOut(page: Page) {
   await page.waitForTimeout(800)
 }
 
+/**
+ * The longest spec in the suite, and its budget is the host's, not the game's.
+ *
+ * It was red at 180 s and red at 300 s, and the failure always pointed at
+ * whatever click or `evaluate` happened to be in flight when the budget ran
+ * out — which read like a wedged main thread and was diagnosed as one twice.
+ * It is not. Measured headless on SwiftShader, idle machine: **a frame costs
+ * ~450–500 ms** whatever the view (474 draw calls zoomed out, 1,065 in the
+ * close-up this spec runs in — the median frame time is the same either way,
+ * so the software renderer is fill-bound and the geometry is beside the
+ * point), and a single `page.evaluate` round trip therefore costs 1.2–1.7 s.
+ * This spec makes about forty of them plus half a dozen polls. It passes in
+ * **4.1 minutes**; the deferred WASM navmesh rebuild inside that is worth one
+ * 717 ms frame against a 500 ms baseline — real, and nowhere near the story.
+ */
 test('AC: build a 2-floor annex with stairs; the sim walks both floors', async ({ page }) => {
-  test.setTimeout(180_000)
+  test.setTimeout(420_000)
   await bootGame(page)
   // this test drives the sim manually for minutes; autonomy would hijack the queue
   await page.evaluate(() => window.__simper!.setAutonomy(false))
@@ -177,6 +192,9 @@ test('coverings, finishes and roof styles are selectable', async ({ page }) => {
 })
 
 test('delete tool removes walls and the navmesh updates live', async ({ page }) => {
+  // Boot plus a drag plus two projections: six page round trips at 1.2–1.7 s
+  // each on software GL, on top of a ~25 s boot. It never fitted in 60 s.
+  test.setTimeout(150_000)
   await bootGame(page)
   await zoomOut(page)
   await page.getByTestId('build-toggle').click()
