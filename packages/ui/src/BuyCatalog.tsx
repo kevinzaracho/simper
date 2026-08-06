@@ -23,6 +23,7 @@ export interface BuyCatalogProps {
   onSelect: (id: string | null) => void
 }
 
+/** Position and size only — everything else is `.ui-panel`. */
 const panelStyle: CSSProperties = {
   position: 'fixed',
   top: DOCK_TOP,
@@ -31,17 +32,22 @@ const panelStyle: CSSProperties = {
   width: DOCK_WIDTH,
   display: 'flex',
   flexDirection: 'column',
-  gap: 8,
-  padding: 12,
-  borderRadius: 12,
-  background: 'rgba(43, 49, 64, 0.92)',
-  color: '#f4f2ec',
-  fontFamily: 'var(--font-ui)',
-  fontSize: 12,
   zIndex: 10,
 }
 
 const stars = (tier: number) => '★'.repeat(tier) + '☆'.repeat(3 - tier)
+
+/**
+ * A stable tone per category, so the same shelf is the same colour in every
+ * session and in both languages. Hashing the (English) category id rather
+ * than its translation is the whole reason for that.
+ */
+const TONES = ['clay', 'olive', 'brass', 'azulejo', 'vino'] as const
+const toneFor = (category: string): string => {
+  let hash = 0
+  for (let i = 0; i < category.length; i++) hash = (hash * 31 + category.charCodeAt(i)) >>> 0
+  return TONES[hash % TONES.length]!
+}
 
 export function BuyCatalog({
   open,
@@ -77,91 +83,88 @@ export function BuyCatalog({
   return (
     <>
       {open && (
-        <div style={panelStyle} data-testid="buy-catalog">
-          <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 700 }}>
-            <span>{t('Catalog ({n})', { n: visible.length })}</span>
-            <span data-testid="funds" style={{ color: '#8fd18c' }}>
+        <div className="ui-panel" style={panelStyle} data-testid="buy-catalog">
+          {/* The funds line stays put while the list scrolls: what you can
+              afford is the one number that matters on every row below it. */}
+          <div className="ui-panel__head">
+            <span className="ui-panel__title">{t('Catalog ({n})', { n: visible.length })}</span>
+            <span className="ui-num ui-money" data-testid="funds" style={{ marginLeft: 'auto' }}>
               Ƶ{funds.toLocaleString('en-US')}
             </span>
           </div>
-          <input
-            data-testid="buy-search"
-            placeholder={t('search…')}
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            style={{
-              padding: '6px 9px',
-              borderRadius: 8,
-              border: 'none',
-              fontFamily: 'inherit',
-              fontSize: 12,
-            }}
-          />
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
-            <FilterChip
-              label={t('all')}
-              active={!category}
-              onClick={() => setCategory(null)}
-              testid="cat-all"
+          <div className="ui-panel__tools">
+            <input
+              className="ui-field"
+              data-testid="buy-search"
+              placeholder={t('search…')}
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
             />
-            {categories.map((c) => (
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
               <FilterChip
-                key={c}
-                label={t(c)}
-                active={category === c}
-                onClick={() => setCategory(c)}
-                testid={`cat-${c}`}
+                label={t('all')}
+                active={!category}
+                onClick={() => setCategory(null)}
+                testid="cat-all"
               />
-            ))}
-          </div>
-          <div style={{ display: 'flex', gap: 4 }}>
-            {[1, 2, 3].map((t) => (
-              <FilterChip
-                key={t}
-                label={stars(t)}
-                active={tierFilter === t}
-                onClick={() => setTierFilter(tierFilter === t ? null : t)}
-                testid={`quality-filter-${t}`}
-              />
-            ))}
-          </div>
-          <div
-            style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 4 }}
-          >
-            {visible.map((item) => (
-              <button
-                key={item.id}
-                data-testid={`buy-item-${item.id}`}
-                onClick={() => onSelect(selectedId === item.id ? null : item.id)}
-                style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  gap: 6,
-                  padding: '7px 9px',
-                  borderRadius: 8,
-                  border: 'none',
-                  cursor: 'pointer',
-                  textAlign: 'left',
-                  fontFamily: 'inherit',
-                  fontSize: 12,
-                  background: selectedId === item.id ? '#f08a75' : 'rgba(244, 242, 236, 0.08)',
-                  color: selectedId === item.id ? '#2b3140' : '#f4f2ec',
-                }}
-              >
-                <span style={{ flex: 1 }}>
-                  {name(item)}
-                  <span style={{ opacity: 0.6, marginLeft: 4 }}>{stars(item.qualityTier)}</span>
-                </span>
-                <span
-                  style={{ fontWeight: 700, color: funds >= item.price ? undefined : '#f08a75' }}
+              {categories.map((c) => (
+                <FilterChip
+                  key={c}
+                  label={t(c)}
+                  active={category === c}
+                  onClick={() => setCategory(c)}
+                  testid={`cat-${c}`}
+                />
+              ))}
+            </div>
+            <div className="ui-seg" role="group" aria-label={t('quality')}>
+              {[1, 2, 3].map((tier) => (
+                <button
+                  key={tier}
+                  type="button"
+                  className="ui-seg__item"
+                  data-testid={`quality-filter-${tier}`}
+                  aria-pressed={tierFilter === tier}
+                  onClick={() => setTierFilter(tierFilter === tier ? null : tier)}
                 >
-                  Ƶ{item.price}
-                </span>
-              </button>
-            ))}
+                  {stars(tier)}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="ui-panel__body" style={{ gap: 3 }}>
+            {visible.map((item) => {
+              const label = t(item.category)
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  className="ui-row"
+                  data-selected={selectedId === item.id}
+                  data-testid={`buy-item-${item.id}`}
+                  onClick={() => onSelect(selectedId === item.id ? null : item.id)}
+                >
+                  <span className="ui-mark" data-tone={toneFor(item.category)} aria-hidden="true">
+                    {label.slice(0, 1)}
+                  </span>
+                  <span className="ui-row__grow">
+                    <span className="ui-buy__name">{name(item)}</span>
+                    <span className="ui-buy__meta">
+                      {label} · {stars(item.qualityTier)}
+                    </span>
+                  </span>
+                  <span
+                    className="ui-row__num ui-buy__price"
+                    data-afford={funds >= item.price ? 'yes' : 'no'}
+                  >
+                    Ƶ{item.price}
+                  </span>
+                </button>
+              )
+            })}
           </div>
           {selectedId && (
-            <div style={{ fontSize: 11, opacity: 0.75 }} data-testid="buy-hint">
+            <div className="ui-panel__foot" data-testid="buy-hint">
               {t('click the lot to place · R rotates · Esc cancels')}
             </div>
           )}
@@ -184,18 +187,11 @@ function FilterChip({
 }) {
   return (
     <button
+      type="button"
+      className="ui-chip"
       data-testid={testid}
+      aria-pressed={active}
       onClick={onClick}
-      style={{
-        padding: '3px 8px',
-        borderRadius: 7,
-        border: 'none',
-        cursor: 'pointer',
-        fontFamily: 'inherit',
-        fontSize: 11,
-        background: active ? '#f5d98f' : 'rgba(244, 242, 236, 0.1)',
-        color: active ? '#2b3140' : '#f4f2ec',
-      }}
     >
       {label}
     </button>
@@ -221,53 +217,35 @@ export function SellMenu({ name, resale, x, y, onSell, onMove, onClose }: SellMe
     <>
       <div onClick={onClose} style={{ position: 'fixed', inset: 0, zIndex: 19 }} />
       <div
+        className="ui-panel"
         data-testid="sell-menu"
         style={{
           position: 'fixed',
           left: Math.min(x, (typeof window !== 'undefined' ? window.innerWidth : 1440) - 200),
           top: Math.min(y, (typeof window !== 'undefined' ? window.innerHeight : 900) - 120),
-          padding: 10,
-          borderRadius: 12,
-          background: 'rgba(43, 49, 64, 0.95)',
-          color: '#f4f2ec',
-          fontFamily: 'var(--font-ui)',
-          fontSize: 13,
+          minWidth: 180,
           zIndex: 20,
         }}
       >
-        <div style={{ fontWeight: 700, marginBottom: 8, color: '#f5d98f' }}>{label}</div>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+        <div className="ui-panel__head">
+          <span className="ui-panel__title">{label}</span>
+        </div>
+        <div className="ui-panel__body">
           {onMove && (
             <button
+              type="button"
+              className="ui-btn ui-btn--block"
               data-testid="move-button"
               onClick={onMove}
-              style={{
-                padding: '7px 12px',
-                borderRadius: 8,
-                border: 'none',
-                cursor: 'pointer',
-                fontFamily: 'inherit',
-                fontWeight: 700,
-                background: '#8fb8de',
-                color: '#2b3140',
-              }}
             >
               {t('Reposition (R to turn)')}
             </button>
           )}
           <button
+            type="button"
+            className="ui-btn ui-btn--block ui-btn--accent"
             data-testid="sell-button"
             onClick={onSell}
-            style={{
-              padding: '7px 12px',
-              borderRadius: 8,
-              border: 'none',
-              cursor: 'pointer',
-              fontFamily: 'inherit',
-              fontWeight: 700,
-              background: '#8fd18c',
-              color: '#2b3140',
-            }}
           >
             {t('Sell for')} Ƶ{resale}
           </button>
