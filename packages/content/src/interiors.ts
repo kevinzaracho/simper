@@ -1259,18 +1259,34 @@ interface VenueProgram {
  */
 const STAFF_ROOM = ['toilet-basic', 'sink-basic', 'sofa-basic', 'trash-can']
 
+/**
+ * How many of each tool a trade's building holds.
+ *
+ * Two rules, both learned the hard way:
+ *
+ * - **Every tool the career names has to be here**, or its holder walks in,
+ *   finds nothing to do and stands still (`interiors.test.ts > puts every
+ *   trade the tools its career sends it to use`).
+ * - **More stations than workers.** The brickworks had three of each, so the
+ *   third brickmaker's only choice was whatever the other two had just put
+ *   down, and `freeStation`'s dice had nothing to roll for. One spare is the
+ *   difference between a workshop and a queue.
+ */
 const PROGRAMME: Record<string, VenueProgram> = {
   store: {
-    work: ['shop-till', 'shop-shelf', 'shop-shelf', 'shop-shelf'],
+    work: ['shop-till', 'shop-shelf', 'shop-shelf', 'service-counter', 'pallet-stack'],
     fittings: ['fridge-basic', 'fridge-basic', 'counter', 'plant-potted'],
   },
   restaurant: {
-    work: ['prep-station', 'service-pass', 'stove-basic', 'fridge-basic'],
+    // the stove and the fridge stay, but they are a kitchen rather than a
+    // trade: cooking dinner pays no `careerPerformance`, so the cook never
+    // touched either of them. The range and the sink are the cook's own.
+    work: ['prep-station', 'service-pass', 'kitchen-range', 'wash-up-sink', 'prep-station'],
     seats: 12,
     fittings: ['counter', 'sink-basic', 'plant-potted'],
   },
   gas: {
-    work: ['repair-bay', 'tool-board', 'shop-till'],
+    work: ['repair-bay', 'tool-board', 'parts-shelf', 'service-counter', 'shop-till'],
     fittings: ['counter', 'fridge-basic', 'shop-shelf', 'bookcase-basic'],
   },
   church: {
@@ -1290,42 +1306,50 @@ const PROGRAMME: Record<string, VenueProgram> = {
     ],
   },
   school: {
-    work: ['blackboard', 'filing-cabinet'],
+    work: ['blackboard', 'marking-desk', 'filing-cabinet', 'notice-board'],
     // more desks than there are children in the padrón, so the class is never
     // the reason a child ends up standing on the step
     pupils: 20,
     fittings: ['bookcase-basic', 'bookcase-basic', 'computer', 'plant-potted', 'painting'],
   },
   clinic: {
-    work: ['exam-couch', 'exam-couch', 'medicine-cabinet'],
+    work: ['exam-couch', 'exam-couch', 'medicine-cabinet', 'lab-bench', 'service-counter'],
     seats: 2,
-    fittings: ['bed-basic', 'bed-basic', 'sink-basic', 'bookcase-basic', 'plant-potted'],
+    fittings: ['bed-basic', 'sink-basic', 'bookcase-basic', 'plant-potted'],
   },
   police: {
-    work: ['case-board', 'filing-cabinet', 'filing-cabinet'],
+    work: ['case-board', 'radio-desk', 'evidence-locker', 'filing-cabinet', 'filing-cabinet'],
     seats: 2,
     fittings: ['desk', 'computer', 'bookcase-basic', 'plant-potted'],
   },
   hall: {
-    work: ['filing-cabinet', 'filing-cabinet', 'filing-cabinet'],
+    work: ['service-counter', 'ledger-desk', 'notice-board', 'filing-cabinet', 'filing-cabinet'],
     seats: 2,
     fittings: ['desk', 'computer', 'bookcase-basic', 'painting', 'plant-potted'],
   },
   fire: {
-    work: ['hose-rack', 'kit-locker', 'kit-locker'],
+    work: ['hose-rack', 'kit-locker', 'kit-locker', 'radio-desk', 'tool-board'],
     seats: 4,
     fittings: ['tv-basic', 'bookcase-basic', 'fridge-basic', 'stove-basic'],
   },
   dairy: {
-    work: ['milking-stall', 'milking-stall', 'milk-churn', 'milk-churn'],
+    work: [
+      'milking-stall',
+      'milking-stall',
+      'milk-churn',
+      'milk-churn',
+      'cheese-press',
+      'feed-bin',
+    ],
     fittings: ['counter', 'counter', 'fridge-basic', 'fridge-basic'],
   },
   sawmill: {
-    work: ['saw-bench', 'saw-bench', 'log-stack', 'lumber-rack', 'lumber-rack'],
+    work: ['saw-bench', 'saw-bench', 'planer-bench', 'log-stack', 'lumber-rack', 'lumber-rack'],
     fittings: ['counter', 'bookcase-basic', 'plant-potted'],
   },
   brickworks: {
-    work: ['brick-kiln', 'clay-press', 'clay-press'],
+    // three brickmakers and three stations was no slack at all
+    work: ['brick-kiln', 'clay-press', 'clay-press', 'drying-rack', 'pallet-stack'],
     fittings: ['counter', 'bookcase-basic', 'lumber-rack'],
   },
 }

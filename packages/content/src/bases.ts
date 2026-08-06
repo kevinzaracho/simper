@@ -366,6 +366,233 @@ function tradeStations(): BaseObjectSpec[] {
         perMinute: { energy: -0.11, hygiene: -0.06, fun: 0.04 },
       },
     }),
+    // ── a second, third and fourth thing to do ────────────────────────────
+    //
+    // Measured over a four-hour shift, a worker performed **two** distinct
+    // station interactions, a few of them three. `freeStation` already picks
+    // at random among the free tools in the building, so the selection was
+    // never the problem: most trades simply owned two tools, and the
+    // brickworks had three stations for three workers, which is no slack at
+    // all. These are the rest of each trade's day.
+    //
+    // Three of them are deliberately shared — a counter, a noticeboard and a
+    // radio are the same object wherever they stand — and the rest are as
+    // particular as a cheese press, because "every workplace looks the same"
+    // is the complaint this is answering.
+    station({
+      id: 'service-counter',
+      name: 'Service Counter',
+      price: 720,
+      footprint: { w: 1.6, d: 0.7 },
+      providesSurface: true,
+      surfaceHeight: 1,
+      work: {
+        id: 'attend-public',
+        label: 'Attend the Public',
+        activity: 'talking',
+        durationMinutes: 40,
+        skillGain: { charisma: 1 },
+        perMinute: { energy: -0.05, social: 0.06 },
+      },
+    }),
+    station({
+      id: 'ledger-desk',
+      name: 'Ledger Desk',
+      price: 520,
+      footprint: { w: 1.3, d: 0.7 },
+      providesSurface: true,
+      surfaceHeight: 0.75,
+      work: {
+        id: 'update-register',
+        label: 'Update the Register',
+        activity: 'reading',
+        durationMinutes: 35,
+        skillGain: { logic: 0.8 },
+        perMinute: { energy: -0.05, fun: -0.05 },
+      },
+    }),
+    station({
+      id: 'notice-board',
+      name: 'Notice Board',
+      price: 260,
+      footprint: { w: 1.4, d: 0.2 },
+      work: {
+        id: 'post-notices',
+        label: 'Post the Notices',
+        activity: 'tidying',
+        durationMinutes: 25,
+      },
+    }),
+    station({
+      id: 'kitchen-range',
+      name: 'Kitchen Range',
+      price: 1600,
+      footprint: { w: 1.4, d: 0.8 },
+      work: {
+        id: 'cook-service',
+        label: 'Cook the Service',
+        activity: 'cooking',
+        durationMinutes: 40,
+        skillGain: { cooking: 1.2 },
+        perMinute: { energy: -0.08, hygiene: -0.09 },
+      },
+    }),
+    station({
+      id: 'wash-up-sink',
+      name: 'Wash-Up Sink',
+      price: 540,
+      footprint: { w: 1.2, d: 0.7 },
+      work: {
+        // the first rung of the culinary ladder is called Dish Scrubber and
+        // until now there was nothing in the building to scrub a dish in
+        id: 'wash-up-service',
+        label: 'Wash Up the Service',
+        activity: 'washing',
+        durationMinutes: 30,
+        perMinute: { energy: -0.07, hygiene: -0.1 },
+      },
+    }),
+    station({
+      id: 'radio-desk',
+      name: 'Radio Desk',
+      price: 880,
+      footprint: { w: 1.2, d: 0.7 },
+      providesSurface: true,
+      surfaceHeight: 0.78,
+      work: {
+        id: 'work-radio',
+        label: 'Work the Radio',
+        activity: 'talking',
+        durationMinutes: 35,
+        skillGain: { charisma: 0.7 },
+        perMinute: { energy: -0.04, social: 0.05 },
+      },
+    }),
+    station({
+      id: 'evidence-locker',
+      name: 'Evidence Locker',
+      price: 640,
+      footprint: { w: 1, d: 0.5 },
+      work: {
+        id: 'log-evidence',
+        label: 'Log the Evidence',
+        activity: 'tidying',
+        durationMinutes: 30,
+        skillGain: { logic: 0.7 },
+      },
+    }),
+    station({
+      id: 'lab-bench',
+      name: 'Laboratory Bench',
+      price: 1500,
+      footprint: { w: 1.6, d: 0.7 },
+      providesSurface: true,
+      surfaceHeight: 0.95,
+      work: {
+        id: 'run-samples',
+        label: 'Run the Samples',
+        activity: 'working',
+        durationMinutes: 35,
+        skillGain: { logic: 1.2 },
+        perMinute: { energy: -0.06, hygiene: -0.04 },
+      },
+    }),
+    station({
+      id: 'cheese-press',
+      name: 'Cheese Press',
+      price: 950,
+      footprint: { w: 1.1, d: 0.9 },
+      work: {
+        id: 'press-cheese',
+        label: 'Press the Cheese',
+        activity: 'working',
+        durationMinutes: 35,
+        skillGain: { cooking: 1 },
+        perMinute: { energy: -0.08, hygiene: -0.07 },
+      },
+    }),
+    station({
+      id: 'feed-bin',
+      name: 'Feed Bin',
+      price: 380,
+      footprint: { w: 1.6, d: 0.7 },
+      work: {
+        id: 'feed-herd',
+        label: 'Feed the Herd',
+        activity: 'carrying',
+        durationMinutes: 30,
+        perMinute: { energy: -0.1, hygiene: -0.08 },
+      },
+    }),
+    station({
+      id: 'planer-bench',
+      name: 'Planer Bench',
+      price: 1300,
+      footprint: { w: 1.7, d: 0.8 },
+      work: {
+        id: 'plane-boards',
+        label: 'Plane the Boards',
+        activity: 'working',
+        durationMinutes: 35,
+        skillGain: { handiness: 1 },
+        perMinute: { energy: -0.08, hygiene: -0.08 },
+      },
+    }),
+    station({
+      id: 'drying-rack',
+      name: 'Drying Rack',
+      price: 460,
+      footprint: { w: 1.8, d: 0.6 },
+      work: {
+        id: 'rack-bricks',
+        label: 'Rack the Bricks',
+        activity: 'carrying',
+        durationMinutes: 30,
+        perMinute: { energy: -0.1, hygiene: -0.09 },
+      },
+    }),
+    station({
+      id: 'pallet-stack',
+      name: 'Pallet Stack',
+      price: 300,
+      footprint: { w: 1.2, d: 1 },
+      work: {
+        id: 'load-pallets',
+        label: 'Load the Pallets',
+        activity: 'carrying',
+        durationMinutes: 30,
+        perMinute: { energy: -0.11, hygiene: -0.06 },
+      },
+    }),
+    station({
+      id: 'parts-shelf',
+      name: 'Parts Shelving',
+      price: 520,
+      footprint: { w: 1.6, d: 0.5 },
+      work: {
+        id: 'sort-parts',
+        label: 'Sort the Parts',
+        activity: 'tidying',
+        durationMinutes: 25,
+        skillGain: { handiness: 0.6 },
+      },
+    }),
+    station({
+      id: 'marking-desk',
+      name: "Teacher's Desk",
+      price: 480,
+      footprint: { w: 1.4, d: 0.7 },
+      providesSurface: true,
+      surfaceHeight: 0.75,
+      work: {
+        id: 'mark-books',
+        label: 'Mark the Books',
+        activity: 'reading',
+        durationMinutes: 35,
+        skillGain: { logic: 0.9 },
+        perMinute: { energy: -0.05, fun: -0.04 },
+      },
+    }),
     // ── the classroom's other half ──
     //
     // Not a trade: this is where the children go. It carries the school's own

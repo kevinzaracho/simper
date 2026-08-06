@@ -103,6 +103,22 @@ export const ACTION_SOUNDS: Record<string, ActionSound> = {
   'review-cases': { loop: 'paper', end: 'chime' },
   'check-equipment': { loop: 'sweep', end: 'doorThunk' },
   'drill-kit': { start: 'doorThunk', loop: 'sweep', end: 'doorThunk' },
+  // …and the rest of the day, once a trade owned more than two tools
+  'attend-public': { start: 'dialTone', loop: 'voices', end: 'chime' },
+  'update-register': { loop: 'paper', end: 'rustle' },
+  'post-notices': { loop: 'paper', end: 'clink' },
+  'cook-service': { start: 'powerClick', loop: 'sizzle', end: 'ding' },
+  'wash-up-service': { loop: 'water', end: 'tapOff' },
+  'work-radio': { start: 'dialTone', loop: 'voices', end: 'clink' },
+  'log-evidence': { start: 'doorThunk', loop: 'paper', end: 'doorThunk' },
+  'run-samples': { loop: 'machinery', end: 'ding' },
+  'press-cheese': { start: 'doorThunk', loop: 'machinery', end: 'clink' },
+  'feed-herd': { loop: 'livestock', end: 'rustle' },
+  'plane-boards': { start: 'powerClick', loop: 'sawing', end: 'powerClick' },
+  'rack-bricks': { loop: 'sweep', end: 'clink' },
+  'load-pallets': { loop: 'sweep', end: 'doorThunk' },
+  'sort-parts': { loop: 'sweep', end: 'clink' },
+  'mark-books': { loop: 'paper', end: 'pageTurn' },
 }
 
 /** The sound for whatever the sim is doing, current action or companion. */

@@ -3,14 +3,39 @@ import type { CareerDef } from '@simper/core'
 /**
  * Rabbit-hole career tracks (M6). Police becomes fully playable in M9;
  * until then it pays like everyone else.
+ *
+ * **`stations` is the whole of a working day.** `tickShift` takes a free one,
+ * uses it, takes another, and `freeStation` only ever looks inside the sim's
+ * own workplace — so a trade with two tools is a trade that does two things
+ * from seven in the morning until four in the afternoon, and that is exactly
+ * what the owner saw: *"están todos iguales, nadie parece hacer nada"*.
+ * Measured over a four-hour shift before this list was widened, a worker
+ * performed **two** distinct station interactions; a few managed three. The
+ * dice were never the problem — `freeStation` already picks at random among
+ * the free tools — there were simply only ever two tools to pick from.
+ *
+ * Two rules worth keeping when adding one:
+ *
+ * - **A station is an object with a `careerPerformance` interaction.**
+ *   `freeStation` finds the work interaction by looking for that field rather
+ *   than by a second list, so naming an object with no such interaction is
+ *   naming nothing. This is why the canteen's stove and fridge were standing
+ *   in the kitchen and the cook never touched either: they are house objects,
+ *   and cooking dinner does not pay into anybody's career. The canteen has a
+ *   `kitchen-range` and a `wash-up-sink` of its own now.
+ * - **Every one of these must exist inside its own workplace**, which
+ *   `interiors.test.ts > puts every trade the tools its career sends it to
+ *   use` holds, and must be reachable once it is there, which
+ *   `testkit/furnishedReach.test.ts` holds.
  */
 export const CAREERS: CareerDef[] = [
   {
     id: 'business',
     workplaceId: 'venue-hall',
-    // an office job is paperwork; the computer next to it has no work
-    // interaction on it, so it would never be picked anyway
-    stations: ['filing-cabinet'],
+    // an office job is paperwork, a counter and a noticeboard; the computer
+    // next to the desk has no work interaction on it, so it would never be
+    // picked anyway
+    stations: ['filing-cabinet', 'service-counter', 'ledger-desk', 'notice-board'],
     name: 'Business',
     startHour: 9,
     endHour: 17,
@@ -25,7 +50,7 @@ export const CAREERS: CareerDef[] = [
   {
     id: 'culinary',
     workplaceId: 'venue-restaurant',
-    stations: ['prep-station', 'service-pass'],
+    stations: ['prep-station', 'service-pass', 'kitchen-range', 'wash-up-sink'],
     name: 'Culinary',
     startHour: 14,
     endHour: 22,
@@ -40,7 +65,7 @@ export const CAREERS: CareerDef[] = [
   {
     id: 'law-enforcement',
     workplaceId: 'venue-police',
-    stations: ['case-board', 'filing-cabinet'],
+    stations: ['case-board', 'filing-cabinet', 'radio-desk', 'evidence-locker'],
     name: 'Law Enforcement',
     startHour: 8,
     endHour: 16,
@@ -58,7 +83,7 @@ export const CAREERS: CareerDef[] = [
   {
     id: 'medicine',
     workplaceId: 'venue-clinic',
-    stations: ['exam-couch', 'medicine-cabinet'],
+    stations: ['exam-couch', 'medicine-cabinet', 'lab-bench', 'service-counter'],
     name: 'Medicine',
     // hospitals run early and long; the pay ladder is the steepest in town
     startHour: 7,
@@ -74,7 +99,7 @@ export const CAREERS: CareerDef[] = [
   {
     id: 'fire-service',
     workplaceId: 'venue-fire',
-    stations: ['hose-rack', 'kit-locker'],
+    stations: ['hose-rack', 'kit-locker', 'radio-desk', 'tool-board'],
     name: 'Fire Service',
     // long shifts, fewer of them — three on, four off
     startHour: 8,
@@ -96,7 +121,7 @@ export const CAREERS: CareerDef[] = [
   {
     id: 'dairy',
     workplaceId: 'venue-dairy',
-    stations: ['milking-stall', 'milk-churn'],
+    stations: ['milking-stall', 'milk-churn', 'cheese-press', 'feed-bin'],
     name: 'Dairy',
     // cows do not keep office hours; up before everyone and done by lunch
     startHour: 5,
@@ -112,7 +137,7 @@ export const CAREERS: CareerDef[] = [
   {
     id: 'sawmill',
     workplaceId: 'venue-sawmill',
-    stations: ['saw-bench', 'log-stack', 'lumber-rack'],
+    stations: ['saw-bench', 'log-stack', 'lumber-rack', 'planer-bench'],
     name: 'Sawmill',
     startHour: 7,
     endHour: 16,
@@ -127,7 +152,7 @@ export const CAREERS: CareerDef[] = [
   {
     id: 'brickworks',
     workplaceId: 'venue-brickworks',
-    stations: ['clay-press', 'brick-kiln'],
+    stations: ['clay-press', 'brick-kiln', 'drying-rack', 'pallet-stack'],
     name: 'Brickworks',
     startHour: 7,
     endHour: 16,
@@ -142,7 +167,7 @@ export const CAREERS: CareerDef[] = [
   {
     id: 'shopkeeping',
     workplaceId: 'venue-store',
-    stations: ['shop-till', 'shop-shelf'],
+    stations: ['shop-till', 'shop-shelf', 'service-counter', 'pallet-stack'],
     name: 'Shopkeeping',
     // the longest day in town, because the shop is shut when nobody is in it
     startHour: 8,
@@ -158,7 +183,7 @@ export const CAREERS: CareerDef[] = [
   {
     id: 'mechanic',
     workplaceId: 'venue-gas',
-    stations: ['repair-bay', 'tool-board'],
+    stations: ['repair-bay', 'tool-board', 'parts-shelf', 'service-counter'],
     name: 'Garage',
     startHour: 8,
     endHour: 17,
@@ -173,7 +198,7 @@ export const CAREERS: CareerDef[] = [
   {
     id: 'education',
     workplaceId: 'venue-school',
-    stations: ['blackboard', 'filing-cabinet'],
+    stations: ['blackboard', 'filing-cabinet', 'marking-desk', 'notice-board'],
     name: 'Education',
     // school hours: the shortest day and the lightest pay, but every weekday
     startHour: 8,
