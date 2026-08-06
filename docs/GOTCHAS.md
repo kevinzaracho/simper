@@ -327,6 +327,15 @@ lastAutosaveDay(ref, starts 0)` — after loading a day-N save it autosaves
   GPU contexts starve each other). Full-suite runs usually pass with
   workers:2 by scheduling luck; when verifying perf specifically, run them
   with `--workers=1`.
+- **`--workers=1` is not serial if you start a second browser.** The suite
+  reuses the `:5199` dev server (`reuseExistingServer`), so a second
+  `npx playwright test` — or a "quick" one-off spec run — while a suite is going
+  puts two headed GPU contexts on the same machine, which is the flakiness the
+  P1 above describes. One run reported 14 failures across six unrelated specs
+  for exactly that reason; re-run alone, the same specs passed but for the one
+  test that was already open. **Nothing else may hold a browser while you are
+  judging the suite**, and deleting a spec file mid-run counts as a failure of
+  that spec.
 - **Long E2E must `setAutonomy(false)`** or free will hijacks the queue
   mid-test.
 - **E2E clicks are viewport-relative and the camera has damping** — the

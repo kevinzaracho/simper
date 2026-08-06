@@ -364,15 +364,31 @@ unless the mesh under it had furniture on it.** BACKLOG P1.
 
 ## Still unverified, stated plainly
 
-- The **full Playwright suite at `--workers=1`** was run, but the worktree had a
-  second workstream mid-edit in `simWorld.ts`, `game.ts`, `townPlan.ts` and
-  `townScenario.ts` throughout. `m8-perf` was run on its own and is green;
-  anything else from that run describes a tree that was never committed.
+- The **full Playwright suite at `--workers=1` is not a usable signal from this
+  session, and the reason is worth writing down.** It reported 24 passed / 14
+  failed, and at least that many of the failures are self-inflicted: two other
+  headed Playwright sessions were driven against the same `:5199` server while
+  it ran, which is the *precise* thing GOTCHAS says starves a run ("two headed
+  GPU contexts"), and one probe spec was deleted mid-flight so it counted as a
+  failure of its own. On top of that a second workstream was mid-edit in
+  `simWorld.ts`, `game.ts`, `townPlan.ts` and `townScenario.ts` throughout.
+  **`--workers=1` only means serial if nothing else is holding a browser.**
+
+  Re-run afterwards with nothing else running, `m2-simper` and `m4-buy`
+  serially: **8 passed, 1 failed**, and the one failure is
+  `m4-buy > catalog search and quality filters work` — which is the single test
+  BACKLOG already had open under "re-check on a rested machine". So it is not
+  new and it is not the desk fix. `m8-perf` was also run on its own and is
+  green. Everything else from the big run describes a tree that was never
+  committed and should be re-measured on a settled one.
 - `pnpm check` was not run to completion on a settled tree for the same reason.
   `packages/content` (53 tests) and `packages/testkit` (97 tests) were both run
   directly and are green apart from `crowding.test.ts > never stacks more than a
   handful of sims in one spot`, which is the personal-space standoff above
-  surfacing now that fifteen children can actually get to a desk. It passes with
-  the desk fix reverted only because the children never reached the school.
+  surfacing now that fifteen children can actually get to a desk. It measured
+  green with the desk fix reverted and red with it in, but the two runs are
+  minutes apart on a worktree a second agent was editing, so **treat that A/B
+  as an indication and not as proof**. The standoff itself is proven; what the
+  desk fix changed is how many sims arrive at one door at once.
 - The **restaurant island** and the **house reachability** figures are measured,
   but nothing is fixed and no test guards them yet.
