@@ -113,6 +113,20 @@ export interface WorldObjectData {
   /** Quarter-turns around Y: 0..3. */
   rotation: number
   inUseBy: Entity | null
+  /**
+   * Who has this earmarked but has not arrived yet.
+   *
+   * `inUseBy` is written when a sim *arrives*, and every selector in `SimWorld`
+   * filtered on it — while autonomy runs over every idle sim inside a single
+   * tick. So they all saw the same free toilet, all picked it, and only one of
+   * them could have it: measured, six neighbours in phase `moving` at one
+   * washbasin, for ever. A claim is the half of the promise that covers the
+   * walk. Cleared on arrival, on failure, on cancel, and by the sweep in
+   * `tickActions`. Optional so saves written before it load unchanged.
+   */
+  claimedBy?: Entity | null
+  /** Sim-minute the claim lapses, so a broken chain cannot lock a bed for ever. */
+  claimedUntilMinutes?: number
   /** 1 = new; wears with use, drives resale value. */
   condition: number
   /** Vehicles only: 0..100. */

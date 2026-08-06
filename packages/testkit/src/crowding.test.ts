@@ -50,6 +50,8 @@ interface DayStats {
   longestFreeze: number
   longestFreezeWho: string
   failures: Record<string, number>
+  /** Objects earmarked for a sim who is not going there. */
+  dangling: string[]
 }
 
 async function measureDay(hours: number): Promise<DayStats> {
@@ -70,6 +72,7 @@ async function measureDay(hours: number): Promise<DayStats> {
     longestFreeze: 0,
     longestFreezeWho: '',
     failures,
+    dangling: [],
   }
 
   const bodies = (): Array<[Entity, { x: number; z: number }]> => {
@@ -114,7 +117,9 @@ async function measureDay(hours: number): Promise<DayStats> {
       if (near.length > stats.maxCluster) {
         stats.maxCluster = near.length
         stats.maxClusterHour = hour
-        stats.maxClusterWho = near.map(([e, p]) => `${simWorld.simName(e)}@${p.x.toFixed(1)},${p.z.toFixed(1)}`)
+        stats.maxClusterWho = near.map(
+          ([e, p]) => `${simWorld.simName(e)}@${p.x.toFixed(1)},${p.z.toFixed(1)}`,
+        )
       }
     }
 
@@ -127,6 +132,22 @@ async function measureDay(hours: number): Promise<DayStats> {
       list.push(sim)
       chasing.set(current.objectEntity, list)
     }
+    // ── an earmark is never left behind ───────────────────────────────────
+    for (const { object, sim } of simWorld.listClaims()) {
+      const queue = simWorld.world.getComponent(sim, ActionQueue)
+      const wants =
+        queue !== undefined &&
+        (queue.current?.objectEntity === object ||
+          queue.companion?.objectEntity === object ||
+          queue.pendingCompanion?.objectEntity === object ||
+          queue.queue.some((a) => a.objectEntity === object))
+      if (!wants && stats.dangling.length < 8) {
+        stats.dangling.push(
+          `${describeObject(simWorld, object)} held by ${simWorld.simName(sim)} at ${hour.toFixed(1)}h`,
+        )
+      }
+    }
+
     for (const [object, sims] of chasing) {
       if (sims.length <= stats.maxChasers) continue
       stats.maxChasers = sims.length
@@ -173,6 +194,14 @@ describe('a village that takes turns', () => {
       stats.longestFreeze,
       `stood still with an empty queue for ${stats.longestFreeze} sim-minutes: ${stats.longestFreezeWho}`,
     ).toBeLessThanOrEqual(20)
+  })
+
+  it('never leaves an object earmarked for somebody who is not coming', () => {
+    // A claim is exactly the kind of thing a sim can hold for ever — the same
+    // trap `Carrying` set. It has a timeout *and* a per-tick sweep for that.
+    expect(stats.dangling, `earmarks nobody is coming for: ${stats.dangling.join(' | ')}`).toEqual(
+      [],
+    )
   })
 
   it('stays inside its failure budget', () => {

@@ -225,6 +225,14 @@ export class SimWorld {
   private readonly school: SimWorldOptions['school']
   /** Looked up once — the school's door anchor never moves. */
   private schoolAnchor: Entity | null = null
+  /**
+   * Objects with a live claim on them, so the sweep is not a scan of the town.
+   *
+   * The claim itself lives on the component (it has to survive a save); this
+   * is only an index into the handful that are spoken for at any moment.
+   * Rebuilt in `restore()`.
+   */
+  private readonly claimed = new Set<Entity>()
   private readonly minutesPerTick: number
 
   /** Household billing: one bill at a time, consequences when it goes stale. */
@@ -352,7 +360,99 @@ export class SimWorld {
     // sets it any more; clear what the fixture brings in rather than leaving a
     // loaded game with a dozen invisible neighbours.
     for (const [, npc] of this.world.query(Npc)) npc.dormant = false
+    this.claimed.clear()
+    for (const [entity, object] of this.world.query(WorldObject)) {
+      if (object.claimedBy !== null && object.claimedBy !== undefined) this.claimed.add(entity)
+    }
     this.shelterRects = null
+  }
+
+  // ── Claims ───────────────────────────────────────────────────────────────
+
+  /**
+   * Earmark an object for a sim who is on their way to it.
+   *
+   * Set when the action is *queued*, not when the sim arrives, which is the
+   * whole point: see `WorldObjectData.claimedBy`.
+   */
+  private claim(sim: Entity, entity: Entity): void {
+    const object = this.world.getComponent(entity, WorldObject)
+    if (!object) return
+    object.claimedBy = sim
+    object.claimedUntilMinutes = this.clock.totalMinutes + this.balance.autonomy.claimMinutes
+    this.claimed.add(entity)
+  }
+
+  /** Give up an earmark. A no-op if somebody else holds it. */
+  private releaseClaim(sim: Entity, entity: Entity | null | undefined): void {
+    if (entity === null || entity === undefined) return
+    const object = this.world.getComponent(entity, WorldObject)
+    if (!object || object.claimedBy !== sim) return
+    object.claimedBy = null
+    this.claimed.delete(entity)
+  }
+
+  /**
+   * Is this object spoken for by somebody who is not `by`?
+   *
+   * The single predicate every selector asks — `tickAutonomy`, `freeStation`,
+   * `seatFor`, `tryAutoSeat`, `sendToBed`. In use *or* claimed, because a sim
+   * three seconds from the door has it as surely as one sitting on it.
+   */
+  private isTaken(object: WorldObjectData, by: Entity): boolean {
+    if (object.inUseBy !== null && object.inUseBy !== by) return true
+    const claimant = object.claimedBy
+    if (claimant === null || claimant === undefined || claimant === by) return false
+    return (object.claimedUntilMinutes ?? 0) > this.clock.totalMinutes
+  }
+
+  /** Does this sim still have that object anywhere in their queue? */
+  private pursuing(sim: Entity, entity: Entity): boolean {
+    const queue = this.world.getComponent(sim, ActionQueue)
+    if (!queue) return false
+    if (queue.current?.objectEntity === entity) return true
+    if (queue.companion?.objectEntity === entity) return true
+    if (queue.pendingCompanion?.objectEntity === entity) return true
+    return queue.queue.some((a) => a.objectEntity === entity)
+  }
+
+  /**
+   * Forget claims nobody is coming for.
+   *
+   * GOTCHAS, *"anything a sim can hold, they can hold forever"*: a claim is
+   * exactly such a thing, and a chain can break in ordinary ways — the sim was
+   * shown out, a shift started, the player gave another order, all of which
+   * clear a queue without telling anyone. So it gets the same repair
+   * `tickMeals` gives a carried plate, every tick, rather than a promise. The
+   * timeout is the second belt: a claimant who died mid-walk is not around to
+   * fail the pursuit test either way.
+   */
+  private sweepClaims(): void {
+    if (this.claimed.size === 0) return
+    const now = this.clock.totalMinutes
+    for (const entity of [...this.claimed]) {
+      const object = this.world.getComponent(entity, WorldObject)
+      const claimant = object?.claimedBy
+      if (!object || claimant === null || claimant === undefined) {
+        this.claimed.delete(entity)
+        continue
+      }
+      const lapsed = (object.claimedUntilMinutes ?? 0) <= now
+      if (!lapsed && this.world.isAlive(claimant) && this.pursuing(claimant, entity)) continue
+      object.claimedBy = null
+      this.claimed.delete(entity)
+    }
+  }
+
+  /** Debug/test view: object entities currently earmarked, and by whom. */
+  listClaims(): Array<{ object: Entity; sim: Entity }> {
+    const out: Array<{ object: Entity; sim: Entity }> = []
+    for (const entity of this.claimed) {
+      const claimedBy = this.world.getComponent(entity, WorldObject)?.claimedBy
+      if (claimedBy !== null && claimedBy !== undefined)
+        out.push({ object: entity, sim: claimedBy })
+    }
+    return out
   }
 
   // ── Setup ────────────────────────────────────────────────────────────────
@@ -699,6 +799,10 @@ export class SimWorld {
         ? { driveStage: 'to-car' as const, carEntity: car.entity }
         : {}),
     })
+    // Spoken for from here, not from the doorstep. Everything that picks an
+    // object asks `isTaken`, so this is what stops the whole idle population
+    // of one tick converging on the same washbasin.
+    this.claim(sim, objectEntity)
     if (source === 'player') this.trackPlayerCommand(sim)
     return true
   }
@@ -751,7 +855,10 @@ export class SimWorld {
     const index = queue.queue.findIndex((a) => a.id === actionId)
     if (index >= 0) {
       const [removed] = queue.queue.splice(index, 1)
-      if (removed) this.bus.emit('actionCancelled', { sim, action: removed })
+      if (removed) {
+        this.releaseClaim(sim, removed.objectEntity)
+        this.bus.emit('actionCancelled', { sim, action: removed })
+      }
     }
   }
 
@@ -1086,6 +1193,7 @@ export class SimWorld {
           // for five hours — which is exactly what the school looked like from
           // the street. Desks first, the anchor only as a last resort.
           const desk = this.freeStation(
+            e,
             school.stations ?? [],
             { x: school.door.x, z: school.door.z, ...(school.area ? { area: school.area } : {}) },
             pos,
@@ -1186,7 +1294,7 @@ export class SimWorld {
       distance: number
     }> = []
     for (const [entity, object] of this.world.query(WorldObject)) {
-      if (object.inUseBy !== null) continue
+      if (this.isTaken(object, sim)) continue
       // their own bed, never the neighbours' and never the player's
       if (object.household !== household) continue
       const def = this.catalog.get(object.defId)
@@ -1297,8 +1405,7 @@ export class SimWorld {
     // every exclusive interaction, which is most of the catalogue.
     const companion = queue?.companion ?? null
     const hands = companion ? this.interactionFor(companion) : interaction
-    const activity: SimActivity =
-      hands?.activity ?? (hands?.pose === 'eating' ? 'eating' : 'using')
+    const activity: SimActivity = hands?.activity ?? (hands?.pose === 'eating' ? 'eating' : 'using')
 
     return { posture, activity, ...carrying }
   }
@@ -1377,7 +1484,9 @@ export class SimWorld {
     for (const [sim, carrying] of this.world.query(Carrying)) {
       const queue = this.world.getComponent(sim, ActionQueue)
       if (!queue) continue
-      const eats = (action: { interactionId: string; objectEntity: Entity | null } | null | undefined) => {
+      const eats = (
+        action: { interactionId: string; objectEntity: Entity | null } | null | undefined,
+      ) => {
         if (!action || action.objectEntity === null) return false
         const object = this.world.getComponent(action.objectEntity, WorldObject)
         const def = object ? this.catalog.get(object.defId) : undefined
@@ -1397,6 +1506,7 @@ export class SimWorld {
 
   private tickActions(): void {
     this.tickMeals()
+    this.sweepClaims()
     for (const [sim, queue] of this.world.query(ActionQueue)) {
       this.tickCompanion(sim, queue)
       if (!queue.current) {
@@ -1488,10 +1598,12 @@ export class SimWorld {
     const object = objectEntity !== null ? this.world.getComponent(objectEntity, WorldObject) : null
     const interaction = object ? this.interactionFor(action) : undefined
     if (!object || !interaction || objectEntity === null) {
+      this.releaseClaim(sim, objectEntity)
       this.bus.emit('actionFailed', { sim, action, reason: 'missing-object' })
       return
     }
     if (object.inUseBy !== null && object.inUseBy !== sim) {
+      this.releaseClaim(sim, objectEntity)
       this.bus.emit('actionFailed', { sim, action, reason: 'in-use' })
       return
     }
@@ -1503,6 +1615,7 @@ export class SimWorld {
 
     const path = this.pathFinder.findPath(pos, target)
     if (!path) {
+      this.releaseClaim(sim, objectEntity)
       this.bus.emit('actionFailed', { sim, action, reason: 'no-path' })
       return
     }
@@ -1629,16 +1742,19 @@ export class SimWorld {
         : null
     if (!interaction || !object) {
       queue.current = null
+      this.releaseClaim(sim, action.objectEntity)
       this.bus.emit('actionFailed', { sim, action, reason: 'missing-object' })
       return
     }
     if (object.inUseBy !== null && object.inUseBy !== sim) {
       queue.current = null
+      this.releaseClaim(sim, action.objectEntity)
       this.bus.emit('actionFailed', { sim, action, reason: 'in-use' })
       return
     }
     if (interaction.requiresService === 'power' && this.billing.utilitiesCut) {
       queue.current = null
+      this.releaseClaim(sim, action.objectEntity)
       this.bus.emit('actionFailed', { sim, action, reason: 'no-power' })
       return
     }
@@ -1647,9 +1763,12 @@ export class SimWorld {
       this.billing.utilitiesCut // streaming rides on the same overdue bill
     ) {
       queue.current = null
+      this.releaseClaim(sim, action.objectEntity)
       this.bus.emit('actionFailed', { sim, action, reason: 'no-service' })
       return
     }
+    // arrived: the earmark becomes the real thing
+    this.releaseClaim(sim, action.objectEntity)
     object.inUseBy = sim
     action.phase = 'performing'
     action.totalTicks = Math.max(1, Math.round(interaction.durationMinutes / this.minutesPerTick))
@@ -1745,12 +1864,13 @@ export class SimWorld {
     }
     const posture = this.interactionFor(current)
     if (posture?.concurrency !== 'posture') return false
-    if (object.inUseBy !== null && object.inUseBy !== sim) return false
+    if (this.isTaken(object, sim)) return false
     const pos = this.world.getComponent(sim, Position)
     if (!pos) return false
     const reach = Math.hypot(object.position.x - pos.x, object.position.z - pos.z)
     if (reach > SimWorld.AMBIENT_REACH) return false
 
+    this.releaseClaim(sim, objectEntity)
     object.inUseBy = sim
     queue.companion = {
       id: queue.nextActionId++,
@@ -1758,10 +1878,7 @@ export class SimWorld {
       objectEntity,
       phase: 'performing',
       // its own clock, capped by however long the sim stays seated
-      remainingTicks: Math.max(
-        1,
-        Math.round(interaction.durationMinutes / this.minutesPerTick),
-      ),
+      remainingTicks: Math.max(1, Math.round(interaction.durationMinutes / this.minutesPerTick)),
       totalTicks: Math.max(1, Math.round(interaction.durationMinutes / this.minutesPerTick)),
       cancelRequested: false,
       source,
@@ -1783,7 +1900,7 @@ export class SimWorld {
     let best: Entity | null = null
     let bestDistance = Infinity
     for (const [entity, data] of this.world.query(WorldObject)) {
-      if (data.inUseBy !== null && data.inUseBy !== sim) continue
+      if (this.isTaken(data, sim)) continue
       const def = this.catalog.get(data.defId)
       if (!def?.interactions.some((i) => i.concurrency === 'posture')) continue
       if (!this.mayUse(sim, data)) continue
@@ -1814,7 +1931,7 @@ export class SimWorld {
   ): boolean {
     if (interaction.concurrency !== 'ambient') return false
     if (queue.companion || queue.pendingCompanion) return false
-    if (object.inUseBy !== null && object.inUseBy !== sim) return false
+    if (this.isTaken(object, sim)) return false
     // no point walking across the room to sit in front of a dead television:
     // fall through and let the normal path refuse it on arrival
     if (this.serviceBlocked(interaction)) return false
@@ -1837,6 +1954,7 @@ export class SimWorld {
       cancelRequested: false,
       source,
     })
+    this.claim(sim, seat)
     queue.pendingCompanion = { interactionId: interaction.id, objectEntity, source }
     if (source === 'player') this.trackPlayerCommand(sim)
     return true
@@ -1985,8 +2103,7 @@ export class SimWorld {
     this.applyPerMinute(sim, interaction, needs)
     action.remainingTicks--
     const fullNeed = interaction.completeWhenFull
-    const done =
-      action.remainingTicks <= 0 || (fullNeed !== undefined && needs[fullNeed] >= 100)
+    const done = action.remainingTicks <= 0 || (fullNeed !== undefined && needs[fullNeed] >= 100)
     if (!done) return
     this.applyCompletion(sim, interaction, needs)
     this.releaseObject(sim, action)
@@ -2071,6 +2188,7 @@ export class SimWorld {
     if (action.objectEntity !== null) {
       const object = this.world.getComponent(action.objectEntity, WorldObject)
       if (object && object.inUseBy === sim) object.inUseBy = null
+      this.releaseClaim(sim, action.objectEntity)
     }
     if (action.returnSpot) {
       const pos = this.world.getComponent(sim, Position)
@@ -2237,6 +2355,7 @@ export class SimWorld {
    * the one behind the till of the shop across the street.
    */
   private freeStation(
+    sim: Entity,
     defIds: readonly string[],
     workplace: WorkplaceSpot,
     from: Vec2,
@@ -2246,7 +2365,7 @@ export class SimWorld {
     const wanted = new Set(defIds)
     let best: { entity: Entity; interactionId: string; distance: number } | null = null
     for (const [entity, object] of this.world.query(WorldObject)) {
-      if (object.inUseBy !== null) continue
+      if (this.isTaken(object, sim)) continue
       if (!wanted.has(object.defId)) continue
       if (!SimWorld.inWorkplace(workplace, object.position)) continue
       const def = this.catalog.get(object.defId)
@@ -2289,7 +2408,7 @@ export class SimWorld {
     // is why F3 gives every workplace one.
     const needs = this.world.getComponent(sim, NeedsC)
     if (needs && NEED_IDS.some((need) => needs[need] < SimWorld.SHIFT_BREAK_NEED)) return
-    const station = this.freeStation(def.stations ?? [], workplace, pos)
+    const station = this.freeStation(sim, def.stations ?? [], workplace, pos)
     if (station) {
       this.queueInteraction(sim, station.entity, station.interactionId, 'autonomy')
       return
@@ -2610,8 +2729,7 @@ export class SimWorld {
     }
     const clear = (spot: Vec2) =>
       taken.every(
-        (other) =>
-          Math.hypot(other.x - spot.x, other.z - spot.z) >= SimWorld.PARKING_SPACE,
+        (other) => Math.hypot(other.x - spot.x, other.z - spot.z) >= SimWorld.PARKING_SPACE,
       )
 
     if (clear(at)) return { x: at.x, z: at.z }
@@ -2850,7 +2968,10 @@ export class SimWorld {
 
     for (const [entity, scene] of this.world.query(Emergency)) {
       // an injury whose victim died or vanished is nobody's emergency
-      if (scene.kind === 'injury' && (scene.victim === undefined || !this.world.isAlive(scene.victim))) {
+      if (
+        scene.kind === 'injury' &&
+        (scene.victim === undefined || !this.world.isAlive(scene.victim))
+      ) {
         this.world.destroyEntity(entity)
         continue
       }
@@ -3418,9 +3539,11 @@ export class SimWorld {
      * **52 s of a 67 s twelve-sim-hour run**, more than every other system put
      * together, and the acceptance suite went from passing to timing out.
      *
-     * Nothing in the pass adds or removes an object or a sim, and
-     * `queueInteraction` does not touch `inUseBy` (that happens on arrival),
-     * so hoisting changes no behaviour — only the arithmetic.
+     * Nothing in the pass adds or removes an object or a sim, and the rows
+     * hold the live component data rather than copies — so a claim written by
+     * the third sim in the pass is seen by the fourth, which is precisely the
+     * behaviour that stops them all picking the same toilet. Hoisting changes
+     * the arithmetic and nothing else.
      */
     const objects: Array<[Entity, WorldObjectData, ObjectDefinition]> = []
     for (const [entity, object] of this.world.query(WorldObject)) {
@@ -3460,7 +3583,7 @@ export class SimWorld {
       }
       let best: { object: Entity; interactionId: string; score: number } | null = null
       for (const [objectEntity, object, def] of objects) {
-        if (object.inUseBy !== null) continue
+        if (this.isTaken(object, sim)) continue
         // Nobody helps themselves to someone else's fridge, bed or bathroom.
         // Without this every NPC in town treated the player's house as a public
         // amenity — it holds the only furniture in the world.
