@@ -19,6 +19,22 @@ test('the frame rate holds up across the whole town view', async ({ page }) => {
    */
   await page.evaluate(() => window.__simperUi?.getState().setCameraZoom(0))
   /**
+   * And prove it moved, because the last time nobody checked, this spec spent
+   * months reporting a close-up of the player's lot as "the whole town view".
+   * The far stop puts the camera around (117, 92, 117); anything under 80 m
+   * from the origin is not the village. A silent no-op here makes every number
+   * below meaningless, so it is an assertion and not a comment.
+   */
+  await expect
+    .poll(
+      async () => {
+        const c = (await page.evaluate(() => window.__simper?.getRenderStats()))?.camera
+        return c ? Math.hypot(c.x, c.y, c.z) : 0
+      },
+      { timeout: 15_000 },
+    )
+    .toBeGreaterThan(80)
+  /**
    * Long enough for the picture to settle *and* to turn itself down.
    *
    * The assertion is that the game delivers the frame rate, not that any one
@@ -28,6 +44,27 @@ test('the frame rate holds up across the whole town view', async ({ page }) => {
    * takes a few seconds and a Canvas remount, hence the wait.
    */
   await page.waitForTimeout(14_000)
+  /**
+   * Print the census next to the frame rate, because only one of them means
+   * anything twice. Frame rate on this host is worth a factor of two — the
+   * same build has measured 19 and 11 fps in consecutive runs — while draw
+   * calls, triangles and the visible-mesh count are deterministic. Whoever
+   * reads a red run needs to know whether the scene changed or the machine
+   * was busy.
+   */
+  console.log('town-wide census:', JSON.stringify(
+    await page.evaluate(() => ({
+      stats: window.__simper?.getRenderStats(),
+      graphics: window.__simperUi?.getState().graphics,
+      zoom: window.__simperUi?.getState().cameraZoom,
+    })),
+  ))
+  /** Still out there when the frame rate is read, not just when it was asked for. */
+  const far = (await page.evaluate(() => window.__simper?.getRenderStats()))?.camera
+  expect(
+    far ? Math.hypot(far.x, far.y, far.z) : 0,
+    'the camera came back to the lot before the frame rate was read',
+  ).toBeGreaterThan(80)
   const fps = page.getByTestId('fps')
   await expect
     .poll(async () => Number(((await fps.textContent()) ?? '').replace(/\D+/g, '')), {

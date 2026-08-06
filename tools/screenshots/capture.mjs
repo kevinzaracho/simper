@@ -25,7 +25,10 @@ async function waitForServer(url, timeoutMs = 30_000) {
 const server = spawn(
   'pnpm',
   ['--filter', '@simper/game', 'exec', 'vite', '--port', String(PORT), '--strictPort'],
-  { cwd: repoRoot, stdio: 'ignore' },
+  // `shell: true` because on Windows the launcher is `pnpm.cmd` and a bare
+  // `spawn('pnpm')` is ENOENT — the montage could not be run on this machine
+  // at all without it.
+  { cwd: repoRoot, stdio: 'ignore', shell: true },
 )
 
 const shoot = async (page, name, clip) => {
