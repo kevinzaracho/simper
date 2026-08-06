@@ -44,8 +44,18 @@ export {
 } from './town'
 export { HOUSEHOLDS, VILLAGE_POPULATION, householdOf } from './households'
 export type { Household } from './households'
-export { HOME_SHELL, TOWN_FURNITURE, boxOf, facing, furnitureIn, standingSpot } from './interiors'
-export type { FurnitureItem } from './interiors'
+export {
+  HOME_SHELL,
+  TOWN_FURNITURE,
+  TOWN_PARTITIONS,
+  boxOf,
+  facing,
+  furnitureIn,
+  partitionsIn,
+  standingSpot,
+  stripFor,
+} from './interiors'
+export type { FurnitureItem, PartitionWall, RoomCell, ServiceStrip } from './interiors'
 export { funeralSpots } from './town'
 export { PADRON, STUDENTS, WORKERS, BRIGADE_MEMBERS } from './padron'
 export type { Resident } from './padron'
