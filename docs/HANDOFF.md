@@ -552,6 +552,12 @@ Fixed in `1cf6fd1`, which also drops the spec's `mouse.wheel(0, 2600)` for
 travel, so "zoom out until the supermarket is on screen" never did. Green,
 both tests, `--workers=1`, nothing else holding a browser.
 
+Alongside it, and with nothing else holding a browser either: `pnpm check`
+**20/20 green** on a settled tree (testkit 102/102, crowding included), and
+`smoke`, `m5-social` and `m2-simper` **9 passed** serially — the specs most
+likely to notice a change to how every body on the map moves. The full suite
+at `workers: 2` is still the open BACKLOG P1 and was not attempted.
+
 ## Still unverified, stated plainly
 
 - **No browser check was done for the fifteen new station meshes.** The
