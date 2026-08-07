@@ -111,9 +111,33 @@ async function main() {
       await page.evaluate(([cx, cz]) => window.__simper.focusCamera(cx, cz, 30), [x, z])
     }
     await sleep(2600)
-    const shot = await page.evaluate(() => {
+    const shot = await page.evaluate(async () => {
+      // rAF-to-rAF, the only frame rate on this project worth quoting: the HUD
+      // counter grades its own homework (HANDOFF, stage Q).
+      const gaps = await new Promise((resolve) => {
+        const out = []
+        let last = performance.now()
+        const deadline = last + 3000
+        const step = (now) => {
+          out.push(now - last)
+          last = now
+          if (now < deadline) requestAnimationFrame(step)
+          else resolve(out.slice(1))
+        }
+        requestAnimationFrame(step)
+      })
+      const sorted = [...gaps].sort((a, b) => a - b)
       const s = window.__simper.getRenderStats()
-      return { calls: s.calls, triangles: s.triangles, camera: s.camera, drawn: s.drawn }
+      return {
+        calls: s.calls,
+        triangles: s.triangles,
+        camera: s.camera,
+        fps: +(1000 / (gaps.reduce((a, b) => a + b, 0) / gaps.length)).toFixed(1),
+        p90: +sorted[Math.floor(sorted.length * 0.9)].toFixed(1),
+        late: gaps.filter((g) => g > 20).length,
+        frames: gaps.length,
+        drawn: s.drawn,
+      }
     })
     stats[name] = shot
     await page.screenshot({ path: `${outDir}${PREFIX}-${name}.png` })
