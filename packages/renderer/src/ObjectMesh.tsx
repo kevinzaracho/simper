@@ -1222,6 +1222,10 @@ function Mirror() {
         build={() => [
           bx(WOOD_DEEP, [0, 0, 0], [0.7, 0.9, 0.05]),
           bx(shade(WOOD_DEEP, 1.2), [0, 0, 0.022], [0.62, 0.82, 0.01]),
+          // The glass is `FrontSide`, so from behind a mirror is its back and
+          // nothing else — and its back was one flat brown rectangle hanging in
+          // the air. Same treatment as the boards.
+          ...wallBack(WOOD_DEEP, 0.7, 0.9, 0, -0.025, 0.025),
         ]}
       />
       <mesh position={[0, 0, 0.032]}>
@@ -2676,6 +2680,16 @@ export function ObjectMesh({ defId, tint, inUse = false }: ObjectMeshProps) {
       return <Gravestone />
     case 'car-hatchback':
       return <Car accent={tint ?? PALETTE.softBlue} />
+    /**
+     * Unreachable in the village as it stands, and measured rather than
+     * assumed: every venue the plan places gets `meshId: sign-<kind>` from
+     * `venues.ts` and is drawn by `VENUE_SIGNS` above. A census of a booted
+     * game — 677 placed objects — lists fourteen anchors (`venue-brickworks`
+     * … `venue-store`) and **neither of these two**, which are leftovers of
+     * the pre-E1 town in `content/src/town.ts`. Kept because a def with no
+     * mesh case draws the deliberately-ugly purple box, and a def nobody uses
+     * today is not a def nobody will use tomorrow.
+     */
     case 'venue-supermarket':
     case 'venue-park':
       return <VenueAnchor />
