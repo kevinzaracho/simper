@@ -3,7 +3,23 @@
 Updated: 2026-08-07. Branch `feat/camera-world-ux`, ~58 commits on top of
 `adcf944`, thirteen agents.
 
-**Latest first:** stage **O** (immediately below) answers, for the third time
+**Latest first:** stage **Q** (immediately below) answers the owner's *"lo de
+los fps anda bien pero no es completamente estable, como que le cuesta a
+arrancar igual"*. Two things in it are worth knowing before you touch anything
+that measures or that renders: **the fps counter this game has shown players
+for its whole life could report 70 fps on a 60 Hz display**, and because it
+lied, the game's own adaptive quality never fired — two boots in three sat on
+the `high` preset for a full half-minute with a third of their frames late,
+being told they were fine. And boot is a table now rather than a guess
+(`tools/perf/startup.mjs`): the number in it that matters is not how long the
+village takes to build, which is 0.6 s, but how long until the game stops
+hitching, which was **never**. Then stage **P** is the one the owner can see
+without being told — **nobody in this game had ever turned to face the thing
+they were using**, because arrival wrote a position and left `facing` at
+whatever the walk had happened to end on. Read its second section before you
+add an object or an interaction: the fix is two rules derived from the object's
+own rotation, and it only works because every piece in the catalogue faces its
+own local +z. Then stage **O** answers, for the third time
 and with an instrument this time, *where the town-wide frame goes on the
 owner's card* — and the answer is neither the geometry nor the pixels nor the
 sim. **It was React**: the clock ticking re-rendered the whole village seven
@@ -44,6 +60,114 @@ answer is that **the frame is paid per pixel and barely at all per object**.
 Two of this file's own performance claims were wrong and are corrected in
 place. Stage **H** (the camera snapping back, and what `m3-build > 2-floor
 annex` was really doing) is further down under "What was verified".
+
+---
+
+## Stage P — nobody ever turned to face the thing they were using (2026-08-07)
+
+The owner played it and found four versions of one bug, which he described
+better than any of the thirteen agents had: he "va a sentarse en la silla, y el
+body es como que se sienta en la dirección hacia donde estaba yendo"; on the bed
+"no se ubica en la cama sino que simplemente se acuesta, entonces queda siempre
+atravesado"; "el inodoro, lo mandas a cagar y queda mirando hacia atrás"; and at
+the fridge "depende de donde va se queda mirando hacia la misma dirección, no se
+acomoda como para agarrar algo".
+
+### Arrival was a place and not a direction
+
+`startAction`, on arrival, wrote the position and stopped. Nothing in the game
+had ever written `facing` for an interaction, so it kept whatever `tickMovement`
+had last left there — and `tickMovement` only writes it on a **partial** step
+(`dist > remaining`), so the last thing it says is not even the final approach.
+It is the direction of whichever corridor the path came down. That is why the
+angle looked arbitrary rather than merely wrong.
+
+Measured on the starter lot before the change, with the correct answer beside
+it: a sim on the far dining chair at **92°** where the seat faces 180°; lying on
+their own bed at **−143°** where the bed runs at 0° — the "atravesado" exactly;
+on the lavatory at **−101°** where it faces 0°, which is a sim with their back
+to the room; and at a desk turned side-on, **−170°** instead of −90°.
+
+### The fix is two rules and no table of angles
+
+Every piece in the catalogue is modelled facing its own local **+z** — a
+chair's backrest, a bed's pillow, a toilet's cistern and a sofa's back are all
+at −z; a fridge's door and a bookcase's books face +z — and `rotation` is
+quarter-turns from there. Nothing had ever *stated* that, because nothing had
+ever needed to know which way a piece was facing. `facingForUse` in
+`simWorld.ts` states it, and everything else falls out:
+
+- **`performSpot: 'on-object'` → the object's own heading** (`rotation × π/2`).
+  Sitting, lying, using the lavatory: the body adopts the piece's frame. A
+  chair's occupant faces the table the chair is turned to, and a sleeper lies
+  *along* the bed with their head on the pillow — the rig's head points down its
+  own −z, which is where the pillow is, so the two agree with no special case.
+- **`performSpot: 'stand'` → face the object**, measured from where the body
+  actually stopped rather than from where it was aimed, because personal space
+  and `stopShort` both move that. The authored `standOffset` is the fallback for
+  the degenerate case only, and it is used *backwards*: an approach vector
+  points away from a piece, facing points into it.
+
+A hand-typed angle per object would have rotted the first time anybody turned a
+bed; this cannot, because it is read off the same two numbers the renderer draws
+the object from.
+
+### One thing the renderer owed the bed
+
+`rootPitch` tips the rig about its own origin, which is between its feet, so a
+lying sim's head swings out to their local −z and ends up **1.24 m behind** the
+position core gave them — and core gives them the middle of the mattress. Before
+this session that error was invisible under the facing bug; with the body on the
+right line it is a body sleeping with its head off the end of the bed.
+`PostureClip.rootZ` (0.52 for `lying`, 0 for everything else) is the correction,
+applied along the sim's own facing in `Character.tsx`. `sitting` is deliberately
+0: a cushion is the middle of the piece for a chair and a toilet, forward of it
+for a sofa and back of it for an armchair, and one number cannot be all three.
+
+### …and the wander that parked a sim inside a bed
+
+Separately reported and the same afternoon's work. Recast builds walkable
+polygons on **top** of every solid box it is given — the lake and the roofs are
+in GOTCHAS already, and the furniture is the same fact — so `closestPoint` hands
+back the top of a bed with no lateral error and `findPath` routes there happily.
+Nothing about the navmesh's answer is wrong; the question was.
+
+Measured on the town with the furnished navmesh the app actually builds
+(`createTownScenario({ furnishedNav: true })`, seed 20260804, 900 sim-minutes):
+of **458 autonomy go-heres, one landed strictly inside a footprint and
+twenty-five within a body's width of one**. `SimWorld.insideFurniture(point,
+pad)` is the question — `liveNavObstacles`' rule, because those are the boxes
+recast is given — and the idle wander consults it at a clearance of 0.35 m. It
+is the only rung of `idleFallback` that invents a coordinate rather than being
+handed one, which is why it is the only rung that needs it.
+
+**Still open, and it is one line for whoever owns `store.ts`:** the player's own
+"Ir acá" still only asks the pathfinder (`reachablePoint`), so a *click* on the
+top of a bed is accepted. `insideFurniture` is public for exactly that.
+
+### How it was verified
+
+`testkit/facing.test.ts` — six tests, **five of them red on the unmodified
+code**, each failing with the measured angle in its message. The fridge is the
+sixth and it passed before the change, by luck: the approach happened to line up
+with the answer, which is a good reminder that this bug was never uniformly
+visible. Nothing else in the testkit moved: 32 files, 125 tests, green uncached
+in 171 s, with no test needing adjustment — arrival changed for every
+interaction in the game and no existing assertion was about the angle.
+
+Screenshots in `docs/shots/facing-*.png` (`node tools/screenshots/facing.mjs`,
+its own dev server on 5191, never 5173). What they show: **fridge** — square to
+it, door open, one arm inside; **stove** — square to it, both hands at the hob;
+**sofa** — back against the backrest, knees forward, facing the television;
+**chair** — seated at the far side of the dining table with the knees under it;
+**bed** — head on the pillow, feet toward the footboard, lying *along* the
+mattress; **toilet** (see the walls-down variant, the bathroom is behind a
+partition and a glass screen) — seated with the knees out into the room and the
+cistern behind their back.
+
+One thing those shots also show and this change did not cause: **a sleeper is
+drawn on top of the covers rather than under them.** The `inUse` blanket sits at
+y 0.62 and so does the body. Cosmetic, logged in BACKLOG, nobody has complained.
 
 ---
 

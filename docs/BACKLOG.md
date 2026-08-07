@@ -695,6 +695,45 @@ red on the old code with the symptom in the message).
       culprit. `server.kill()` with `shell: true` on Windows kills the shell,
       not `vite`.
 
+## Stage P — a sim never turned to face the thing they were using (2026-08-07)
+
+Raised by the owner in his own words: he "va a sentarse en la silla, y el body
+es como que se sienta en la dirección hacia donde estaba yendo"; on the bed
+"no se ubica en la cama sino que simplemente se acuesta, entonces queda siempre
+atravesado"; "el inodoro, lo mandas a cagar y queda mirando hacia atrás"; and at
+the fridge "depende de donde va se queda mirando hacia la misma dirección, no se
+acomoda como para agarrar algo".
+
+- [x] **Arrival is a place *and* a direction.** `startAction` wrote a position
+      and nothing else, so `facing` was left at whatever `tickMovement` had last
+      put there — and `tickMovement` only writes it on a *partial* step, so it
+      was not even the final approach but the direction of whichever corridor
+      the path came down. `facingForUse` derives it from the object instead:
+      **on the object you take the object's own heading, standing at it you face
+      it.** No per-object angle table — the whole catalogue is modelled facing
+      local +z and `rotation` is quarter-turns from there.
+      [enforced: `testkit/facing.test.ts`, five of six red before the change]
+- [x] **A sleeper's body was also a head-length down the bed.** The rig lies
+      down by pitching about its feet, so the head ends up 1.24 m behind the
+      sim's position — which is the middle of the mattress. `PostureClip.rootZ`
+      (0.52 for `lying`) puts the head on the pillow and the feet inside the
+      footboard.
+- [x] **An idle wander could stop inside the furniture.** Recast builds walkable
+      polygons on top of every solid box it is given, so `closestPoint` hands
+      back the top of a bed with no lateral error and `findPath` routes there.
+      Measured on the town with the furnished navmesh, seed 20260804, 900
+      sim-minutes: of 458 autonomy go-heres, **one landed strictly inside a
+      footprint and twenty-five within a body's width of one**. The wander rung
+      of `idleFallback` — the only rung that invents a coordinate rather than
+      being handed one — now rejects them (`SimWorld.insideFurniture`).
+- [ ] **A sleeper is drawn on top of the covers, not under them.** Pre-existing
+      and visible in `docs/shots/facing-bed.png`: the `inUse` blanket sits at
+      y 0.62 and so does the body. Cosmetic, and nobody has complained.
+- [ ] **`insideFurniture` is not wired into the player's own "Ir acá".** The
+      store's `reachablePoint` still only asks the pathfinder, so a *click* on
+      the top of a bed is still accepted. The method is public for exactly this;
+      it belongs to whoever owns `apps/game/src/store.ts`.
+
 ## P1 — known bugs / risks
 
 - [x] **Fill rate — settled 2026-08-07.** The suspicion in this entry (overdraw

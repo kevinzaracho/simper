@@ -30,6 +30,62 @@ The interior generator enforces the matching rule — a chair needs 0.6 m clear
 behind it (`needsBack`) — and `reachability.test.ts` walks from each front door
 to a chair in each house.
 
+## …and every object in the catalogue faces its own local +z
+
+This is the convention the whole game leans on and it was never written down.
+A chair's backrest, a bed's pillow and headboard, a toilet's cistern and a
+sofa's back are all at **−z**; a fridge's door, a bookcase's books and a shop
+till's counter face **+z**; `rotation` is quarter-turns from there, and
+`objectHeading(rotation)` is `rotation × π/2`. `boxOf`, the economy's placement
+check, `TownView` and `views.tsx` all already agreed on it — nothing had ever
+had to *state* it, because nothing had ever asked which way a piece was facing.
+
+Two things fall out of it, and both are why there is no table of hand-typed
+angles anywhere in this change:
+
+- **Arriving is a place *and* a direction.** `startAction` used to write a
+  position and leave `facing` at whatever `tickMovement` had last put there —
+  and `tickMovement` only writes it on a *partial* step, so it was not even the
+  final approach, it was the direction of whichever corridor the path came
+  down. Played: a sim sat on a dining chair facing the way they had been
+  walking, lay across their own bed at the angle they reached it from, sat on
+  the lavatory looking at the cistern, and stood at the fridge with their back
+  to it. `facingForUse` answers it in one place: **`performSpot: 'on-object'`
+  takes the object's own heading; `'stand'` faces the object from wherever the
+  body actually stopped.** Nothing else writes `facing` during `performing`, so
+  one assignment holds for the whole interaction. [enforced:
+  `testkit/facing.test.ts` — five of its six tests are red on the old code]
+- **A `lying` sim is placed by their feet.** `rootPitch` tips the rig about its
+  own origin, so the head swings out to the sim's local −z and lands 1.24 m
+  behind the position core gave them — the middle of the mattress. That is what
+  `PostureClip.rootZ` (0.52) is for. If you ever change `rootPitch`, this number
+  changes with it.
+
+## Recast builds walkable floor on top of the furniture, too
+
+The lake and the roofs have their own entry below; the furniture is the same
+fact and it bites differently. A nav obstacle is a solid box, so every bed,
+table and saw bench in the village gets walkable polygons on its **top surface**
+— `closestPoint` snaps onto them with ~0 lateral error and `findPath` routes
+there happily, so nothing in the navmesh's answer is wrong. The question is.
+
+The owner watched a sim potter across the bedroom on an idle wander and stop
+**standing in the middle of the bed**. Measured on the town with the furnished
+navmesh (`createTownScenario({ furnishedNav: true })`, seed 20260804, 900
+sim-minutes): of 458 autonomy go-heres, one landed strictly inside a footprint
+and twenty-five within a body's width of one. It is the same family as the
+casualty who was left *lying* in a bed — a sim on top of an obstacle has no
+polygon under their feet once recast erodes a cell, and `findPath` then answers
+null to everywhere, permanently.
+
+`SimWorld.insideFurniture(point, pad)` is the question, and it applies
+`liveNavObstacles`' rule (floor slot, not walkable, not a vehicle) because those
+are the boxes recast is given. The idle wander is the **only** rung of
+`idleFallback` that invents a coordinate rather than being handed one, so it is
+the only rung that consults it — but anything new that picks a bare destination
+out of the air has to. `performSpot: 'on-object'` puts a sim inside furniture on
+purpose and must never be routed through it.
+
 ## Anything a sim can hold, they can hold forever
 
 `Carrying` is only cleared when the meal is eaten or the sim stands up. Every
