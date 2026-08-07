@@ -5,6 +5,7 @@ import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { WALL_THICKNESS, buildingShell } from '@simper/core'
 import { PALETTE } from './palette'
+import { lawnColor, useWorldSurface } from './season'
 
 /** Structural mirrors of content's town types (renderer stays decoupled). */
 export interface TownRoad {
@@ -491,6 +492,10 @@ function VenueBuilding({
 }) {
   const height = venue.tall ? 7 : 4
   const open = isInside(occupant, venue.x, venue.z, venue.w, venue.d)
+  // The plaza and the cemetery are lawns, and a lawn has a season. These two
+  // were hard-coded green, which is why the winter shot had a bright summer
+  // square lying in the middle of a snowfield.
+  const surface = useWorldSurface()
   if (venue.kind === 'park') {
     return (
       <group
@@ -501,7 +506,7 @@ function VenueBuilding({
       >
         <mesh position={[0, 0.02, 0]} rotation-x={-Math.PI / 2} receiveShadow>
           <planeGeometry args={[venue.w, venue.d]} />
-          <Mat color="#7cc47a" />
+          <Mat color={lawnColor(surface, '#7cc47a')} />
         </mesh>
         {/* benches + a little fountain */}
         {[-6, 6].map((x) => (
@@ -531,7 +536,7 @@ function VenueBuilding({
       >
         <mesh position={[0, 0.02, 0]} rotation-x={-Math.PI / 2} receiveShadow>
           <planeGeometry args={[venue.w, venue.d]} />
-          <Mat color="#8fae86" />
+          <Mat color={lawnColor(surface, '#8fae86')} />
         </mesh>
         {[-4, -1, 2, 5].map((x, i) => (
           <group key={x} position={[x, 0, i % 2 === 0 ? -2 : 2]}>

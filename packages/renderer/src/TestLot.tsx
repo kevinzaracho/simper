@@ -4,6 +4,7 @@ import * as THREE from 'three'
 import type { ReactNode } from 'react'
 import { lerp, lerpHex } from './color'
 import { PALETTE } from './palette'
+import { WorldSurfaceProvider } from './season'
 import { computeSunState } from './sun'
 
 export interface WeatherView {
@@ -218,15 +219,44 @@ export interface TreePoint {
   jitter: number
 }
 
+/**
+ * Foliage, per season.
+ *
+ * Winter used to be `#8a9584`/`#9aa694` — a sage green — which on screen is a
+ * summer tree in poor light, and the montage's winter shot was a stand of
+ * green trees with snow lying between them. A deciduous tree in winter has no
+ * leaves: the canopy is the brown-grey of bare twigs, and once snow is lying
+ * it carries some of it.
+ */
 const SEASON_CANOPY: Record<string, [string, string]> = {
   spring: ['#6fae6a', '#82c17c'],
   summer: ['#4f9e57', '#66b06a'],
   autumn: ['#c98a4f', '#d9a45f'],
-  winter: ['#8a9584', '#9aa694'],
+  winter: ['#8d7d6b', '#9b8c78'],
 }
 
+/** How much smaller a canopy reads once the leaves are off it. */
+const SEASON_CANOPY_SCALE: Record<string, number> = {
+  spring: 1,
+  summer: 1.05,
+  autumn: 0.97,
+  winter: 0.82,
+}
+
+/** Snow lying on branches; the canopy blends this far toward it at most. */
+const CANOPY_SNOW = '#eef3f6'
+
 /** Instanced low-poly trees: one draw call for trunks, one for canopies. */
-export function Trees({ points, season = 'spring' }: { points: TreePoint[]; season?: string }) {
+export function Trees({
+  points,
+  season = 'spring',
+  snowCover = 0,
+}: {
+  points: TreePoint[]
+  season?: string
+  /** 0..1 of lying snow: what is on the ground is also on the branches. */
+  snowCover?: number
+}) {
   const trunkRef = useRef<THREE.InstancedMesh>(null)
   const canopyRef = useRef<THREE.InstancedMesh>(null)
 
@@ -237,6 +267,12 @@ export function Trees({ points, season = 'spring' }: { points: TreePoint[]; seas
     const dummy = new THREE.Object3D()
     const canopyColor = new THREE.Color()
     const [colorA, colorB] = SEASON_CANOPY[season] ?? SEASON_CANOPY['spring']!
+    const leaf = SEASON_CANOPY_SCALE[season] ?? 1
+    // Snow settles on the branches, never completely: a solid white ball reads
+    // as a snowball on a stick rather than as a tree.
+    const settled = Math.min(0.7, snowCover)
+    const snowyA = lerpHex(colorA, CANOPY_SNOW, settled)
+    const snowyB = lerpHex(colorB, CANOPY_SNOW, settled)
     points.forEach((p, i) => {
       const scale = 0.8 + p.jitter * 0.7
       dummy.position.set(p.x, 0.45 * scale, p.z)
@@ -244,16 +280,17 @@ export function Trees({ points, season = 'spring' }: { points: TreePoint[]; seas
       dummy.rotation.set(0, p.jitter * Math.PI * 2, 0)
       dummy.updateMatrix()
       trunks.setMatrixAt(i, dummy.matrix)
-      dummy.position.set(p.x, (0.9 + 0.75) * scale, p.z)
+      dummy.position.set(p.x, (0.9 + 0.75 * leaf) * scale, p.z)
+      dummy.scale.setScalar(scale * leaf)
       dummy.updateMatrix()
       canopies.setMatrixAt(i, dummy.matrix)
-      canopyColor.set(p.jitter > 0.5 ? colorA : colorB)
+      canopyColor.set(p.jitter > 0.5 ? snowyA : snowyB)
       canopies.setColorAt(i, canopyColor)
     })
     trunks.instanceMatrix.needsUpdate = true
     canopies.instanceMatrix.needsUpdate = true
     if (canopies.instanceColor) canopies.instanceColor.needsUpdate = true
-  }, [points, season])
+  }, [points, season, snowCover])
 
   return (
     <group name="trees">
@@ -302,13 +339,17 @@ export function LotScene({
   children,
 }: LotSceneProps) {
   return (
-    <>
+    <WorldSurfaceProvider
+      season={season}
+      snowCover={weather?.snowCover ?? 0}
+      wetness={weather?.wetness ?? 0}
+    >
       <Atmosphere hourOfDay={hourOfDay} weather={weather} />
       <Terrain size={terrainSize} season={season} weather={weather} />
-      <Trees points={treePoints} season={season} />
+      <Trees points={treePoints} season={season} snowCover={weather?.snowCover ?? 0} />
       {weather && <WeatherParticles weather={weather} />}
       {children}
-    </>
+    </WorldSurfaceProvider>
   )
 }
 
@@ -357,6 +398,16 @@ function atmosphereTarget(hourOfDay: number, weather?: WeatherView) {
 }
 
 /**
+ * A clock move bigger than this is a jump, not a tick.
+ *
+ * At x3 — the game's fastest speed — a sim-minute is a third of a real second,
+ * so even a three-frames-per-second machine advances about a hundredth of an
+ * hour per frame. Twenty-one sim-minutes in one frame therefore never happens
+ * by playing; it means `setTimeOfDay`, `runMinutes`, or a save being loaded.
+ */
+const CLOCK_JUMP_HOURS = 0.35
+
+/**
  * Sky, fog and lights, eased toward their target every frame.
  *
  * These used to be plain declarative props recomputed from `hourOfDay`, which
@@ -372,6 +423,8 @@ function Atmosphere({ hourOfDay, weather }: { hourOfDay: number; weather?: Weath
   const ambient = useRef<THREE.AmbientLight>(null)
   const hemisphere = useRef<THREE.HemisphereLight>(null)
   const settled = useRef(false)
+  /** Last hour the ease was aimed at, so a jump can be told from a tick. */
+  const lastHour = useRef(hourOfDay)
   const skyColor = useRef(new THREE.Color('#aee3f5'))
   const hazeColor = useRef(new THREE.Color('#cfe8f0'))
   const eased = useRef({ near: 110, far: 560, sunIntensity: 1.6, ambient: 0.55 })
@@ -379,10 +432,30 @@ function Atmosphere({ hourOfDay, weather }: { hourOfDay: number; weather?: Weath
 
   useFrame((_, dt) => {
     const target = atmosphereTarget(hourOfDay, weather)
-    // First frame snaps; after that ~0.6 s to close the gap. Fast-forwarding
-    // the clock still looks continuous because the sim only moves minutes per
-    // frame even at x3.
-    const k = settled.current ? 1 - Math.exp(-1.8 * Math.min(dt, 0.1)) : 1
+    /**
+     * How far the clock moved since the last frame, the short way round
+     * midnight. A tick is minutes; a jump is hours.
+     */
+    let moved = Math.abs(hourOfDay - lastHour.current) % 24
+    if (moved > 12) moved = 24 - moved
+    lastHour.current = hourOfDay
+    /**
+     * The ease closes ~0.6 s of gap, snapping on the first frame and on any
+     * jump.
+     *
+     * Two bugs lived in the line this replaces. `Math.min(dt, 0.1)` made the
+     * ease *frame-rate dependent*: at 2 fps it advanced a tenth of a second of
+     * easing per half-second of wall clock, so the picture took five times as
+     * long to arrive on a slow machine as on a fast one — which is why the
+     * montage's dusk shot, taken 600 ms after `setTimeOfDay(18.8)`, was still
+     * full daylight. Exponential smoothing cannot overshoot, so the clamp was
+     * never protecting anything. And the clock does not only tick: the debug
+     * API, a load and a fast-forward all move it by hours at once, and easing
+     * six hours of sunlight over half a second is not a transition, it is a
+     * wrong picture that slowly becomes right. A jump snaps.
+     */
+    const jumped = moved > CLOCK_JUMP_HOURS
+    const k = settled.current && !jumped ? 1 - Math.exp(-1.8 * dt) : 1
     settled.current = true
     const e = eased.current
 
