@@ -4127,6 +4127,23 @@ export class SimWorld {
       if (!auto.enabled) continue
       // on-duty officers and fleeing criminals answer to other systems
       if (this.world.hasComponent(sim, Duty) || this.world.hasComponent(sim, Criminal)) continue
+      // …and so does anybody out on a call. GOTCHAS and `maxCallMinutes` have
+      // both asserted for two stages that "being on a call switches autonomy
+      // off", and nothing did it: `callOut` never touched `Autonomy`. It has
+      // not bitten yet only because the dispatcher re-queues the walk to the
+      // scene every tick while a responder is still on the way, which keeps
+      // their queue non-empty and this loop out of it — but the moment they
+      // arrive the dispatcher stops queueing, and a responder standing at a
+      // scene with an empty queue is `idleFallbackMinutes` (12) from wandering
+      // off it to find a chat.
+      //
+      // It is a skip and **not** `Autonomy.enabled = false`, which is what the
+      // documents implied. `enabled` is a saved field and `OnCall` is removed
+      // from five different places; a single one of them forgetting to put free
+      // will back would strand a sim for the rest of the game *and* through a
+      // save. Nothing is stored, so nothing can leak: they answer to
+      // `tickEmergencies` for exactly as long as they hold the component.
+      if (this.world.hasComponent(sim, OnCall)) continue
       if (queue.current || queue.queue.length > 0) {
         auto.idleTicks = 0
         continue

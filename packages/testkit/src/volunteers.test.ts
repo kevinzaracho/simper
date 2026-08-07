@@ -166,6 +166,54 @@ describe('volunteer brigade', () => {
     town.dispose()
   })
 
+  it('stays at the scene instead of wandering off it', async () => {
+    // GOTCHAS, `maxCallMinutes` and the test below have all asserted for two
+    // stages that being on a call switches autonomy off. Nothing did it:
+    // `callOut` never touched `Autonomy`, and `tickAutonomy` skipped only
+    // `Duty` and `Criminal`. It stayed hidden because the dispatcher re-queues
+    // the walk to the scene every tick while a responder is still on the way,
+    // which keeps their queue non-empty — but the moment they *arrive* the
+    // dispatcher stops queueing and the queue is empty for good. Five idle
+    // minutes of grace plus twelve of `idleFallbackMinutes` later, the floor
+    // takes over, and the first rung of that ladder is "go home".
+    const town = await createTownScenario({ seed: 37, randomIncidents: false })
+    const { simWorld } = town
+    const volunteer = town.npcs[brigadeIds('fire')[0]!]!
+    const at = { x: fireStation().door.x + 2, z: fireStation().door.z }
+    const pos = simWorld.world.getComponent(volunteer, Position)!
+    pos.x = at.x
+    pos.z = at.z
+
+    // A fire that outlasts the observation, so the scene never stops wanting
+    // them and every minute of the hour is a minute they should be on it.
+    const scene = simWorld.startEmergency('fire', at)!
+    simWorld.world.getComponent(scene, Emergency)!.workLeft = 100000
+
+    /** Anything they set off doing of their own accord while on the call. */
+    const freelance: string[] = []
+    simWorld.bus.on('actionStarted', (event) => {
+      if (event.sim !== volunteer) return
+      if (!simWorld.world.hasComponent(volunteer, OnCall)) return
+      freelance.push(event.action.interactionId)
+    })
+
+    // An hour: well inside `maxCallMinutes` (240), well past the idle floor.
+    runSimMinutes(simWorld, 60)
+
+    expect(simWorld.world.hasComponent(volunteer, OnCall), 'the scene stopped wanting them').toBe(
+      true,
+    )
+    expect(
+      freelance,
+      `they went off and did something else at a fire: ${freelance.join(', ')}`,
+    ).toEqual([])
+    expect(
+      Math.hypot(pos.x - at.x, pos.z - at.z),
+      'they wandered away from a fire that is still burning',
+    ).toBeLessThanOrEqual(2)
+    town.dispose()
+  })
+
   it('a volunteer held at a scene too long is sent home to eat and sleep', async () => {
     // Found by a test that was failing for the wrong reason: a second incident
     // rolled while the first still burned, and the volunteer standing at both
