@@ -20,7 +20,7 @@ import { chromium } from 'playwright'
 
 const PORT = 5194
 const BASE = `http://localhost:${PORT}`
-const PREFIX = process.argv[2] ?? 'night'
+const PREFIX = process.argv[2] ?? 'luz'
 const repoRoot = fileURLToPath(new URL('../../', import.meta.url))
 const outDir = fileURLToPath(new URL('../../docs/shots/', import.meta.url))
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))

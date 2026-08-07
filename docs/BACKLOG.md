@@ -876,6 +876,69 @@ ghost. **Instancing is the next lever** — 677 objects share ~70 geometries and
 one material, which is exactly the shape `InstancedMesh` wants, but it belongs
 to `views.tsx` and not to the catalogue.
 
+## Stage T — the night, and the way off the property (2026-08-07)
+
+Two complaints from the same session. *"De noche, veo solamente que hay luz en
+mi casa… las luces de la calle, no tienen/emiten luces!"* and *"para irse de la
+propiedad, sí o sí tiene que pasar por donde está la entrada, que es donde
+termina el caminito, que llega CASI hasta la calle."* The play-test had listed
+"unlit streets" independently. `docs/shots/luz-antes-pueblo-noche.png` is the
+first one photographed: 21:30, the whole village dark, one lit building, and
+every lamp a yellow pinprick with nothing under it.
+
+- [x] **The village is lit, and none of it is a light.** A pool is an additive
+      disc with a black rim, a lit window is a box a shade bigger than its own
+      glass, and a room with the lamp on is a warm sheet just above its
+      floorboards — which is what *cutaway*, the mode the game boots into,
+      actually shows you. All of it merges into **one geometry and one draw
+      call** (`MergedGlow`), and the dusk ramp is the material's colour, so
+      nothing is rebuilt as the sun goes down. Measured on one tree with only
+      the seven files of this stage swapped, town-wide at 21:30: **621 → 623
+      draw calls**, 114,560 → 117,270 triangles, and **60 fps with 0 frames
+      over 20 ms in both arms** — the whole thing is inside the vsync ceiling on
+      the owner's RX 550. `m8-perf --workers=1` six runs: 60, 60, 60, 59, 57, 59
+      against a floor of 50.
+- [x] **Three real lights, on the three lamps nearest the camera's ground
+      focus** (`LampLights`). Geometry does not light a person: without them a
+      sim walking home under a lamp is a flat silhouette in a bright patch.
+      Three because every light in the scene is a term in every material's
+      fragment shader and the two ground planes cover the screen at every zoom.
+- [x] **The property has a boundary and one gate.** `PLAYER_LOT` runs from the
+      back of `PLAYER_GROUND` to the verge of Calle Sarmiento, hedged at 0.9 m
+      (a wall's thickness — thinner and the town navmesh at `cs: 0.35` does not
+      believe in it), with a 3 m gap on the front door's own centre line. The
+      front path runs to the kerb instead of stopping eleven metres short of it.
+      `PLAYER_GROUND` itself is untouched: every lot in the village was dealt
+      against it.
+- [x] **Proof nobody is sealed in.** `packages/nav/src/gate.test.ts` builds the
+      village the way the app does and measures where a route from the front
+      room to the plaza steps over the property line — out through the gate, and
+      back in through it. Its third test builds the same village with
+      `fences: []` and asserts the crossing is *not* at the gate, which is what
+      the old code did. `pnpm check` 20/20 with all 125 testkit tests green;
+      `furnishedReach` still reports every stand spot reachable.
+
+**Still open, and the first two are one line each for somebody else:**
+
+- **`occupancy` is a prop nobody passes.** `TownViewProps.occupancy` takes the
+  ids of the buildings with somebody in them; until `apps/game` fills it, the
+  renderer falls back to a stable per-building habit that thins out through the
+  small hours (`awakeFraction`). It looks right and it is not true. What the
+  bridge needs to push is one array of `venue-*` / household ids, through
+  `stable()` like every other sync value.
+- **The trees scatter inside the garden.** `townExclusions` in `game.ts` still
+  excludes the *old* front path (`z 2.5…11.5`) and the house pad; it should
+  exclude `PLAYER_LOT` minus the garden, or at least the new path. Fifteen trees
+  stand inside the hedge (`docs/shots/luz-porton.png`) — it reads as a wooded
+  garden rather than a mistake, but nobody chose it.
+- **Street lamps are scenery, not merchandise.** The owner wants to buy them.
+  See HANDOFF stage T for exactly what `bases.ts` needs; the rendering and the
+  lighting are done and the pool is `MeshBuilder.disc`.
+- **Only the player's lot has a boundary.** Every other lot in the plan *is* its
+  building — `HOUSE.w/d` and `HOME_SHELL` are the same rectangle — so there is
+  no garden to fence. Giving the neighbours gardens is a plan change, not a
+  renderer one.
+
 ## P1 — known bugs / risks
 
 - [x] **Fill rate — settled 2026-08-07.** The suspicion in this entry (overdraw

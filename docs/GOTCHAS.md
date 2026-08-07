@@ -639,6 +639,32 @@ lastAutosaveDay(ref, starts 0)` — after loading a day-N save it autosaves
 
 ## Rendering
 
+- **A back face reads exactly like a dim one.** Every pool of light under every
+  street lamp in the village was invisible because `MeshBuilder.disc` wound its
+  fan clockwise seen from above, and `meshBasicMaterial` is `FrontSide`. The
+  symptom was three lamps with pools and forty-eight without — and the three
+  were the three that have a *real* `pointLight` on them, which is as close to a
+  written confession as a bug gets. **When some copies of one thing draw and the
+  rest do not, look for the thing that is different about the ones that draw**
+  before touching brightness, radius or blending.
+- **A triangle fan interpolates linearly, so a "falloff" from a fan is not a
+  falloff.** The first pool was a centre vertex at full brightness and a rim at
+  black: at half the radius it is still at half brightness, so fifty lamps read
+  as fifty flat cream blobs the size of a house. Three concentric rings with
+  `(1 − t)^2.2` gives a small bright core and a soft edge, which is what a lamp
+  on a pole throws. Costs ~108 triangles a lamp, still one draw call for all of
+  them.
+- **Additive glow must set `fog={false}`.** Fog mixes a fragment *toward* the fog
+  colour, and an additive blend then adds that — so a distant lamp brightens the
+  haze instead of the ground. `toneMapped={false}` belongs on anything meant to
+  read as a light source (the lamp head, the pools) and **not** on a lit sign:
+  at `emissiveIntensity` 1.75 with tone mapping off, every pale venue colour
+  clamps to pure white and the sign stops reading as a sign.
+- **A venue sign is a `full`-walls thing, and showing it in *cutaway* is a bug
+  that looks like a feature.** The board hangs at 3.2 m; `cutaway` cuts the wall
+  to 1.2 m. Photographed, that is thirteen white slabs floating in the air over
+  roofless buildings. What identifies a building after dark is the light in its
+  own windows.
 - **A wall slab is centred on the footprint line, so `w / 2` is not the wall's
   face.** `buildingShell` straddles the line with `WALL_THICKNESS` (0.9), so
   the outer face is at `w / 2 + 0.45`. Every venue door leaf (`w / 2 + 0.02`)

@@ -3,7 +3,12 @@
 Updated: 2026-08-07. Branch `feat/camera-world-ux`, ~58 commits on top of
 `adcf944`, thirteen agents.
 
-**Latest first:** stage **S** (immediately below) is the one the owner laughed
+**Latest first:** stage **T** (immediately below) is the night, and the front
+gate — **the village had no lights in it after dark and the property had no
+edge**. Read its first section before you add anything that glows: none of the
+new light is a light, all of it merges into one draw call, and the landmine it
+found (**a back-facing triangle reads exactly like a dim one**) cost a round of
+brightening things that were never dim. Then stage **S** is the one the owner laughed
 at — **the catalogue was made of featureless blocks**, the bookcase had no books
 and the fridge nothing inside it. Read its second section before you add detail
 to anything: a piece of furniture is a merged list of boxes now, so detail costs
@@ -77,6 +82,174 @@ place. Stage **H** (the camera snapping back, and what `m3-build > 2-floor
 annex` was really doing) is further down under "What was verified".
 
 ---
+
+## Stage T — the night, and the way off the property (2026-08-07)
+
+Two sentences from the same play session, and they turned out to be the same
+kind of omission twice: something the player could see was missing, and nothing
+in the data said it should exist.
+
+> *"De noche, veo solamente que hay luz en mi casa… las luces de la calle, no
+> tienen/emiten luces!"*
+>
+> *"Para irse de la propiedad, sí o sí tiene que pasar por donde está la
+> entrada, que es donde termina el caminito, que llega CASI hasta la calle."*
+
+`docs/shots/luz-antes-pueblo-noche.png` is the first one photographed before
+anything was changed: 21:30, the whole village dark, exactly one lit building —
+the player's, because `InteriorLights` is mounted for the player's house and for
+nothing else — and every street lamp a yellow pinprick with nothing under it.
+Forty people live in the dark ones.
+
+### None of the new light is a light
+
+This is the part to read before adding anything that glows. A real `pointLight`
+per street lamp is fifty lights in a scene three.js compiles a shader for, and a
+light per house is fifty more; three.js has a hard limit on how many affect a
+material and this game is fill-bound with a 50 fps floor. So:
+
+- **a pool of light is an additive disc with a black rim** — the rim adds
+  nothing, so there is no edge at any radius;
+- **a lit window is a box a shade bigger than its own glass**, containing it
+  rather than sharing a face with it, poking out of both reveals so it reads
+  from inside as well as from the street;
+- **a lit room is a warm sheet just above its floorboards**, which is what
+  *cutaway* — the mode the game boots into — actually shows you. Cut to 1.2 m a
+  wall has no window in it, so the only way to say "the lamp is on in here" is
+  the light lying on the floor.
+
+All of it merges into **one geometry and one draw call** (`MergedGlow`), the
+same trick the village's walls have used since F4. **The dusk ramp is the
+material's `color`, not the geometry**: `hourOfDay` is quantised to the
+sim-minute, so a merge keyed on brightness would be rebuilt four hundred times a
+night. The geometry is keyed on which buildings are lit, which changes four
+times between dusk and dawn.
+
+The exception is `LampLights`: **three** real point lights, moved every frame
+onto the three lamps nearest the camera's ground focus — the same point
+`WeatherParticles` rains on. Geometry does not light a person, and without them
+a sim walking home under a lamp is a flat silhouette standing in a bright patch.
+Three, because every light in the scene is a term in every material's fragment
+shader and the two ground planes cover the whole screen at every zoom; and
+mounted only while the lamps are on, because a light at `intensity: 0` still
+costs its term.
+
+### Two things that cost a round each, and both are now in GOTCHAS
+
+**A back face reads exactly like a dim one.** The first version of
+`MeshBuilder.disc` wound its fan clockwise seen from above, and
+`meshBasicMaterial` is `FrontSide` — so every pool in the village was invisible.
+The symptom was *three* lamps with pools and forty-eight without, and the three
+were the three with a real light on them. That is as close to a confession as a
+bug gets, and it still read as "the pools are too faint".
+
+**A triangle fan interpolates linearly, so a falloff built from one fan is not a
+falloff.** Centre at full brightness, rim at black, and at half the radius it is
+still half bright: fifty lamps as fifty flat cream blobs the size of a house.
+Three concentric rings at `(1 − t)^2.2` gives a small core and a soft edge, for
+about 108 triangles a lamp and still one call for all of them.
+
+A third, smaller: venue signs were shown in *cutaway* at night so the chapel
+could be told from the dairy. The board hangs at 3.2 m and `cutaway` cuts the
+wall to 1.2 — thirteen white slabs floating over roofless buildings. Reverted;
+what identifies a building after dark is the light in its own windows.
+
+### What it cost, measured on one tree with only my seven files swapped
+
+`node tools/screenshots/night.mjs` drives a frozen server, photographs eleven
+views and samples the rAF period for three seconds at each.
+
+| town-wide, 21:30, *cutaway* | before | after |
+| --- | --- | --- |
+| draw calls | 621 | **623** |
+| triangles | 114,560 | 117,270 |
+| fps / p90 / frames over 20 ms | 60 / 16.7 ms / 0 | **60 / 16.8 ms / 0** |
+
+By day the glow is not mounted at all and it is **+1 call** (the hedge). With
+walls *enteras*, where the lit windows exist, 671 → 673 calls and 147,242 →
+152,016 triangles. Every one of the eleven views — town-wide, street level, the
+chapel, the lot, day and night — measured **60 fps with zero late frames in both
+arms**, which is the vsync ceiling on the owner's RX 550: this measurement
+cannot resolve the cost, and the cost is therefore at most the gap to 60.
+`m8-perf --workers=1`, six runs alone: **60, 60, 60, 59, 57, 59** against a
+floor of 50.
+
+### The way out of the property
+
+There was no boundary. The lawn simply became the verge, so every route out of
+the lot was the straight line to wherever it was going, and the front path — a
+seven-metre strip that stopped eleven metres short of the tarmac — was
+decoration.
+
+`PLAYER_LOT` in `townPlan.ts` runs from the back of `PLAYER_GROUND` forward to
+the verge of the street the lot addresses, hedged, with one 3 m gap on the front
+door's own centre line. Four numbers not to re-guess:
+
+- **`PLAYER_GROUND` is not touched.** It is what the *allocator* reserves, and
+  every lot in the village was dealt against it; widening it would move houses
+  and every world coordinate written down in a spec.
+- **The hedge is `WALL_THICKNESS` thick (0.9 m).** The town navmesh voxelises at
+  `cs: 0.35` and then erodes a cell; a boundary thinner than a wall exists in
+  the data and not on the mesh.
+- **The gate is 3 m clear**, i.e. 2.3 m after erosion — a doorway two sims pass
+  in, for the same reason `buildingShell` leaves 2.6.
+- **The front hedge stands `PARKING.carWidth / 2 + 1.4` back from the kerb
+  line**, so a neighbour parking outside never has a shrub through the door.
+  `parkingProblem` checks the garden as well as the ground now; the parking
+  table is byte-identical either way, and that is asserted rather than assumed.
+
+`PLAYER_PATH_X` is the middle of the front door (the starter build's doorway
+spans the tile x 0→1), of the dirt path and of the gate — one number, so the
+three cannot drift. The path moved out of `Terrain` in `TestLot.tsx` and into
+`TOWN.paths`, drawn with the roads, for exactly that reason: three mesh literals
+in three files cannot be made to agree about a centre line.
+
+**Nobody is sealed in, and it is proved twice.** `packages/nav/src/gate.test.ts`
+builds the village the way `game.ts` does — starter build, town obstacles,
+`cs: 0.35`, the same `CompositeNav` stitch — and measures where a route from the
+front room to the plaza steps over the property line: out through the gate, and
+back in through it. Its third test builds the same village with `fences: []` and
+asserts the crossing is **not** at the gate, which is what the old code did and
+what the owner was complaining about. `pnpm check` is 20/20 with all 125 testkit
+tests green, `furnishedReach` included.
+
+Note that this only puts the fence on the **town** mesh. The home mesh
+(`game.ts`, `cs: 0.15`, live obstacles only) has no fence in it, and does not
+need one: `CompositeNav` stitches lot↔town paths through `{x: 0.5, z: 12}`,
+which is inside the garden on the path's own line, so the leg that crosses the
+boundary is always the town leg. Crossing your own lawn to reach your own gate
+is not the complaint.
+
+### Still open
+
+1. **`occupancy` is a prop nobody passes.** `TownViewProps.occupancy` takes the
+   ids of buildings with somebody in them (`venue-*`, or the household id).
+   Until `apps/game` fills it, the renderer falls back to a stable per-building
+   habit that thins out through the small hours — 85% lit at nine, half at
+   midnight, 15% before dawn. It looks right and it is not true. The bridge
+   needs one array pushed through `stable()` like every other sync value; the
+   set is the only thing the glow geometry is memoised on, so it must not be
+   rebuilt every sync.
+2. **The trees scatter inside the garden.** `townExclusions` in `game.ts` still
+   excludes the *old* front path (`z 2.5…11.5`); fifteen trees now stand inside
+   the hedge (`docs/shots/luz-porton.png`). It reads as a wooded garden rather
+   than as a mistake, but nobody chose it.
+3. **Buyable lamps** — the rendering and the lighting are done and the pool is
+   `MeshBuilder.disc`. What is missing is the catalogue entry, and `bases.ts`
+   was held by another agent this session. What it needs, exactly: an
+   `outdoor`/`decor` base `street-lamp`, footprint about 0.5 × 0.5, price
+   ~Ƶ180, `walkable: false`, **no interaction** (nobody is sent to it, the same
+   shape as `plant-potted`), a `meshId: 'street-lamp'` case in `ObjectMesh.tsx`
+   built from `parts.ts` (pole, bracket, head), a Spanish name for
+   `i18n-content.test.ts` and a sound for `sound.test.ts` — both of those tests
+   go red the moment the definition lands, on purpose. The renderer then needs
+   the *placed* lamps folded into `MergedGlow`'s pool pass, which today reads
+   only `town.streetlights`; the cheapest way is a second optional prop of
+   world positions taken from `listObjects()`, because a bought lamp moves and
+   the merge must be keyed on that.
+4. **Only the player's lot has a boundary.** Every other lot in the plan *is*
+   its building — `HOUSE.w/d` and `HOME_SHELL` are the same rectangle — so there
+   is no garden to fence. Giving the neighbours gardens is a plan change.
 
 ## Stage S — the furniture was made of blocks (2026-08-07)
 
