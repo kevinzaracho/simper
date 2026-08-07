@@ -19,7 +19,7 @@ import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
 
-const PORT = 5196
+const PORT = Number(process.env.SIMPER_PERF_PORT ?? 5196)
 const BASE = `http://localhost:${PORT}`
 const PRESET = process.argv[2] ?? 'low'
 const repoRoot = fileURLToPath(new URL('../../', import.meta.url))
@@ -38,13 +38,67 @@ async function waitForServer(url, timeoutMs = 60_000) {
   throw new Error(`dev server did not come up at ${url}`)
 }
 
+/**
+ * The **frozen** dev server, not the ordinary one.
+ *
+ * Three agents share this worktree. `vite.e2e.config.ts` turns HMR off and
+ * blinds the watcher, so somebody saving `simWorld.ts` halfway through a
+ * fifteen-arm measurement cannot full-reload the page underneath it — which
+ * looks exactly like a frame-rate cliff and is not one (HANDOFF, stage L).
+ * Never point this at your own uncommitted edits expecting to see them.
+ */
 const server = spawn(
   'pnpm',
-  ['--filter', '@simper/game', 'exec', 'vite', '--port', String(PORT), '--strictPort'],
+  [
+    '--filter',
+    '@simper/game',
+    'exec',
+    'vite',
+    '--config',
+    'vite.e2e.config.ts',
+    '--port',
+    String(PORT),
+    '--strictPort',
+  ],
   { cwd: repoRoot, stdio: 'ignore', shell: true },
 )
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+
+/** Everything the HUD reads and the scene does not. */
+const HUD_KEYS = [
+  'ticks',
+  'fps',
+  'timeLabel',
+  'day',
+  'needs',
+  'mood',
+  'moodlets',
+  'queue',
+  'playerPose',
+  'relationships',
+  'memories',
+  'billPending',
+  'groceries',
+  'jobLabel',
+  'brigadeRole',
+  'today',
+  'schedule',
+  'funds',
+]
+
+/** Everything under the `<Canvas>` takes as a prop. */
+const SCENE_KEYS = [
+  'placedObjects',
+  'sims',
+  'hourOfDay',
+  'playerPos',
+  'weather',
+  'emergencies',
+  'duty',
+  'buildSnapshot',
+  'season',
+]
 
 /**
  * Kill the dev server *and* the shell it was started through.
@@ -254,6 +308,34 @@ async function main() {
   await run('sync without placedObjects', frozen(['placedObjects']))
   await run('sync without sims', frozen(['sims']))
   await run('sync without both', frozen(['placedObjects', 'sims']))
+  /**
+   * Which *half* of the tree the sync re-renders — the HUD, or the scene.
+   *
+   * Stage O proved the sync was the frame and blamed one component holding
+   * both. That leaves two candidates and freezing one set at a time separates
+   * them: if the HUD arm is the fast one, the chrome is what costs, and if the
+   * scene arm is, then `hourOfDay`/`playerPos`/`weather` are.
+   */
+  await run('sync without HUD keys', frozen(HUD_KEYS))
+  await run('sync without scene keys', frozen(SCENE_KEYS))
+  await run('sync without hourOfDay', frozen(['hourOfDay']))
+  /**
+   * Is the *cadence* worth anything?
+   *
+   * `SYNC_INTERVAL` was an untuned 0.15 s for the game's whole life and the
+   * backlog carried "it is still the cadence of every HUD number" as an open
+   * question. It is only a performance question if a sync costs something, so
+   * ask by turning the dial: at 0.05 s the bridge runs three times as often as
+   * it ships with, and at 0.4 s a third as often.
+   */
+  const atInterval = (seconds) => async () => {
+    await page.evaluate((s) => globalThis.__simperSync?.(s), seconds)
+    const out = await sample(page)
+    await page.evaluate(() => globalThis.__simperSync?.(0.15))
+    return out
+  }
+  await run('sync every 0.05 s', atInterval(0.05))
+  await run('sync every 0.40 s', atInterval(0.4))
   await run('running, no objects', () => withHidden(page, ['objects'], 4000))
   await run('running, no sims', () => withHidden(page, ['sims'], 4000))
   await run('running, no build (house)', () => withHidden(page, ['build'], 4000))
