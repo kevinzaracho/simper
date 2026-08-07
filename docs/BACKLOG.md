@@ -479,18 +479,49 @@ unmodified `main` with the reported symptom in the message.
       home. `volunteers.test.ts > stays at the scene instead of wandering off
       it`.
 
-### Still open after stage I
+### Stage M — the night, closed 2026-08-07
 
-- **The village's sleep cycle precesses off the clock.** Found while measuring
-  the above, not caused by it. `sleep` ends at `completeWhenFull: 'energy'`
-  (0.35–0.4/min gross), so a night is four to six hours, not eight: a sim is
-  awake ~15 h and asleep ~5, a cycle of ~20 h against a 24 h day. By day two the
-  village is going to bed and getting up at every hour of the clock — measured
-  on unmodified code, **33 of 52 asleep at 07:00 on day two and 28 still asleep
-  at 08:00** (28 and 19 after this change), which is why only three of the
-  twelve who should be at work are in by eight. The fix is a
-  content change to the beds' fill rate or an end-of-sleep at `wakeHour`, both
-  outside this change's remit; day one is right either way.
+- [x] **The village's sleep cycle precessed off the clock.** `sleep` ended at
+      `completeWhenFull: 'energy'` and nothing else, so *the hour a sim got up
+      was a function of the hour they lay down*. A waking day is 14.3 h
+      (`exhaustedEnergy` 10 at 0.105/min) and a night was 2–6 h, i.e. a cycle of
+      eighteen to twenty hours running against a clock of twenty-four: it slides
+      earlier every day and never comes back. Measured on seed 20260804 over
+      five days, unmodified, the village woke at **18:30, 21:00, 23:30, 00:40,
+      02:40 and 04:15** — every hour there is.
+
+      | asleep of 52 | d2 | d3 | d4 | d5 |
+      | --- | --- | --- | --- | --- |
+      | 07:00 | 28 → **1** | 31 → **1** | 31 → **0** | 28 → **0** |
+      | 08:00 | 19 → **1** | 19 → **1** | 26 → **0** | 19 → **0** |
+      | 22:00 | 31 → **41** | 29 → **48** | 35 → **46** | 26 → **48** |
+      | at work 10:00 | 8 → **15** | 12 → **15** | 11 → **18** | 9 → **12** |
+
+      **Both levers were needed and they do different jobs.**
+      `InteractionDefinition.untilMorning` ends a night at the sleeper's own
+      `wakeHour` and suppresses the full-energy exit while their night is on —
+      that fixes the *phase*, and it is self-correcting, which a rate change can
+      never be. But once the night is pinned to the clock it is a fixed 9.7 h,
+      and the budget beds every house in the village is furnished with restored
+      only 78 of the 90 points a day costs: measured, sims in bed a median of
+      **9.3 h and still getting up on 58 energy**, then exhausted by four in the
+      afternoon (21 of 52 asleep at 16:00). The bed rate is 0.5/0.56 now, so the
+      worst bed in the catalogue carries two and a half hours of slack for a
+      broken night. Median morning wake: **06:35 on 100 energy.**
+
+      Two smaller things fell out of it. `NPC_SATED_NEED` (72, "above this,
+      energy is not worth going to bed for") was written for the old rule and
+      kept a sim woken at 2 a.m. by their own bladder up for the rest of the
+      night; it is gone. And `idleFallback` gained a first rung — *it is the
+      middle of your own night, go back to bed* — because `tickNpcs` has always
+      done that for the neighbours and **the player has no `Npc` and was never
+      covered**: played in a browser, the player got up at 01:00 on day three
+      and was still pottering about at 03:05 on 91 energy.
+
+      Tests: `testkit/sleep.test.ts` (three, cheap, no navmesh) and
+      `villageDay.test.ts > the mornings after` (three, one town scenario, two
+      days). Four of the six fail on unmodified code with the symptom in the
+      message. Played: `docs/shots/k1-*.png`.
 
 ### Still open after stage G
 

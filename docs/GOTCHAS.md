@@ -212,6 +212,47 @@ Prefer throwing over `??` when the fallback is not a real answer.
   honest near the bottom**; it is 10. Staggering the spawn without this moved
   the collapse by exactly one hour and no further. [enforced:
   `testkit/villageDay.test.ts > is still working through its first afternoon`]
+- **`completeWhenFull` turns an interaction into a duration, and a night is not
+  a duration.** `sleep` ended at `completeWhenFull: 'energy'` and nothing else,
+  so the hour a sim got up was a function of the hour they lay down: a waking
+  day of 14.3 h plus a night of two to six is a cycle of eighteen to twenty
+  against a clock of twenty-four, and **it slides earlier every day and never
+  comes back**. Measured, seed 20260804, five days: the village woke at 18:30,
+  21:00, 23:30, 00:40, 02:40 and 04:15 — every hour there is — and 28–31 of 52
+  were still asleep at 07:00 on days two, three and four, with the workforce at
+  ten in the morning down from twelve to eight. `InteractionDefinition.
+  untilMorning` ends a night at the sleeper's own `wakeHour` and suppresses the
+  full-energy exit while their night is on; outside their night it is an
+  ordinary nap and `completeWhenFull` applies, which is what keeps an afternoon
+  lie-down an afternoon lie-down. **A cycle that is not anchored to the clock is
+  not a cycle — and anchoring the phase is something a rate change cannot do at
+  any value.** [enforced: `testkit/sleep.test.ts`,
+  `villageDay.test.ts > the mornings after`]
+- **…and then the rate has to be able to fill the night the anchor defines.**
+  This is the other half and it is easy to skip. Once a night ends at `wakeHour`
+  it is a fixed 9.7 h, and the *budget* bed — which is what `interiors.ts`
+  furnishes every house in the village with, ×0.7 — netted 0.14 a minute against
+  a day that costs 90 points, i.e. 10.7 h in bed if nothing goes wrong. Measured
+  after the anchor landed and before the rate moved: sims in bed a median of
+  **9.3 h and still getting up on 58 energy**, exhausted by four in the
+  afternoon (21 of 52 asleep at 16:00) — the collapse moved from the morning to
+  the afternoon and looked like a different bug. A night is fragmented by
+  `interruptWhenCritical` (bladder empties in six hours, so everybody gets up
+  once), and the trips cost about twenty points of fill and drain together.
+  **Price a bed against the worst tier of it, a broken night, and the whole
+  day.**
+- **A rested sim at three in the morning is not a rested sim at three in the
+  afternoon, and only NPCs knew that.** `NPC_SATED_NEED` (72) said "above this,
+  energy is not worth going to bed for" and was written when a night ended
+  wherever the bar filled; with a night that ends at `wakeHour` it kept anybody
+  woken by their own bladder up until dawn. It is deleted. The player is the
+  other half of the same hole: they have **no `Npc`**, so `tickNpcs` has never
+  run for them, and autonomy scores a bed on `urgency²` — 0.09² × 80 = 0.65
+  against `minScore` 8 for a sim on 91 energy. Played: the player got up at
+  01:00 on day three, cooked, and was still pottering about at 03:05 with the
+  whole village asleep. `idleFallback`'s first rung is now "it is your own
+  night, go back to bed". **Anything that models a routine has to cover the sim
+  with no `Npc` component too.**
 - **Autonomy is O(sims × objects) per tick and `idleTicks` only resets on
   success.** With the village awake and nobody dormant, a sim with nothing
   worth doing rescanned every object and every body every tick, for ever:

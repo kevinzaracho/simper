@@ -3,7 +3,12 @@
 Updated: 2026-08-07. Branch `feat/camera-world-ux`, ~58 commits on top of
 `adcf944`, thirteen agents.
 
-**Latest first:** stage **L** (immediately below) makes the Playwright suite
+**Latest first:** stage **M** (immediately below) closes the last thing left
+open about sleep — **the village's night had come off the clock**, and by day
+two thirty of fifty-two were asleep at seven in the morning. If you touch
+anything about a need, a bed or a routine, read its first three paragraphs:
+`completeWhenFull` makes an interaction a *duration*, and a night is not a
+duration. Then stage **L** makes the Playwright suite
 **32.2 minutes → 9.7**, and the whole of it is one word in a config file: the
 suite had been rendering on SwiftShader for its entire life because Playwright's
 default headless browser has no GPU process. Read it before you ever again
@@ -27,6 +32,160 @@ answer is that **the frame is paid per pixel and barely at all per object**.
 Two of this file's own performance claims were wrong and are corrected in
 place. Stage **H** (the camera snapping back, and what `m3-build > 2-floor
 annex` was really doing) is further down under "What was verified".
+
+---
+
+## Stage M — the night had come off the clock (2026-08-07)
+
+Stage J found this while measuring day one and left it, correctly, as outside
+its remit. It is the reason the village looks abandoned on day two and after.
+
+### A need is a clock, and `completeWhenFull` is a stopwatch
+
+`sleep` ended at `completeWhenFull: 'energy'` and nothing else. That makes an
+interaction a **duration** — however long it takes to fill the bar — which is
+exactly right for a meal and exactly wrong for a night, because it means **the
+hour a sim gets up is a function of the hour they lay down**. A waking day is
+14.3 h (`exhaustedEnergy` 10 at 0.105 a minute) and a night was two to six, so
+the cycle was eighteen to twenty hours running against a clock of twenty-four.
+It does not settle. It slides earlier every day and never comes back.
+
+Measured, town scenario, seed 20260804, five consecutive days, unmodified —
+fifty-two residents getting out of bed on the first night alone, in order:
+**18:30, 19:30, 19:30, 21:00, 21:30, 21:40, 22:10, 22:10, 22:10, 23:00, 23:00,
+23:10, 23:30 … 00:10, 00:30, 00:40, 01:10, 01:30, 01:40, 02:00, 02:10, 02:30,
+02:40, 03:00, 03:30, 03:40, 04:10.** Every hour there is, after nights of 2.0 to
+5.7 hours.
+
+| asleep of 52 | d1 | d2 | d3 | d4 | d5 |
+| --- | --- | --- | --- | --- | --- |
+| 03:00 | — | 42 | 36 | 34 | 39 |
+| **07:00** | — | **28** | **31** | **31** | **28** |
+| **08:00** | — | **19** | **19** | **26** | **19** |
+| 12:00 | 0 | 0 | 0 | 0 | 2 |
+| 16:00 | 0 | 4 | 8 | 5 | 9 |
+| 20:00 | 22 | 23 | 29 | 30 | 26 |
+| 22:00 | **47** | 31 | 29 | 35 | 26 |
+| at work, 10:00 | 12 | **8** | 12 | 11 | 9 |
+
+Day one is the only clean day in it, which is why stage J's numbers looked
+right: the smear takes a day to develop and then never clears.
+
+### The lever is `wakeHour`, and the other one alone could not have worked
+
+`InteractionDefinition.untilMorning` — set on both beds — says two things:
+being full does not end this while the sleeper is inside **their own night**,
+and it ends when their own `wakeHour` comes round, whenever they lay down. The
+second is held against elapsed minutes rather than the clock so a tick cannot
+land either side of the hour, and it is derived from `remainingTicks`, so there
+is no new field and no save migration.
+
+**Why not the fill rate on its own** (the other option BACKLOG named): a rate
+change is open-loop. For the cycle to close at exactly 24 h the night length
+must be tuned to a knife edge against the decay rate, and even then the *phase*
+is wherever it happened to land — a sim who goes to bed late stays late for
+ever. `wakeHour` is closed-loop: a sim who goes to bed at five in the morning
+gets up an hour later, is wrecked, sleeps again in the day, and is back on the
+village's clock by the following night. Measured, that is exactly what happens.
+
+Two rules the ceiling has to respect: `durationMinutes` is now **840**, not 600,
+because the longest legitimate night is 9.7 h and 600 came within eighteen
+minutes of cutting it short — a cap that fires before morning puts the drift
+back one bed at a time. And outside their own night it is an ordinary nap:
+`completeWhenFull` applies, so a player who clicks Sleep after lunch does not
+lose the day.
+
+### …and then the rate mattered anyway, for a different reason
+
+Anchoring the night made it a fixed 9.7 h, and the beds could not fill it. The
+*budget* tier is what `interiors.ts` furnishes every house in the village with
+(×0.7), and at the old 0.35 it netted **0.14** a minute against `tickNeedsDecay`
+— so repaying a 90-point day took 10.7 h in bed with nothing going wrong.
+Nothing ever goes right: `interruptWhenCritical` gets everybody up once a night
+(a bladder empties in six hours) and the trip costs about twenty points of fill
+and drain together.
+
+Measured with the anchor in and the rate untouched: sims in bed a median of
+**9.3 h and still getting up on 58 energy**, then out of energy by four in the
+afternoon — **21 of 52 asleep at 16:00**, the collapse moved from the morning to
+the afternoon, looking for all the world like a different bug. At **0.5/0.56**
+the budget bed nets 0.245, a full bar in 6.8 h, so the village's own beds carry
+two and a half hours of slack for a broken night.
+
+### The village's day, after
+
+| asleep of 52 | d1 | d2 | d3 | d4 | d5 |
+| --- | --- | --- | --- | --- | --- |
+| 03:00 | — | 42 | 38 | 38 | 37 |
+| **07:00** | — | **1** | **1** | **0** | **0** |
+| **08:00** | — | **1** | **1** | **0** | **0** |
+| 12:00 | 0 | 0 | 1 | 0 | 1 |
+| 16:00 | 0 | 0 | 1 | 0 | 1 |
+| 20:00 | 22 | 13 | 8 | 11 | 10 |
+| 22:00 | 46 | 41 | 48 | 46 | 48 |
+| at work, 10:00 | 12 | **15** | **15** | **18** | **12** |
+
+Median morning wake **06:35 on 100 energy** (was 58). Day four is day two is day
+three: the drift is gone, not slowed.
+
+### Two things that fell out of it, both of them the same shape
+
+1. **`NPC_SATED_NEED` was written for the old rule.** 72, *"above this, energy is
+   not worth going to bed for"*, and it made sense when a night ended wherever
+   the bar filled. With a night that ends at `wakeHour`, it kept anybody woken at
+   two in the morning by their own bladder up until dawn on 80 energy. Deleted:
+   during your own night, at home, nothing pressing — you go to bed.
+2. **The player has no `Npc`, so `tickNpcs` has never run for them.** Autonomy
+   scores a bed on `urgency²`, which for a sim on 91 energy is `0.09² × 80 =
+   0.65` against `minScore` 8 — so the player, and only the player, kept the old
+   behaviour. Played in a browser: the player got up at 01:00 on day three,
+   cooked, and was still pottering about the house at 03:05 with the other
+   fifty-one asleep, on course to run out at four the next afternoon.
+   `idleFallback` has a first rung now — *it is the middle of your own night, go
+   back to bed* — and it is the floor, so anything genuinely pressing still
+   outscores it. **Anything that models a routine has to cover the sim with no
+   `Npc` component too.**
+
+### Verified
+
+`packages/testkit` **31 files, 116 tests, green, uncached** (181 s). Nothing
+else in the suite moved: no threshold anywhere else needed touching, including
+`quality.test.ts`'s deluxe-versus-budget bed and `survival.test.ts`'s
+three-day unattended run.
+
+Six new tests. `testkit/sleep.test.ts` holds the mechanism cheaply — one sim,
+one bed, no navmesh — and `villageDay.test.ts > the mornings after` holds the
+village, one scenario, two days, 40 s. **Four of the six fail on unmodified
+code** with the symptom in the message: *"out of bed at 03:00 with energy 93 — a
+night that ends when the bar fills ends at three in the morning"*, *"28 of 52
+still asleep at d2 07:00 — the village's night has come off the clock"*, *"the
+village averages 66 energy at d2 08:00 — a night that cannot repay a day"*,
+*"only 8 clocked in at d2 10:00; the rest are in bed"*. The other two are guards
+rather than regressions: a nap must still end when you are rested, and the
+sleeper must be **standing beside the bed** when it ends — `performSpot:
+'on-object'` plus a queue emptied any other way is how you strand somebody
+inside furniture with no navmesh polygon under their feet.
+
+**Played, twice, in a headed Chromium on a fresh game with no debug beyond
+`runMinutes`.** Day 2 07:00 and 08:00: **0 asleep.** Day 3 07:00: 1. Day 3
+07:30: 0, and 10 at work by 08:30. Day 4 03:00: 38 asleep. The browser and the
+headless scenario agree to a sim or two at every sample.
+`docs/shots/k1-calle-d3-0730.png` is the morning of day three at street level —
+long shadows, empty beds, people on the pavements, cars at the kerbs;
+`k1-calle-d4-0300.png` is the same street at three the next morning, dark and
+still, one lit window. `k1-pueblo-d3-1000.png` and `k1-pueblo-d4-0800.png` are
+the whole village on the two mornings.
+
+### Still open
+
+- **Eight to thirteen of fifty-two are awake at three in the morning.** They are
+  on lavatory and kitchen trips (`interruptWhenCritical`, and `NIGHT_YIELD_NEEDS`
+  hands the tick back below 28), and they go straight back to bed, so it costs
+  nothing — but a village where a fifth of the roster is up at 3 a.m. every night
+  is worth a look if anybody is ever unhappy with how the night *reads*.
+- **The workforce at 10:00 is 12–18 of 52 and a workplace usually holds one or
+  two people.** That is the roster, not the clock, and the playtest already
+  raised it. It is now the biggest thing between the village and looking busy.
 
 ---
 
@@ -425,6 +584,12 @@ asleep at 07:00 on day two, 28 still asleep at eight, which is why only three of
 the twelve who should be at work are in. Fixing it means the beds' fill rate or
 ending sleep at `wakeHour` — content changes outside this remit. BACKLOG carries
 it. **Day one is right either way**, and day one is the day the owner sees.
+
+> **Closed by stage K, at the top of this file.** The either/or in that
+> paragraph was wrong: it took both, and they do different jobs — the
+> `wakeHour` anchor fixes the *phase*, the fill rate fixes the *amount*, and
+> fixing only the second cannot work at any value. Re-measured, the day-two
+> figures were 28 and 19 rather than 33 and 28.
 
 ### `callOut` never switched autonomy off — now it does, without storing a flag
 
