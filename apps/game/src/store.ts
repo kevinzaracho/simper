@@ -128,6 +128,14 @@ export interface PlacedObjectView {
   z: number
   rotation: number
   inUse: boolean
+  /**
+   * Half the footprint's diagonal, in metres.
+   *
+   * The renderer culls by how many pixels a piece covers, not by how far away
+   * it is, and it cannot know how big a bed is without being told. See
+   * `MIN_OBJECT_PIXELS` in `views.tsx`.
+   */
+  radius: number
 }
 
 export interface BuyGhost {
@@ -174,6 +182,14 @@ export interface SimView {
    * even when it is not enough to animate from.
    */
   anim: SimAnimation
+  /**
+   * Riding in a car. Drives the *pose*, and nothing else — never visibility.
+   *
+   * This flag used to remove the sim from the scene entirely, which is the
+   * third time a game-state flag has done that here (see `SimDriver`). What it
+   * is for now is that a rider sits rather than standing in the bonnet.
+   */
+  driving: boolean
 }
 
 export interface GroundMenuState {

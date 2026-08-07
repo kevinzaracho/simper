@@ -280,6 +280,11 @@ export function SimDriver() {
         z: data.position.z,
         rotation: data.rotation,
         inUse: data.inUseBy !== null,
+        // How big the piece is, so the renderer can decide whether it is worth
+        // a draw call by the pixels it would cover rather than by a radius in
+        // metres. A car is 4.2 m long and a teacup is not, and a cull that
+        // cannot tell them apart empties the village of both.
+        radius: Math.hypot(def.footprint.w, def.footprint.d) / 2,
       }
     })
 
@@ -370,29 +375,37 @@ export function SimDriver() {
     const brigadeRole = simWorld.getVolunteer(player)?.role ?? null
     // the same index a career's `workDays` is matched against
     const today = (simWorld.clock.day - 1) % 7
+    // **There is no filter here any more, and there is not going to be one.**
+    //
+    // Three game-state flags have taken a turn at hiding people from the
+    // player, and each was found the same way — by somebody watching a sim
+    // they were following stop existing. `atWork` deleted your own sim for
+    // eight hours a day while their needs drained and their menu still worked.
+    // `dormant` was worse because it was everybody: it was set within 1.5 m of
+    // `homeSpot`, which *is* the front door, so fifty neighbours evaporated on
+    // their own step, outdoors.
+    //
+    // `driving` was the third, and it was defended in this very comment as
+    // "not a game-state flag at all: the sim is drawn as the car they are
+    // inside". It is a game-state flag. A play-test found five named
+    // neighbours frozen at byte-identical coordinates from 14:00 on day one,
+    // invisible, still there five sim-hours later — and the reason nobody had
+    // seen them is that a stuck drive leaves the flag set for ever, and the
+    // renderer honoured it. A sim wedged in a car is a bug you can see; a sim
+    // wedged in a car and invisible is a bug that costs a session to find.
+    //
+    // Riding is a *pose*, not an absence: `tickCars` glides the rider's
+    // Position with the car, so the sim is exactly where the car is and is
+    // drawn sitting in it (see `SimView`).
     const sims = simWorld
       .listSims()
-      // No game-state flag belongs in this filter, and this is the second time
-      // that has had to be learned. `atWork` was the first: going to work meant
-      // watching your own sim evaporate on the doorstep while their needs kept
-      // draining and their menu kept working. `dormant` was the second, and it
-      // was worse because it was everybody else — the owner followed a
-      // neighbour home and watched them vanish at their own front door, on the
-      // step, outdoors, and never come back out anywhere he could see.
-      //
-      // Both are gone. A shift happens in the building and a night happens in
-      // the bedroom, in front of you. What is left is `driving`, which is not a
-      // game-state flag at all: the sim is drawn as the car they are inside.
-      // **If a sim should not be seen, it is because they are somewhere else,
-      // not because they are invisible where they stand.** Nothing else goes in
-      // here.
-      .filter((s) => !s.driving)
-      .map(({ entity, identity, isNpc, criminal }) => ({
+      .map(({ entity, identity, isNpc, criminal, driving }) => ({
         entity,
         firstName: identity.firstName,
         name: `${identity.firstName} ${identity.lastName}`,
         isPlayer: !isNpc && identity.isPlayer,
         criminal,
+        driving,
         pose: simWorld.getPose(entity),
         anim: simWorld.getAnimation(entity),
       }))

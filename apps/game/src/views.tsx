@@ -19,9 +19,20 @@ const dampAngle = (a: number, b: number, dt: number) => {
   return a + diff * (1 - Math.exp(-12 * dt))
 }
 
+/**
+ * How far a rider is lifted off the road to be sitting in the car.
+ *
+ * A hatchback's cabin floor is about here. Without it the driver stands on the
+ * tarmac with the bonnet through their knees — which is what "the sim is drawn
+ * as the car they are inside" used to mean in practice, and why nobody noticed
+ * the renderer was hiding them instead.
+ */
+const SEAT_HEIGHT = 0.42
+
 function SimView({
   entity,
   anim,
+  driving,
   colors,
   onClick,
   onPointerOver,
@@ -30,6 +41,8 @@ function SimView({
 }: {
   entity: number
   anim: SimAnimation
+  /** Riding: sit them in the car rather than running them along beside it. */
+  driving: boolean
   colors?: Parameters<typeof Character>[0]['colors']
   onClick?: (e: ThreeEvent<MouseEvent>) => void
   onPointerOver?: (e: ThreeEvent<PointerEvent>) => void
@@ -45,7 +58,7 @@ function SimView({
     const pos = rt().simWorld.world.getComponent(entity, Position)
     if (!pos) return
     g.position.x = damp(g.position.x, pos.x, dt)
-    g.position.y = damp(g.position.y, pos.y + 0.1, dt)
+    g.position.y = damp(g.position.y, pos.y + 0.1 + (driving ? SEAT_HEIGHT : 0), dt)
     g.position.z = damp(g.position.z, pos.z, dt)
     g.rotation.y = dampAngle(g.rotation.y, pos.facing, dt)
   })
@@ -53,7 +66,7 @@ function SimView({
   return (
     <group ref={group} onClick={onClick} onPointerOver={onPointerOver} onPointerOut={onPointerOut}>
       <Character
-        posture={anim.posture}
+        posture={driving ? 'sitting' : anim.posture}
         activity={anim.activity}
         carrying={anim.carrying}
         // the entity id is the seed: stable across a reload, and enough to
@@ -84,6 +97,7 @@ export function SimsView() {
             key={sim.entity}
             entity={sim.entity}
             anim={sim.anim}
+            driving={sim.driving}
             mood={sim.isPlayer ? mood : undefined}
             colors={
               sim.criminal
@@ -161,6 +175,7 @@ export function ObjectsView() {
           y={obj.y}
           z={obj.z}
           rotation={obj.rotation}
+          radius={obj.radius || DEFAULT_OBJECT_RADIUS}
           onClick={handleClick(obj.entity, obj.defId)}
           onPointerOver={() => hoverCursor(obj.defId)}
         >
@@ -172,21 +187,49 @@ export function ObjectsView() {
 }
 
 /**
- * Beyond this, in metres, a placed object stops being drawn.
+ * How small a placed object may get on screen before it stops being drawn.
  *
- * Pulling the camera out to see the town measured 20 fps, and the fifty-two
- * neighbours everyone blamed were worth three of it. The actual weight is the
- * furniture: E3 put 471 pieces inside the buildings, and with the whole map in
- * frame nothing is outside the frustum, so every wardrobe in every bedroom in
- * the village was drawn — and drawn again into the shadow map.
+ * **A cull is a level of detail, not a delete.** This was a flat radius from
+ * the camera — 46 m, then 95 — and HANDOFF's F4 recorded "object meshes
+ * town-wide: 733 → 0" as a victory. It is not a victory. A play-test put it
+ * plainly: the postcard view of the village, the one view the owner uses to
+ * look at his town, had **no cars and no furniture in it** and read as
+ * abandoned. Emptying the world is a cheap way to draw it.
  *
- * Two tests, not one. Distance first — at the far zoom stop the camera is
- * 190 m out and nothing indoors is worth a draw call. Then the frustum, which
- * is the test that actually pays indoors: the camera sits back from what it
- * looks at, so a plain radius from the camera clipped the far half of the very
- * room the player was standing in.
+ * A metre is not a size, which the sim stand-in already knows (`MIN_PIXELS` in
+ * `Character.tsx`). What matters is how many pixels a thing covers, and that
+ * depends on the object, the distance, the field of view and the window. At
+ * the far zoom stop — camera 190 m out, a 900 px tall window — a parked car is
+ * about 23 px across and a dining chair about 4.
+ *
+ * Measured town-wide, camera checked at (117.6, 92.4, 117.6), headless — and
+ * beside it, how much of a furnished building survives when you stand in it,
+ * counted over the four biggest ones at a 40 m focus:
+ *
+ * | threshold | object meshes | draw calls | frame | indoors at 40 m |
+ * | --- | --- | --- | --- | --- |
+ * | (the old radius) | 0 | 490 | 166 ms | everything |
+ * | 16 px | 257 | 750 | 177 ms | **28/51, 36/48** |
+ * | 10 px | 590 | 1,150 | 188 ms | 47/51, 46/48, 30/32, 27/28 |
+ * | 6 px | 1,813 | 2,967 | 221 ms | everything |
+ *
+ * Sixteen was the first answer and it was wrong in the old direction: it
+ * emptied half of a big room at an ordinary indoor zoom, which is the very
+ * complaint that started this. Ten costs 13% of the headless frame and loses
+ * nothing anyone could point at — the pieces it drops at 40 m are plates and
+ * books under 40 cm across. Six buys those back for a third of the frame, at
+ * a distance where a teacup is four pixels.
  */
-const OBJECT_DRAW_DISTANCE = 95
+const MIN_OBJECT_PIXELS = 10
+
+/**
+ * The radius assumed for a piece whose footprint the bridge did not carry.
+ *
+ * Deliberately generous: erring large means an unknown object is drawn when it
+ * might not have needed to be, and the failure mode this constant guards
+ * against is things disappearing.
+ */
+const DEFAULT_OBJECT_RADIUS = 0.6
 
 /**
  * One vector, reused by every object's visibility test.
@@ -194,6 +237,26 @@ const OBJECT_DRAW_DISTANCE = 95
  * Five hundred `new Vector3()` a frame is five hundred allocations a frame.
  */
 const ndc = new THREE.Vector3()
+
+/**
+ * Pixels a one-metre object one metre from the camera would cover.
+ *
+ * Divide by distance to get the size on screen. It depends only on the window
+ * height and the field of view, so it is the same answer for every one of the
+ * six hundred placed objects on any given frame — memoised on those two rather
+ * than costing six hundred tangents.
+ */
+let scaleKey = ''
+let scaleValue = 900
+function screenScale(state: { size: { height: number }; camera: THREE.Camera }): number {
+  const fov = (state.camera as THREE.PerspectiveCamera).fov ?? 50
+  const key = `${state.size.height}|${fov}`
+  if (key !== scaleKey) {
+    scaleValue = state.size.height / (2 * Math.tan((fov * Math.PI) / 360))
+    scaleKey = key
+  }
+  return scaleValue
+}
 
 /**
  * One placed object, drawn only when it is close enough to make out.
@@ -207,6 +270,7 @@ function CulledObject({
   y,
   z,
   rotation,
+  radius,
   onClick,
   onPointerOver,
   children,
@@ -215,6 +279,8 @@ function CulledObject({
   y: number
   z: number
   rotation: number
+  /** Half the piece's own footprint diagonal — how big it is, in metres. */
+  radius: number
   onClick: (e: ThreeEvent<MouseEvent>) => void
   onPointerOver: () => void
   children: React.ReactNode
@@ -228,21 +294,19 @@ function CulledObject({
     const dx = cam.x - x
     const dy = cam.y - (0.1 + y)
     const dz = cam.z - z
-    // Height counts. This test used to be flat — x and z only — which meant
-    // that a camera a hundred metres in the air still counted every wardrobe
-    // in the village as "within 46 metres" and drew it. Measured: 733 visible
-    // object meshes in the town-wide view, i.e. the cull was doing nothing in
-    // precisely the view it was written for.
-    if (dx * dx + dy * dy + dz * dz > OBJECT_DRAW_DISTANCE * OBJECT_DRAW_DISTANCE) {
+    const distanceSq = dx * dx + dy * dy + dz * dz
+    // How many pixels across this piece is from here. `pixelsPerMetre` is the
+    // same answer for every object on any given frame, so it is computed once
+    // per frame rather than five hundred times — see `screenScale`.
+    const across = (2 * radius * screenScale(state)) / Math.sqrt(distanceSq)
+    if (across < MIN_OBJECT_PIXELS) {
       if (g.visible) g.visible = false
       return
     }
-    // …and then, off-screen. Distance alone is the wrong shape for the job:
-    // the camera sits back from what it is looking at, so at a normal indoor
-    // zoom it is already ~39 m away and a plain radius clipped the far half of
-    // the room the player was standing in. Projecting is exact at every zoom,
-    // and it is the test that actually pays: most of what is in range at close
-    // quarters is behind you.
+    // …and then, off-screen. Size alone is the wrong shape for the job: the
+    // camera sits back from what it is looking at, so at a normal indoor zoom
+    // it is already ~39 m away and most of what is big enough to draw at close
+    // quarters is behind you. Projecting is exact at every zoom.
     ndc.set(x, 0.1 + y, z).project(state.camera)
     const onScreen = Math.abs(ndc.x) < 1.2 && Math.abs(ndc.y) < 1.25 && ndc.z < 1
     if (g.visible !== onScreen) g.visible = onScreen
