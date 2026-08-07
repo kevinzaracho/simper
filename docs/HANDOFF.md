@@ -112,6 +112,12 @@ A hand-typed angle per object would have rotted the first time anybody turned a
 bed; this cannot, because it is read off the same two numbers the renderer draws
 the object from.
 
+There is a third answer and it is **null**, meaning "no opinion". A venue anchor
+is a 0.8 m walkable marker on a doorstep with `standOffset: {x: 0, z: 0}` and no
+geometry at all; snapping to its rotation would stand fifteen children on the
+school step all pointing due north, which is more obviously wrong than fifteen of
+them facing the way they arrived. Arrival leaves `facing` alone for those.
+
 ### One thing the renderer owed the bed
 
 `rootPitch` tips the rig about its own origin, which is between its feet, so a
