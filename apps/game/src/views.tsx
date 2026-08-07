@@ -276,6 +276,7 @@ export function BuyController() {
   return (
     <>
       <mesh
+        name="buy-plane"
         rotation-x={-Math.PI / 2}
         position={[0, 0.04, 0]}
         onPointerMove={(e) =>
@@ -294,6 +295,7 @@ export function BuyController() {
       </mesh>
       {movingDef && moveGhost && (
         <group
+          name="buy-ghost"
           position={[moveGhost.x, 0.1, moveGhost.z]}
           rotation-y={(moveGhost.rotation * Math.PI) / 2}
         >
@@ -310,6 +312,7 @@ export function BuyController() {
       )}
       {def && buyGhost && (
         <group
+          name="buy-ghost"
           position={[buyGhost.x, 0.1, buyGhost.z]}
           rotation-y={(buyGhost.rotation * Math.PI) / 2}
         >
@@ -349,6 +352,7 @@ export function GroundClickCatcher() {
   if (buildMode) return null
   return (
     <mesh
+      name="ground-catcher"
       rotation-x={-Math.PI / 2}
       // above the terrain AND its decals (dirt path at 0.012) so every ground
       // click lands here first
@@ -371,8 +375,17 @@ export function GroundClickCatcher() {
       }}
     >
       <planeGeometry args={[GROUND_CATCHER_SIZE, GROUND_CATCHER_SIZE]} />
-      {/* opacity 0 (not visible=false): raycasting skips invisible materials */}
-      <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+      {/*
+        opacity 0 (not visible=false): raycasting skips invisible materials.
+
+        `colorWrite={false}` is the measured half of it. This plane is 400 m
+        square and sits above the ground, so it covers the whole screen at every
+        zoom, and it was being blended into the framebuffer every frame to
+        change nothing: hiding it outright saved 23–32 ms of a ~450 ms software
+        frame. A draw that writes no colour and no depth still raycasts, which
+        is the only thing this mesh is for.
+      */}
+      <meshBasicMaterial transparent opacity={0} depthWrite={false} colorWrite={false} />
     </mesh>
   )
 }

@@ -6,10 +6,12 @@ import { writeSlot } from '@simper/save'
 import { audio } from '@simper/audio'
 import type { ActivityKind, Cue } from '@simper/audio'
 import type { MoodletInfo, QueueChip } from '@simper/ui'
-import { useRef } from 'react'
+import { useEffect, useRef } from 'react'
 import { cameraHolder } from './cameraHolder'
 import { MOODLET_LABELS, NEED_LABELS, rt } from './game'
+import { installRenderProfile } from './renderProfile'
 import { buildSchedule } from './schedule'
+import { SOFTWARE_BUFFER_SCALE, isSoftwareRenderer } from './softwareGl'
 import { useGameStore } from './store'
 
 /**
@@ -192,6 +194,17 @@ function adaptQuality(fps: number, delta: number, sinceSlow: { current: number }
  * throttles state snapshots into the Zustand bridge.
  */
 export function SimDriver() {
+  // `window.__simperPerf`, dev only. It needs the renderer, and this is the
+  // one component that holds it.
+  useEffect(installRenderProfile, [])
+  /**
+   * The pixel ratio this renderer should be at, or null for "leave it alone".
+   *
+   * Resolved on the first frame, because the answer needs the live context,
+   * and re-asserted afterwards because R3F re-applies its own `dpr` on every
+   * resize and on every Canvas remount.
+   */
+  const bufferRatio = useRef<number | null | undefined>(undefined)
   const fpsEma = useRef(60)
   /** Seconds spent below `QUALITY_FLOOR`, reset by any good stretch. */
   const sinceSlow = useRef(0)
@@ -202,6 +215,21 @@ export function SimDriver() {
 
   useFrame((state, delta) => {
     cameraHolder.camera = state.camera
+    // Software GL rasterises on the CPU and this scene is fill-bound, so the
+    // only lever that matters there is fewer pixels. See `softwareGl.ts` for
+    // the measurements; the guard is a comparison, not a resize, so the frames
+    // where nothing has moved cost nothing.
+    if (bufferRatio.current === undefined) {
+      bufferRatio.current = isSoftwareRenderer(state.gl)
+        ? state.gl.getPixelRatio() * SOFTWARE_BUFFER_SCALE
+        : null
+    }
+    if (bufferRatio.current !== null && state.gl.getPixelRatio() !== bufferRatio.current) {
+      state.gl.setPixelRatio(bufferRatio.current)
+      // `updateStyle: false` — the canvas keeps its size on the page, so every
+      // viewport-relative click in the E2E suite still lands where it did.
+      state.gl.setSize(state.size.width, state.size.height, false)
+    }
     // `info` auto-resets at the top of every `render()`, and a frame is three
     // of them — shadow pass, scene, postprocessing. Left alone it therefore
     // reports the last pass only, which is one fullscreen triangle, which is
@@ -213,6 +241,7 @@ export function SimDriver() {
     cameraHolder.render.triangles = state.gl.info.render.triangles
     state.gl.info.reset()
     cameraHolder.scene = state.scene
+    cameraHolder.gl = state.gl
     cameraHolder.size = { width: state.size.width, height: state.size.height }
     cameraHolder.controls = state.controls as typeof cameraHolder.controls
     const runtime = rt()

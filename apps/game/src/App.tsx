@@ -39,13 +39,13 @@ import {
 } from '@simper/ui'
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import type { UiTheme } from '@simper/ui'
-import type { WebGLRenderer } from 'three'
 import { audio } from '@simper/audio'
 import { BuildController } from './BuildController'
 import { buyableCatalog } from './catalog'
 import { connectAudio } from './audioBridge'
 import { ACTION_SOUNDS, SimDriver } from './SimDriver'
 import { loadRuntime, rt } from './game'
+import { isSoftwareRenderer } from './softwareGl'
 import { useGameStore } from './store'
 import { BuyController, GroundClickCatcher, ObjectsView, SimsView } from './views'
 
@@ -85,18 +85,6 @@ function useResolvedTheme(preference: UiTheme): 'night' | 'day' {
   )
   if (preference !== 'auto') return preference
   return systemLight ? 'day' : 'night'
-}
-
-/** Software GL (headless CI) can't afford the postprocessing chain. */
-function isSoftwareRenderer(gl: WebGLRenderer): boolean {
-  try {
-    const ctx = gl.getContext()
-    const info = ctx.getExtension('WEBGL_debug_renderer_info')
-    const name = info ? String(ctx.getParameter(info.UNMASKED_RENDERER_WEBGL)) : ''
-    return /swiftshader|llvmpipe|software/i.test(name)
-  } catch {
-    return false
-  }
 }
 
 export function App() {

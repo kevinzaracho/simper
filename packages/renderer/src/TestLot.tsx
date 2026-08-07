@@ -41,21 +41,30 @@ export function Terrain({
     horizon = lerpHex(horizon, '#f4f7fa', Math.min(0.95, weather.snowCover))
   }
   return (
-    <group>
-      <mesh position={[0, -0.05, 0]} rotation-x={-Math.PI / 2}>
+    <group name="terrain">
+      {/*
+        Lambert, not standard, and the reason is measured rather than stylistic.
+        These two planes are the most expensive objects in the game: hiding both
+        takes the town-wide frame from 436 ms to 218 ms on software GL, because
+        between them they cover the entire screen at every zoom. Physically-based
+        shading buys a GGX specular lobe and an environment term, and there is no
+        environment map and no gloss on grass — so every one of those pixels was
+        paying for a highlight that cannot appear. Swapping the big matte
+        surfaces to Lambert is worth 14% of the whole frame and looks identical.
+      */}
+      <mesh name="terrain-horizon" position={[0, -0.05, 0]} rotation-x={-Math.PI / 2}>
         <planeGeometry args={[size * 7, size * 7]} />
-        <meshStandardMaterial color={horizon} roughness={1} />
+        <meshLambertMaterial color={horizon} />
       </mesh>
-      <mesh rotation-x={-Math.PI / 2} receiveShadow>
+      <mesh name="terrain-ground" rotation-x={-Math.PI / 2} receiveShadow>
         <planeGeometry args={[size, size]} />
-        <meshStandardMaterial color={grass} roughness={1} />
+        <meshLambertMaterial color={grass} />
       </mesh>
       {weather && weather.snowCover > 0.02 && (
-        <mesh position={[0, 0.008, 0]} rotation-x={-Math.PI / 2} receiveShadow>
+        <mesh name="terrain-snow" position={[0, 0.008, 0]} rotation-x={-Math.PI / 2} receiveShadow>
           <planeGeometry args={[size, size]} />
-          <meshStandardMaterial
+          <meshLambertMaterial
             color="#f4f7fa"
-            roughness={0.9}
             transparent
             opacity={Math.min(0.95, weather.snowCover)}
           />
@@ -67,9 +76,9 @@ export function Terrain({
         the origin ran half a metre off to one side of its own doorway — which
         is what made the entrance look shifted. The spawn point agrees at 0.5.
       */}
-      <mesh position={[0.5, 0.03, 6.2]} rotation-x={-Math.PI / 2} receiveShadow>
+      <mesh name="terrain-path" position={[0.5, 0.03, 6.2]} rotation-x={-Math.PI / 2} receiveShadow>
         <planeGeometry args={[1.4, 7]} />
-        <meshStandardMaterial color={PALETTE.dirt} roughness={1} />
+        <meshLambertMaterial color={PALETTE.dirt} />
       </mesh>
     </group>
   )
@@ -177,7 +186,7 @@ export function WeatherParticles({ weather }: { weather: WeatherView }) {
   // always show a real shower once it's raining at all; intensity scales it
   const visible = Math.max(60, Math.floor(count * weather.intensity))
   return (
-    <group ref={group}>
+    <group ref={group} name="weather">
       {weather.kind === 'rain' ? (
         // Streaks, not dots. A 0.07 m point is roughly two pixels at normal
         // camera distance — present in the buffer, invisible on screen.
@@ -247,7 +256,7 @@ export function Trees({ points, season = 'spring' }: { points: TreePoint[]; seas
   }, [points, season])
 
   return (
-    <group>
+    <group name="trees">
       <instancedMesh
         ref={trunkRef}
         args={[undefined, undefined, points.length]}

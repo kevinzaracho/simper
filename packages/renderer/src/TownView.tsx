@@ -60,10 +60,21 @@ export interface TownLike {
   }>
 }
 
+/**
+ * The village's surface: matte, flat-shaded, and deliberately not PBR.
+ *
+ * Measured on software GL, town-wide: swapping the big matte surfaces —
+ * terrain, roads, shells, lawns — from `meshStandardMaterial` to Lambert took
+ * the frame from 436 ms to 373 ms, and swapping *every* material in the scene
+ * bought exactly the same 63 ms, i.e. all of the win is in the few surfaces
+ * that cover most of the screen. Nothing here is glossy or metallic and there
+ * is no environment map, so the GGX lobe standard shading computes per pixel
+ * had nothing to reflect. Lambert in three r150+ is per-fragment and honours
+ * `flatShading`, so the faceted look is unchanged.
+ */
 const Mat = ({ color, opacity = 1 }: { color: string; opacity?: number }) => (
-  <meshStandardMaterial
+  <meshLambertMaterial
     color={color}
-    roughness={0.95}
     flatShading
     transparent={opacity < 1}
     opacity={opacity}
@@ -387,7 +398,7 @@ function MergedTown({
 
   const solid = mode === 'full'
   return (
-    <group>
+    <group name="shells">
       {shell && (
         <mesh
           geometry={shell}
@@ -396,12 +407,12 @@ function MergedTown({
           onClick={handleClick}
           onPointerOver={onVenuePointerOver}
         >
-          <meshStandardMaterial vertexColors roughness={0.95} flatShading />
+          <meshLambertMaterial vertexColors flatShading />
         </mesh>
       )}
       {roofs && (
         <mesh geometry={roofs} castShadow receiveShadow>
-          <meshStandardMaterial vertexColors roughness={0.95} flatShading />
+          <meshLambertMaterial vertexColors flatShading />
         </mesh>
       )}
     </group>
@@ -455,8 +466,8 @@ function MergedRoads({ roads }: { roads: TownRoad[] }) {
 
   if (!geometry) return null
   return (
-    <mesh geometry={geometry} receiveShadow>
-      <meshStandardMaterial vertexColors roughness={1} flatShading />
+    <mesh name="roads" geometry={geometry} receiveShadow>
+      <meshLambertMaterial vertexColors flatShading />
     </mesh>
   )
 }
@@ -483,6 +494,7 @@ function VenueBuilding({
   if (venue.kind === 'park') {
     return (
       <group
+        name="grounds"
         position={[venue.x, 0, venue.z]}
         onClick={onClick ? (e) => onClick(venue, e) : undefined}
         onPointerOver={onPointerOver}
@@ -512,6 +524,7 @@ function VenueBuilding({
   if (venue.kind === 'cemetery') {
     return (
       <group
+        name="grounds"
         position={[venue.x, 0, venue.z]}
         onClick={onClick ? (e) => onClick(venue, e) : undefined}
         onPointerOver={onPointerOver}
@@ -541,6 +554,7 @@ function VenueBuilding({
   }
   return (
     <group
+      name="venue-open"
       position={[venue.x, 0, venue.z]}
       onClick={onClick ? (e) => onClick(venue, e) : undefined}
       onPointerOver={onPointerOver}
@@ -627,7 +641,7 @@ function VenueTrim({ venue, mode }: { venue: TownVenue; mode: ShellMode }) {
   const faceZ = offZ !== 0 ? Math.sign(offZ) * (venue.d / 2 + 0.05) : 0
   const turn = offX !== 0 ? Math.PI / 2 : 0
   return (
-    <group position={[venue.x, 0, venue.z]}>
+    <group name="venue-trim" position={[venue.x, 0, venue.z]}>
       {mode === 'full' && (
         <mesh
           position={[
@@ -675,7 +689,7 @@ function NpcHome({
   const rise = 1.4
   const eave = 0.3
   return (
-    <group position={[home.x, 0, home.z]}>
+    <group name="venue-open" position={[home.x, 0, home.z]}>
       <Shell
         w={w}
         d={d}
@@ -721,7 +735,7 @@ function Streetlights({ lights, lit }: { lights: Array<{ x: number; z: number }>
     lamps.instanceMatrix.needsUpdate = true
   }, [lights])
   return (
-    <group>
+    <group name="streetlights">
       <instancedMesh ref={poleRef} args={[undefined, undefined, lights.length]} castShadow>
         <cylinderGeometry args={[0.07, 0.09, 4.2, 6]} />
         <Mat color={PALETTE.roofSlate} />
@@ -764,6 +778,7 @@ export function Beacon({
   })
   return (
     <group
+      name="beacon"
       position={[x, 0.05, z]}
       onClick={onClick}
       onPointerOver={onPointerOver}
@@ -840,6 +855,7 @@ export function TownView({
       <MergedRoads roads={town.roads} />
       {/* river */}
       <mesh
+        name="water"
         position={[town.river.x, 0.01, (town.river.z1 + town.river.z2) / 2]}
         rotation-x={-Math.PI / 2}
       >
@@ -847,18 +863,18 @@ export function TownView({
         <meshStandardMaterial color={PALETTE.water} transparent opacity={0.85} roughness={0.25} />
       </mesh>
       {/* lake + rowboat */}
-      <mesh position={[town.lake.x, 0.01, town.lake.z]} rotation-x={-Math.PI / 2}>
+      <mesh name="water" position={[town.lake.x, 0.01, town.lake.z]} rotation-x={-Math.PI / 2}>
         <circleGeometry args={[town.lake.radius, 28]} />
         <meshStandardMaterial color={PALETTE.water} transparent opacity={0.85} roughness={0.25} />
       </mesh>
-      <group position={[town.lake.x + 4, 0.2, town.lake.z - 3]} rotation-y={0.6}>
+      <group name="props" position={[town.lake.x + 4, 0.2, town.lake.z - 3]} rotation-y={0.6}>
         <mesh castShadow>
           <boxGeometry args={[1, 0.35, 2.4]} />
           <Mat color={PALETTE.woodWarm} />
         </mesh>
       </group>
       {town.bridges.map((bridge, i) => (
-        <group key={i} position={[bridge.x, 0, bridge.z]}>
+        <group key={i} name="bridges" position={[bridge.x, 0, bridge.z]}>
           <mesh position={[0, 0.12, 0]} castShadow receiveShadow>
             <boxGeometry args={[bridge.w, 0.25, bridge.d]} />
             <Mat color="#c9c2b4" />

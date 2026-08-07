@@ -156,7 +156,7 @@ export function Emergencies({ scenes }: EmergenciesProps) {
   return (
     <>
       {scenes.map((scene) => (
-        <group key={scene.entity} position={[scene.x, 0, scene.z]}>
+        <group key={scene.entity} name="emergencies" position={[scene.x, 0, scene.z]}>
           {scene.kind === 'fire' ? (
             <Fire progress={scene.progress} />
           ) : (

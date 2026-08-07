@@ -22,10 +22,20 @@ export const cameraHolder: {
   render: { calls: number; triangles: number }
   /** The scene, so the debug API can ask *which* groups are drawing. */
   scene: THREE.Object3D | null
+  /**
+   * The renderer, so `renderProfile` can time `gl.render()` on its own.
+   *
+   * The frame *period* includes the sim tick, the store sync, React, and
+   * whatever else the machine is doing — on this host that is worth a factor
+   * of two on its own. The render call is the only number here that answers
+   * "how expensive is the picture".
+   */
+  gl: THREE.WebGLRenderer | null
 } = {
   camera: null,
   size: null,
   controls: null,
   render: { calls: 0, triangles: 0 },
   scene: null,
+  gl: null,
 }

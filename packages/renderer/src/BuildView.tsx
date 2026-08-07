@@ -330,7 +330,11 @@ export function BuildView({
     ...snapshot.tiles.map((t) => t.floor),
   )
   return (
-    <group>
+    // Named because an unattributed mesh is an unmeasured mesh: the player's
+    // own house is the largest single group in the scene after the village
+    // itself, and for three sessions it sat in `getRenderStats` under
+    // `unlabelled` along with the trees and the lot.
+    <group name="build">
       {snapshot.walls.map((wall) => {
         if (wall.edge.floor > activeFloor) return null
         const height = wall.edge.floor < activeFloor ? 2.85 : wallHeight
