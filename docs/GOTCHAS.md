@@ -765,7 +765,46 @@ lastAutosaveDay(ref, starts 0)` — after loading a day-N save it autosaves
 
 ## Performance
 
-- **The frame is paid per pixel, not per object.** Measured town-wide, 408 draw
+- **On a real graphics card the frame is paid per React re-render, and it is not
+  close.** Measured town-wide on the owner's RX 550, 947 draw calls, four-second
+  windows: hiding **every mesh in the scene** took the frame rate from 17.5 to
+  22.0 fps, and stubbing out `__simperUi.setState` took it from 17.5 to **60.1**
+  (the vsync ceiling), with p90 220 ms → 19 ms. The sim tick was 0.5–1.7 ms a
+  frame and the sync's own work inside `useFrame` 0.1–0.3 ms; **neither was ever
+  the story.** The cause: `Game` in `App.tsx` selects ~90 store keys, of which
+  `ticks`, `fps`, `timeLabel`, `hourOfDay`, `needs`, `queue` and `playerPos`
+  change on every 0.15 s sync — and `Game` also renders the whole `<Canvas>`
+  subtree, so the clock reconciled 677 objects, 52 sims and the house's 113
+  meshes 6.7 times a second. The tell is arithmetic: **the number of frames over
+  20 ms per four-second window (27–31) equals the number of syncs in it (26.7).**
+  Three rules fall out and all three are load-bearing:
+  - **A store array that is rebuilt every sync is a change every sync.**
+    `SimDriver` hands back the previous `placedObjects`/`sims` when nothing in
+    them moved (`keepIdentity`, `keepSims`). Any new per-entity array in the
+    bridge needs the same or it undoes this.
+  - **`memo` on a view is worthless if its props are built in a `map`.** A
+    closure or an object literal per item is a new reference per render.
+    `PlacedObject` and `SimView` take primitives and module constants only, and
+    their handlers call `useGameStore.getState()` at the moment of the click.
+  - **Anything heavy under the Canvas must be memoised**, because its parent
+    re-renders on the clock and always will. `ObjectsView`, `SimsView` and
+    `MemoBuildView` are; `TownView` and `LotScene` cannot be, because they
+    genuinely take `hourOfDay`.
+- **The fps counter is 2.5× optimistic about a stuttering frame rate.** `fpsEma`
+  averages `1/delta` **per frame**, so a bimodal frame — 60% at 16 ms, 40% at
+  110 — is dominated by the cheap ones. Measured town-wide at `low`: R3F's own
+  mean `delta` was 48–57 ms (17–20 fps) while the counter read 52–74, and
+  `m1-perf`/`m8-perf` assert on the counter. Use
+  `getRenderStats().cost.deltaMs / cost.frames`, or the rAF period, when the
+  question is whether the game is actually smooth.
+- **Nothing else may hold a browser, and "nothing else" includes last night's
+  agent.** A previous session had backgrounded a playtest harness (`node
+  launch.mjs` under `%TEMP%\simper-pt`) and never killed it; it was still
+  driving a headed game eleven hours later, GPU process at 982 s of CPU. Run
+  `Get-Process chrome,node` before believing a frame rate, and kill your own
+  `vite` when you are done — `server.kill()` with `shell: true` on Windows kills
+  the shell, not the server.
+- **The frame is paid per pixel, not per object — on software GL.** Measured town-wide, 408 draw
   calls, headless at 1440 × 900: hiding **every mesh in the scene** takes the
   frame from 456 ms to 16 ms, and from there it tracks the pixel count almost
   exactly (1.30 Mpx 456 ms · 0.73 Mpx 267 · 0.32 Mpx 194 · 0.08 Mpx 143) —
@@ -774,6 +813,12 @@ lastAutosaveDay(ref, starts 0)` — after loading a day-N save it autosaves
   Two sessions were spent merging geometry and one backlog entry blamed the
   weather; the answer was the two ground planes, which cover the whole screen at
   every zoom. **Before optimising anything here, hide it and time the frame.**
+  Every number in this entry was taken **headless on SwiftShader**, where the
+  raster runs on the CPU and really is the frame — which is why
+  `SOFTWARE_BUFFER_SCALE` is worth 456 → 166 ms. On the owner's card the same
+  view draws in ~16 ms and hiding everything buys four frames per second; see
+  the React entry above. **Both are true; neither generalises to the other
+  machine.**
 - **An off-loop `gl.render()` does not measure the frame.** Timing
   `gl.render(scene, camera)` with a `finish()` after it reads 7 ms for a scene
   whose frames are 456 ms apart: through Chromium's command buffer the raster

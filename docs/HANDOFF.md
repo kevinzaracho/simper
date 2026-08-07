@@ -3,8 +3,13 @@
 Updated: 2026-08-07. Branch `feat/camera-world-ux`, ~58 commits on top of
 `adcf944`, thirteen agents.
 
-**Latest first:** stage **N** (immediately below) is the roster rather than the
-clock — **half the village had no trade and no routine at all**, and the three
+**Latest first:** stage **O** (immediately below) answers, for the third time
+and with an instrument this time, *where the town-wide frame goes on the
+owner's card* — and the answer is neither the geometry nor the pixels nor the
+sim. **It was React**: the clock ticking re-rendered the whole village seven
+times a second. Read its first two sections before you optimise anything in the
+renderer, and before you add a store key. Then stage **N** is the roster rather
+than the clock — **half the village had no trade and no routine at all**, and the three
 public rooms in the town had never had anybody in them. Read its first section
 before you touch a career, a `Resident` or anything that costs a need per
 minute: two of the three bugs behind it are arithmetic that any new content
@@ -39,6 +44,163 @@ answer is that **the frame is paid per pixel and barely at all per object**.
 Two of this file's own performance claims were wrong and are corrected in
 place. Stage **H** (the camera snapping back, and what `m3-build > 2-floor
 annex` was really doing) is further down under "What was verified".
+
+---
+
+## Stage O — the frame was paid per re-render (2026-08-07)
+
+Stage N left `m8-perf` marginal — four green runs of six, 46 fps against a
+floor of 50 — and offered two candidates: twenty-six more object meshes, or a
+sim twenty per cent busier on the same main thread. **Both were wrong, and so
+was every earlier guess in this file.** The town-wide frame on the owner's card
+was almost entirely one thing: the 0.15 s store sync re-rendering the entire
+React tree, six hundred and seventy-seven objects and fifty-two sims included.
+
+Reproduced first, unmodified, on an idle machine, six runs alone: **4/6 green**,
+census byte-identical every run (947 draw calls, 30,272 triangles, 616 object
+meshes, 211 sim meshes), the counter reading **32–51**.
+
+### The instrument, because the old one was lying in two ways
+
+`tools/perf/frame-budget.mjs` drives the game to the same view `m8-perf`
+asserts on and reports, per arm, the **mean rAF-to-rAF period**, the p90, how
+many frames missed a 60 Hz vsync, and — new — the per-frame cost of the sim
+tick and of the store sync, read off `getRenderStats().cost`. `SimDriver`
+accumulates those two totals; they are two `performance.now()` calls a frame
+and they are always on, because the alternative is another session arguing
+about which half of the frame moved.
+
+Two things it caught immediately, both of which invalidate earlier numbers:
+
+1. **The fps counter over-reads a hitching frame rate, by a lot.** `fpsEma` is
+   an exponential average of `1/delta` **per frame**, so a bimodal frame — 60%
+   at 16 ms, 40% at 110 — is dominated by the cheap frames. Measured town-wide
+   at `low`: R3F's own mean `delta` was **48–57 ms (17–20 fps)** while the HUD
+   read **52–74**. The perf specs assert on that counter. It is not wrong about
+   a *steady* frame rate, and it is roughly 2.5× optimistic about a stuttering
+   one — which is exactly the case it was being used to judge.
+2. **A leftover browser can hold this machine for eleven hours.** A previous
+   session had backgrounded a playtest harness (`node launch.mjs` in
+   `%TEMP%\simper-pt`) and never killed it; it was still driving a headed game,
+   with its GPU process at 982 s of CPU. Check `Get-Process chrome,node` before
+   believing any frame rate. It was **not** the cause here — the numbers were
+   the same after killing it — but it would have made a fine false one.
+
+### Where the frame actually went
+
+Town-wide, camera asserted at (117.6, 92.4, 117.6), RX 550, 1440 × 900,
+`dpr` 1, preset `low` — 947 draw calls, 30k triangles. Four-second windows:
+
+| arm | fps (mean) | p90 frame | frames over 20 ms |
+| --- | --- | --- | --- |
+| running, everything | **17.5** | 220 ms | 27 of 71 |
+| sim paused (`setSpeed(0)`) | 18.9 | 213 ms | 30 of 77 |
+| **every mesh in the scene hidden** | 22.0 | 105 ms | 27 of 89 |
+| **`__simperUi.setState` stubbed out** | **60.1** | **19 ms** | **4 of 241** |
+
+Read the third row and the fourth together. **Hiding the entire picture bought
+four frames; not calling `setState` bought forty-two.** The sim tick was
+0.5–1.7 ms a frame and the sync's own work inside `useFrame` was 0.1–0.3 ms —
+so neither of stage N's two candidates was worth anything like four fps, and
+the twenty per cent busier sim was worth about a fifth of a millisecond.
+
+The tell was in the count: **27–31 frames per four seconds were late, and the
+sync fires 6.7 times a second, i.e. 26.7 times in four seconds.** Every store
+sync cost one ~110 ms frame.
+
+### The cause, in one sentence
+
+`Game` in `App.tsx` selects about ninety store keys — `ticks`, `fps`,
+`timeLabel`, `hourOfDay`, `needs`, `queue`, `playerPos`, `weather` among them,
+all of which change on every sync — **and it is also the component that renders
+the whole `<Canvas>` subtree.** So the clock ticking reconciled `ObjectsView`'s
+677 `CulledObject`s, `SimsView`'s 52 `Character`s and `BuildView`'s 113 meshes,
+nearly seven times a second, for a scene that changes when somebody buys a sofa.
+
+Nothing in the sim, the geometry or the pixels was ever going to show this. It
+is invisible to `getRenderStats`, invisible to draw calls, and invisible to
+`__simperPerf.render()`, which is why three sessions looked past it.
+
+### The fix, three parts, all of them the same idea
+
+**Identity is the message.** A component only re-renders when what it selected
+changes *by reference*.
+
+1. **`SimDriver` hands back the array it sent last time when nothing in it
+   moved** (`keepIdentity` for `placedObjects`, `keepSims` for `sims`). A few
+   thousand field comparisons against a render measured in tens of
+   milliseconds.
+2. **`ObjectsView` and `SimsView` are `memo`ised**, and split into per-item
+   `PlacedObject` and `SimView` that are memoised too. Every prop is a
+   primitive or a module constant, and **the click handlers read the store at
+   the moment of the click** (`useGameStore.getState()`) instead of closing over
+   it — a closure built in a `map` is a new function every render, which makes
+   `memo` worthless. One consequence worth having on its own: entering buy mode
+   no longer rebuilds 677 mesh trees, and a chair being sat on re-renders the
+   chair.
+3. **`BuildView` is `memo`ised** with a `useCallback` slab handler. Its snapshot
+   only changes when a wall is dragged.
+
+### After, measured the same way
+
+| | before | after |
+| --- | --- | --- |
+| town-wide at `low`, fps (mean) | 17.5 | **55.1** |
+| town-wide at `medium`, fps (mean) | 22.8 | **55.7–58.0** |
+| p90 frame at `medium` | 121 ms | **23 ms** |
+| `setState` stubbed (the vsync ceiling) | 60 | 60 |
+
+`medium` is now within about four per cent of the ceiling with the whole
+village in frame, and **the remaining gap is still React** — the HUD and the
+parts of the scene that genuinely take `hourOfDay` and `playerPos` as props.
+
+**`m8-perf --workers=1`, six runs alone: 6/6 green** (was 4/6), counter
+readings 46, 50, 49, 50, 49, 54 — every run climbing past the floor within the
+poll. The census is 1,240 calls / 41,284 triangles / 616 object meshes / 211
+sim meshes, and the reason it is not the old 947 is the second win: **the game
+now settles at `medium` where it used to step all the way down to `low`.** The
+player gets the colour grade and the shadows back for free.
+
+### What this does *not* say
+
+- **It does not overturn "the frame is paid per pixel".** That was measured
+  headless on SwiftShader, where the raster runs on the CPU and really is the
+  frame; it is why `SOFTWARE_BUFFER_SCALE` exists and it still is. On the
+  owner's card the picture is ~16 ms and was never the problem.
+- **It changes nothing about the simulation.** `git diff` for this stage
+  touches no file in `core`, `content`, `nav` or `save`. Headless town day
+  measured after: **14.1–15.0 s** for 1,440 sim-minutes (stage N recorded 13.0
+  on a quieter host; the code is byte-identical). Village on day two: **10:00 —
+  43 of 52 occupied, 22 clocked in, dairy 6, chapel 3, club 3, sawmill 4,
+  school 16; 16:00 — 44 occupied, 8 clocked in, club 4, canteen 2.** Nothing
+  was bought by emptying a room. Played and photographed:
+  `docs/shots/life-10-tambo.png` (six in the dairy, 59 fps),
+  `life-16-club.png` (57 fps), `life-10-pueblo.png` (the town-wide postcard,
+  63 fps).
+
+### E2E, stated plainly
+
+**43 of 45, twice.** The constant red is `m3-build > delete tool`, the
+documented camera canary, unchanged. The *other* red differed between the two
+runs — `m1-perf` in the first (42 fps), `m1-engine > x3 runs ~3× faster` in the
+second (ratio 1.84) — and **both pass alone on a rested machine**: `m1-perf`
+52–56 fps, `m1-engine` three runs of three. That is the load flakiness GOTCHAS
+already describes; `m1-perf` in particular is now measuring `medium` on the
+close-up lot where it used to measure `low`, so it sits closer to its own
+55 fps assertion than it did. Both perf specs now print their samples and their
+census, so the next reader can tell a slow machine from a heavier preset.
+
+### Still open, and cheap
+
+1. **The remaining 55 → 60.** `Game` is one component holding the HUD and the
+   scene. Splitting it, or moving `hourOfDay`/`playerPos` out of props and into
+   the frame loop the way `Atmosphere` already eases them, is the next lever.
+2. **The fps counter should be honest about hitching.** An average of the
+   *periods* (or a 1-second frame count) would read 17 where this one read 55.
+   Changing it would immediately turn several perf assertions red, which is the
+   point, so do it deliberately rather than as a drive-by.
+3. **`SYNC_INTERVAL` is 0.15 s and untuned.** Now that a sync is cheap it
+   matters less, but it is still the cadence of every HUD number.
 
 ---
 

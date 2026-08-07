@@ -645,15 +645,19 @@ red on the old code with the symptom in the message).
 
 **Still open, and worth someone's afternoon:**
 
-- **`m8-perf` is now marginal, and it is this stage's doing.** Measured alone,
-  six runs against four of `c90d094`: before **4/4 green** at 937 calls / 590
-  object meshes, after **4/6** at 947 / 616, failures reading 46 fps against a
-  floor of 50. The census is deterministic and moved ~1%; the frame rate did
-  not. Two candidates, unseparated: 26 more object meshes, or the sim being
-  20% busier on the same main thread. **Do not fix it by deleting furniture** —
-  the seats are the routines' capacity. Try staggering `tickShift`'s
-  `freeStation` first (it scans every object for every one of 22 workers, every
-  tick), then whether a building's interior should be drawn from 190 m.
+- [x] **`m8-perf` was marginal — closed in stage O, and both candidates in this
+  entry were wrong.** Neither the twenty-six extra object meshes nor the busier
+  sim was worth measuring: the sim tick is 0.5–1.7 ms of a frame and hiding
+  *every mesh in the scene* bought four fps, while stubbing out the store's
+  `setState` bought **forty-two**. The clock was re-rendering the whole React
+  tree — 677 objects, 52 sims, the house's 113 meshes — 6.7 times a second,
+  because `Game` selects `ticks`, `fps`, `hourOfDay` and eighty other things
+  *and* renders the `<Canvas>`. Fixed by reference-stable store arrays and
+  per-item `memo` with primitive props. Town-wide on the owner's card
+  **17.5 → 55.7–58.0 fps** (p90 220 ms → 23), `m8-perf` **4/6 → 6/6**, and the
+  game now settles at `medium` instead of stepping down to `low`. No furniture
+  was deleted and the sim is byte-identical. Full account and method in
+  HANDOFF stage O; the instrument is `tools/perf/frame-budget.mjs`.
 
 - **The evening is the thinnest hour left.** 26 of 52 occupied at 19:00 on day
   two, against 47 at 10:00. `NPC_ERRAND_NEED` sends everybody home for dinner
@@ -670,6 +674,26 @@ red on the old code with the symptom in the message).
   the honest schedule for this village and is now covered by routines rather
   than by an empty street. If it ever needs to look busier, the lever is
   `endHour`, not another routine.
+
+## Stage O — the frame was paid per re-render (2026-08-07)
+
+- [x] **The town-wide frame rate, and the third wrong diagnosis in a row.**
+      See the closed entry above and HANDOFF stage O.
+- [ ] **The last five frames per second are still React.** `Game` in `App.tsx`
+      is one component holding both the HUD and the whole scene, so it re-renders
+      on the clock and always will. Town-wide at `medium` that is 55–58 fps
+      against a 60 fps ceiling. The lever is splitting the HUD out, or moving
+      `hourOfDay`/`playerPos` out of `LotScene`/`TownView` props and into the
+      frame loop the way `Atmosphere` already eases them.
+- [ ] **The fps counter over-reads a stuttering frame rate by about 2.5×.**
+      `fpsEma` averages `1/delta` per frame. Measured: R3F's mean delta said
+      17–20 fps while the HUD said 52–74. Both perf specs assert on the HUD, so
+      making the counter honest will turn assertions red — which is the point,
+      but do it deliberately. `getRenderStats().cost` carries the raw totals.
+- [ ] **Kill your browsers.** A previous session's playtest harness was still
+      driving a headed game eleven hours later and would have made a fine false
+      culprit. `server.kill()` with `shell: true` on Windows kills the shell,
+      not `vite`.
 
 ## P1 — known bugs / risks
 
