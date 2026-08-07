@@ -237,6 +237,136 @@ describe('a day in the village', () => {
 })
 
 /**
+ * Everyone of working age has somewhere to be.
+ *
+ * Three agents arrived at this from three directions and all three wrote down
+ * the same sentence: *the workforce at ten in the morning is a dozen of
+ * fifty-two, and a workplace usually holds one or two people*. It is the
+ * roster, not the clock. Measured on unmodified code, seed 20260804, day two:
+ *
+ * | | before | after |
+ * | --- | --- | --- |
+ * | clocked in at 10:00 | 15 | 22 |
+ * | with an empty queue at 10:00 | 11 | 8 |
+ * | inside the dairy at 10:00 | 1 | 6 |
+ * | inside the sawmill | 3 | 4 |
+ * | inside the chapel, the club and the canteen, at any hour of any day | **0** | 4–9 |
+ *
+ * Three changes, and the third is the one that matters most. Five residents
+ * were dealt `occupation: 'Farmhand'` with no career at all and stood idle from
+ * dawn to dusk every day of their lives — they report to the dairy now, which
+ * is the farm's yard. The office gave up a clerk to the saw line. And
+ * everybody the payroll does not account for — the retired, the homemakers,
+ * the children after one o'clock — keeps a `routines.ts` programme, so the
+ * three public rooms in the village have people in them.
+ *
+ * Both halves are asserted here because either alone is the old bug wearing
+ * new clothes: a village where everybody works is not a village, and a village
+ * where everybody sits in the club is not one either.
+ */
+describe('a village with somewhere to be', () => {
+  let town: TownScenario
+  /** Clocked in at 10:00 on the second day. */
+  let clockedIn = 0
+  /** Empty queue, nothing scheduled, nothing chosen — at 10:00 and at 16:00. */
+  let idleAtTen = 0
+  let idleAtFour = 0
+  /** Headcount inside each venue's own walls at 10:00. */
+  const atTen = new Map<string, number>()
+  /** …and the same at 16:00, when the works shut and the club fills. */
+  const atFour = new Map<string, number>()
+
+  beforeAll(async () => {
+    town = await createTownScenario({ seed: 20260804, randomIncidents: false })
+    const { simWorld } = town
+    const all = [town.player, ...town.npcs]
+    const DAY = 24 * 60
+
+    const census = (into: Map<string, number>): number => {
+      let idle = 0
+      for (const sim of all) {
+        const queue = simWorld.world.getComponent(sim, ActionQueue)
+        if (!queue?.current && (queue?.queue.length ?? 0) === 0) idle++
+        const pos = simWorld.world.getComponent(sim, Position)!
+        const venue = TOWN.venues.find(
+          (v) => Math.abs(pos.x - v.x) <= v.w / 2 && Math.abs(pos.z - v.z) <= v.d / 2,
+        )
+        if (venue) into.set(venue.id, (into.get(venue.id) ?? 0) + 1)
+      }
+      return idle
+    }
+
+    // The second day rather than the first: day one starts at eight, after two
+    // of the village's shifts have already begun, and nobody should have to
+    // read a roster through that.
+    runSimMinutes(simWorld, DAY + 10 * 60 - simWorld.clock.totalMinutes)
+    for (const sim of all) {
+      if (simWorld.world.getComponent(sim, Career)?.atWork) clockedIn++
+    }
+    idleAtTen = census(atTen)
+    runSimMinutes(simWorld, DAY + 16 * 60 - simWorld.clock.totalMinutes)
+    idleAtFour = census(atFour)
+  }, 900_000)
+
+  afterAll(() => town?.dispose())
+
+  /**
+   * The workforce, and the two buildings that had nobody in them.
+   *
+   * The dairy is 22 × 16 m, the biggest shed in the village, and it held one
+   * or two milkers because the four people whose job is the land had no job at
+   * all. A workshop of one reads as abandoned.
+   */
+  it('has a workforce, and workplaces with more than one person in them', () => {
+    expect(clockedIn, `only ${clockedIn} of 52 clocked in at 10:00 on day two`).toBeGreaterThan(18)
+    const shed = (id: string) => atTen.get(id) ?? 0
+    expect(
+      shed('venue-dairy'),
+      `the dairy holds ${shed('venue-dairy')} at ten in the morning — the farmhands have nowhere to go`,
+    ).toBeGreaterThanOrEqual(4)
+    expect(
+      shed('venue-sawmill'),
+      `the sawmill holds ${shed('venue-sawmill')} at ten in the morning`,
+    ).toBeGreaterThanOrEqual(3)
+  })
+
+  /**
+   * …and the three rooms the village has for not working.
+   *
+   * Measured before routines existed: the chapel, the club and the canteen
+   * held **nobody, at every hour sampled, on every day sampled**. Three
+   * furnished, lit, walkable buildings nobody had ever been inside.
+   */
+  it('fills the chapel, the club and the canteen', () => {
+    const social = ['venue-church', 'venue-club', 'venue-restaurant']
+    const morning = social.reduce((n, id) => n + (atTen.get(id) ?? 0), 0)
+    const afternoon = social.reduce((n, id) => n + (atFour.get(id) ?? 0), 0)
+    expect(
+      morning,
+      `nobody is in the chapel, the club or the canteen at 10:00 (${social.map((id) => `${id} ${atTen.get(id) ?? 0}`).join(', ')})`,
+    ).toBeGreaterThanOrEqual(3)
+    expect(
+      afternoon,
+      `nobody is in the chapel, the club or the canteen at 16:00 (${social.map((id) => `${id} ${atFour.get(id) ?? 0}`).join(', ')})`,
+    ).toBeGreaterThanOrEqual(3)
+  })
+
+  /**
+   * And the count this whole stage is about: how many people are doing
+   * nothing whatsoever.
+   *
+   * Not zero, and it should not be zero — somebody walking home, somebody
+   * between two things, somebody who has genuinely finished. But fourteen of
+   * fifty-two at ten in the morning is two thirds of the adults in the village
+   * standing in their own front rooms.
+   */
+  it('leaves only a handful with nothing to do', () => {
+    expect(idleAtTen, `${idleAtTen} of 52 had an empty queue at 10:00`).toBeLessThanOrEqual(10)
+    expect(idleAtFour, `${idleAtFour} of 52 had an empty queue at 16:00`).toBeLessThanOrEqual(12)
+  })
+})
+
+/**
  * …and the morning after, and the morning after that.
  *
  * Everything above watches day one. This watches the two mornings that follow

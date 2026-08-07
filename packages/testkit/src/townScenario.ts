@@ -18,6 +18,7 @@ import {
   PARKING_SLOTS,
   policeDutyScript,
   schoolDay,
+  routines,
   workplaces,
   TOWN_FURNITURE,
   townNavObstacles,
@@ -117,6 +118,10 @@ export async function createTownScenario(
     // expression — a scenario asserting on either is asserting on the game
     workplaces: workplaces(TOWN),
     school: schoolDay(TOWN),
+    // the same programme the app gives the people the payroll does not account
+    // for, from the same expression — a scenario that asked whether the club
+    // has anybody in it has to be asking about the game
+    routines: routines(TOWN),
     roadRouter: new RoadGraph(TOWN.roadNodes, TOWN.roadEdges),
     // the same kerbside spaces the app parks in, or the scenario proves nothing
     parkingSlots: PARKING_SLOTS,
@@ -216,6 +221,7 @@ export async function createTownScenario(
         age: spec.age,
         role: spec.role,
         household: TOWN.npcHomes[spec.homeIndex]?.id ?? `home-${spec.homeIndex}`,
+        ...(spec.routine ? { routine: spec.routine } : {}),
       },
     )
     if (withCareers && spec.careerId) simWorld.assignCareer(sim, spec.careerId)

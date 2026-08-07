@@ -17,6 +17,7 @@ import {
   npcParkingSpots,
   policeDutyScript,
   schoolDay,
+  routines,
   workplaces,
   TOWN_FURNITURE,
   townNavObstacles,
@@ -171,6 +172,9 @@ async function buildRuntime(): Promise<AppRuntime> {
     workplaces: workplaces(TOWN),
     // the children's day, so the school is a place with a class in it
     school: schoolDay(TOWN),
+    // …and everybody else's, so the chapel, the club and the canteen are
+    // places with people in them
+    routines: routines(TOWN),
     roadRouter: new RoadGraph(TOWN.roadNodes, TOWN.roadEdges),
     // the village's kerbside spaces: where a car is allowed to stand still
     parkingSlots: PARKING_SLOTS,
@@ -223,7 +227,13 @@ async function buildRuntime(): Promise<AppRuntime> {
       },
       // age and role travel with the sim, so the school can ask for the
       // children and the shifts can ask for the workers
-      { age: spec.age, role: spec.role, household: house?.id ?? spec.household },
+      {
+        age: spec.age,
+        role: spec.role,
+        household: house?.id ?? spec.household,
+        // and the programme they keep when neither claims them
+        ...(spec.routine ? { routine: spec.routine } : {}),
+      },
     )
     if (spec.careerId) simWorld.assignCareer(sim, spec.careerId)
     // the second role goes on over the first: the sawyer keeps sawing until

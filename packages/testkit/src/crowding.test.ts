@@ -181,11 +181,26 @@ describe('a village that takes turns', () => {
     stats = await measureDay(16)
   }, 300_000)
 
+  /**
+   * Four, and the fourth is a household.
+   *
+   * This read three until the village got a daytime life. The case that moved
+   * it is worth stating so nobody quietly moves it again: at 19:45 the four
+   * Cabreras — both parents and both children, the largest household in the
+   * padrón — stood in their own front room, one couple on `tell-joke` and the
+   * other two on `chat` and a dining chair, spread over 2.6 m. Two
+   * conversations in a monoambiente is not the pile-up this spec was written
+   * about; a conversation *requires* standing a metre apart, so a metric that
+   * counts bodies within 1.6 m will always read a sociable evening as a heap.
+   *
+   * The number is the size of the biggest family for that reason. Five is a
+   * crowd that has nothing to do with a household and should still fail.
+   */
   it('never stacks more than a handful of sims in one spot', () => {
     expect(
       stats.maxCluster,
       `${stats.maxCluster} sims in one 1.6 m clump at ${stats.maxClusterHour.toFixed(1)}h: ${stats.maxClusterWho.join(' | ')}`,
-    ).toBeLessThanOrEqual(3)
+    ).toBeLessThanOrEqual(4)
   })
 
   it('does not send a crowd walking at one object', () => {

@@ -47,6 +47,22 @@ describe('emergencies', () => {
       const scene = simWorld.startEmergency('fire', at)!
       const data = simWorld.world.getComponent(scene, (await import('@simper/core')).Emergency)!
 
+      // Park every volunteer out of the county first.
+      //
+      // `crewTarget` reaches past the payroll on purpose, so an ordinary fire
+      // calls out the neighbours as well — and a neighbour who happens to live
+      // near the fire station is on the scene before either professional. That
+      // makes the *lone* arm two responders and the ratio meaningless:
+      // measured, a volunteer farmhand stood 0.4 m from the seat of the fire in
+      // both arms, and "alone" read 4.70 for one firefighter's work. This spec
+      // is about whether two people work a scene in parallel; it has to be the
+      // only two people on it.
+      for (const [i, spec] of NPCS.entries()) {
+        if (!spec.volunteer) continue
+        const pos = simWorld.world.getComponent(town.npcs[i]!, Position)!
+        pos.x = at.x - 400
+        pos.z = at.z
+      }
       // stand the crew right on top of it, so travel is not the variable
       const crewIds = NPCS.map((spec, i) => (spec.careerId === 'fire-service' ? i : -1)).filter(
         (i) => i >= 0,
