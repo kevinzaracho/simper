@@ -6,14 +6,13 @@ import { writeSlot } from '@simper/save'
 import { audio } from '@simper/audio'
 import type { ActivityKind, Cue } from '@simper/audio'
 import type { MoodletInfo, QueueChip } from '@simper/ui'
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { cameraHolder } from './cameraHolder'
 import { MOODLET_LABELS, NEED_LABELS, rt } from './game'
 import { installRenderProfile } from './renderProfile'
 import { buildSchedule } from './schedule'
 import { SOFTWARE_BUFFER_SCALE, isSoftwareRenderer } from './softwareGl'
 import { useGameStore } from './store'
-import type { PlacedObjectView, SimView } from './store'
 
 /**
  * One sitting of study, in sim-minutes.
@@ -25,7 +24,28 @@ import type { PlacedObjectView, SimView } from './store'
 const STUDY_MINUTES =
   OBJECTS.flatMap((o) => o.interactions).find((i) => i.id === 'study')?.durationMinutes ?? 90
 
-const SYNC_INTERVAL = 0.15
+/**
+ * Seconds between store snapshots.
+ *
+ * It was an untuned 0.15 for the game's whole life and it was the wrong knob to
+ * reach for anyway: what a sync cost was never the *cadence*, it was that every
+ * sync wrote fresh objects into ~90 keys and re-rendered everything selecting
+ * any of them. With `stable()` below, a sync in which nothing the player can
+ * see changed now writes no new references at all and re-renders nothing —
+ * measured, `low`/town-wide, `syncMs` is 0.08-0.15 ms of a 16 ms frame.
+ *
+ * So this stays at 0.15, which is 6.7 HUD updates a second: fast enough that a
+ * needs bar never looks stuck and slow enough that the clock does not read as a
+ * stopwatch. Changing it is a *feel* decision now, not a performance one.
+ * `window.__simperPerf` cannot reach it; `tools/perf/frame-budget.mjs` sets it
+ * through `__simperSync` when it wants to prove that.
+ */
+let syncInterval = 0.15
+if (typeof window !== 'undefined' && import.meta.env.DEV) {
+  ;(window as unknown as { __simperSync?: (seconds: number) => void }).__simperSync = (seconds) => {
+    syncInterval = seconds
+  }
+}
 
 /** Sim-minutes between rolling autosaves (4 sim-hours ≈ 4 real minutes at x1). */
 const AUTOSAVE_EVERY = 240
@@ -149,76 +169,74 @@ function moodletInfos(player: Entity): MoodletInfo[] {
 }
 
 /**
- * Hand back the array we sent last time when nothing in it moved.
+ * Structural equality over the plain data this bridge carries.
  *
- * **This is the difference between a store snapshot and a re-render.** Every
- * component that selects `placedObjects` or `sims` compares by identity, so a
- * freshly built array — even one holding exactly the same six hundred and
- * seventy-seven objects — is a change, and React reconciles the whole view.
- * At the 0.15 s sync cadence that is nearly seven full rebuilds a second of a
- * subtree that changes when somebody buys a sofa.
- *
- * The comparison is a few thousand field tests; the render it avoids is
- * measured in tens of milliseconds. See `docs/HANDOFF.md`, stage O.
+ * Arrays, plain objects, primitives — that is the whole of a store snapshot,
+ * by design, because the store is the *only* sim↔React bridge and nothing live
+ * may cross it. No cycles, no class instances, no `Map`s.
  */
-function keepIdentity<T extends Record<string, unknown>>(
-  previous: T[],
-  next: T[],
-  keys: ReadonlyArray<keyof T>,
-): T[] {
-  if (previous.length !== next.length) return next
-  for (let i = 0; i < next.length; i++) {
-    const a = previous[i] as T
-    const b = next[i] as T
-    for (const key of keys) if (a[key] !== b[key]) return next
+function same(a: unknown, b: unknown): boolean {
+  if (a === b) return true
+  if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return false
+  if (Array.isArray(a) !== Array.isArray(b)) return false
+  if (Array.isArray(a) && Array.isArray(b)) {
+    if (a.length !== b.length) return false
+    for (let i = 0; i < a.length; i++) if (!same(a[i], b[i])) return false
+    return true
   }
-  return previous
+  const left = a as Record<string, unknown>
+  const right = b as Record<string, unknown>
+  const keys = Object.keys(left)
+  if (keys.length !== Object.keys(right).length) return false
+  for (const key of keys) if (!same(left[key], right[key])) return false
+  return true
 }
 
-/** The fields of a placed object a view can actually see. */
-const OBJECT_KEYS = [
-  'entity',
-  'defId',
-  'meshId',
-  'tint',
-  'x',
-  'y',
-  'z',
-  'rotation',
-  'inUse',
-  'radius',
-] as const
+/**
+ * Hand back the value we sent last time when nothing in it changed.
+ *
+ * **This is the difference between a store snapshot and a re-render, and it is
+ * the whole of "push only what changed".** Zustand notifies a subscriber when
+ * its selector's *result* changes by reference, so a freshly built array — even
+ * one holding exactly the same six hundred and seventy-seven objects — is a
+ * change, and React reconciles the view. At 6.7 syncs a second that is seven
+ * rebuilds a second of a subtree that changes when somebody buys a sofa.
+ *
+ * This replaces the two hand-written comparators stage O added (`keepIdentity`
+ * for `placedObjects`, `keepSims` for `sims`), and it replaces them because
+ * they were only ever two of the fourteen keys that needed it: `needs`,
+ * `queue`, `moodlets`, `weather`, `relationships`, `memories`, `schedule`,
+ * `emergencies`, `duty` and `playerPos` were all rebuilt every sync too, and
+ * every one of them re-rendered whatever selected it. **A new per-sync array or
+ * object in this file must go through `stable`, or it undoes the rest.**
+ *
+ * The cost is about eight thousand primitive comparisons a sync against a
+ * render measured in milliseconds. See `docs/HANDOFF.md`, stages O and P.
+ */
+function stabiliser(): <T>(key: string, next: T) => T {
+  const last = new Map<string, unknown>()
+  return <T,>(key: string, next: T): T => {
+    if (last.has(key)) {
+      const previous = last.get(key) as T
+      if (same(previous, next)) return previous
+    }
+    last.set(key, next)
+    return next
+  }
+}
 
 /**
- * The same, for sims. Separate from `keepIdentity` because `anim` is a fresh
- * object every sync by construction, so it has to be compared field by field:
- * the posture, the activity and what is in their hands are the whole of what
- * the renderer draws from it.
+ * Round to the resolution the HUD and the picture actually have.
  *
- * Sims genuinely change more often than furniture does — somebody is always
- * sitting down — so this saves fewer renders than the object list. It costs
- * nothing when it fails, and the village is asleep for a third of the day.
+ * A need drains 0.105 a sim-minute, so at the sync cadence its seventh decimal
+ * place changes every time and `stable` can never hold it still — while
+ * `NeedsPanel` draws `Math.round(need.value)` and a bar one per cent wide. The
+ * quantum is not a lie about the simulation; it is the bridge refusing to
+ * report a difference nothing downstream can draw.
  */
-function keepSims(previous: SimView[], next: SimView[]): SimView[] {
-  if (previous.length !== next.length) return next
-  for (let i = 0; i < next.length; i++) {
-    const a = previous[i]!
-    const b = next[i]!
-    if (
-      a.entity !== b.entity ||
-      a.name !== b.name ||
-      a.isPlayer !== b.isPlayer ||
-      a.criminal !== b.criminal ||
-      a.driving !== b.driving ||
-      a.pose !== b.pose ||
-      a.anim.posture !== b.anim.posture ||
-      a.anim.activity !== b.anim.activity ||
-      a.anim.carrying !== b.anim.carrying
-    ) {
-      return next
-    }
-  }
-  return previous
+const round = (value: number, places = 0): number => {
+  const scale = 10 ** places
+  return Math.round(value * scale) / scale
 }
 
 /**
@@ -238,6 +256,33 @@ const QUALITY_FLOOR = 45
 const QUALITY_PATIENCE = 5
 
 /**
+ * Nothing about the frame rate means anything for the first few seconds.
+ *
+ * A boot compiles shaders, uploads every geometry in the village and runs two
+ * synchronous WebAssembly navmesh builds. Judged over that window, any machine
+ * looks like a machine that cannot hold the frame rate — and the *remedy*, a
+ * preset change, is a `<Canvas key>` change, i.e. tearing the entire scene down
+ * and building it again in the middle of the worst seconds the session has. The
+ * game shipped doing exactly that, to everybody, twice, before the player had
+ * touched anything.
+ *
+ * Long enough to cover a cold boot on the owner's card (measured: the first
+ * settled second arrives around 3-6 s after the sim is created), short enough
+ * that a genuinely overwhelmed machine is still rescued inside twelve seconds.
+ */
+const QUALITY_WARMUP = 8
+
+/**
+ * How long the frame-rate average remembers, in seconds.
+ *
+ * A *time* constant and not a per-frame weight, because a per-frame weight
+ * means the average remembers a different amount of time on a fast machine than
+ * on a slow one — which is precisely backwards. One second is what a person
+ * means by "the frame rate right now".
+ */
+const FPS_TAU = 1
+
+/**
  * Turn the picture down when the machine cannot hold a frame.
  *
  * Measured on the owner's card, town-wide: the `high` preset ran at 2 fps and
@@ -250,7 +295,7 @@ const QUALITY_PATIENCE = 5
  * the Canvas, which is far worse than either preset.
  */
 function adaptQuality(fps: number, delta: number, sinceSlow: { current: number }): void {
-  if (fps >= QUALITY_FLOOR) {
+  if (fps >= QUALITY_FLOOR || !Number.isFinite(fps)) {
     sinceSlow.current = 0
     return
   }
@@ -279,16 +324,34 @@ export function SimDriver() {
    * resize and on every Canvas remount.
    */
   const bufferRatio = useRef<number | null | undefined>(undefined)
-  const fpsEma = useRef(60)
+  /**
+   * The mean time a frame takes, in milliseconds — **not** a mean of `1/delta`.
+   *
+   * The old counter averaged the *rate*, which is dominated by the cheap frames
+   * in a bimodal distribution: measured town-wide at `low`, R3F's own mean
+   * delta said 17-20 fps while the HUD said 52-74. It was not wrong about a
+   * steady frame rate and it was about 2.5× optimistic about a stuttering one,
+   * which is the only case anyone was using it to judge. Averaging the periods
+   * and inverting once at the end is the honest instrument, and it is the same
+   * quantity `tools/perf/frame-budget.mjs` reports.
+   */
+  const frameMs = useRef(1000 / 60)
   /** Seconds spent below `QUALITY_FLOOR`, reset by any good stretch. */
   const sinceSlow = useRef(0)
+  /** Seconds since this Canvas mounted — see `QUALITY_WARMUP`. */
+  const sinceMount = useRef(0)
   const sinceSync = useRef(0)
   const lastBuildVersion = useRef(-1)
   /** -1 = never saved this session, so the first sync always lays one down. */
   const lastAutosaveMinutes = useRef(-1)
-  /** The last arrays handed to the store, so an unchanged one is not "new". */
-  const lastPlaced = useRef<PlacedObjectView[]>([])
-  const lastSims = useRef<SimView[]>([])
+  /**
+   * Every key's last pushed value, so an unchanged one is not "new".
+   *
+   * `useState`'s lazy initialiser rather than a ref assigned during render —
+   * this codebase has that rule written down in `CameraRig` and it is the same
+   * rule here: a ref written during render is a lint error and a real hazard.
+   */
+  const [stable] = useState(stabiliser)
 
   useFrame((state, delta) => {
     cameraHolder.camera = state.camera
@@ -330,10 +393,16 @@ export function SimDriver() {
     cameraHolder.cost.frames++
     cameraHolder.cost.deltaMs += delta * 1000
     cameraHolder.cost.simMs += performance.now() - beforeSim
-    if (delta > 0) fpsEma.current = fpsEma.current * 0.92 + (1 / delta) * 0.08
-    adaptQuality(fpsEma.current, delta, sinceSlow)
+    if (delta > 0) {
+      const weight = Math.min(1, delta / FPS_TAU)
+      frameMs.current += (delta * 1000 - frameMs.current) * weight
+    }
+    const fps = 1000 / frameMs.current
+    sinceMount.current += delta
+    // Boot is not evidence about the machine — see `QUALITY_WARMUP`.
+    if (sinceMount.current > QUALITY_WARMUP) adaptQuality(fps, delta, sinceSlow)
     sinceSync.current += delta
-    if (sinceSync.current < SYNC_INTERVAL) return
+    if (sinceSync.current < syncInterval) return
     sinceSync.current = 0
     const beforeSync = performance.now()
 
@@ -372,36 +441,46 @@ export function SimDriver() {
         radius: Math.hypot(def.footprint.w, def.footprint.d) / 2,
       }
     })
-    const placedObjects = keepIdentity(lastPlaced.current, builtObjects, OBJECT_KEYS)
-    lastPlaced.current = placedObjects
+    const placedObjects = stable('placedObjects', builtObjects)
 
     const base = {
       ticks: simWorld.world.tickCount,
       timeLabel: simWorld.clock.timeLabel,
       day: simWorld.clock.day,
       season: simWorld.clock.season,
-      hourOfDay: simWorld.clock.hourOfDay,
-      fps: Math.round(fpsEma.current),
+      // Quantised to the sim-minute, which is the clock's own resolution and
+      // finer than anything drawn from it can show: the sun turns 0.25° in one.
+      // Unquantised it was a fresh float 6.7 times a second, and it is a prop
+      // of `LotScene`, `TownView` and every interior light — so the clock alone
+      // re-rendered the village between one sim-minute and the next.
+      hourOfDay: round(simWorld.clock.hourOfDay * 60) / 60,
+      fps: Math.round(fps),
       placedObjects,
       funds: simWorld.funds,
-      emergencies: simWorld.listEmergencies().map(({ entity, data }) => ({
-        entity,
-        kind: data.kind,
-        x: data.x,
-        z: data.z,
-        progress: data.workTotal > 0 ? 1 - data.workLeft / data.workTotal : 0,
-      })),
-      weather: {
+      emergencies: stable(
+        'emergencies',
+        simWorld.listEmergencies().map(({ entity, data }) => ({
+          entity,
+          kind: data.kind,
+          x: data.x,
+          z: data.z,
+          progress: data.workTotal > 0 ? 1 - data.workLeft / data.workTotal : 0,
+        })),
+      ),
+      weather: stable('weather', {
         kind: simWorld.weather.kind,
-        intensity: simWorld.weather.intensity,
-        snowCover: simWorld.weather.snowCover,
-        wetness: simWorld.weather.wetness,
-        airTemp: simWorld.weather.airTemp,
-      },
+        intensity: round(simWorld.weather.intensity, 2),
+        snowCover: round(simWorld.weather.snowCover, 2),
+        wetness: round(simWorld.weather.wetness, 2),
+        airTemp: round(simWorld.weather.airTemp, 1),
+      }),
     }
 
     const over = simWorld.gameOver
-    const gameOver = over ? { name: over.name, cause: over.cause, day: over.day } : null
+    const gameOver = stable(
+      'gameOver',
+      over ? { name: over.name, cause: over.cause, day: over.day } : null,
+    )
     // A dead player still owns the runtime slot until the overlay resets it.
     if (player === null || !simWorld.world.isAlive(player)) {
       useGameStore.setState({ ...base, gameOver, playerPos: null })
@@ -485,9 +564,9 @@ export function SimDriver() {
     // Riding is a *pose*, not an absence: `tickCars` glides the rider's
     // Position with the car, so the sim is exactly where the car is and is
     // drawn sitting in it (see `SimView`).
-    const builtSims = simWorld
-      .listSims()
-      .map(({ entity, identity, isNpc, criminal, driving }) => ({
+    const sims = stable(
+      'sims',
+      simWorld.listSims().map(({ entity, identity, isNpc, criminal, driving }) => ({
         entity,
         firstName: identity.firstName,
         name: `${identity.firstName} ${identity.lastName}`,
@@ -496,69 +575,89 @@ export function SimDriver() {
         driving,
         pose: simWorld.getPose(entity),
         anim: simWorld.getAnimation(entity),
-      }))
-    const sims = keepSims(lastSims.current, builtSims)
-    lastSims.current = sims
+      })),
+    )
 
     useGameStore.setState({
       ...base,
-      needs: needsData
-        ? NEED_IDS.map((id) => ({ id, label: NEED_LABELS[id], value: needsData[id] }))
-        : [],
-      mood: simWorld.getMood(player),
-      playerPos: pos ? { x: pos.x, z: pos.z } : null,
-      moodlets: moodletInfos(player),
-      queue,
+      needs: stable(
+        'needs',
+        needsData
+          ? // rounded to what the panel draws: `NeedsPanel` prints
+            // `Math.round(need.value)` and sizes a bar in whole per cent, so a
+            // seventh decimal place changing 6.7 times a second is a re-render
+            // for a picture nobody can tell apart
+            NEED_IDS.map((id) => ({ id, label: NEED_LABELS[id], value: round(needsData[id]) }))
+          : [],
+      ),
+      mood: round(simWorld.getMood(player)),
+      // to the centimetre: below that it is a float wobbling under a camera
+      // that damps towards it anyway, and a standing sim should be *still*
+      playerPos: stable('playerPos', pos ? { x: round(pos.x, 2), z: round(pos.z, 2) } : null),
+      moodlets: stable('moodlets', moodletInfos(player)),
+      queue: stable('queue', queue),
       playerPose: simWorld.getPose(player),
       sims,
-      relationships: simWorld.listRelationships(player).map(({ other, data }) => ({
-        name: simWorld.simName(other),
-        friendship: data.friendship,
-        romance: data.romance,
-      })),
-      memories: simWorld
-        .getMemories(player)
-        .slice(-8)
-        .reverse()
-        // `template` is absent on memories restored from a pre-i18n save; the
-        // English sentence it already carries is the fallback
-        .map((m) => ({ template: m.template ?? m.text, params: m.params, day: m.day })),
+      relationships: stable(
+        'relationships',
+        simWorld.listRelationships(player).map(({ other, data }) => ({
+          name: simWorld.simName(other),
+          friendship: round(data.friendship),
+          romance: round(data.romance),
+        })),
+      ),
+      memories: stable(
+        'memories',
+        simWorld
+          .getMemories(player)
+          .slice(-8)
+          .reverse()
+          // `template` is absent on memories restored from a pre-i18n save; the
+          // English sentence it already carries is the fallback
+          .map((m) => ({ template: m.template ?? m.text, params: m.params, day: m.day })),
+      ),
       billPending: simWorld.billing.pending,
       groceries: simWorld.groceries,
-      duty: (() => {
-        const duty = simWorld.getDuty(player)
-        if (!duty) return null
-        const task = duty.tasks[duty.taskIndex]
-        const target =
-          task === undefined
-            ? null
-            : task.location === 'crime-scene'
-              ? (duty.crimeScene ?? null)
-              : task.location
-        return {
-          taskLabel: task?.label ?? 'Shift complete',
-          score: duty.score,
-          target: target ? { x: target.x, z: target.z } : null,
-        }
-      })(),
+      duty: stable(
+        'duty',
+        (() => {
+          const duty = simWorld.getDuty(player)
+          if (!duty) return null
+          const task = duty.tasks[duty.taskIndex]
+          const target =
+            task === undefined
+              ? null
+              : task.location === 'crime-scene'
+                ? (duty.crimeScene ?? null)
+                : task.location
+          return {
+            taskLabel: task?.label ?? 'Shift complete',
+            score: round(duty.score),
+            target: target ? { x: target.x, z: target.z } : null,
+          }
+        })(),
+      ),
       jobLabel: career ? (career.def.levels[career.data.level]?.title ?? career.def.name) : null,
       brigadeRole,
       today,
-      schedule: buildSchedule({
-        career: career
-          ? {
-              def: career.def,
-              title: career.def.levels[career.data.level]?.title ?? career.def.name,
-            }
-          : null,
-        brigadeRole,
-        today,
-        // The player's own sim keeps no `Npc` component and therefore no sleep
-        // hours of their own; these are the ones the HUD has always implied.
-        sleepHour: 23,
-        wakeHour: 7,
-        studyMinutes: STUDY_MINUTES,
-      }),
+      schedule: stable(
+        'schedule',
+        buildSchedule({
+          career: career
+            ? {
+                def: career.def,
+                title: career.def.levels[career.data.level]?.title ?? career.def.name,
+              }
+            : null,
+          brigadeRole,
+          today,
+          // The player's own sim keeps no `Npc` component and therefore no sleep
+          // hours of their own; these are the ones the HUD has always implied.
+          sleepHour: 23,
+          wakeHour: 7,
+          studyMinutes: STUDY_MINUTES,
+        }),
+      ),
     })
     cameraHolder.cost.syncMs += performance.now() - beforeSync
   })
