@@ -332,6 +332,35 @@ export interface NeedsBalance {
   decayPerMinute: Needs
   /** Need level below which the matching distress moodlet activates. */
   distressThresholds: Needs
+  /** Where on their own clocks a sim's needs stand the moment they exist. */
+  start: StartingNeedsBalance
+}
+
+/**
+ * A new sim is not a blank sim: they had a life before the world booted.
+ *
+ * A flat number for everybody is a *time* — every need is a clock running at a
+ * fixed rate, so fifty-two sims created at the same value cross every
+ * threshold in the game together, once, on the first afternoon.
+ */
+export interface StartingNeedsBalance {
+  /**
+   * Energy a sim gets out of bed with, as a range: how well they slept.
+   *
+   * The rest of their energy is arithmetic — the drain since their own
+   * `wakeHour` — so this is the only roll in it.
+   */
+  wakingEnergy: { min: number; max: number }
+  /**
+   * How far through its own cycle every *other* need is, as a fraction of full
+   * (0 = just topped up, 1 = empty).
+   *
+   * A fraction and not a number of points on purpose: a need's value already
+   * is its position on its own clock, so one range staggers a fifteen-hour
+   * hunger by hours and a six-hour bladder by minutes, which is what
+   * "staggered" has to mean for a need that comes round four times a day.
+   */
+  phase: { min: number; max: number }
 }
 
 export interface AutonomyBalance {

@@ -23,6 +23,24 @@ export const BALANCE: SimBalance = {
       fun: 20,
       social: 15,
     },
+    // What a sim is created with. A flat 80 for everybody put the whole village
+    // over every threshold in the game inside the same half hour of the first
+    // afternoon — see `SimWorld.startingNeeds` for the measurement.
+    start: {
+      // Sleep ends at `completeWhenFull: 'energy'`, so everybody is meant to
+      // get up at 100 and the spread is how well the night actually went. The
+      // range is deliberately worth about three hours of drain end to end
+      // (12 points at 0.105/min, plus the hour between the village's two
+      // `wakeHour`s): enough that the evening arrives for one household at a
+      // time, small enough that nobody is created already tired.
+      wakingEnergy: { min: 88, max: 100 },
+      // Up to two fifths of the way through, which for hunger (fifteen hours
+      // from full to empty) is six hours and for bladder (six hours) is two and
+      // a half. Nobody starts inside `NPC_ERRAND_NEED` (28), so day one opens
+      // with a village going about its business rather than fifty-two people
+      // walking home at once.
+      phase: { min: 0, max: 0.4 },
+    },
   },
   autonomy: {
     graceMinutes: 5,
@@ -60,13 +78,27 @@ export const BALANCE: SimBalance = {
     // score in daylight above the floor is 5.1, so nothing sleeps by day until
     // the floor says so.
     daytimeEnergyWeight: 0.12,
-    // Below this the hour stops mattering. Energy drains 0.105/min, so a sim
-    // who woke at 100 reaches it about sixteen hours later — their own bedtime,
-    // give or take — and anyone hitting it earlier had a bad night and has
-    // earned a nap. It sits above the distress threshold (15) and below
-    // `SHIFT_BREAK_NEED` (34), so a worker whose shift has just handed them the
-    // tick back gets a chair rather than a bed.
-    exhaustedEnergy: 30,
+    // Below this the hour stops mattering.
+    //
+    // **The arithmetic this number used to carry was wrong by five hours.** It
+    // read "a sim who woke at 100 reaches it about sixteen hours later — their
+    // own bedtime, give or take", and sixteen hours of drain at 0.105/min is a
+    // hundred points, not seventy: 30 is reached **11.1 h** after waking, which
+    // for a village that gets up at six or seven is five past five in the
+    // afternoon. Every day, not only the first. Measured on seed 20260804 with
+    // a staggered spawn already in place: 6 asleep at 16:00, 24 at 17:00, 40 at
+    // 18:00, 47 at 19:00 — and 27–37 at 20:00 on days two and three, so it was
+    // never a cold-start artefact on its own.
+    //
+    // The decay rate is what says when bedtime is: 0.105/min empties a full sim
+    // in 15.9 h, so somebody up at six is at zero at 21:52 and their `sleepHour`
+    // is 22. A floor is therefore only honest near the bottom. At 10 it is
+    // reached 14.3 h after waking — 20:17 for the same sim, an hour and a half
+    // before bed and an hour after the exhausted moodlet (distress 15) has
+    // already appeared, which is what "genuinely running on empty" is supposed
+    // to mean. It stays well under `SHIFT_BREAK_NEED` (34), so a worker on a
+    // break still gets a chair rather than a bed.
+    exhaustedEnergy: 10,
     // The player's sim has no `Npc`, so no bedtime of their own. A village
     // night, matching the middle of the residents' own hours.
     defaultSleepHour: 22,

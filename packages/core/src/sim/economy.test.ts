@@ -41,6 +41,8 @@ const balance: SimBalance = {
       social: 0.02,
     },
     distressThresholds: { hunger: 15, energy: 15, hygiene: 20, bladder: 15, fun: 20, social: 15 },
+    // Same as the sim fixtures: pinned at 80, because this file is about money.
+    start: { wakingEnergy: { min: 86, max: 86 }, phase: { min: 0.2, max: 0.2 } },
   },
   autonomy: {
     graceMinutes: 2,

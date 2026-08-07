@@ -1,4 +1,4 @@
-import { ActionQueue, Career, Emergency, Position, WorldObject } from '@simper/core'
+import { ActionQueue, Career, Emergency, NeedsC, Position, WorldObject } from '@simper/core'
 import type { Entity } from '@simper/core'
 import { TOWN } from '@simper/content'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -38,6 +38,11 @@ describe('a day in the village', () => {
   /** Worst simultaneous sleepers between 10:00 and 16:00, and when. */
   let worstAsleep = 0
   let worstAsleepHour = 0
+  /** …and the same through the first afternoon, 14:00 to 18:00. */
+  let worstAfternoon = 0
+  let worstAfternoonHour = 0
+  /** Energy every sim in the village was created with. */
+  let spawnEnergy: number[] = []
   /** Thinnest the workforce got during the working day. */
   let leastAtWork = Infinity
   /** Things reached for while on shift that were outside the workplace. */
@@ -49,6 +54,8 @@ describe('a day in the village', () => {
     const { simWorld } = town
     const all = [town.player, ...town.npcs]
     const marks = new Map<Entity, Mark>()
+    // Before a single tick: the state the village is created in.
+    spawnEnergy = all.map((sim) => simWorld.world.getComponent(sim, NeedsC)!.energy)
 
     simWorld.bus.on('actionStarted', (event) => {
       if (!simWorld.world.getComponent(event.sim, Career)?.atWork) return
@@ -99,6 +106,10 @@ describe('a day in the village', () => {
         // shuffle `tickPersonalSpace` produces.
         const stalled = now - mark.since
         if (stalled > 45) wedged.set(sim, Math.max(wedged.get(sim) ?? 0, stalled))
+      }
+      if (hour >= 14 && hour <= 18 && asleep > worstAfternoon) {
+        worstAfternoon = asleep
+        worstAfternoonHour = hour
       }
       if (hour < 10 || hour >= 16) continue
       if (asleep > worstAsleep) {
@@ -158,6 +169,56 @@ describe('a day in the village', () => {
   })
 
   /**
+   * Nobody is created on the same clock as anybody else.
+   *
+   * Every sim used to be created at exactly 80 of every need, and 80 is not a
+   * quantity — it is a *time*. Fifty-two sims created at the same value cross
+   * every threshold in the game together, once, and the first one they reach is
+   * bedtime. Energy is derived from the sim's own `wakeHour` now (they got up,
+   * they have been up since) and everything else from a seeded fraction of its
+   * own cycle, so the village arrives at its evening one household at a time.
+   */
+  it('does not create the whole village on one clock', () => {
+    const spread = Math.max(...spawnEnergy) - Math.min(...spawnEnergy)
+    // The old code's spread was exactly 0. Two `wakeHour`s an hour apart are
+    // worth 6 points on their own, so this asks for a real roll on top.
+    expect(spread, `every sim was created with the same energy: ${spawnEnergy[0]}`).toBeGreaterThan(
+      12,
+    )
+    // …and none of it may be a sim created already needing something. A village
+    // that opens with fifty-two people walking home is the same bug.
+    expect(Math.min(...spawnEnergy), 'somebody was created ready for bed').toBeGreaterThan(60)
+  })
+
+  /**
+   * The first afternoon is a working afternoon.
+   *
+   * This is what the owner sees on the only day a new player ever sees, and it
+   * was the worst-looking thing left in the game: **17 of 52 asleep at 16:00,
+   * 45 at 17:00, 49 at 18:00**, with the workforce down from 12 to 2. Two
+   * causes, and the cold start was only the smaller one.
+   *
+   * (a) Everybody was created at 80 energy at 08:00, which is seven hours
+   * fifty-five minutes above the floor, so the entire village crossed it inside
+   * the same half hour. (b) `exhaustedEnergy` was 30, which at 0.105/min is
+   * reached **11.1 h** after waking — five past five in the afternoon for a
+   * village that gets up at six — while the decay rate is tuned so that a full
+   * sim empties at 21:52, i.e. at their own bedtime. So the floor fired nearly
+   * five hours early, every day: measured on days two and three of unmodified
+   * code, 27–37 asleep at 20:00. Staggering the spawn alone only moved the
+   * collapse an hour (6 asleep at 16:00, 40 at 18:00, 47 at 19:00).
+   *
+   * After both: **0 asleep at 12:00, 0 at 16:00, 7 at 18:00, 47 at 22:00** —
+   * a village that works its afternoon and then goes to bed.
+   */
+  it('is still working through its first afternoon', () => {
+    expect(
+      worstAfternoon,
+      `${worstAfternoon} of ${town.npcs.length + 1} asleep at ${worstAfternoonHour.toFixed(2)}h on day one`,
+    ).toBeLessThanOrEqual(10)
+  })
+
+  /**
    * A break is a break from the bench, not from the building.
    *
    * `freeStation` has confined a shift's *work* to the workplace footprint
@@ -210,7 +271,8 @@ describe('an emergency', () => {
     const victim =
       seated ?? town.npcs.find((sim) => !simWorld.world.getComponent(sim, Career)?.atWork)!
     const on = simWorld.world.getComponent(victim, ActionQueue)?.current?.objectEntity
-    const object = on === undefined || on === null ? null : simWorld.world.getComponent(on, WorldObject)
+    const object =
+      on === undefined || on === null ? null : simWorld.world.getComponent(on, WorldObject)
     perch = object ? { x: object.position.x, z: object.position.z } : { x: NaN, z: NaN }
 
     entity = simWorld.startEmergency('injury', undefined, victim)

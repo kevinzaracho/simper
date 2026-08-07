@@ -548,8 +548,10 @@ export class SimWorld {
         : {}),
     })
     this.world.addComponent(e, Position, { ...position, y: 0, facing: 0 })
-    const needs = Object.fromEntries(NEED_IDS.map((n) => [n, 80])) as Needs
-    this.world.addComponent(e, NeedsC, needs)
+    // The player has no `Npc` and therefore no bedtime of their own; the
+    // village's own hours are the honest default. `spawnNpc` writes these again
+    // from the resident's `wakeHour` the moment it knows it.
+    this.world.addComponent(e, NeedsC, this.startingNeeds(e, this.balance.autonomy.defaultWakeHour))
     this.world.addComponent(e, ActionQueue, {
       current: null,
       companion: null,
@@ -579,10 +581,58 @@ export class SimWorld {
   ): Entity {
     const e = this.spawnSim({ ...identity, isPlayer: false }, position)
     this.world.addComponent(e, Npc, { ...npc, homeSpot: { ...npc.homeSpot }, dormant: false })
+    // Now that they have a morning of their own, re-derive the day they have
+    // had so far from it. Same fork, same seed, same village.
+    Object.assign(this.world.getComponent(e, NeedsC)!, this.startingNeeds(e, npc.wakeHour))
     // a new house in the world is a new roof in it
     this.shelterRects = null
     if (resident) this.world.addComponent(e, Resident, { ...resident })
     return e
+  }
+
+  /**
+   * The state a sim is created in — and why it is not one number.
+   *
+   * Everybody used to be created at exactly 80 of everything, and 80 is not a
+   * quantity, it is a **time**: every need is a clock running at a fixed rate,
+   * so a village created at 80 at eight in the morning reaches every threshold
+   * in the game simultaneously. Energy drains 0.105 a sim-minute, which puts
+   * fifty points — 80 down to `exhaustedEnergy` — at seven hours fifty-five
+   * minutes, so the whole village crossed it between half three and four and
+   * went to bed. Measured on seed 20260804 before this: **0 asleep at 15:00,
+   * 17 at 16:00, 45 at 17:00, 49 of 52 at 18:00**, against 1–4 through the same
+   * hours on day two. Hunger did the same thing an hour later (0 under the
+   * errand threshold at 15:00, 16 at 16:00) — the same bug wearing a different
+   * hat, and the reason this stagger is not energy-only.
+   *
+   * A need is a clock, so a sim is created at a point on it:
+   *
+   * - **Energy is anchored to their own morning.** They got out of bed at their
+   *   `wakeHour` with `wakingEnergy` and have been up since, so all this does is
+   *   subtract the drain. How well they slept is the only roll in it.
+   * - **Everything else is anchored to nothing**, because nobody eats, washes
+   *   or visits the lavatory on the hour. Each starts a seeded fraction of its
+   *   own cycle in.
+   *
+   * Seeded per sim through `Rng.fork`, which derives a stream without touching
+   * the parent's state: a given seed still builds the same village, down to the
+   * last full bladder, and no other subsystem's dice move because of it.
+   */
+  private startingNeeds(sim: Entity, wakeHour: number): Needs {
+    const { decayPerMinute, start } = this.balance.needs
+    const rng = this.rng.fork(`spawn-needs-${sim}`)
+    const awakeMinutes = ((this.clock.hourOfDay - wakeHour + 24) % 24) * 60
+    const needs = {} as Needs
+    for (const need of NEED_IDS) {
+      needs[need] =
+        need === 'energy'
+          ? clamp01to100(
+              rng.float(start.wakingEnergy.min, start.wakingEnergy.max) -
+                awakeMinutes * decayPerMinute.energy,
+            )
+          : clamp01to100(100 - rng.float(start.phase.min, start.phase.max) * 100)
+    }
+    return needs
   }
 
   listSims(): Array<{
@@ -3154,9 +3204,7 @@ export class SimWorld {
       taken.every(
         (other) => Math.hypot(other.x - spot.x, other.z - spot.z) >= SimWorld.PARKING_SPACE,
       ) &&
-      doors.every(
-        (door) => Math.hypot(door.x - spot.x, door.z - spot.z) >= SimWorld.DOOR_CLEARANCE,
-      )
+      doors.every((door) => Math.hypot(door.x - spot.x, door.z - spot.z) >= SimWorld.DOOR_CLEARANCE)
 
     if (clear(at)) return { x: at.x, z: at.z }
     let roomiest = { spot: { x: at.x, z: at.z }, gap: 0 }
@@ -4333,9 +4381,11 @@ export class SimWorld {
       // there is nothing worth remembering about a random tile it could not
       // reach, and remembering them would fill `avoidSpots` with noise.
       if (!this.pathFinder.findPath(pos, spot)) continue
-      if (this.queueGoHere(sim, { x: spot.x, y: spot.y, z: spot.z }, 'autonomy', {
-        checked: true,
-      })) {
+      if (
+        this.queueGoHere(sim, { x: spot.x, y: spot.y, z: spot.z }, 'autonomy', {
+          checked: true,
+        })
+      ) {
         auto.idleTicks = 0
         return
       }

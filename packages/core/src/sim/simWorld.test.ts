@@ -23,6 +23,10 @@ const balance: SimBalance = {
       social: 0.02,
     },
     distressThresholds: { hunger: 15, energy: 15, hygiene: 20, bladder: 15, fun: 20, social: 15 },
+    // The village staggers its sims across their own clocks; these fixtures are
+    // arithmetic about decay and actions, so they pin every need at exactly 80.
+    // An hour awake at 0.1/min is 6 points, hence the 86.
+    start: { wakingEnergy: { min: 86, max: 86 }, phase: { min: 0.2, max: 0.2 } },
   },
   autonomy: {
     graceMinutes: 2,
