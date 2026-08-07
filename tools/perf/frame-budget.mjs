@@ -47,6 +47,23 @@ const server = spawn(
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
 /**
+ * Kill the dev server *and* the shell it was started through.
+ *
+ * `spawn(..., { shell: true })` on Windows returns the pid of `cmd.exe`, so
+ * `server.kill()` leaves `vite` listening for ever. Four of them were found
+ * still running from earlier sessions of this very script, and a stray server
+ * is one more thing holding the machine while somebody measures a frame rate.
+ */
+function killTree(child) {
+  if (child.pid === undefined) return
+  if (process.platform === 'win32') {
+    spawn('taskkill', ['/pid', String(child.pid), '/T', '/F'], { stdio: 'ignore' })
+    return
+  }
+  child.kill()
+}
+
+/**
  * Median rAF period over `ms`, with the sim and sync cost accumulated over the
  * same window. The frame period is the only instrument that measures the thing
  * the player waits for; an off-loop `gl.render()` does not (HANDOFF).
@@ -255,4 +272,4 @@ main()
     console.error(err)
     process.exitCode = 1
   })
-  .finally(() => server.kill())
+  .finally(() => killTree(server))
