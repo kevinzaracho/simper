@@ -29,6 +29,21 @@ import {
  * comes from — is 2-5 ms, and the occlusion is another 14-20 on top. `medium`
  * can afford the look; only `high` can afford the occlusion.
  *
+ * Repeated on an **idle** machine once the other agents had finished, three
+ * pairs, same page, same camera, 1.30 Mpx in all three arms:
+ *
+ * | preset | what runs | median frame | fps |
+ * | --- | --- | --- | --- |
+ * | high | shadows + grade + AO | 25.9-31.0 ms | 32-39 |
+ * | medium | shadows + grade | 13.0-14.6 ms | 68-77 |
+ * | low | neither | ~13 ms | ~77 |
+ *
+ * **`low` is not faster than `medium`.** Turning off the shadow pass *and* the
+ * whole colour grade buys nothing measurable on this card — which is the
+ * evidence that giving `medium` the grade costs the player nothing, and the
+ * reason `low` now exists for machines this one cannot speak for rather than
+ * for this one.
+ *
  * Two things this table corrects. It is **not six times**: the "high 2 fps,
  * medium 12, low 19" that Effects.tsx, GOTCHAS and HANDOFF all carried was
  * measured on a machine that turned out to have a game running on the other

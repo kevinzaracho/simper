@@ -386,6 +386,27 @@ three arms:
 | composer without `<N8AO>` | 11-17 |
 | no composer at all | 9-13 |
 
+### And the same thing on an idle machine, once the others had finished
+
+Three pairs, one page, one camera, 1.30 Mpx in every arm — and
+`gl.getPixelRatio()` verified as 1 for all three presets, which is the whole
+point:
+
+| preset | what runs | median frame | fps |
+| --- | --- | --- | --- |
+| `high` | shadows + grade + AO | 25.9-31.0 ms | 32-39 |
+| `medium` | shadows + grade | 13.0-14.6 ms | 68-77 |
+| `low` | neither | ~13 ms | ~77 |
+
+This lands on top of the 38/70/65 this file recorded idle after F4, which is the
+corroboration that matters: **two independent sessions agree, and neither of
+them agrees with "six times".** It is 1.9-2.3× on medians.
+
+**`low` is not faster than `medium`.** Dropping the shadow pass *and* the entire
+colour grade — 1,152 draw calls down to 865 — buys nothing measurable. That is
+the direct evidence that giving `medium` the grade costs the player nothing, and
+it agrees with the shadow table further down.
+
 ### What that says, plainly
 
 - **The AO attribution is right.** At identical pixel counts the whole
@@ -483,9 +504,17 @@ absolute number: the design is **paired and interleaved inside one page**, the
 estimator is p10/p25 rather than the mean, and the conclusions are ratios. The
 deterministic quantities — `gl.getPixelRatio()`, the megapixel count, the draw
 calls, the visible-mesh census — are exact and are what the argument actually
-rests on. `pnpm check` is 19/20; the red is `testkit > survival.test.ts` timing
-out at 60 s on wall clock, in another agent's live workspace, and nothing in
-this stage can reach a headless sim test.
+rests on. The idle table above was taken at the end, when the machine finally
+went quiet, and it agrees with the loaded ones; where the two differ, the idle
+table is the one to quote.
+
+`pnpm check` is 19/20; the red is `testkit > survival.test.ts` timing out at
+60 s on wall clock, in another agent's live workspace, and nothing in this stage
+can reach a headless sim test. `m8-perf --workers=1` is **green**, camera
+asserted at (117.6, 92.4, 117.6): 1,233 calls, 41,072 triangles, 590 object
+meshes, 239 sim meshes, preset stepped down to `medium` — which is the run that
+matters, because `medium` now carries the composer and had to clear the 50 fps
+bar with it.
 
 ## Stage J — day one, and the ceiling that was never there (2026-08-07)
 

@@ -811,7 +811,10 @@ lastAutosaveDay(ref, starts 0)` — after loading a day-N save it autosaves
   25-43 ms, the same chain without `<N8AO>` 11-17, no composer at all 9-13. The
   occlusion is 14-20 ms; everything else in the chain — SMAA, the grade, the
   vignette, i.e. the entire *look* — is 2-5. Do not optimise geometry before
-  checking whether the pass is the cost.
+  checking whether the pass is the cost. On an **idle** machine, town-wide:
+  `high` 25.9-31.0 ms (32-39 fps), `medium` 13.0-14.6 (68-77), `low` ~13 (~77)
+  — and **`low` is not faster than `medium`**, so neither the shadow pass nor
+  the colour grade is worth anything on this card. Only the occlusion is.
 - **A missing `dpr` is not `dpr={1}`.** R3F's default is `[1, 2]`, i.e. the
   display's own `devicePixelRatio` clamped — so `high`, the one preset that is
   fill-bound, was the one preset whose pixel count nobody had written down. On
