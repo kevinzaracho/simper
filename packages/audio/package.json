@@ -10,7 +10,8 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "audition": "node tools/audition.mjs"
   },
   "devDependencies": {
     "typescript": "^5.9.3",

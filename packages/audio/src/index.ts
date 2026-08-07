@@ -3,8 +3,9 @@ export type AudioBus = 'master' | 'sfx' | 'ambience' | 'music' | 'ui'
 const clamp01 = (v: number): number => Math.min(1, Math.max(0, v))
 
 /**
- * Headless audio state. Playback backends (Web Audio) subscribe to this in M11;
- * until then it only tracks volumes/mute so settings and tests are real.
+ * Headless volume state, kept because save files and settings talk about buses
+ * and the real engine talks about gain nodes. `SoundEngine` in engine.ts is the
+ * thing that makes noise.
  */
 export class AudioManager {
   private readonly volumes = new Map<AudioBus, number>()
@@ -34,5 +35,13 @@ export class AudioManager {
   }
 }
 
-export { audio } from './synth'
-export type { ActivityKind, AudioSettings, Cue } from './synth'
+export { audio } from './engine'
+export type { AudioSettings, RoomTone, SceneState } from './engine'
+export { Synth } from './synth'
+export type { ActivityKind, Spot, Voice } from './synth'
+export { CUES, CUE_NAMES } from './cues'
+export type { Cue } from './cues'
+export { Ambience, QUIET_SCENE, birdCurve, cricketCurve, cicadaCurve } from './ambience'
+export type { Season } from './ambience'
+export { Rng } from './rng'
+export { ACTIVITY_VOICES, MACHINE_VOICES, ROOM_VOICES, roomToneFor } from './voices'
