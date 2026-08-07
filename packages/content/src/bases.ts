@@ -1,5 +1,23 @@
 import type { InteractionDefinition } from '@simper/core'
+import { WORK_ENERGY_SCALE } from './balance'
 import type { BaseObjectSpec } from './pipeline'
+
+/**
+ * A work station's per-minute cost, with the energy term scaled to a shift.
+ *
+ * Only energy: hygiene empties in a day and a half and a shower fixes it in
+ * twenty minutes, so a filthy sawyer is a sawyer with somewhere to go. Energy
+ * is the one need whose only cure is the end of the day.
+ */
+function shiftCost(
+  perMinute: NonNullable<InteractionDefinition['perMinute']>,
+): NonNullable<InteractionDefinition['perMinute']> {
+  if (perMinute.energy === undefined) return perMinute
+  return {
+    ...perMinute,
+    energy: Number((perMinute.energy * WORK_ENERGY_SCALE).toFixed(4)),
+  }
+}
 
 /** Shorthand builders keep the catalog readable. */
 const act = (
@@ -68,7 +86,13 @@ function station(spec: {
         careerPerformance: work.rate ?? 0.01,
         // A day's work costs a little of the body; it is not meant to be
         // ruinous, but it is why the break-room and the staff toilet exist.
-        perMinute: work.perMinute ?? { energy: -0.05, hygiene: -0.04 },
+        //
+        // The authored numbers below say which trades are heavy and which are
+        // not, and that ordering is worth keeping; what they may add up to over
+        // a nine-hour shift is `WORK_ENERGY_SCALE`, because the energy bar and
+        // the waking day are the same length by construction and every point a
+        // job takes comes off the far end of the evening. See balance.ts.
+        perMinute: shiftCost(work.perMinute ?? { energy: -0.05, hygiene: -0.04 }),
         ...(work.skillGain ? { skillGain: work.skillGain } : {}),
         standOffset: work.standOffset ?? { x: 0, z: 0.8 },
         // Never advertised. A job is somewhere you are sent, not something the

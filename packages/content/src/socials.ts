@@ -92,6 +92,14 @@ export interface NpcSpawnSpec {
   household: string
   /** A second role worn over the day job: which bell they answer, if any. */
   volunteer?: 'fire' | 'medical'
+  /**
+   * The programme they keep when neither a shift nor a lesson claims them.
+   *
+   * A `routines.ts` id. Twenty-five of the fifty-one residents have no job to
+   * go to at eleven in the morning, and before this they had nowhere else
+   * either.
+   */
+  routine?: string
 }
 
 /**
@@ -120,4 +128,5 @@ export const NPCS: NpcSpawnSpec[] = PADRON.map((person) => ({
   occupation: person.occupation,
   household: person.household,
   volunteer: person.volunteer,
+  routine: person.routine,
 }))

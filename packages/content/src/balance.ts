@@ -187,6 +187,31 @@ export const BALANCE: SimBalance = {
  * wall, is chopped into cells, and each cell is a real room with a real
  * doorway. Every number below is either a clear distance in metres or a count.
  */
+/**
+ * What a whole shift on the tools may cost a body, as a multiplier.
+ *
+ * The trade stations each author their own `perMinute` energy — −0.04 for
+ * paperwork, −0.11 for humping logs about — and read as a table those numbers
+ * are exactly right: they say which jobs are heavier than which. As *rates*
+ * they were ruinous, and the arithmetic is not subtle.
+ *
+ * `decayPerMinute.energy` is 0.105 and it is tuned so that a sim who gets up
+ * at six on a full bar is ready for bed at ten at night — the waking day and
+ * the energy bar are the same length **by construction**. So every point a
+ * work station takes comes off the far end of the evening, and at the authored
+ * rates a nine-hour shift took 27–59 points on top of the 57 the day costs
+ * anyway: a farmhand up at six was under `exhaustedEnergy` by half past three
+ * in the afternoon. Measured on seed 20260804, day one, once the dairy and the
+ * fields had staff in them: **16 of 52 asleep at 18:00, every one of them a
+ * wage earner** — no retired resident, no homemaker and no child was tired at
+ * all, which is the tell.
+ *
+ * At 0.2 a nine-hour shift costs about nine points, an hour and a half of
+ * evening. That is "a day's work costs a little of the body", which is what
+ * the comment on `station()` always claimed it was.
+ */
+export const WORK_ENERGY_SCALE = 0.2
+
 export const LAYOUT = {
   /** Clear depth of the service strip, measured in from its wall. */
   serviceDepth: 3.0,

@@ -1356,24 +1356,32 @@ const PROGRAMME: Record<string, VenueProgram> = {
     // trade: cooking dinner pays no `careerPerformance`, so the cook never
     // touched either of them. The range and the sink are the cook's own.
     work: ['prep-station', 'service-pass', 'kitchen-range', 'wash-up-sink', 'prep-station'],
-    seats: 12,
+    // Asked for rather than promised: `furnishVenue` stops laying tables the
+    // moment one will not fit, so a bigger number is a bigger room and never a
+    // crash. The village's routines meet here of an afternoon and of an
+    // evening, and a table is the capacity — with twelve the canteen filled
+    // and the rest of the retired stood in the street.
+    seats: 16,
     fittings: ['counter', 'sink-basic', 'plant-potted'],
   },
   gas: {
     work: ['repair-bay', 'tool-board', 'parts-shelf', 'service-counter', 'shop-till'],
     fittings: ['counter', 'fridge-basic', 'shop-shelf', 'bookcase-basic'],
   },
+  // The two rooms the village's routines actually meet in. Both used to seat
+  // eight, which was ample for the nobody who ever went to either.
   church: {
-    seats: 8,
+    seats: 14,
     fittings: ['bookcase-basic', 'lamp-floor', 'lamp-floor', 'plant-potted', 'painting'],
   },
   club: {
-    seats: 8,
+    seats: 14,
     fittings: [
       'tv-basic',
       'stereo',
       'game-console',
       'bookcase-basic',
+      'sofa-basic',
       'sofa-basic',
       'fridge-basic',
       'plant-potted',
@@ -1428,6 +1436,11 @@ const PROGRAMME: Record<string, VenueProgram> = {
       'milk-churn',
       'cheese-press',
       'cheese-press',
+      // The farm's own end of it. Four farmhands report here now — the
+      // paddocks have no door to clock in at and never will — so the yard has
+      // to hold feed and stock movement as well as milk.
+      'feed-bin',
+      'feed-bin',
       'pallet-stack',
       'pallet-stack',
     ],
@@ -1456,6 +1469,12 @@ const PROGRAMME: Record<string, VenueProgram> = {
   brickworks: {
     // three brickmakers and three stations was no slack at all
     work: ['brick-kiln', 'clay-press', 'clay-press', 'drying-rack', 'pallet-stack'],
+    // …and the same argument the dairy and the sawmill won: a works is its
+    // line, not a perimeter of machines. Clay in at one end, through the press
+    // and the kiln, out on the racks. Kept in `floor` rather than `work` on
+    // purpose — `lavatoriesFor` counts `work` and re-plans the building from
+    // it, and a second press is another thing for the same hand to do.
+    floor: ['clay-press', 'brick-kiln', 'drying-rack', 'drying-rack', 'pallet-stack'],
     fittings: ['counter', 'bookcase-basic', 'lumber-rack'],
   },
 }

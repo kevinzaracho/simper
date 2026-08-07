@@ -135,6 +135,35 @@ export const CAREERS: CareerDef[] = [
     ],
   },
   {
+    // The one trade in the village that had a name and nowhere to go.
+    //
+    // Five residents were dealt `occupation: 'Farmhand'` with **no career at
+    // all**, because "the paddocks are open ground with no door on them, so a
+    // farmhand has no building to report to" — and the consequence, measured,
+    // was five adults idle from dawn to dusk every single day. The paddocks
+    // are still open ground; the answer is that the dairy is the farm's yard,
+    // which is where a hand actually spends their morning: the feed bins, the
+    // parlour, the pallets waiting by the door. It costs no new object, no new
+    // mesh and no new building, and it puts seven people in the biggest shed
+    // in the village instead of three.
+    //
+    // Hours are the herd's, an hour behind the milkers and an hour longer:
+    // somebody has to be there when the milking is done.
+    id: 'farming',
+    workplaceId: 'venue-dairy',
+    stations: ['feed-bin', 'pallet-stack', 'milking-stall', 'milk-churn'],
+    name: 'Farm',
+    startHour: 6,
+    endHour: 15,
+    workDays: [0, 1, 2, 3, 4, 5],
+    levels: [
+      { title: 'Farm Boy', dailyPay: 160 },
+      { title: 'Farmhand', dailyPay: 225 },
+      { title: 'Stockman', dailyPay: 310 },
+      { title: 'Farm Manager', dailyPay: 420 },
+    ],
+  },
+  {
     id: 'sawmill',
     workplaceId: 'venue-sawmill',
     stations: ['saw-bench', 'log-stack', 'lumber-rack', 'planer-bench'],

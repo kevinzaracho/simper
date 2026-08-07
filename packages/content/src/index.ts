@@ -62,3 +62,4 @@ export type { FurnitureItem, PartitionWall, RoomCell, ServiceStrip } from './int
 export { funeralSpots } from './town'
 export { PADRON, STUDENTS, WORKERS, BRIGADE_MEMBERS } from './padron'
 export type { Resident } from './padron'
+export { ROUTINE_IDS, routines } from './routines'

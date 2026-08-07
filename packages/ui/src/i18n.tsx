@@ -528,8 +528,13 @@ const ES: Record<string, string> = {
   Sun: 'dom',
   // ── the village trades ──────────────────────────────────────────────────
   Dairy: 'Tambo',
+  Farm: 'Campo',
   Shopkeeping: 'Almacén',
   Garage: 'Taller',
+  'Farm Boy': 'Muchacho de campo',
+  Farmhand: 'Peón de campo',
+  Stockman: 'Puestero',
+  'Farm Manager': 'Encargado de campo',
   Milker: 'Ordeñador',
   Dairyman: 'Tambero',
   Cheesemaker: 'Quesero',

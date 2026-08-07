@@ -1,5 +1,6 @@
 import { CAREERS } from './careers'
 import { HOUSEHOLDS } from './households'
+import { ROUTINE_IDS } from './routines'
 import { PLANNED_HOMES } from './townDerived'
 
 /**
@@ -34,6 +35,15 @@ export interface Resident {
    * hurt. The rest of the brigade is neighbours who drop the saw and go.
    */
   volunteer?: 'fire' | 'medical'
+  /**
+   * The daily programme they keep when nothing else claims them.
+   *
+   * A `routines.ts` id. Everybody off the payroll has one — that is the whole
+   * point of it — and about a third of the wage earners have an evening as
+   * well. The rest of the village stays in of an evening, which is also true
+   * of villages.
+   */
+  routine?: string
   sleepHour: number
   wakeHour: number
   colors: { skin: string; shirt: string; pants: string; hair: string }
@@ -84,7 +94,11 @@ const POSTS: Array<{ careerId?: string; occupation: string; count: number }> = [
   { careerId: 'medicine', occupation: 'Nurse', count: 1 },
   { careerId: 'law-enforcement', occupation: 'Constable', count: 2 },
   { careerId: 'culinary', occupation: 'Cook', count: 2 },
-  { careerId: 'business', occupation: 'Village Clerk', count: 2 },
+  // One clerk, not two. A village office that needs two people behind the
+  // counter is a village office in a different village, and the second post
+  // is worth more standing at a saw bench: a workshop of three reads as a
+  // skeleton crew and a workshop of four reads as a workshop.
+  { careerId: 'business', occupation: 'Village Clerk', count: 1 },
   // A brigade of one is a person with a hose. Two is the smallest crew that
   // can work a scene in parallel, which is what a village actually musters.
   { careerId: 'fire-service', occupation: 'Firefighter', count: 2 },
@@ -93,12 +107,14 @@ const POSTS: Array<{ careerId?: string; occupation: string; count: number }> = [
   // occupation and no career, so the shop never opened and the mill never ran.
   { careerId: 'shopkeeping', occupation: 'Shopkeeper', count: 2 },
   { careerId: 'dairy', occupation: 'Dairyman', count: 3 },
-  { careerId: 'sawmill', occupation: 'Sawyer', count: 3 },
+  // The last of the nineteen. A farmhand used to be dealt an occupation and no
+  // career at all, on the grounds that the paddocks have no door to clock in
+  // at — so five adults stood idle from dawn to dusk, every day, for ever. The
+  // paddocks still have no door; the dairy is the farm's yard, and that is
+  // where the feed bins, the parlour and the pallets are.
+  { careerId: 'farming', occupation: 'Farmhand', count: 4 },
+  { careerId: 'sawmill', occupation: 'Sawyer', count: 4 },
   { careerId: 'brickworks', occupation: 'Brickmaker', count: 3 },
-  // The paddocks are open ground with no door on them, so a farmhand has no
-  // building to report to. They work the land around the village and stay in
-  // their own routine — the one occupation that is honestly not a commute.
-  { occupation: 'Farmhand', count: 5 },
   { careerId: 'mechanic', occupation: 'Mechanic', count: 1 },
 ]
 
@@ -110,6 +126,29 @@ const VACANCIES = POSTS.flatMap((post) =>
   })),
 )
 
+/**
+ * Who keeps which programme, dealt in the order the roll is built.
+ *
+ * Counters rather than a random draw, for the same reason everything else in
+ * this file is: the same arrays produce the same village every time, so a save
+ * loads and a test means something. The alternation is what keeps the chapel
+ * and the club from filling and emptying together.
+ */
+const ROUTINE_ROTA = {
+  retired: ['parish-day', 'club-day'],
+  homemaker: ['keeps-house-a', 'keeps-house-b'],
+  // Two in three children go out after school; the third goes home, which is
+  // both true of children and what keeps the club from being a crèche.
+  student: ['after-school-club', 'after-school-canteen', undefined],
+  // …and every other wage earner has somewhere to be once the shift ends.
+  // The village's trades finish early — the dairy at one, the farm at three,
+  // the mill and the works at four — so this is the difference between a
+  // village with an afternoon and thirteen people standing in their kitchens.
+  // Not all of them: half go home, because half a village in the club every
+  // night is a different lie.
+  worker: [undefined, 'after-shift-club', undefined, 'after-shift-canteen'],
+} as const
+
 function buildRoll(): Resident[] {
   const out: Resident[] = []
   let man = 0
@@ -117,6 +156,16 @@ function buildRoll(): Resident[] {
   let kid = 0
   let vacancy = 0
   let colour = 0
+  const dealt: Record<keyof typeof ROUTINE_ROTA, number> = {
+    retired: 0,
+    homemaker: 0,
+    student: 0,
+    worker: 0,
+  }
+  const routineFor = (role: keyof typeof ROUTINE_ROTA): string | undefined => {
+    const rota = ROUTINE_ROTA[role]
+    return rota[dealt[role]++ % rota.length]
+  }
 
   HOUSEHOLDS.forEach((house, i) => {
     const lastName = SURNAMES[i % SURNAMES.length]!
@@ -131,14 +180,17 @@ function buildRoll(): Resident[] {
       const retired = i % 7 === 3
       const post = retired ? undefined : VACANCIES[vacancy++]
       const age = retired ? 66 + ((i * 3) % 12) : 27 + ((i * 5 + a * 3) % 32)
+      const role = retired ? 'retired' : post ? 'worker' : 'homemaker'
+      const routine = routineFor(role)
       out.push({
         firstName,
         lastName,
         age,
-        role: retired ? 'retired' : post ? 'worker' : 'homemaker',
+        role,
         household: house.lotId,
         homeIndex,
         careerId: post?.careerId,
+        ...(routine ? { routine } : {}),
         occupation: retired ? 'Retired' : (post?.occupation ?? 'Keeps the house'),
         // whoever works the earliest shift is up first; nobody keeps city hours
         sleepHour: 22 + (i % 2),
@@ -149,6 +201,7 @@ function buildRoll(): Resident[] {
 
     // and the children, who go to school
     for (let c = 0; c < children; c++) {
+      const routine = routineFor('student')
       out.push({
         firstName: KIDS[kid++ % KIDS.length]!,
         lastName,
@@ -156,6 +209,7 @@ function buildRoll(): Resident[] {
         role: 'student',
         household: house.lotId,
         homeIndex,
+        ...(routine ? { routine } : {}),
         occupation: 'Pupil',
         sleepHour: 21,
         wakeHour: 7,
@@ -226,5 +280,22 @@ export const WORKERS = PADRON.filter((r) => r.role === 'worker')
   const unknown = [...held].filter((id) => !known.has(id!))
   if (unknown.length > 0) {
     throw new Error(`padron: nobody can hold ${unknown.join(', ')} — no such career`)
+  }
+}
+
+/**
+ * …and every routine must be a routine that exists.
+ *
+ * Same failure mode as the careers above and the same answer: a `Resident`
+ * naming a programme nobody wrote is a person with nowhere to be, and nothing
+ * in the game would say so — they would simply stand in the front room, which
+ * is the exact bug this whole file's rota exists to end.
+ */
+{
+  const kept = new Set(PADRON.map((r) => r.routine).filter(Boolean))
+  const known = new Set(ROUTINE_IDS)
+  const unknown = [...kept].filter((id) => !known.has(id!))
+  if (unknown.length > 0) {
+    throw new Error(`padron: nobody can keep ${unknown.join(', ')} — no such routine`)
   }
 }
