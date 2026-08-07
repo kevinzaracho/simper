@@ -116,14 +116,19 @@ const SimView = memo(function SimView({
  * Every sim in the village: the player and the fifty-one neighbours.
  *
  * **`memo` is load-bearing, and so is the identity of `sims`.** `Game` in
- * `App.tsx` selects `ticks`, `fps`, `timeLabel`, `hourOfDay`, `needs` and
- * eighty other things that change on every 0.15 s sync, and it is also the
- * component that renders the whole scene — so without this, the clock ticking
- * re-rendered fifty-two `SimView`s and six hundred and seventy-seven objects,
- * nearly seven times a second. Measured town-wide on the owner's card: the
- * store sync was **the entire frame budget** (17.8 fps with it, 60 with
- * `setState` stubbed out). `SimDriver` hands back the previous array when
- * nothing in it moved; this stops the parent's re-render reaching in anyway.
+ * `App.tsx` used to select `ticks`, `fps`, `timeLabel`, `hourOfDay`, `needs`
+ * and eighty other things that change on every 0.15 s sync, *and* render the
+ * whole scene — so without this, the clock ticking re-rendered fifty-two
+ * `SimView`s and six hundred and seventy-seven objects nearly seven times a
+ * second. Measured town-wide on the owner's card, the store sync was **the
+ * entire frame budget** (17.5 fps with it, 60.1 with `setState` stubbed out).
+ *
+ * `App.tsx` is split now and this view's parent is `World`, which selects three
+ * keys rather than ninety — but keep the `memo`. It is what makes the split
+ * hold: `World` still redraws once a sim-minute for the sun, and fifty-two
+ * skeletons must not come with it. `SimDriver` hands back the previous array
+ * when nothing in it moved (`stable`); this stops a parent re-render reaching
+ * in anyway.
  */
 export const SimsView = memo(function SimsView() {
   const sims = useGameStore((s) => s.sims)
@@ -409,7 +414,7 @@ function CulledObject({
 }
 
 /** Buy-mode ghost: follows the pointer, green/red validity ring, click places. */
-export function BuyController() {
+export const BuyController = memo(function BuyController() {
   const selectedBuyItem = useGameStore((s) => s.selectedBuyItem)
   const buyGhost = useGameStore((s) => s.buyGhost)
   const moveBuyGhost = useGameStore((s) => s.moveBuyGhost)
@@ -476,7 +481,7 @@ export function BuyController() {
       )}
     </>
   )
-}
+})
 
 /**
  * Invisible plane that turns ground clicks into go-here commands.
@@ -489,7 +494,7 @@ const GROUND_CATCHER_SIZE = 400
 /** Re-testing the navmesh on every pointer pixel is wasteful; 0.4 m is plenty. */
 const HOVER_EPSILON = 0.4
 
-export function GroundClickCatcher() {
+export const GroundClickCatcher = memo(function GroundClickCatcher() {
   const clickGround = useGameStore((s) => s.clickGround)
   const hoverGround = useGameStore((s) => s.hoverGround)
   const setCursor = useGameStore((s) => s.setCursor)
@@ -535,4 +540,4 @@ export function GroundClickCatcher() {
       <meshBasicMaterial transparent opacity={0} depthWrite={false} colorWrite={false} />
     </mesh>
   )
-}
+})

@@ -38,7 +38,9 @@ import {
   translate,
   useT,
 } from '@simper/ui'
-import { memo, useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { memo, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import type { ThreeEvent } from '@react-three/fiber'
+import type { StairData, WallData } from '@simper/core'
 import type { UiTheme } from '@simper/ui'
 import { audio } from '@simper/audio'
 import { BuildController } from './BuildController'
@@ -49,18 +51,6 @@ import { loadRuntime, rt } from './game'
 import { isSoftwareRenderer } from './softwareGl'
 import { useGameStore } from './store'
 import { BuyController, GroundClickCatcher, ObjectsView, SimsView } from './views'
-
-/**
- * The player's house, drawn only when the player's house changes.
- *
- * `Game` selects the clock, the frame rate and the needs bars, so it re-renders
- * on every 0.15 s sync — and it is also the component that renders the whole
- * scene. That reconciled the house's hundred and thirteen meshes nearly seven
- * times a second for a snapshot that changes when a wall is dragged. Its props
- * are all stable references (store actions and the snapshot itself), so `memo`
- * is enough; the one closure it took is a `useCallback` below.
- */
-const MemoBuildView = memo(BuildView)
 
 /**
  * Drawing-buffer scale per preset — pinned, never inherited from the display.
@@ -174,6 +164,53 @@ export function App() {
   return <Game />
 }
 
+/*
+ * ─────────────────────────────────────────────────────────────────────────────
+ * How this file is arranged, and why it matters more than what is in it
+ * ─────────────────────────────────────────────────────────────────────────────
+ *
+ * `Game` used to be one component. It selected about ninety store keys — the
+ * clock, the frame rate, the needs bars, the player's position — **and** it
+ * rendered the whole `<Canvas>` subtree. So the clock ticking reconciled six
+ * hundred and seventy-seven objects, fifty-two sims and the house's hundred and
+ * thirteen meshes, 6.7 times a second, for a scene that changes when somebody
+ * buys a sofa. Measured town-wide on the owner's card, that was the *entire*
+ * frame budget: 17.5 fps running, 60.1 with `setState` stubbed out, while
+ * hiding every mesh in the scene bought four (HANDOFF, stage O).
+ *
+ * Stage O memoised the two biggest views and got 55. The rest of the gap was
+ * this shape, and freezing store keys one group at a time proved it: with a
+ * single component subscribed to everything, freezing the HUD's keys or the
+ * scene's keys made **no difference at all** — 46-50 late frames per four
+ * seconds either way — while not calling `setState` left three. One subscriber
+ * to ninety keys re-renders on all ninety.
+ *
+ * So the file is now a tree of small components, each subscribed to the least
+ * it can be, and the two halves cannot reach each other:
+ *
+ *   Game            locale, theme, cursor          ← hover moves this and nothing else
+ *   ├── GameCanvas  graphics                       ← memo, no props: the HUD cannot touch it
+ *   │   ├── Rig     camera + playerPos
+ *   │   └── World   hourOfDay, season, weather
+ *   │       ├── TownLayer / HouseLayer / HouseLights / ObjectsView / SimsView …
+ *   └── Hud         created, dock                  ← memo, no props: the scene cannot touch it
+ *       ├── DebugBridge (ticks, fps) · ClockBridge (timeLabel) · NeedsBridge (needs) …
+ *
+ * Three rules fall out of it, and breaking any one puts the whole thing back:
+ *
+ * 1. **A component that renders something heavy must not select something
+ *    frequent.** If you need the clock next to the village, put the clock in its
+ *    own leaf.
+ * 2. **Every one of these bridges takes no props**, so `memo` genuinely bails
+ *    when its parent re-renders. A prop built in the parent's render — a
+ *    closure, an object literal, an array — makes `memo` a no-op. Handlers that
+ *    need store state read it with `useGameStore.getState()` at the moment of
+ *    the event, which is why they can be module constants.
+ * 3. **A selector should return a primitive.** `s.rightPanel !== null` and
+ *    `s.duty?.target ?? null` are subscriptions to an *answer*; `s.duty` is a
+ *    subscription to everything about it.
+ */
+
 /**
  * The top-right chrome, composed in the composition root.
  *
@@ -190,7 +227,7 @@ export function App() {
  * Every `data-testid` here is the one the panel used to carry. The E2E suite
  * clicks all six.
  */
-function ChromeToolbar() {
+const ChromeToolbar = memo(function ChromeToolbar() {
   const t = useT()
   const created = useGameStore((s) => s.created)
   const cameraMode = useGameStore((s) => s.cameraMode)
@@ -259,139 +296,636 @@ function ChromeToolbar() {
       />
     </Toolbar>
   )
+})
+
+/* ── the scene ───────────────────────────────────────────────────────────── */
+
+/**
+ * Module-level handlers, so every scene bridge below can take zero props.
+ *
+ * A closure built during a render is a new reference every render, and a new
+ * reference is what makes `memo` a no-op — the lesson stage O paid for on six
+ * hundred `CulledObject`s. These read the live store at the moment of the
+ * event, which is more correct as well as cheaper: a handler closed over
+ * `buyMode` is closed over the value it had when the frame was drawn.
+ */
+const venueHover = () => useGameStore.getState().setCursor('action')
+
+const venueClick = (venue: { id: string }, e: ThreeEvent<MouseEvent>) => {
+  e.stopPropagation()
+  if (e.delta > 5) return
+  useGameStore.getState().openVenueMenu(venue.id, e.nativeEvent.clientX, e.nativeEvent.clientY)
 }
 
-function Game() {
-  const [effectsOn, setEffectsOn] = useState(true)
+const wallClicked = (wall: WallData) => useGameStore.getState().wallClicked(wall)
+const stairClicked = (stair: StairData) => useGameStore.getState().stairClicked(stair)
+
+/** Walking to a spot on an upper-floor slab. */
+const slabClicked = (
+  point: { x: number; y: number; z: number },
+  e: { nativeEvent: MouseEvent },
+) =>
+  useGameStore
+    .getState()
+    .clickGround(point.x, point.z, point.y, e.nativeEvent.clientX, e.nativeEvent.clientY)
+
+/**
+ * The village: its shells, its roads and whichever building the player is in.
+ *
+ * Takes the clock, so it redraws once a sim-minute rather than 6.7 times a
+ * second — see `hourOfDay` in `SimDriver`.
+ */
+const TownLayer = memo(function TownLayer() {
+  const hourOfDay = useGameStore((s) => s.hourOfDay)
+  const occupant = useGameStore((s) => s.playerPos)
+  const buildMode = useGameStore((s) => s.buildMode)
+  const cutaway = useGameStore((s) => s.cutaway)
+  const interactive = useGameStore((s) => s.created && !s.buildMode && !s.buyMode)
+
+  return (
+    <TownView
+      town={TOWN}
+      hourOfDay={hourOfDay}
+      occupant={occupant}
+      mode={buildMode ? 'cutaway' : cutaway}
+      onVenuePointerOver={interactive ? venueHover : undefined}
+      onVenueClick={interactive ? venueClick : undefined}
+    />
+  )
+})
+
+/**
+ * The player's house — a hundred and thirteen meshes that change when a wall is
+ * dragged, and never otherwise.
+ *
+ * Deliberately does **not** select `hourOfDay`: the lights that need it are
+ * `HouseLights` below, and keeping them apart is the difference between the
+ * house being reconciled once a sim-minute and once a build edit.
+ */
+const HouseLayer = memo(function HouseLayer() {
+  const snapshot = useGameStore((s) => s.buildSnapshot)
+  const buildMode = useGameStore((s) => s.buildMode)
+  const cutaway = useGameStore((s) => s.cutaway)
+  const activeFloor = useGameStore((s) => s.activeFloor)
+  const roof = useGameStore((s) => s.roofStyle)
+
+  if (!snapshot) return null
+  return (
+    <BuildView
+      snapshot={snapshot}
+      cutaway={buildMode ? 'cutaway' : cutaway}
+      activeFloor={activeFloor}
+      roof={roof}
+      onWallClick={buildMode ? wallClicked : undefined}
+      onStairClick={buildMode ? stairClicked : undefined}
+      onSlabClick={buildMode ? undefined : slabClicked}
+    />
+  )
+})
+
+/** The windows of the player's house, which are the half that takes the clock. */
+const HouseLights = memo(function HouseLights() {
+  const snapshot = useGameStore((s) => s.buildSnapshot)
+  const hourOfDay = useGameStore((s) => s.hourOfDay)
+  if (!snapshot) return null
+  return <InteriorLights snapshot={snapshot} hourOfDay={hourOfDay} />
+})
+
+/** Fires and injuries. Empty nearly always, and `stable` keeps it that way. */
+const EmergencyScenes = memo(function EmergencyScenes() {
+  const emergencies = useGameStore((s) => s.emergencies)
+  return <Emergencies scenes={emergencies} />
+})
+
+/**
+ * The objective marker for a police shift.
+ *
+ * It is a walk-here target as well as a marker, so a duty never stalls because
+ * the destination was awkward to click.
+ */
+const DutyBeacon = memo(function DutyBeacon() {
+  const target = useGameStore((s) => s.duty?.target ?? null)
+  if (!target) return null
+  return (
+    <Beacon
+      x={target.x}
+      z={target.z}
+      onPointerOver={() => useGameStore.getState().setCursor('walk')}
+      onClick={(e) => {
+        if (e.delta > 5) return
+        e.stopPropagation()
+        useGameStore
+          .getState()
+          .clickGround(target.x, target.z, 0, e.nativeEvent.clientX, e.nativeEvent.clientY)
+      }}
+    />
+  )
+})
+
+/** Everything under the sky, and the sky. */
+const World = memo(function World() {
+  const hourOfDay = useGameStore((s) => s.hourOfDay)
+  const season = useGameStore((s) => s.season)
+  const weather = useGameStore((s) => s.weather)
   const created = useGameStore((s) => s.created)
+  const buildMode = useGameStore((s) => s.buildMode)
+  const placing = useGameStore((s) => s.buyMode && s.selectedBuyItem !== null)
+  const runtime = rt()
+
+  return (
+    <LotScene
+      hourOfDay={hourOfDay}
+      treePoints={runtime.treePoints}
+      season={season}
+      weather={weather as Parameters<typeof LotScene>[0]['weather']}
+      terrainSize={340}
+    >
+      <TownLayer />
+      <HouseLayer />
+      <HouseLights />
+      <EmergencyScenes />
+      <ObjectsView />
+      <GroundClickCatcher />
+      <DutyBeacon />
+      {buildMode && <BuildController />}
+      {placing && <BuyController />}
+      {created && <SimsView />}
+    </LotScene>
+  )
+})
+
+/**
+ * The camera, and the only thing in the scene that wants the player's position
+ * every sync.
+ *
+ * `initialZoom` is read once with `getState()` rather than subscribed: the rig
+ * consumes it in a lazy `useState` initialiser and never looks again (see
+ * `CameraRig`), so a subscription here would only mean re-rendering the rig on
+ * every notch of the wheel. Reading it at mount is what keeps the town-wide
+ * view across a preset change, because a preset change *is* a remount.
+ */
+const Rig = memo(function Rig() {
+  const mode = useGameStore((s) => s.cameraMode)
+  const follow = useGameStore((s) => (s.cameraFollow ? s.playerPos : null))
+  const command = useGameStore((s) => s.cameraCommand)
+  const onZoomChange = useGameStore((s) => s.reportCameraZoom)
+  // the creation screen owns the keyboard while the player types a name
+  const keyboardEnabled = useGameStore((s) => s.created)
+  const rotateEnabled = useGameStore(
+    (s) => !s.buildMode || (s.buildTool !== 'wall' && s.buildTool !== 'floor'),
+  )
+  const [initialZoom] = useState(() => useGameStore.getState().cameraZoom)
+
+  return (
+    <CameraRig
+      mode={mode}
+      rotateEnabled={rotateEnabled}
+      follow={follow}
+      command={command}
+      onZoomChange={onZoomChange}
+      initialZoom={initialZoom}
+      keyboardEnabled={keyboardEnabled}
+    />
+  )
+})
+
+/**
+ * The `<Canvas>` and nothing else — memoised with no props on purpose.
+ *
+ * This is the wall between the HUD and the scene. `Game` re-rendering (a cursor
+ * change, a language change) stops here, and the only store key that can reach
+ * past it is `graphics`, which is the Canvas's own `key` and therefore a
+ * deliberate remount.
+ */
+const GameCanvas = memo(function GameCanvas() {
+  const [effectsOn, setEffectsOn] = useState(true)
+  const graphics = useGameStore((s) => s.graphics)
+
+  return (
+    <Canvas
+      key={graphics}
+      shadows={graphics === 'low' ? false : 'percentage'}
+      dpr={GRAPHICS_DPR[graphics] ?? 1}
+      onCreated={({ gl }) => {
+        if (!isSoftwareRenderer(gl)) return
+        setEffectsOn(false)
+        // …and stop the automatic quality step-down dead. On software GL
+        // the frame rate says nothing about the player's graphics card,
+        // there is no card, and turning the preset down cannot help. What
+        // it *can* do is remount the Canvas — twice, high → medium → low —
+        // in the middle of whatever is happening, which is what it did to
+        // twenty-one E2E specs the first time this shipped.
+        useGameStore.getState().disableAdaptiveQuality()
+      }}
+    >
+      <SimDriver />
+      <Rig />
+      <World />
+      {/* The colour grade is not what costs: measured town-wide at a pinned
+          dpr, the whole chain minus AO is 2-5 ms of a ~12 ms frame and the
+          AO pass alone is another ~14. So `medium` gets the look and `high`
+          gets the occlusion — which also means the automatic step-down no
+          longer changes the game's palette out from under the player. */}
+      {effectsOn && graphics !== 'low' && <LightingEffects ao={graphics === 'high'} />}
+    </Canvas>
+  )
+})
+
+/* ── the HUD ─────────────────────────────────────────────────────────────── */
+
+/** Ticks and frames per second: the two numbers that change every single sync. */
+const DebugBridge = memo(function DebugBridge() {
   const ticks = useGameStore((s) => s.ticks)
   const fps = useGameStore((s) => s.fps)
-  const speed = useGameStore((s) => s.speed)
-  const timeLabel = useGameStore((s) => s.timeLabel)
-  const day = useGameStore((s) => s.day)
-  const season = useGameStore((s) => s.season)
-  const hourOfDay = useGameStore((s) => s.hourOfDay)
-  const cameraMode = useGameStore((s) => s.cameraMode)
-  const cameraZoom = useGameStore((s) => s.cameraZoom)
-  const cameraFollow = useGameStore((s) => s.cameraFollow)
-  const cameraCommand = useGameStore((s) => s.cameraCommand)
-  const playerPos = useGameStore((s) => s.playerPos)
-  const cursor = useGameStore((s) => s.cursor)
-  const setCameraZoom = useGameStore((s) => s.setCameraZoom)
-  const reportCameraZoom = useGameStore((s) => s.reportCameraZoom)
-  const centerOnPlayer = useGameStore((s) => s.centerOnPlayer)
+  const expanded = useGameStore((s) => s.hudExpanded)
+  const onToggle = useGameStore((s) => s.toggleHud)
+  return (
+    <DebugHud
+      ticks={ticks}
+      entityCount={rt().simWorld.world.entityCount}
+      fps={fps}
+      expanded={expanded}
+      onToggle={onToggle}
+    />
+  )
+})
+
+const QueueBridge = memo(function QueueBridge() {
+  const actions = useGameStore((s) => s.queue)
+  const onCancel = useGameStore((s) => s.cancelAction)
+  return <ActionQueueBar actions={actions} onCancel={onCancel} />
+})
+
+const DutyBridge = memo(function DutyBridge() {
+  const duty = useGameStore((s) => s.duty)
+  if (!duty) return null
+  return <DutyPanel taskLabel={duty.taskLabel} score={duty.score} />
+})
+
+const AlertsBridge = memo(function AlertsBridge() {
+  const emergencies = useGameStore((s) => s.emergencies)
   const focusOn = useGameStore((s) => s.focusOn)
-  const toggleCameraFollow = useGameStore((s) => s.toggleCameraFollow)
-  const setCursor = useGameStore((s) => s.setCursor)
-  const hudExpanded = useGameStore((s) => s.hudExpanded)
+  const alerts = useMemo(
+    () => emergencies.map((e) => ({ id: e.entity, kind: e.kind, progress: e.progress })),
+    [emergencies],
+  )
+  return (
+    <AlertBanner
+      alerts={alerts}
+      onFocus={(id) => {
+        const scene = useGameStore.getState().emergencies.find((e) => e.entity === id)
+        if (scene) focusOn(scene.x, scene.z)
+      }}
+    />
+  )
+})
+
+/**
+ * The zoom slider and the follow lock.
+ *
+ * `playerPos === null` and not `playerPos`: the button only cares *whether*
+ * there is a sim to centre on, and subscribing to the position itself would
+ * re-render this every sync for the whole time the player is walking.
+ */
+const CameraBarBridge = memo(function CameraBarBridge() {
+  const zoom = useGameStore((s) => s.cameraZoom)
+  const onZoom = useGameStore((s) => s.setCameraZoom)
+  const onCenter = useGameStore((s) => s.centerOnPlayer)
+  const follow = useGameStore((s) => s.cameraFollow)
+  const onToggleFollow = useGameStore((s) => s.toggleCameraFollow)
+  const disabled = useGameStore((s) => !s.created || s.playerPos === null)
+  return (
+    <CameraBar
+      zoom={zoom}
+      onZoom={onZoom}
+      onCenter={onCenter}
+      follow={follow}
+      onToggleFollow={onToggleFollow}
+      disabled={disabled}
+    />
+  )
+})
+
+const NeedsBridge = memo(function NeedsBridge() {
   const needs = useGameStore((s) => s.needs)
   const mood = useGameStore((s) => s.mood)
   const moodlets = useGameStore((s) => s.moodlets)
-  const queue = useGameStore((s) => s.queue)
-  const menu = useGameStore((s) => s.menu)
-  const createSim = useGameStore((s) => s.createSim)
-  const toggleHud = useGameStore((s) => s.toggleHud)
-  const setSpeed = useGameStore((s) => s.setSpeed)
-  const toggleCameraMode = useGameStore((s) => s.toggleCameraMode)
-  const pickInteraction = useGameStore((s) => s.pickInteraction)
-  const cancelAction = useGameStore((s) => s.cancelAction)
-  const closeMenu = useGameStore((s) => s.closeMenu)
-  const groundMenu = useGameStore((s) => s.groundMenu)
-  const closeGroundMenu = useGameStore((s) => s.closeGroundMenu)
-  const pickGroundOption = useGameStore((s) => s.pickGroundOption)
-  const openVenueMenu = useGameStore((s) => s.openVenueMenu)
+  return <NeedsPanel needs={needs} mood={mood} moodlets={moodlets} />
+})
 
+const ClockBridge = memo(function ClockBridge() {
+  const speed = useGameStore((s) => s.speed)
+  const onSpeedChange = useGameStore((s) => s.setSpeed)
+  const timeLabel = useGameStore((s) => s.timeLabel)
+  const day = useGameStore((s) => s.day)
+  const today = useGameStore((s) => s.today)
+  const season = useGameStore((s) => s.season)
+  const created = useGameStore((s) => s.created)
+  const funds = useGameStore((s) => s.funds)
+  const billPending = useGameStore((s) => s.billPending)
+  const jobLabel = useGameStore((s) => s.jobLabel)
+  const weather = useGameStore((s) => s.weather)
+  return (
+    <TimeControls
+      speed={speed}
+      onSpeedChange={onSpeedChange}
+      timeLabel={timeLabel}
+      day={day}
+      // already in the store since the agenda shipped; the clock just
+      // never got handed it
+      weekday={WEEKDAYS[today % WEEKDAYS.length]}
+      season={season}
+      funds={created ? funds : undefined}
+      billPending={billPending}
+      jobLabel={jobLabel}
+      weatherLabel={`${WEATHER_ICONS[weather.kind] ?? '☀'} ${Math.round(weather.airTemp)}°`}
+    />
+  )
+})
+
+const BuildBarBridge = memo(function BuildBarBridge() {
   const buildMode = useGameStore((s) => s.buildMode)
-  const buildTool = useGameStore((s) => s.buildTool)
+  const tool = useGameStore((s) => s.buildTool)
   const activeFloor = useGameStore((s) => s.activeFloor)
   const cutaway = useGameStore((s) => s.cutaway)
   const roofStyle = useGameStore((s) => s.roofStyle)
   const wallCovering = useGameStore((s) => s.wallCovering)
   const floorFinish = useGameStore((s) => s.floorFinish)
-  const buildSnapshot = useGameStore((s) => s.buildSnapshot)
-  const toggleBuildMode = useGameStore((s) => s.toggleBuildMode)
-  const setBuildTool = useGameStore((s) => s.setBuildTool)
-  const changeFloor = useGameStore((s) => s.changeFloor)
-  const cycleCutaway = useGameStore((s) => s.cycleCutaway)
-  const cycleRoof = useGameStore((s) => s.cycleRoof)
-  const setWallCovering = useGameStore((s) => s.setWallCovering)
-  const setFloorFinish = useGameStore((s) => s.setFloorFinish)
-  const wallClicked = useGameStore((s) => s.wallClicked)
-  const stairClicked = useGameStore((s) => s.stairClicked)
-  const clickGround = useGameStore((s) => s.clickGround)
+  const onToggleBuild = useGameStore((s) => s.toggleBuildMode)
+  const onSelectTool = useGameStore((s) => s.setBuildTool)
+  const onFloor = useGameStore((s) => s.changeFloor)
+  const onCycleCutaway = useGameStore((s) => s.cycleCutaway)
+  const onCycleRoof = useGameStore((s) => s.cycleRoof)
+  const onWallCovering = useGameStore((s) => s.setWallCovering)
+  const onFloorFinish = useGameStore((s) => s.setFloorFinish)
+  return (
+    <BuildBar
+      buildMode={buildMode}
+      tool={tool}
+      activeFloor={activeFloor}
+      maxFloor={1}
+      cutaway={cutaway}
+      roofStyle={roofStyle}
+      wallCovering={wallCovering}
+      floorFinish={floorFinish}
+      onToggleBuild={onToggleBuild}
+      onSelectTool={onSelectTool}
+      onFloor={onFloor}
+      onCycleCutaway={onCycleCutaway}
+      onCycleRoof={onCycleRoof}
+      onWallCovering={onWallCovering}
+      onFloorFinish={onFloorFinish}
+    />
+  )
+})
 
-  const gameOver = useGameStore((s) => s.gameOver)
-  const startNewSim = useGameStore((s) => s.startNewSim)
-  const settingsOpen = useGameStore((s) => s.rightPanel === 'settings')
+const SettingsBridge = memo(function SettingsBridge() {
+  const open = useGameStore((s) => s.rightPanel === 'settings')
   const graphics = useGameStore((s) => s.graphics)
   const uiTheme = useGameStore((s) => s.uiTheme)
-  const setUiTheme = useGameStore((s) => s.setUiTheme)
-  const locale = useGameStore((s) => s.locale)
-  const setLocale = useGameStore((s) => s.setLocale)
+  const onUiTheme = useGameStore((s) => s.setUiTheme)
   const volumes = useGameStore((s) => s.volumes)
-  const setGraphics = useGameStore((s) => s.setGraphics)
-  const setVolume = useGameStore((s) => s.setVolume)
-  const saveMenuOpen = useGameStore((s) => s.rightPanel === 'saves')
+  const cameraMode = useGameStore((s) => s.cameraMode)
+  const cutaway = useGameStore((s) => s.cutaway)
+  const locale = useGameStore((s) => s.locale)
+  const onLocale = useGameStore((s) => s.setLocale)
+  const onGraphics = useGameStore((s) => s.setGraphics)
+  const onVolume = useGameStore((s) => s.setVolume)
+  const onCameraToggle = useGameStore((s) => s.toggleCameraMode)
+  const onCycleCutaway = useGameStore((s) => s.cycleCutaway)
+  return (
+    <SettingsPanel
+      open={open}
+      graphics={graphics}
+      uiTheme={uiTheme}
+      onUiTheme={onUiTheme}
+      volumes={volumes}
+      cameraMode={cameraMode}
+      cutaway={cutaway}
+      locale={locale}
+      onLocale={onLocale}
+      onGraphics={onGraphics}
+      onVolume={onVolume}
+      onCameraToggle={onCameraToggle}
+      onCycleCutaway={onCycleCutaway}
+    />
+  )
+})
+
+const SaveMenuBridge = memo(function SaveMenuBridge() {
+  const open = useGameStore((s) => s.rightPanel === 'saves')
   const slots = useGameStore((s) => s.slots)
-  const refreshSlots = useGameStore((s) => s.refreshSlots)
-  const saveGame = useGameStore((s) => s.saveGame)
-  const loadGame = useGameStore((s) => s.loadGame)
-  const deleteSave = useGameStore((s) => s.deleteSave)
-  const socialMenu = useGameStore((s) => s.socialMenu)
-  const relPanelOpen = useGameStore((s) => s.rightPanel === 'relationships')
-  const relationships = useGameStore((s) => s.relationships)
+  return (
+    <SaveMenu
+      open={open}
+      slots={slots}
+      onSave={(slotId) => void useGameStore.getState().saveGame(slotId)}
+      onLoad={(slotId) => void useGameStore.getState().loadGame(slotId)}
+      onDelete={(slotId) => void useGameStore.getState().deleteSave(slotId)}
+    />
+  )
+})
+
+const CreationBridge = memo(function CreationBridge() {
+  const onCreate = useGameStore((s) => s.createSim)
+  const slots = useGameStore((s) => s.slots)
+  const locale = useGameStore((s) => s.locale)
+  const onLocale = useGameStore((s) => s.setLocale)
+  return (
+    <CreationScreen
+      onCreate={onCreate}
+      slots={slots}
+      onLoadSlot={(slotId) => void useGameStore.getState().loadGame(slotId)}
+      // the scrim owns the screen, so the one setting you might need
+      // before naming a sim has to be on the scrim
+      locale={locale}
+      onLocale={onLocale}
+    />
+  )
+})
+
+const GameOverBridge = memo(function GameOverBridge() {
+  const gameOver = useGameStore((s) => s.gameOver)
+  const onNewSim = useGameStore((s) => s.startNewSim)
+  if (!gameOver) return null
+  return (
+    <GameOverOverlay
+      name={gameOver.name}
+      cause={gameOver.cause}
+      day={gameOver.day}
+      onNewSim={onNewSim}
+    />
+  )
+})
+
+const NoticeBridge = memo(function NoticeBridge() {
+  const notice = useGameStore((s) => s.notice)
+  const onDismiss = useGameStore((s) => s.dismissNotice)
+  return <NoticeBanner notice={notice} onDismiss={onDismiss} />
+})
+
+const BuyCatalogBridge = memo(function BuyCatalogBridge() {
+  const open = useGameStore((s) => s.buyMode)
+  const funds = useGameStore((s) => s.funds)
+  const selectedId = useGameStore((s) => s.selectedBuyItem)
+  const onSelect = useGameStore((s) => s.selectBuyItem)
+  const runtime = rt()
+  // What the shop may sell, and why the rest is kept out of it: `catalog.ts`.
+  const items = useMemo(() => buyableCatalog(runtime.simWorld.listCatalog()), [runtime])
+  return (
+    <BuyCatalog open={open} items={items} funds={funds} selectedId={selectedId} onSelect={onSelect} />
+  )
+})
+
+const RelationshipBridge = memo(function RelationshipBridge() {
+  const open = useGameStore((s) => s.rightPanel === 'relationships')
+  const rows = useGameStore((s) => s.relationships)
   const memories = useGameStore((s) => s.memories)
-  const closeSocialMenu = useGameStore((s) => s.closeSocialMenu)
-  const pickSocial = useGameStore((s) => s.pickSocial)
-  const scheduleOpen = useGameStore((s) => s.rightPanel === 'schedule')
+  return <RelationshipPanel open={open} rows={rows} memories={memories} />
+})
+
+const ScheduleBridge = memo(function ScheduleBridge() {
+  const open = useGameStore((s) => s.rightPanel === 'schedule')
+  const today = useGameStore((s) => s.today)
   const schedule = useGameStore((s) => s.schedule)
   const brigadeRole = useGameStore((s) => s.brigadeRole)
-  const today = useGameStore((s) => s.today)
   const joinBrigade = useGameStore((s) => s.joinBrigade)
+  return (
+    <SchedulePanel
+      open={open}
+      dayNames={[...WEEKDAYS]}
+      today={today}
+      commitments={schedule.commitments}
+      conflicts={schedule.conflicts}
+      freeHoursToday={schedule.freeHoursToday}
+      brigadeRole={brigadeRole}
+      onJoinBrigade={() => joinBrigade('fire')}
+    />
+  )
+})
 
-  const buyMode = useGameStore((s) => s.buyMode)
-  const funds = useGameStore((s) => s.funds)
-  const billPending = useGameStore((s) => s.billPending)
-  const jobLabel = useGameStore((s) => s.jobLabel)
-  const weather = useGameStore((s) => s.weather)
-  const duty = useGameStore((s) => s.duty)
-  const emergencies = useGameStore((s) => s.emergencies)
-  const notice = useGameStore((s) => s.notice)
-  const dismissNotice = useGameStore((s) => s.dismissNotice)
-  const selectedBuyItem = useGameStore((s) => s.selectedBuyItem)
+/** The four click-anchored popups. All of them open on a click and on nothing else. */
+const Popups = memo(function Popups() {
+  const socialMenu = useGameStore((s) => s.socialMenu)
   const sellMenu = useGameStore((s) => s.sellMenu)
-  const selectBuyItem = useGameStore((s) => s.selectBuyItem)
-  const rotateBuy = useGameStore((s) => s.rotateBuy)
-  const closeSellMenu = useGameStore((s) => s.closeSellMenu)
+  const menu = useGameStore((s) => s.menu)
+  const groundMenu = useGameStore((s) => s.groundMenu)
+  const pickSocial = useGameStore((s) => s.pickSocial)
+  const closeSocialMenu = useGameStore((s) => s.closeSocialMenu)
   const confirmSell = useGameStore((s) => s.confirmSell)
   const startMoving = useGameStore((s) => s.startMoving)
+  const closeSellMenu = useGameStore((s) => s.closeSellMenu)
+  const pickInteraction = useGameStore((s) => s.pickInteraction)
+  const closeMenu = useGameStore((s) => s.closeMenu)
+  const pickGroundOption = useGameStore((s) => s.pickGroundOption)
+  const closeGroundMenu = useGameStore((s) => s.closeGroundMenu)
 
-  /**
-   * Walking to a spot on an upper-floor slab.
-   *
-   * A `useCallback` and not an inline arrow because `MemoBuildView` compares its
-   * props: one closure rebuilt per render puts the whole house back into the
-   * reconciliation it was just taken out of.
-   */
-  const slabClicked = useCallback(
-    (point: { x: number; y: number; z: number }, e: { nativeEvent: MouseEvent }) =>
-      clickGround(point.x, point.z, point.y, e.nativeEvent.clientX, e.nativeEvent.clientY),
-    [clickGround],
+  return (
+    <>
+      {socialMenu && (
+        <InteractionMenu
+          title={socialMenu.title}
+          options={socialMenu.options}
+          x={socialMenu.x}
+          y={socialMenu.y}
+          onPick={pickSocial}
+          onClose={closeSocialMenu}
+        />
+      )}
+      {sellMenu && (
+        <SellMenu
+          name={sellMenu.name}
+          resale={sellMenu.resale}
+          x={sellMenu.x}
+          y={sellMenu.y}
+          onSell={confirmSell}
+          onMove={startMoving}
+          onClose={closeSellMenu}
+        />
+      )}
+      {menu && (
+        <InteractionMenu
+          title={menu.title}
+          options={menu.options}
+          x={menu.x}
+          y={menu.y}
+          onPick={pickInteraction}
+          onClose={closeMenu}
+        />
+      )}
+      {groundMenu && (
+        <InteractionMenu
+          title="Spot"
+          options={[
+            { id: 'go-here', label: '🚶 Go here' },
+            { id: 'look-here', label: '🎥 Look here' },
+          ]}
+          x={groundMenu.screenX}
+          y={groundMenu.screenY}
+          onPick={pickGroundOption}
+          onClose={closeGroundMenu}
+        />
+      )}
+    </>
   )
+})
 
-  const dockOpen = useGameStore((s) => s.rightPanel !== null) || buyMode
-  const resolvedTheme = useResolvedTheme(uiTheme)
-  const runtime = rt()
-  const rotateEnabled = !buildMode || (buildTool !== 'wall' && buildTool !== 'floor')
+/**
+ * Every piece of chrome, and not one thing under the `<Canvas>`.
+ *
+ * Memoised with no props, like `GameCanvas`, so the two halves are genuinely
+ * independent: the clock cannot reach the village and a wall being dragged
+ * cannot reach the needs bars.
+ */
+const Hud = memo(function Hud() {
+  const created = useGameStore((s) => s.created)
+  const docked = useGameStore((s) => s.rightPanel !== null || s.buyMode)
+
+  return (
+    <>
+      <BuildBarBridge />
+      {!created && <CreationBridge />}
+      <SettingsBridge />
+      {created && <SaveMenuBridge />}
+      <GameOverBridge />
+      <NoticeBridge />
+      {/* Every piece of chrome that used to pin itself to an edge now lives
+          in one grid. Nothing here carries a coordinate: the frame owns the
+          nine slots, and two widgets in different tracks of it cannot land on
+          each other however long the words in them get. See HudFrame. */}
+      <HudFrame
+        docked={docked}
+        topLeft={<DebugBridge />}
+        topCenter={created ? <QueueBridge /> : null}
+        topRight={<ChromeToolbar />}
+        midCenter={
+          <>
+            <DutyBridge />
+            {created && <AlertsBridge />}
+          </>
+        }
+        midRight={<CameraBarBridge />}
+        bottomLeft={created ? <NeedsBridge /> : null}
+        bottomCenter={<ClockBridge />}
+      />
+      {created && <BuyCatalogBridge />}
+      {created && <RelationshipBridge />}
+      {created && <ScheduleBridge />}
+      <Popups />
+    </>
+  )
+})
+
+function Game() {
+  const locale = useGameStore((s) => s.locale)
+  const uiTheme = useGameStore((s) => s.uiTheme)
+  const cursor = useGameStore((s) => s.cursor)
   // Build and placement own the pointer outright; otherwise whatever the last
   // hovered thing asked for stands, so the cursor never flickers back to arrow.
-  const activeCursor = buildMode || (buyMode && selectedBuyItem) ? 'place' : cursor
-
-  // What the shop may sell, and why the rest is kept out of it: `catalog.ts`.
-  const catalogItems = useMemo(
-    () => buyableCatalog(runtime.simWorld.listCatalog()),
-    [runtime],
-  )
+  const placing = useGameStore((s) => s.buildMode || (s.buyMode && s.selectedBuyItem !== null))
+  const resolvedTheme = useResolvedTheme(uiTheme)
+  const refreshSlots = useGameStore((s) => s.refreshSlots)
+  const runtime = rt()
 
   useEffect(() => {
     void refreshSlots()
@@ -423,12 +957,12 @@ function Game() {
         if (e.key === 'Escape') state.cancelMove()
         return
       }
-      if (turning) rotateBuy()
-      if (e.key === 'Escape') selectBuyItem(null)
+      if (turning) state.rotateBuy()
+      if (e.key === 'Escape') state.selectBuyItem(null)
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [rotateBuy, selectBuyItem])
+  }, [])
 
   return (
     <I18nProvider locale={locale}>
@@ -439,308 +973,10 @@ function Game() {
       <div
         className="simper-ui"
         data-ui-theme={resolvedTheme}
-        style={{ position: 'fixed', inset: 0, cursor: cursorFor(activeCursor) }}
+        style={{ position: 'fixed', inset: 0, cursor: cursorFor(placing ? 'place' : cursor) }}
       >
-        <Canvas
-          key={graphics}
-          shadows={graphics === 'low' ? false : 'percentage'}
-          dpr={GRAPHICS_DPR[graphics] ?? 1}
-          onCreated={({ gl }) => {
-            if (!isSoftwareRenderer(gl)) return
-            setEffectsOn(false)
-            // …and stop the automatic quality step-down dead. On software GL
-            // the frame rate says nothing about the player's graphics card,
-            // there is no card, and turning the preset down cannot help. What
-            // it *can* do is remount the Canvas — twice, high → medium → low —
-            // in the middle of whatever is happening, which is what it did to
-            // twenty-one E2E specs the first time this shipped.
-            useGameStore.getState().disableAdaptiveQuality()
-          }}
-        >
-          <SimDriver />
-          <CameraRig
-            mode={cameraMode}
-            rotateEnabled={rotateEnabled}
-            follow={cameraFollow ? playerPos : null}
-            command={cameraCommand}
-            onZoomChange={reportCameraZoom}
-            // The store owns how far out we are, not a literal in the rig's
-            // JSX. Read once per mount — and a mount happens whenever the
-            // graphics preset changes, which is precisely when the player is
-            // zoomed out looking at the village.
-            initialZoom={cameraZoom}
-            // the creation screen owns the keyboard while the player types a name
-            keyboardEnabled={created}
-          />
-          <LotScene
-            hourOfDay={hourOfDay}
-            treePoints={runtime.treePoints}
-            season={season}
-            weather={weather as Parameters<typeof LotScene>[0]['weather']}
-            terrainSize={340}
-          >
-            <TownView
-              town={TOWN}
-              hourOfDay={hourOfDay}
-              occupant={playerPos}
-              mode={buildMode ? 'cutaway' : cutaway}
-              onVenuePointerOver={
-                created && !buildMode && !buyMode ? () => setCursor('action') : undefined
-              }
-              onVenueClick={
-                created && !buildMode && !buyMode
-                  ? (venue, e) => {
-                      e.stopPropagation()
-                      if (e.delta > 5) return
-                      openVenueMenu(venue.id, e.nativeEvent.clientX, e.nativeEvent.clientY)
-                    }
-                  : undefined
-              }
-            />
-            {buildSnapshot && (
-              <MemoBuildView
-                snapshot={buildSnapshot}
-                cutaway={buildMode ? 'cutaway' : cutaway}
-                activeFloor={activeFloor}
-                roof={roofStyle}
-                onWallClick={buildMode ? wallClicked : undefined}
-                onStairClick={buildMode ? stairClicked : undefined}
-                onSlabClick={buildMode ? undefined : slabClicked}
-              />
-            )}
-            {buildSnapshot && <InteriorLights snapshot={buildSnapshot} hourOfDay={hourOfDay} />}
-            <Emergencies scenes={emergencies} />
-            <ObjectsView />
-            <GroundClickCatcher />
-            {duty?.target && (
-              <Beacon
-                x={duty.target.x}
-                z={duty.target.z}
-                // the objective marker is itself a walk-here target, so a shift
-                // never stalls because the destination was awkward to click
-                onPointerOver={() => setCursor('walk')}
-                onClick={(e) => {
-                  if (e.delta > 5) return
-                  e.stopPropagation()
-                  clickGround(
-                    duty.target!.x,
-                    duty.target!.z,
-                    0,
-                    e.nativeEvent.clientX,
-                    e.nativeEvent.clientY,
-                  )
-                }}
-              />
-            )}
-            {buildMode && <BuildController />}
-            {buyMode && selectedBuyItem && <BuyController />}
-            {created && <SimsView />}
-          </LotScene>
-          {/* The colour grade is not what costs: measured town-wide at a pinned
-              dpr, the whole chain minus AO is 2-5 ms of a ~12 ms frame and the
-              AO pass alone is another ~14. So `medium` gets the look and `high`
-              gets the occlusion — which also means the automatic step-down no
-              longer changes the game's palette out from under the player. */}
-          {effectsOn && graphics !== 'low' && <LightingEffects ao={graphics === 'high'} />}
-        </Canvas>
-        <BuildBar
-          buildMode={buildMode}
-          tool={buildTool}
-          activeFloor={activeFloor}
-          maxFloor={1}
-          cutaway={cutaway}
-          roofStyle={roofStyle}
-          wallCovering={wallCovering}
-          floorFinish={floorFinish}
-          onToggleBuild={toggleBuildMode}
-          onSelectTool={setBuildTool}
-          onFloor={changeFloor}
-          onCycleCutaway={cycleCutaway}
-          onCycleRoof={cycleRoof}
-          onWallCovering={setWallCovering}
-          onFloorFinish={setFloorFinish}
-        />
-
-        {!created && (
-          <CreationScreen
-            onCreate={createSim}
-            slots={slots}
-            onLoadSlot={(slotId) => void loadGame(slotId)}
-            // the scrim owns the screen, so the one setting you might need
-            // before naming a sim has to be on the scrim
-            locale={locale}
-            onLocale={setLocale}
-          />
-        )}
-        <SettingsPanel
-          open={settingsOpen}
-          graphics={graphics}
-          uiTheme={uiTheme}
-          onUiTheme={setUiTheme}
-          volumes={volumes}
-          cameraMode={cameraMode}
-          cutaway={cutaway}
-          locale={locale}
-          onLocale={setLocale}
-          onGraphics={setGraphics}
-          onVolume={setVolume}
-          onCameraToggle={toggleCameraMode}
-          onCycleCutaway={cycleCutaway}
-        />
-        {created && (
-          <SaveMenu
-            open={saveMenuOpen}
-            slots={slots}
-            onSave={(slotId) => void saveGame(slotId)}
-            onLoad={(slotId) => void loadGame(slotId)}
-            onDelete={(slotId) => void deleteSave(slotId)}
-          />
-        )}
-        {gameOver && (
-          <GameOverOverlay
-            name={gameOver.name}
-            cause={gameOver.cause}
-            day={gameOver.day}
-            onNewSim={startNewSim}
-          />
-        )}
-
-        <NoticeBanner notice={notice} onDismiss={dismissNotice} />
-        {/* Every piece of chrome that used to pin itself to an edge now lives
-            in one grid. Nothing here carries a coordinate: the frame owns the
-            nine slots, and two widgets in different tracks of it cannot land on
-            each other however long the words in them get. See HudFrame. */}
-        <HudFrame
-          docked={dockOpen}
-          topLeft={
-            <DebugHud
-              ticks={ticks}
-              entityCount={runtime.simWorld.world.entityCount}
-              fps={fps}
-              expanded={hudExpanded}
-              onToggle={toggleHud}
-            />
-          }
-          topCenter={created ? <ActionQueueBar actions={queue} onCancel={cancelAction} /> : null}
-          topRight={<ChromeToolbar />}
-          midCenter={
-            <>
-              {duty && <DutyPanel taskLabel={duty.taskLabel} score={duty.score} />}
-              {created && (
-                <AlertBanner
-                  alerts={emergencies.map((e) => ({
-                    id: e.entity,
-                    kind: e.kind,
-                    progress: e.progress,
-                  }))}
-                  onFocus={(id) => {
-                    const scene = emergencies.find((e) => e.entity === id)
-                    if (scene) focusOn(scene.x, scene.z)
-                  }}
-                />
-              )}
-            </>
-          }
-          midRight={
-            <CameraBar
-              zoom={cameraZoom}
-              onZoom={setCameraZoom}
-              onCenter={centerOnPlayer}
-              follow={cameraFollow}
-              onToggleFollow={toggleCameraFollow}
-              disabled={!created || playerPos === null}
-            />
-          }
-          bottomLeft={created ? <NeedsPanel needs={needs} mood={mood} moodlets={moodlets} /> : null}
-          bottomCenter={
-            <TimeControls
-              speed={speed}
-              onSpeedChange={setSpeed}
-              timeLabel={timeLabel}
-              day={day}
-              // already in the store since the agenda shipped; the clock just
-              // never got handed it
-              weekday={WEEKDAYS[today % WEEKDAYS.length]}
-              season={season}
-              funds={created ? funds : undefined}
-              billPending={billPending}
-              jobLabel={jobLabel}
-              weatherLabel={`${WEATHER_ICONS[weather.kind] ?? '☀'} ${Math.round(weather.airTemp)}°`}
-            />
-          }
-        />
-        {created && (
-          <BuyCatalog
-            open={buyMode}
-            items={catalogItems}
-            funds={funds}
-            selectedId={selectedBuyItem}
-            onSelect={selectBuyItem}
-          />
-        )}
-        {created && (
-          <RelationshipPanel
-            open={relPanelOpen}
-            rows={relationships}
-            memories={memories}
-          />
-        )}
-        {created && (
-          <SchedulePanel
-            open={scheduleOpen}
-            dayNames={[...WEEKDAYS]}
-            today={today}
-            commitments={schedule.commitments}
-            conflicts={schedule.conflicts}
-            freeHoursToday={schedule.freeHoursToday}
-            brigadeRole={brigadeRole}
-            onJoinBrigade={() => joinBrigade('fire')}
-          />
-        )}
-        {socialMenu && (
-          <InteractionMenu
-            title={socialMenu.title}
-            options={socialMenu.options}
-            x={socialMenu.x}
-            y={socialMenu.y}
-            onPick={pickSocial}
-            onClose={closeSocialMenu}
-          />
-        )}
-        {sellMenu && (
-          <SellMenu
-            name={sellMenu.name}
-            resale={sellMenu.resale}
-            x={sellMenu.x}
-            y={sellMenu.y}
-            onSell={confirmSell}
-            onMove={startMoving}
-            onClose={closeSellMenu}
-          />
-        )}
-        {menu && (
-          <InteractionMenu
-            title={menu.title}
-            options={menu.options}
-            x={menu.x}
-            y={menu.y}
-            onPick={pickInteraction}
-            onClose={closeMenu}
-          />
-        )}
-        {groundMenu && (
-          <InteractionMenu
-            title="Spot"
-            options={[
-              { id: 'go-here', label: '🚶 Go here' },
-              { id: 'look-here', label: '🎥 Look here' },
-            ]}
-            x={groundMenu.screenX}
-            y={groundMenu.screenY}
-            onPick={pickGroundOption}
-            onClose={closeGroundMenu}
-          />
-        )}
+        <GameCanvas />
+        <Hud />
       </div>
     </I18nProvider>
   )
