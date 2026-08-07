@@ -3,24 +3,40 @@ import type { Page } from '@playwright/test'
 import { bootGame } from './helpers'
 
 /**
- * The guard for the bug that shipped: **the save button could not be clicked.**
+ * The guard for the bug that keeps shipping: **two pieces of chrome in the same
+ * pixels.**
  *
- * Six chrome buttons were each `position: fixed` at a hand-typed `right:`
- * offset, and two of them had been given the same number, so the schedule
- * button sat on top of the save button and swallowed every click aimed at it.
- * Underneath that was the worse half: those offsets were measured against
- * English labels, and Spanish (`ajustes`, `vínculos`, `comprar`) overflowed
- * them, so in Spanish every chip sat under its neighbour. **The suite could
- * not see any of it, because every spec in the repo ran in English.**
+ * First it was the save button, under the schedule button, because six chrome
+ * buttons were `position: fixed` at hand-typed `right:` offsets and two of them
+ * had been given the same number. Underneath that was the worse half: those
+ * offsets were measured against English labels, and Spanish (`ajustes`,
+ * `vínculos`, `comprar`) overflowed them, so in Spanish every chip sat under its
+ * neighbour — and **the suite could not see any of it, because every spec in the
+ * repo ran in English.**
  *
- * So this file asserts the two invariants in *both* locales:
+ * Then it was the action queue, under the toolbar, for exactly the same reason
+ * one layer out: the queue centred itself on the viewport and the toolbar
+ * pinned itself to the right edge, and neither knew the other was there. A
+ * playtester measured it at 1440 px with four actions queued — queue x 506→934,
+ * toolbar x 799→1428, **135 px of overlap**, toolbar on top, so the third chip
+ * could not be read and could not be cancelled. This file could not see that
+ * one either: it compared `[data-toolbar-item]` boxes **only against each
+ * other**, and it never queued an action.
  *
- * 1. no two `[data-toolbar-item]` boxes intersect, and
- * 2. at most one right-dock panel is on screen at a time.
+ * So it now asserts, for the whole HUD rather than one row of it:
  *
- * It deliberately asserts geometry rather than coordinates: the toolbar wraps
- * at narrow widths on purpose, and a wrapped row is correct. What is never
- * correct is two of them in the same place.
+ * 1. no two pieces of chrome intersect,
+ * 2. every one of them is on screen,
+ * 3. every toolbar button and every queue chip is the top element at its own
+ *    centre — the check that matters, because an overlap that nothing
+ *    intercepts is invisible to a naive test, and an overlap that does
+ *    intercept is a control the player cannot click,
+ * 4. at most one right-dock panel is open at a time.
+ *
+ * …in **both locales** and at **both widths**. 800 px is not a contrived case:
+ * the owner plays on a laptop and tests on a MacBook over the LAN, and at
+ * 700 px the previous build put the zoom rail over the middle of the village,
+ * the toolbar over the debug readout, and the needs panel through the floor.
  */
 
 /** Every panel `rightPanel` can hold, and the toolbar button that opens it. */
@@ -41,6 +57,31 @@ const TOOLBAR_ITEMS = [
   'camera-toggle',
 ] as const
 
+/**
+ * The rest of the HUD, which is where the second bug lived.
+ *
+ * The action queue is the one this file was blind to. The others are here
+ * because they are the pieces the 700 px screenshot showed piled on top of one
+ * another: the readout under the toolbar, the rail over the scene, the needs
+ * panel through the clock.
+ */
+const HUD_ITEMS = [
+  'debug-hud',
+  'action-queue',
+  'needs-panel',
+  'time-controls',
+  'camera-bar',
+] as const
+
+/** Four orders on four different objects, with the longest labels in the game. */
+const LONG_ORDERS: Array<[string, string]> = [
+  ['tv-basic', 'watch-stream'],
+  ['bookcase-basic', 'study'],
+  ['sofa-basic', 'sit-relax'],
+  ['shower-basic', 'take-shower'],
+  ['stove-basic', 'cook-meal'],
+]
+
 interface Box {
   x: number
   y: number
@@ -59,15 +100,21 @@ function intersects(a: Box, b: Box): boolean {
   return overlapX > 0.5 && overlapY > 0.5
 }
 
+/** How far two boxes overlap on the x axis, for a failure message worth reading. */
+function overlapX(a: Box, b: Box): number {
+  return Math.round(Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x))
+}
+
 /**
  * Choose the locale the way a returning player has it chosen for them: it is
  * read out of `localStorage` at module scope, so it has to be in place before
  * the bundle evaluates, not after the game boots.
  */
-async function bootInLocale(page: Page, locale: 'en' | 'es') {
+async function bootInLocale(page: Page, locale: 'en' | 'es', size?: { width: number; height: number }) {
   // Booting the village is 20–30 s on software GL before a single assertion
   // runs; the default 60 s budget expires halfway down the dock.
-  test.setTimeout(150_000)
+  test.setTimeout(180_000)
+  if (size) await page.setViewportSize(size)
   await page.addInitScript((value) => {
     window.localStorage.setItem('simper-locale', value)
   }, locale)
@@ -79,45 +126,89 @@ async function bootInLocale(page: Page, locale: 'en' | 'es') {
   await expect(page.getByTestId('toolbar')).toBeVisible()
 }
 
+/**
+ * Fill the queue, because an empty one proves nothing.
+ *
+ * The overlap the playtest measured needed four chips. Speed is already 0 and
+ * autonomy is off, so nothing starts, nothing finishes, and the row holds
+ * still while it is measured.
+ */
+async function queueOrders(page: Page): Promise<number> {
+  const queued = await page.evaluate((orders) => {
+    const api = window.__simper!
+    let n = 0
+    for (const [defId, interactionId] of orders) if (api.queueByDefId(defId!, interactionId!)) n++
+    return n
+  }, LONG_ORDERS)
+  expect(queued, 'no orders could be queued, so the queue bar proves nothing').toBeGreaterThanOrEqual(4)
+  await expect(page.getByTestId('action-queue')).toBeVisible()
+  await expect(page.locator('[data-testid^="action-chip-"]')).toHaveCount(queued)
+  return queued
+}
+
 for (const locale of ['en', 'es'] as const) {
-  test(`AC: no two toolbar items overlap (${locale})`, async ({ page }) => {
-    await bootInLocale(page, locale)
+  for (const size of [
+    { width: 1440, height: 900 },
+    { width: 800, height: 600 },
+  ]) {
+    test(`AC: no two HUD elements overlap (${locale}, ${size.width}px)`, async ({ page }) => {
+      await bootInLocale(page, locale, size)
+      await queueOrders(page)
 
-    const boxes: { id: string; box: Box }[] = []
-    for (const id of TOOLBAR_ITEMS) {
-      const box = await page.getByTestId(id).boundingBox()
-      expect(box, `${id} is not on screen in ${locale}`).toBeTruthy()
-      boxes.push({ id, box: box! })
-    }
-
-    // the Spanish labels are the long ones; if the row is laid out by hand
-    // this is where it shows
-    for (let i = 0; i < boxes.length; i++) {
-      for (let j = i + 1; j < boxes.length; j++) {
-        const a = boxes[i]!
-        const b = boxes[j]!
-        expect(
-          intersects(a.box, b.box),
-          `${a.id} and ${b.id} overlap in ${locale}: ` +
-            `${JSON.stringify(a.box)} vs ${JSON.stringify(b.box)}`,
-        ).toBe(false)
+      const where = `${locale} @ ${size.width}×${size.height}`
+      const boxes: { id: string; box: Box }[] = []
+      for (const id of [...TOOLBAR_ITEMS, ...HUD_ITEMS]) {
+        const box = await page.getByTestId(id).boundingBox()
+        expect(box, `${id} is not on screen in ${where}`).toBeTruthy()
+        boxes.push({ id, box: box! })
       }
-    }
 
-    // and every one of them is actually hittable where it is drawn, which is
-    // the thing the save button was not
-    for (const id of TOOLBAR_ITEMS) {
-      const box = boxes.find((b) => b.id === id)!.box
-      const top = await page.evaluate(
-        ([x, y]) => {
-          const el = document.elementFromPoint(x!, y!)
-          return el?.closest('[data-toolbar-item]')?.getAttribute('data-testid') ?? null
-        },
-        [box.x + box.width / 2, box.y + box.height / 2],
-      )
-      expect(top, `${id} is covered by something else in ${locale}`).toBe(id)
-    }
-  })
+      // 1 · nothing lands on anything. The Spanish labels are the long ones and
+      // the queue is the wide one; if any of this is laid out by hand, here is
+      // where it shows.
+      for (let i = 0; i < boxes.length; i++) {
+        for (let j = i + 1; j < boxes.length; j++) {
+          const a = boxes[i]!
+          const b = boxes[j]!
+          expect(
+            intersects(a.box, b.box),
+            `${a.id} and ${b.id} overlap by ${overlapX(a.box, b.box)}px in ${where}: ` +
+              `${JSON.stringify(a.box)} vs ${JSON.stringify(b.box)}`,
+          ).toBe(false)
+        }
+      }
+
+      // 2 · and all of it is on the screen it is drawn for
+      for (const { id, box } of boxes) {
+        expect(box.x, `${id} runs off the left in ${where}`).toBeGreaterThanOrEqual(-0.5)
+        expect(box.y, `${id} runs off the top in ${where}`).toBeGreaterThanOrEqual(-0.5)
+        expect(box.x + box.width, `${id} runs off the right in ${where}`).toBeLessThanOrEqual(
+          size.width + 0.5,
+        )
+        expect(box.y + box.height, `${id} runs off the bottom in ${where}`).toBeLessThanOrEqual(
+          size.height + 0.5,
+        )
+      }
+
+      // 3 · every control is hittable where it is drawn, which is the thing the
+      // save button was not and the third queue chip was not
+      const chipIds = await page
+        .locator('[data-testid^="action-chip-"]')
+        .evaluateAll((els) => els.map((el) => el.getAttribute('data-testid')!))
+      for (const id of [...TOOLBAR_ITEMS, ...chipIds]) {
+        const box = (await page.getByTestId(id).boundingBox())!
+        const top = await page.evaluate(
+          ([x, y]) => {
+            const el = document.elementFromPoint(x!, y!)
+            const owner = el?.closest('[data-toolbar-item], [data-testid^="action-chip-"]')
+            return owner?.getAttribute('data-testid') ?? el?.getAttribute('data-testid') ?? null
+          },
+          [box.x + box.width / 2, box.y + box.height / 2],
+        )
+        expect(top, `${id} is covered by something else in ${where}`).toBe(id)
+      }
+    })
+  }
 
   test(`AC: at most one right-dock panel is open (${locale})`, async ({ page }) => {
     await bootInLocale(page, locale)
@@ -144,5 +235,42 @@ for (const locale of ['en', 'es'] as const) {
     const last = DOCK[DOCK.length - 1]!
     await page.getByTestId(last.toggle).click()
     expect(await visiblePanels(), `${locale}: the dock will not close`).toEqual([])
+  })
+
+  /**
+   * The language switch has to be reachable before the sim is named.
+   *
+   * Every chrome button is drawn behind the creation scrim and dead:
+   * `elementFromPoint` at the centre of `settings-toggle` returns the scrim. So
+   * the game booted in English and an owner who plays in Spanish could not
+   * reach the control that changes it until he had already named his sim in a
+   * language he did not choose.
+   */
+  test(`AC: the language can be chosen before the sim is named (${locale})`, async ({ page }) => {
+    test.setTimeout(120_000)
+    await page.addInitScript((value) => {
+      window.localStorage.setItem('simper-locale', value)
+    }, locale)
+    await page.goto('/')
+    await expect(page.getByTestId('creation-screen')).toBeVisible({ timeout: 60_000 })
+
+    const other = locale === 'en' ? 'es' : 'en'
+    const switcher = page.getByTestId(`creation-locale-${other}`)
+    await expect(switcher).toBeVisible()
+
+    // and it is not merely drawn — the scrim is what swallowed the toolbar
+    const box = (await switcher.boundingBox())!
+    const top = await page.evaluate(
+      ([x, y]) => document.elementFromPoint(x!, y!)?.getAttribute('data-testid') ?? null,
+      [box.x + box.width / 2, box.y + box.height / 2],
+    )
+    expect(top, 'the language switch is behind the creation scrim').toBe(
+      `creation-locale-${other}`,
+    )
+
+    await switcher.click()
+    // the screen it is on re-reads in the language just chosen
+    const expected = other === 'es' ? '¿Quién se muda a la casita?' : 'Who is moving into the little house?'
+    await expect(page.getByTestId('creation-screen')).toContainText(expected)
   })
 }
