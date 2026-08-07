@@ -94,7 +94,10 @@ async function main() {
 
     for (const [name, x, z] of STOPS) {
       if (x === null) {
-        await page.evaluate(() => window.__simper.focusCamera(0, 0, 190))
+        // 110 puts the camera about 182 m out along the diagonal, which is the
+        // town-wide view `m8-perf` asserts on — (117, 92, 117) from the orbit
+        // target. `focusCamera`'s third argument is a leg, not the distance.
+        await page.evaluate(() => window.__simper.focusCamera(0, 0, 110))
       } else {
         await page.evaluate(([cx, cz]) => window.__simper.focusCamera(cx, cz, 26), [x, z])
       }
