@@ -42,6 +42,7 @@ import type { UiTheme } from '@simper/ui'
 import type { WebGLRenderer } from 'three'
 import { audio } from '@simper/audio'
 import { BuildController } from './BuildController'
+import { buyableCatalog } from './catalog'
 import { connectAudio } from './audioBridge'
 import { ACTION_SOUNDS, SimDriver } from './SimDriver'
 import { loadRuntime, rt } from './game'
@@ -346,25 +347,9 @@ function Game() {
   // hovered thing asked for stands, so the cursor never flickers back to arrow.
   const activeCursor = buildMode || (buyMode && selectedBuyItem) ? 'place' : cursor
 
+  // What the shop may sell, and why the rest is kept out of it: `catalog.ts`.
   const catalogItems = useMemo(
-    () =>
-      runtime.simWorld
-        .listCatalog()
-        // The trades' equipment is village infrastructure, not something you
-        // buy for the living room. Leaving it in put a brick kiln and a
-        // milking stall in the shop, and gave the catalogue a fourteenth
-        // category chip which pushed the row wide enough that the filters at
-        // the end of it stopped being clickable.
-        .filter((def) => def.category !== 'trade')
-        .map((def) => ({
-          id: def.id,
-          name: def.name,
-          nameTemplate: def.nameTemplate,
-          nameParams: def.nameParams,
-          price: def.price,
-          qualityTier: def.qualityTier ?? 2,
-          category: def.category,
-        })),
+    () => buyableCatalog(runtime.simWorld.listCatalog()),
     [runtime],
   )
 
