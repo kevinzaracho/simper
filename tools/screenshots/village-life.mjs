@@ -84,12 +84,21 @@ async function main() {
     })
 
   for (const hour of [10, 16]) {
-    await page.evaluate((h) => window.__simper.setTimeOfDay(h), hour)
-    await page.evaluate(() => window.__simper.setSpeed(3))
-    // let the village settle into the hour rather than photographing the jump
-    await sleep(9000)
-    await page.evaluate(() => window.__simper.setSpeed(0))
-    await sleep(1200)
+    /**
+     * Roll the clock, never set it.
+     *
+     * `setTimeOfDay(10)` is a jump: nobody has walked to work, so the photograph
+     * is of a village that teleported into ten o'clock. Measured that way,
+     * `atWork` read **11** where the headless day reads 21, and at four in the
+     * afternoon **1**. `runMinutes` ticks every minute of the morning, commute
+     * included, and it is synchronous — the frame after it returns is the real
+     * ten o'clock.
+     */
+    await page.evaluate((h) => {
+      const now = window.__simperUi.getState().hourOfDay
+      window.__simper.runMinutes(Math.max(0, (h - now) * 60))
+    }, hour)
+    await sleep(2000)
     console.log(hour, JSON.stringify(await census()))
 
     for (const [name, x, z] of STOPS) {

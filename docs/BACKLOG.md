@@ -645,6 +645,16 @@ red on the old code with the symptom in the message).
 
 **Still open, and worth someone's afternoon:**
 
+- **`m8-perf` is now marginal, and it is this stage's doing.** Measured alone,
+  six runs against four of `c90d094`: before **4/4 green** at 937 calls / 590
+  object meshes, after **4/6** at 947 / 616, failures reading 46 fps against a
+  floor of 50. The census is deterministic and moved ~1%; the frame rate did
+  not. Two candidates, unseparated: 26 more object meshes, or the sim being
+  20% busier on the same main thread. **Do not fix it by deleting furniture** —
+  the seats are the routines' capacity. Try staggering `tickShift`'s
+  `freeStation` first (it scans every object for every one of 22 workers, every
+  tick), then whether a building's interior should be drawn from 190 m.
+
 - **The evening is the thinnest hour left.** 26 of 52 occupied at 19:00 on day
   two, against 47 at 10:00. `NPC_ERRAND_NEED` sends everybody home for dinner
   at about six and nothing brings them out again; the `after-shift-*` blocks run

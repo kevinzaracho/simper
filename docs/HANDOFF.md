@@ -210,6 +210,64 @@ Nothing else in the suite moved. `furnishedReach` reports **463/463** reachable
 stand spots (venues 253/253, houses 210/210), up from 439/439: every new chair
 and feed bin is on floor a sim can get to.
 
+### E2E: 43 of 45, and one of the two is mine
+
+`m3-build > delete tool` is the documented deterministic canary and is red as
+it has been since stage H. The other is **`m8-perf`, and it is a real
+regression, though a marginal one — do not let the next session discover it by
+surprise.**
+
+Measured alone, nothing else running, six runs of my tree against four of
+`c90d094`:
+
+| | draw calls | triangles | object meshes | sim meshes | runs green |
+| --- | --- | --- | --- | --- | --- |
+| before | 937 | 30,024 | 590 | 239 | **4 / 4** |
+| after | 947 | 30,272 | 616 | 211 | **4 / 6** |
+
+The census is byte-identical run to run and moved by about one per cent; the
+frame rate reads 46 on a failure and ≥50 on a pass, against a floor of 50. So
+the spec sits on its floor on this card and my change was enough to tip it some
+of the time. Two candidates and I did not separate them: the twenty-six extra
+object meshes (fourteen pews, six club chairs, three feed bins, a brickworks
+line), or the **sim being busier** — the headless day costs 20% more, and the
+fixed-timestep loop shares the main thread with the frame. The second is more
+likely at `low`, where there is no shadow pass and no composer to blame.
+
+**Do not chase this by deleting furniture.** The seats *are* the capacity of the
+routines. The measurable levers, in the order I would try them: stagger
+`tickShift`'s `freeStation` to once a sim-minute the way `tickAutonomy` and
+`tickRoutine` are (it currently scans every object for every worker with an
+empty queue, every tick, and there are now 22 of them), and check whether the
+interiors of buildings 190 m away should be drawn at all.
+
+### Played it, and the honest answer is "the workshops yes, the streets no"
+
+Real headed Chromium, Spanish, `medium`, fresh game, day one, rolled forward
+with `runMinutes` rather than `setTimeOfDay` — **a clock jump is not a played
+morning**: measured, setting the clock to ten put `atWork` at 11 against the 21
+a rolled morning gives, because nobody had walked to work.
+`tools/screenshots/village-life.mjs`, shots in `docs/shots/life-*.png`.
+
+- **`life-10-tambo`**: six people in the dairy, at the stalls, the churns and
+  the crates by the door, with a car at the kerb. It reads as a parlour at
+  milking time. This is the shot that was one person.
+- **`life-10-aserradero`**: four at the saw line, two cars outside. A mill.
+- **`life-16-club`**: tables down the middle, a sofa, three people. Inhabited
+  rather than busy — but it had never had anybody in it at all.
+- **`life-16-bar`**: two at a table in the canteen, two in the shop next door,
+  somebody walking up the road, three cars at the kerb. This is the frame that
+  most looks like a village.
+- **`life-*-capilla`**: honestly poor, and **not for a reason this stage
+  introduced**. The chapel is a `tall` venue, so even in *cutaway* the near
+  walls hide most of the floor from an ordinary camera; the fourteen pews and
+  the people in them are behind plaster. From the street it still reads empty.
+- **`life-10-pueblo` / `life-16-pueblo`** (48 and 51 fps): the town-wide view is
+  furnished and has cars, and **the streets are still empty**, because a sim at
+  190 m is two or three pixels. That is playtest §8 and it is untouched. Nothing
+  in this stage improves the postcard; it improves what you see when you go and
+  look at a building.
+
 ---
 
 ## Stage M — the night had come off the clock (2026-08-07)
