@@ -237,6 +237,114 @@ describe('a day in the village', () => {
 })
 
 /**
+ * …and the morning after, and the morning after that.
+ *
+ * Everything above watches day one. This watches the two mornings that follow
+ * it, because the bug it guards is invisible on day one **by construction**:
+ * sleep used to end at `completeWhenFull: 'energy'` and nothing else, so the
+ * hour a sim got up was a function of the hour they lay down. A waking day of
+ * fourteen and a quarter hours plus a night of four is a cycle of eighteen, and
+ * a cycle of eighteen against a clock of twenty-four slides four hours earlier
+ * every day and never comes back.
+ *
+ * Measured on unmodified code, seed 20260804, five days:
+ *
+ * | | d2 | d3 | d4 | d5 |
+ * | --- | --- | --- | --- | --- |
+ * | asleep 07:00 | 28 | 31 | 31 | 28 |
+ * | asleep 08:00 | 19 | 19 | 26 | 19 |
+ * | at work 10:00 | 8 | 12 | 11 | 9 |
+ *
+ * The village woke at 18:30, 21:00, 23:30, 00:40, 02:40 and 04:15 — every hour
+ * of the clock — and the twelve people who should have been at work by eight
+ * were three. After: **0–1 asleep at seven and at eight on every day, and the
+ * workforce at ten holds at 12–18.**
+ *
+ * Two days of village, one scenario. It is the most expensive test in this file
+ * and it is the only shape that can see this: a day is exactly the unit of time
+ * a precessing cycle is invisible in.
+ */
+describe('the mornings after', () => {
+  let town: TownScenario
+  /** `dN hh:00` → sims asleep. */
+  const asleep = new Map<string, number>()
+  /** `dN hh:00` → sims clocked in. */
+  const working = new Map<string, number>()
+  /** Energy the village carries into the second and third working mornings. */
+  const morningEnergy = new Map<string, number>()
+
+  beforeAll(async () => {
+    town = await createTownScenario({ seed: 20260804, randomIncidents: false })
+    const { simWorld } = town
+    const all = [town.player, ...town.npcs]
+    const DAY = 24 * 60
+    // 08:00 on day one through 10:00 on day three.
+    const samples: Array<[number, number]> = [
+      [2, 7],
+      [2, 8],
+      [2, 10],
+      [3, 7],
+      [3, 8],
+      [3, 10],
+    ]
+    for (const [day, hour] of samples) {
+      const at = (day - 1) * DAY + hour * 60
+      runSimMinutes(simWorld, at - simWorld.clock.totalMinutes)
+      const key = `d${day} ${String(hour).padStart(2, '0')}:00`
+      let sleepers = 0
+      let clockedIn = 0
+      let energy = 0
+      for (const sim of all) {
+        if (simWorld.world.getComponent(sim, ActionQueue)?.current?.interactionId === 'sleep') {
+          sleepers++
+        }
+        if (simWorld.world.getComponent(sim, Career)?.atWork) clockedIn++
+        energy += simWorld.world.getComponent(sim, NeedsC)!.energy
+      }
+      asleep.set(key, sleepers)
+      working.set(key, clockedIn)
+      morningEnergy.set(key, energy / all.length)
+    }
+  }, 900_000)
+
+  afterAll(() => town?.dispose())
+
+  /**
+   * The village is up when the village gets up — on the second morning and on
+   * the third, which is how you tell a fixed phase from a slow one.
+   */
+  it('gets up in the morning on every morning', () => {
+    const roster = town.npcs.length + 1
+    for (const key of ['d2 07:00', 'd2 08:00', 'd3 07:00', 'd3 08:00']) {
+      expect(
+        asleep.get(key)!,
+        `${asleep.get(key)} of ${roster} still asleep at ${key} — the village's night has come off the clock`,
+      ).toBeLessThanOrEqual(6)
+    }
+  })
+
+  /** …and they got up rested, which is what makes the next evening land right. */
+  it('gets up rested', () => {
+    for (const key of ['d2 08:00', 'd3 08:00']) {
+      expect(
+        morningEnergy.get(key)!,
+        `the village averages ${morningEnergy.get(key)!.toFixed(0)} energy at ${key} — a night that cannot repay a day`,
+      ).toBeGreaterThan(70)
+    }
+  })
+
+  /** And the point of a morning: the people with jobs are at them. */
+  it('goes to work on the second and third days', () => {
+    for (const key of ['d2 10:00', 'd3 10:00']) {
+      expect(
+        working.get(key)!,
+        `only ${working.get(key)} clocked in at ${key}; the rest are in bed`,
+      ).toBeGreaterThan(10)
+    }
+  })
+})
+
+/**
  * One incident, worked from start to finish.
  *
  * `furnishedNav` on purpose: with the village's furniture off the town mesh, a

@@ -702,9 +702,37 @@ const AUTHORED: BaseObjectSpec[] = [
         id: 'sleep',
         activity: 'sleeping',
         label: 'Sleep',
-        durationMinutes: 600,
-        perMinute: { energy: 0.35 },
+        // The ceiling on a night, not its length: `untilMorning` is what ends
+        // it, at the sleeper's own `wakeHour`. Fourteen hours because the
+        // longest night anybody in the village keeps is nine and three
+        // quarters (asleep at exhaustion, 14.3 h after waking, up at
+        // `wakeHour`) and 600 came within eighteen minutes of cutting it
+        // short — a cap that fires before morning is a cap that reintroduces
+        // the drift, one bed at a time.
+        durationMinutes: 840,
+        // **A night has to pay for the day that follows it, on the worst bed in
+        // the catalogue, with an hour of it spent at the lavatory.** That is the
+        // whole of this number and it was 0.35, which does not.
+        //
+        // It is a *gross* rate: `tickNeedsDecay` runs on everybody, sleepers
+        // included, so the bed is fighting 0.105 a minute the whole time. At
+        // 0.35 the budget tier — which is what every house in the village is
+        // furnished with, ×0.7 — nets **0.14**, and a day costs 90 points, so
+        // repaying one takes 10.7 h in bed with nothing going wrong. Measured
+        // over five days on seed 20260804 once `untilMorning` had anchored the
+        // night to `wakeHour`: sims were in bed a median of **9.3 h** and still
+        // got up on **58** energy, because a night is two or three bouts with
+        // lavatory trips between them, and the trips cost about twenty points
+        // of fill and drain together. They were then exhausted by four in the
+        // afternoon: **21 of 52 asleep at 16:00.**
+        //
+        // At 0.5 the budget tier nets 0.245 — a full bar in 6.8 h — so the
+        // village's own beds carry two and a half hours of slack for a broken
+        // night, and the faster tiers are held to morning by `untilMorning`
+        // rather than tipping the sleeper out at midnight.
+        perMinute: { energy: 0.5 },
         completeWhenFull: 'energy',
+        untilMorning: true,
         interruptWhenCritical: ['bladder', 'hunger'],
         grantsMoodlet: 'well-rested',
         pose: 'lying',
@@ -725,9 +753,13 @@ const AUTHORED: BaseObjectSpec[] = [
         id: 'sleep',
         activity: 'sleeping',
         label: 'Sleep',
-        durationMinutes: 600,
-        perMinute: { energy: 0.4 },
+        // As `bed-basic`: a ceiling, not a length. See `untilMorning`.
+        durationMinutes: 840,
+        // …and the same arithmetic, keeping the double bed's old 1.14× edge
+        // over the single. It buys a shorter night, not a longer one.
+        perMinute: { energy: 0.56 },
         completeWhenFull: 'energy',
+        untilMorning: true,
         interruptWhenCritical: ['bladder', 'hunger'],
         grantsMoodlet: 'well-rested',
         pose: 'lying',

@@ -1295,8 +1295,6 @@ export class SimWorld {
    */
   private static readonly NPC_ERRAND_NEED = 28
 
-  /** Above this, energy is not worth going to bed for. */
-  private static readonly NPC_SATED_NEED = 72
 
   /**
    * How much slack around the house shell still counts as being home.
@@ -1324,10 +1322,7 @@ export class SimWorld {
       // Same for a call: the brigade owns them until the scene clears and
       // they are back through the door of wherever they were pulled from.
       if (this.world.hasComponent(e, OnCall)) continue
-      const night =
-        npc.sleepHour > npc.wakeHour
-          ? hour >= npc.sleepHour || hour < npc.wakeHour
-          : hour >= npc.sleepHour && hour < npc.wakeHour
+      const night = this.inOwnNight(e, hour)
       // School, before errands: a child with nothing scheduled stayed in the
       // house all day, which is exactly what an empty school looks like from
       // the outside. Class beats a snack; night and a shift still beat class.
@@ -1413,7 +1408,17 @@ export class SimWorld {
         const pressing = SimWorld.NIGHT_YIELD_NEEDS.some(
           (need) => needs[need] < SimWorld.NPC_ERRAND_NEED,
         )
-        if (!pressing && needs.energy < SimWorld.NPC_SATED_NEED) this.sendToBed(e, pos)
+        // No energy threshold. There used to be one — `NPC_SATED_NEED`, 72,
+        // "above this, energy is not worth going to bed for" — and it was
+        // written when a night ended at whatever hour the energy bar filled: a
+        // sim woken at two in the morning by their own bladder came back from
+        // the lavatory with 80 energy and was told there was no point lying
+        // down, so they spent the rest of their night pottering about the
+        // house. Now that a night ends at `wakeHour` the same sim goes back to
+        // bed and gets up with everybody else. Being awake at three in the
+        // morning is not a state a rested person seeks out; it is where the
+        // village's day used to come apart.
+        if (!pressing) this.sendToBed(e, pos)
         // Otherwise autonomy has the run of the house, and everything in it is
         // theirs — which is what `mayUse` has said since the town was furnished.
       }
@@ -2476,8 +2481,15 @@ export class SimWorld {
     action.remainingTicks--
     const fullNeed = interaction.completeWhenFull
     const critical = interaction.interruptWhenCritical?.some((need) => needs[need] < 3) ?? false
-    const done =
-      action.remainingTicks <= 0 || (fullNeed !== undefined && needs[fullNeed] >= 100) || critical
+    // A night ends in the morning; a task ends when it is finished. See
+    // `InteractionDefinition.untilMorning` for the four days of measurement
+    // behind this — a sleep that ends when the energy bar happens to fill is a
+    // sleep whose end time is decided by its start time, and a village of those
+    // slides off the clock by three or four hours a day and never returns.
+    const night = interaction.untilMorning === true && this.inOwnNight(sim)
+    const rested = fullNeed !== undefined && needs[fullNeed] >= 100 && !night
+    const morning = interaction.untilMorning === true && this.morningHasCome(sim, action)
+    const done = action.remainingTicks <= 0 || rested || morning || critical
     if (!done) return
     // Interrupted before it did anything — and it will be interrupted again the
     // instant it is chosen again, because nothing about the sim has changed.
@@ -4280,18 +4292,53 @@ export class SimWorld {
    * somebody genuinely running on empty should lie down whatever time it is.
    */
   private energyWeight(sim: Entity, needs: Needs): number {
-    const { daytimeEnergyWeight, exhaustedEnergy, defaultSleepHour, defaultWakeHour } =
-      this.balance.autonomy
+    const { daytimeEnergyWeight, exhaustedEnergy } = this.balance.autonomy
     if (needs.energy <= exhaustedEnergy) return 1
+    return this.inOwnNight(sim) ? 1 : daytimeEnergyWeight
+  }
+
+  /**
+   * When this sim's night is, and whether the clock is inside it.
+   *
+   * One expression, three callers — `energyWeight`, `tickNpcs` and the
+   * end-of-sleep rule — because they have to agree about what a night is or a
+   * sim can be sent to bed by one and got out of it by another. A sim with no
+   * `Npc` is the player, who gets the village's hours.
+   */
+  private ownHours(sim: Entity): { sleepHour: number; wakeHour: number } {
+    const { defaultSleepHour, defaultWakeHour } = this.balance.autonomy
     const npc = this.world.getComponent(sim, Npc)
-    const sleepHour = npc?.sleepHour ?? defaultSleepHour
-    const wakeHour = npc?.wakeHour ?? defaultWakeHour
-    const hour = this.clock.hourOfDay
-    const night =
-      sleepHour > wakeHour
-        ? hour >= sleepHour || hour < wakeHour
-        : hour >= sleepHour && hour < wakeHour
-    return night ? 1 : daytimeEnergyWeight
+    return {
+      sleepHour: npc?.sleepHour ?? defaultSleepHour,
+      wakeHour: npc?.wakeHour ?? defaultWakeHour,
+    }
+  }
+
+  private inOwnNight(sim: Entity, atHour = this.clock.hourOfDay): boolean {
+    const { sleepHour, wakeHour } = this.ownHours(sim)
+    const hour = ((atHour % 24) + 24) % 24
+    return sleepHour > wakeHour
+      ? hour >= sleepHour || hour < wakeHour
+      : hour >= sleepHour && hour < wakeHour
+  }
+
+  /**
+   * Has morning arrived since this sleep began?
+   *
+   * The sleeper's own `wakeHour`, the first time it comes round after they lay
+   * down — which is what makes the answer independent of when that was. Held
+   * against elapsed minutes rather than the clock so it cannot be missed by a
+   * tick landing either side of the hour, and derived from `remainingTicks`
+   * rather than a new field, so it costs no save schema.
+   */
+  private morningHasCome(sim: Entity, action: ActionInstance): boolean {
+    const elapsedHours = ((action.totalTicks - action.remainingTicks) * this.minutesPerTick) / 60
+    if (elapsedHours <= 0) return false
+    const startHour = (((this.clock.hourOfDay - elapsedHours) % 24) + 24) % 24
+    const { wakeHour } = this.ownHours(sim)
+    const untilWake = (wakeHour - startHour + 24) % 24
+    // Lying down *at* the waking hour buys a whole night, not nothing.
+    return elapsedHours >= (untilWake === 0 ? 24 : untilWake)
   }
 
   /** How far a sim will wander when there is genuinely nothing to do. */
@@ -4306,10 +4353,11 @@ export class SimWorld {
   /**
    * Something rather than nothing.
    *
-   * A ladder, in order: go home if that is where you should be, find somebody
-   * to talk to, or take a few steps. It is deliberately last — anything the sim
-   * actually wants outscores it — and it is what makes "idle" a thing a player
-   * can watch instead of a statue with a bladder bar.
+   * A ladder, in order: go back to bed if it is the middle of your own night,
+   * go home if that is where you should be, find somebody to talk to, or take
+   * a few steps. It is deliberately last — anything the sim actually wants
+   * outscores it — and it is what makes "idle" a thing a player can watch
+   * instead of a statue with a bladder bar.
    */
   private idleFallback(
     sim: Entity,
@@ -4328,7 +4376,26 @@ export class SimWorld {
     // round a snowbound lawn for six sim-hours and never went inside.
     const body = this.world.getComponent(sim, BodyTemp)
     if (body && Math.abs(body.value) >= this.balance.weather.mildThreshold) return
-    // (a) home — but not in the middle of a shift. Nine hours is a long time
+    // (a) it is the middle of your own night: go back to bed.
+    //
+    // `tickNpcs` has always done this for the neighbours and there has never
+    // been an equivalent for the player, who has no `Npc` and is run entirely
+    // by autonomy — and autonomy scores a bed on `urgency²`, so a sim woken at
+    // one in the morning by their own bladder is worth `0.09² × 80 = 0.65` to
+    // the bed they just left, against `minScore` 8. Played in a browser: the
+    // player got up at 01:00 on day three, cooked, and was still pottering
+    // about the house at 03:05 on 91 energy with the rest of the village
+    // asleep — and then ran out at four the following afternoon, which is the
+    // precession this whole change is about, surviving in the one sim the
+    // owner is actually looking at.
+    //
+    // It is the *floor*, so anything genuinely pressing has already outscored
+    // it: this only fires when the alternative is standing in the dark.
+    if (!confine && this.inOwnNight(sim) && this.sendToBed(sim, pos)) {
+      auto.idleTicks = 0
+      return
+    }
+    // (b) home — but not in the middle of a shift. Nine hours is a long time
     // to have nothing to do and "go home" is not the answer to it.
     //
     // `queueGoHere` asks the pathfinder itself now, and remembers a spot it
@@ -4341,7 +4408,7 @@ export class SimWorld {
         return
       }
     }
-    // (b) somebody to talk to, without the score gate the main branch applies:
+    // (c) somebody to talk to, without the score gate the main branch applies:
     // this is the floor, and standing still is what it is competing against.
     //
     // Only somebody who is themselves idle, and only one suitor each: without
@@ -4370,7 +4437,7 @@ export class SimWorld {
         }
       }
     }
-    // (c) a few steps. Seeded, per sim and per minute, so the village is the
+    // (d) a few steps. Seeded, per sim and per minute, so the village is the
     // same village on the same save — `Math.random()` in sim logic breaks both
     // determinism and save/load repro.
     //

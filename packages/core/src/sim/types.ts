@@ -123,6 +123,29 @@ export interface InteractionDefinition {
   onComplete?: Partial<Record<NeedId, number>>
   /** Complete early once this need is full. */
   completeWhenFull?: NeedId
+  /**
+   * This is a night, not a task: it ends in the morning.
+   *
+   * A need is a clock, and `completeWhenFull` turns an interaction into a
+   * *duration* — "however long it takes to fill the bar". That is right for a
+   * meal and wrong for a night, because it means the time you get up is decided
+   * by the time you lay down. Measured on the town scenario at seed 20260804,
+   * with nothing but `completeWhenFull: 'energy'` ending sleep: nights of
+   * **2.0 to 5.7 h**, the village waking at 18:30, 21:00, 23:30, 00:40, 02:40,
+   * 04:15 — every hour of the clock — and by day two **28 of 52 still asleep at
+   * 07:00 and 19 at 08:00**, with the workforce at ten in the morning falling
+   * from twelve to eight. A day of about twenty hours against a clock of
+   * twenty-four precesses, and it never comes back.
+   *
+   * So an interaction that says this ends **at the sleeper's own `wakeHour`**,
+   * whenever it started, and being full does not end it while their night is
+   * still on. Outside their night it is an ordinary nap and `completeWhenFull`
+   * applies as usual, which is what keeps an afternoon lie-down an afternoon
+   * lie-down. `interruptWhenCritical` still outranks both: a bursting bladder
+   * gets you out of bed at three in the morning either way, and the night
+   * branch of `tickNpcs` puts you back.
+   */
+  untilMorning?: boolean
   /** Abort early (still "completed") if any of these needs turns critical. */
   interruptWhenCritical?: NeedId[]
   /** Moodlet granted on successful completion. */
