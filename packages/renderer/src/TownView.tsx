@@ -3,10 +3,15 @@ import type { ThreeEvent } from '@react-three/fiber'
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { WALL_THICKNESS, buildingShell, doorwayOf } from '@simper/core'
+import { lerpHex } from './color'
 import { MeshBuilder, shade } from './geometry'
 import { lampStrength } from './InteriorLights'
 import { PALETTE } from './palette'
 import { lawnColor, useWorldSurface } from './season'
+import type { WorldSurface } from './season'
+
+/** A mesh that is scenery and nothing else never answers the raycaster. */
+const NO_RAYCAST = () => {}
 
 /** Structural mirrors of content's town types (renderer stays decoupled). */
 export interface TownRoad {
@@ -55,10 +60,32 @@ export interface TownLike {
   /**
    * Property boundaries, with a gap where each gate is. Optional for the same
    * reason `partitions` is: a village with no boundaries draws as it always did.
+   *
+   * `kind` and `tint` are appearance only — the navmesh blocks all three the
+   * same — and they exist because eighteen identical hedges read as one hedge
+   * drawn eighteen times.
    */
-  fences?: Array<{ x: number; z: number; w: number; d: number; h: number }>
-  /** Front paths: flat dirt, drawn with the roads because that is what it is. */
+  fences?: Array<{
+    x: number
+    z: number
+    w: number
+    d: number
+    h: number
+    kind?: string
+    tint?: number
+  }>
+  /** Front paths: the dirt from a doorstep out through a gate to the kerb. */
   paths?: Array<{ x: number; z: number; w: number; d: number }>
+  /** Lawns, gate posts, bushes, beds — everything inside a boundary. */
+  gardens?: Array<{
+    kind: string
+    x: number
+    z: number
+    w: number
+    d: number
+    h: number
+    tint: number
+  }>
   npcHomes: Array<{
     /** Household id — what `occupancy` names when it says a light is on. */
     id?: string
@@ -765,34 +792,249 @@ function MergedGlow({
   )
 }
 
+// ── Boundaries, and what grows inside them ─────────────────────────────────
+//
+// Every house in the village used to *be* its lot: the building rectangle and
+// the plot rectangle were the same, so there was nothing round a house to fence
+// and nothing between a front door and the tarmac. The plan gives each of them
+// a plot now, and this draws it — a boundary with one gap in it, the dirt path
+// through that gap, the lawn either side and whatever is planted in it.
+//
+// Two rules, and both are the ones this file has been fixed for before:
+//
+//  - **It is two meshes for nineteen gardens, not two per garden.** The village
+//    is fill-bound with a 50 fps floor and the whole of it draws in about six
+//    hundred calls; a fence per plot would have been a fifth of that.
+//  - **Nothing here raycasts.** The ground click-catcher sits at y 0.03 and a
+//    lawn has to be drawn above it, so a garden that answered the raycaster
+//    would eat every "walk here" in the village. `raycast` is a no-op on the
+//    gardens mesh; the boundary keeps its own, because a hedge is a thing you
+//    can point at.
+
+/** Three ways to fence a garden. Anything unknown is a hedge. */
+const HEDGE_GREENS = ['#4f7a4a', '#527f4b', '#4a7346', '#587f4a'] as const
+const PICKET_PAINTS = ['#e8e2d2', '#e2d6b8', '#c9d7dd', '#cfd8c4', '#d8c9bd'] as const
+const WALL_RENDERS = ['#d7cdb9', '#cec2ab', '#c8b8a1', '#d2c6ad'] as const
+
+/** A stable index into a palette from a 0..1 tint. */
+const pick = <T,>(palette: readonly T[], tint: number): T =>
+  palette[Math.min(palette.length - 1, Math.floor(tint * palette.length))]!
+
 /**
- * Boundaries: a hedge round the property with a gap where the gate is.
+ * A green, in the season it is standing in.
  *
- * Its own mesh rather than part of the shells, because a hedge never changes —
- * the shells are rebuilt every time the player walks through a doorway, and
- * there is no reason to re-upload the garden fence when they do.
+ * Not `lawnColor`: that answers with the season's *grass*, and a hedge painted
+ * the colour of the lawn it stands on stops being a boundary. This keeps the
+ * plant's own colour and moves it the way the year moves it.
+ */
+function seasonalGreen(color: string, surface: WorldSurface): string {
+  let out = color
+  if (surface.season === 'autumn') out = lerpHex(out, '#a8873f', 0.42)
+  else if (surface.season === 'winter') out = lerpHex(out, '#7b8878', 0.5)
+  else if (surface.season === 'summer') out = lerpHex(out, '#4f9445', 0.22)
+  if (surface.wetness > 0.05) out = lerpHex(out, '#3d5742', surface.wetness * 0.35)
+  if (surface.snowCover > 0.02) out = lerpHex(out, '#f4f7fa', Math.min(0.75, surface.snowCover))
+  return out
+}
+
+/** …and the same for anything built rather than grown. */
+function weathered(color: string, surface: WorldSurface): string {
+  let out = color
+  if (surface.wetness > 0.05) out = lerpHex(out, '#8d8a82', surface.wetness * 0.3)
+  if (surface.snowCover > 0.02) out = lerpHex(out, '#f4f7fa', Math.min(0.6, surface.snowCover))
+  return out
+}
+
+type FenceRunLike = NonNullable<TownLike['fences']>[number]
+
+function addFence(out: MeshBuilder, run: FenceRunLike, surface: WorldSurface): void {
+  const alongX = run.w >= run.d
+  const length = alongX ? run.w : run.d
+  const thickness = alongX ? run.d : run.w
+  const tint = run.tint ?? 0.5
+  const h = run.h
+  /** A box `span` long and `deep` thick, `at` metres along the run. */
+  const put = (at: number, span: number, y: number, tall: number, deep: number, color: string) => {
+    if (span <= 0.02 || tall <= 0.02) return
+    out.box(
+      { x: run.x + (alongX ? at : 0), y, z: run.z + (alongX ? 0 : at) },
+      alongX ? span : deep,
+      tall,
+      alongX ? deep : span,
+      color,
+    )
+  }
+  /** Evenly spaced along the run, never fewer than the two ends. */
+  const spaced = (pitch: number, body: (at: number) => void) => {
+    const count = Math.max(2, Math.round(length / pitch))
+    for (let i = 0; i <= count; i++) body(-length / 2 + (length * i) / count)
+  }
+
+  if (run.kind === 'picket') {
+    const paint = weathered(pick(PICKET_PAINTS, tint), surface)
+    const post = shade(paint, 0.84)
+    // palings first, then the two rails over them, then a post per bay: a
+    // fence reads as a fence because of the gaps in it, so the palings are
+    // deliberately narrower than their pitch
+    spaced(0.42, (at) => put(at, 0.13, h * 0.48, h * 0.94, thickness * 0.32, paint))
+    for (const y of [h * 0.34, h * 0.74]) {
+      put(0, length, y, 0.09, thickness * 0.5, shade(paint, 0.9))
+    }
+    spaced(2.1, (at) => put(at, 0.17, (h + 0.14) / 2, h + 0.14, thickness * 0.6, post))
+    return
+  }
+
+  if (run.kind === 'wall') {
+    const render = weathered(pick(WALL_RENDERS, tint), surface)
+    put(0, length, (h * 0.88) / 2, h * 0.88, thickness * 0.72, render)
+    // a cap course, proud on both faces — the line that tells you at a glance
+    // it is masonry and not a painted board
+    put(0, length + 0.06, h * 0.88 + h * 0.07, h * 0.14, thickness * 0.92, shade(render, 0.8))
+    spaced(3.2, (at) => put(at, 0.36, (h * 0.94) / 2, h * 0.94, thickness * 0.86, shade(render, 0.92)))
+    return
+  }
+
+  // a trimmed hedge: a dark base and a lighter crown, so it reads as a planted
+  // boundary from above rather than as a low wall
+  const leaf = seasonalGreen(pick(HEDGE_GREENS, tint), surface)
+  put(0, length, h * 0.35, h * 0.7, thickness, shade(leaf, 0.88))
+  put(0, length + 0.12, h * 0.82, h * 0.34, thickness + 0.12, leaf)
+}
+
+/**
+ * Boundaries: nineteen properties, one geometry, one draw call.
+ *
+ * Its own mesh rather than part of the shells, because a boundary never
+ * changes — the shells are rebuilt every time the player walks through a
+ * doorway, and there is no reason to re-upload the village's garden fences
+ * when they do.
  */
 function MergedFences({ fences }: { fences: NonNullable<TownLike['fences']> }) {
+  const surface = useWorldSurface()
   const geometry = useMemo(() => {
     const out = new MeshBuilder()
-    for (const run of fences) {
-      // a trimmed hedge: a dark base and a lighter crown, so it reads as a
-      // planted boundary from above rather than as a low wall
-      out.box({ x: run.x, y: run.h * 0.35, z: run.z }, run.w, run.h * 0.7, run.d, '#4f7a4a')
-      out.box(
-        { x: run.x, y: run.h * 0.82, z: run.z },
-        run.w + 0.12,
-        run.h * 0.34,
-        run.d + 0.12,
-        '#639a56',
-      )
-    }
+    for (const run of fences) addFence(out, run, surface)
     return out.build()
-  }, [fences])
+  }, [fences, surface])
   useEffect(() => () => geometry?.dispose(), [geometry])
   if (!geometry) return null
   return (
     <mesh name="fences" geometry={geometry} castShadow receiveShadow>
+      <meshLambertMaterial vertexColors flatShading />
+    </mesh>
+  )
+}
+
+/** Top of a garden lawn, and of the dirt path laid over it. */
+const LAWN_TOP = 0.05
+const GARDEN_PATH_TOP = 0.09
+
+/** Everything inside a boundary: grass, dirt, posts, planting. */
+function addGardenProp(
+  out: MeshBuilder,
+  prop: NonNullable<TownLike['gardens']>[number],
+  surface: WorldSurface,
+): void {
+  const { x, z, w, d, h, tint } = prop
+  switch (prop.kind) {
+    case 'lawn': {
+      // a shade off the village's grass per plot, so a street of gardens is a
+      // street of gardens and not one lawn with hedges ruled across it
+      const base = lawnColor(surface, '#7cc47a')
+      out.box({ x, y: LAWN_TOP / 2, z }, w, LAWN_TOP, d, shade(base, 0.92 + tint * 0.14))
+      return
+    }
+    case 'post': {
+      const stone = weathered(pick(WALL_RENDERS, tint), surface)
+      out.box({ x, y: h / 2, z }, w, h, d, stone)
+      out.box({ x, y: h + 0.06, z }, w + 0.12, 0.12, d + 0.12, shade(stone, 0.78))
+      return
+    }
+    case 'bed': {
+      const soil = weathered('#8a6a4c', surface)
+      out.box({ x, y: LAWN_TOP + h / 2, z }, w, h, d, soil)
+      // four blooms, laid out rather than scattered: a bed is a planted thing
+      const bloom = pick(['#d9748a', '#e0b054', '#c98ecb', '#e07a5a'] as const, tint)
+      for (let i = 0; i < 4; i++) {
+        out.box(
+          { x: x - w / 2 + (w * (i + 0.5)) / 4, y: LAWN_TOP + h + 0.12, z, turnY: tint * 2 },
+          0.22,
+          0.24,
+          0.22,
+          surface.snowCover > 0.3 ? weathered('#e8eef2', surface) : bloom,
+        )
+      }
+      return
+    }
+    case 'stone': {
+      out.box({ x, y: LAWN_TOP + h / 2, z, turnY: tint * 1.6 }, w, h, d, weathered('#b9b3a6', surface))
+      return
+    }
+    case 'tree': {
+      const bark = weathered('#7a5a3c', surface)
+      const leaf = seasonalGreen('#4f8a49', surface)
+      out.box({ x, y: h * 0.3, z }, w * 0.2, h * 0.6, d * 0.2, bark)
+      out.box({ x, y: h * 0.68, z, turnY: tint * 1.5 }, w, h * 0.42, d, leaf)
+      out.box({ x, y: h * 0.92, z, turnY: tint * 1.5 + 0.7 }, w * 0.66, h * 0.3, d * 0.66, shade(leaf, 1.08))
+      return
+    }
+    default: {
+      // a bush: two boxes, turned off each other, so it is not a cube
+      const leaf = seasonalGreen(pick(HEDGE_GREENS, tint), surface)
+      out.box({ x, y: h * 0.45, z, turnY: tint * 1.5 }, w, h * 0.9, d, leaf)
+      out.box(
+        { x, y: h * 0.82, z, turnY: tint * 1.5 + 0.8 },
+        w * 0.72,
+        h * 0.4,
+        d * 0.72,
+        shade(leaf, 1.1),
+      )
+    }
+  }
+}
+
+/**
+ * Every garden in the village in one call: lawn, path, posts and planting.
+ *
+ * The path is drawn here rather than with the roads because it has to lie over
+ * its own lawn, and 4 cm is enough separation to beat the depth buffer at the
+ * town-wide camera where 1.3 cm is not.
+ */
+function MergedGardens({
+  gardens,
+  paths,
+}: {
+  gardens: NonNullable<TownLike['gardens']>
+  paths: NonNullable<TownLike['paths']>
+}) {
+  const surface = useWorldSurface()
+  const geometry = useMemo(() => {
+    const out = new MeshBuilder()
+    for (const prop of gardens) addGardenProp(out, prop, surface)
+    for (const path of paths) {
+      out.box(
+        { x: path.x, y: GARDEN_PATH_TOP / 2, z: path.z },
+        path.w,
+        GARDEN_PATH_TOP,
+        path.d,
+        weathered(PALETTE.dirt, surface),
+      )
+    }
+    return out.build()
+  }, [gardens, paths, surface])
+  useEffect(() => () => geometry?.dispose(), [geometry])
+  if (!geometry) return null
+  return (
+    <mesh
+      name="gardens"
+      geometry={geometry}
+      castShadow
+      receiveShadow
+      // The ground click-catcher is a plane at y 0.03 and a lawn has to be
+      // drawn above it. A garden that answered the raycaster would swallow
+      // every "walk here" click inside a property in the village.
+      raycast={NO_RAYCAST}
+    >
       <meshLambertMaterial vertexColors flatShading />
     </mesh>
   )
@@ -815,8 +1057,7 @@ function MergedFences({ fences }: { fences: NonNullable<TownLike['fences']> }) {
 // heights: 6 cm of paint and an 11 cm kerb, both of which a kerb and a painted
 // line genuinely are.
 
-/** Top of the dirt path, of the tarmac, of the paint, and of the kerb. */
-const PATH_TOP = 0.025
+/** Top of the tarmac, of the paint, and of the kerb. */
 const ROAD_TOP = 0.03
 const DASH_TOP = 0.09
 const KERB_TOP = 0.14
@@ -858,14 +1099,12 @@ function subtract(from: number, to: number, cuts: Array<[number, number]>): Arra
   return spans.filter(([a, b]) => b - a > 0.2)
 }
 
-function MergedRoads({ roads, paths = [] }: { roads: TownRoad[]; paths?: TownLike['paths'] }) {
+function MergedRoads({ roads }: { roads: TownRoad[] }) {
   const geometry = useMemo(() => {
     const out = new MeshBuilder()
-    // Front paths first, so the tarmac is drawn over the end of one rather than
-    // the other way round: the path runs to the kerb on purpose.
-    for (const path of paths ?? []) {
-      out.box({ x: path.x, y: PATH_TOP / 2, z: path.z }, path.w, PATH_TOP, path.d, PALETTE.dirt)
-    }
+    // The front paths used to be drawn here. They belong with the gardens now:
+    // a path has to lie over its own lawn, and a lawn has to lie over the
+    // terrain, so all three are layered together or none of them are.
     const lanes = roads.map(laneOf)
     const put = (lane: Lane, along: number, across: number, l: number, a: number, y: number, h: number, color: string) => {
       const x = lane.horizontal ? along : lane.centre - across
@@ -941,7 +1180,7 @@ function MergedRoads({ roads, paths = [] }: { roads: TownRoad[]; paths?: TownLik
       }
     }
     return out.build()
-  }, [roads, paths])
+  }, [roads])
 
   useEffect(() => () => geometry?.dispose(), [geometry])
 
@@ -1389,7 +1628,7 @@ export function TownView({
 
   return (
     <group name="town">
-      <MergedRoads roads={town.roads} paths={town.paths} />
+      <MergedRoads roads={town.roads} />
       {/* river */}
       <mesh
         name="water"
@@ -1458,6 +1697,10 @@ export function TownView({
         ) : (
           <VenueTrim key={venue.id} venue={venue} mode={mode} strength={strength} />
         ),
+      )}
+      {/* The gardens go down before the boundaries that enclose them. */}
+      {((town.gardens && town.gardens.length > 0) || (town.paths && town.paths.length > 0)) && (
+        <MergedGardens gardens={town.gardens ?? []} paths={town.paths ?? []} />
       )}
       {town.fences && town.fences.length > 0 && <MergedFences fences={town.fences} />}
       <Streetlights lights={town.streetlights} strength={strength} />

@@ -49,6 +49,22 @@ export interface VenueSpec {
   tall?: boolean
 }
 
+/** What stands in a garden. `lawn` is the grass itself, cut to a rectangle. */
+export type GardenPropKind = 'lawn' | 'bush' | 'tree' | 'bed' | 'post' | 'stone'
+
+export interface GardenProp {
+  kind: GardenPropKind
+  x: number
+  z: number
+  /** Footprint. A bush is square; a lawn and a bed are not. */
+  w: number
+  d: number
+  /** How tall it stands. Zero for anything lying flat on the ground. */
+  h: number
+  /** 0..1 — a nudge off the base colour, so no two gardens match. */
+  tint: number
+}
+
 export interface RoadSegment {
   x1: number
   z1: number
@@ -94,6 +110,23 @@ export interface TownDefinition {
    * the hedge and the front door all have to sit on the same centre line.
    */
   paths: Array<{ x: number; z: number; w: number; d: number }>
+  /**
+   * Every fenced plot in the village, as a rectangle.
+   *
+   * Not drawn from this — the lawn and the scenery are in `gardens` — but the
+   * tree scatter needs it, and so does anything else that wants to know which
+   * ground already belongs to somebody.
+   */
+  plots: Array<{ id: string; x: number; z: number; w: number; d: number }>
+  /**
+   * What is planted inside the boundaries: lawn, gate posts, bushes, beds.
+   *
+   * Decoration and nothing else — none of it reaches the navmesh, so no garden
+   * ornament can ever be the reason somebody cannot get home. Placed by the
+   * seeded `Rng` off each plot's own geometry, because eighteen houses stamped
+   * from one garden read as eighteen copies of one house.
+   */
+  gardens: GardenProp[]
   /** Where each starter NPC's home shell sits (matches NPCS order). */
   npcHomes: Array<{
     /** Household id — what this family's furniture and car belong to. */

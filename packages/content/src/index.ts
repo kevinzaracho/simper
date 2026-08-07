@@ -21,6 +21,7 @@ export {
   FENCE_HEIGHT,
   FENCE_THICKNESS,
   GATE_WIDTH,
+  HOUSE_FOOTPRINT,
   HOUSE_LOTS,
   LOTS,
   PARKING_SLOTS,
@@ -28,6 +29,8 @@ export {
   PLAYER_GATE,
   PLAYER_LOT,
   PLAYER_PATH_X,
+  PLAYER_PLOT,
+  PLOTS,
   ROAD_GRAPH,
   STREETS,
   TOWN_EXTENT,
@@ -36,16 +39,27 @@ export {
   parkingSlotFor,
 } from './townPlan'
 export type {
+  FenceKind,
   FenceRun,
+  Frontage,
   LotKind,
   LotTier,
   ParkingSlot,
   PlannedLot,
   PlannedStreet,
+  Plot,
 } from './townPlan'
 export { PLAYER_KERB, PLAYER_PATH, TOWN, townNavObstacles } from './town'
 export { VENUE_DEFS } from './venues'
-export type { RoadSegment, TownDefinition, TownNavObstacle, VenueKind, VenueSpec } from './town'
+export type {
+  GardenProp,
+  GardenPropKind,
+  RoadSegment,
+  TownDefinition,
+  TownNavObstacle,
+  VenueKind,
+  VenueSpec,
+} from './town'
 export {
   HOME_FOOTPRINT,
   HOME_HEIGHT,

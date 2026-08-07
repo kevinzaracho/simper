@@ -1,19 +1,21 @@
+import { Rng } from '@simper/core'
 import type { Vec2 } from '@simper/core'
 import { HOME_SHELL, TOWN_PARTITIONS } from './interiors'
 import {
   ARROYO,
   HOUSE_LOTS,
   LOTS,
-  PLAYER_FENCE,
   PLAYER_KERB_Z,
   PLAYER_PATH_X,
+  PLAYER_PLOT,
+  PLOTS,
   ROAD_GRAPH,
   STREETS,
   TOWN_EXTENT,
   lotById,
 } from './townPlan'
-import type { LotKind, PlannedLot } from './townPlan'
-import type { RoadSegment, TownDefinition, VenueKind, VenueSpec } from './town'
+import type { LotKind, PlannedLot, Plot } from './townPlan'
+import type { GardenProp, RoadSegment, TownDefinition, VenueKind, VenueSpec } from './town'
 
 /**
  * `TOWN` as the renderer and the navmesh want it, derived from the plan.
@@ -173,11 +175,115 @@ export const PLAYER_KERB: Vec2 = { x: 2, z: PLAYER_KERB_Z }
  */
 export const PLAYER_PATH = {
   x: PLAYER_PATH_X,
-  width: 1.4,
+  width: PLAYER_PLOT.path.w,
   /** The doorstep end: just clear of the front wall of the starter house. */
-  from: 2.7,
-  to: PLAYER_KERB_Z - 0.1,
+  from: PLAYER_PLOT.path.z - PLAYER_PLOT.path.d / 2,
+  to: PLAYER_PLOT.path.z + PLAYER_PLOT.path.d / 2,
 }
+
+// ── what grows in the gardens ──────────────────────────────────────────────
+//
+// The plan says where a property ends; this says what is inside it. Nothing
+// here is a nav obstacle and nothing here is authored by hand: every position
+// is a fraction of a plot's own lawn, drawn from a stream forked off one fixed
+// seed per plot, so the village is the same village every boot and no two
+// gardens are the same garden.
+
+const GARDEN_RNG = new Rng(0x9_a_7_c_31)
+
+/** Overlap test in the plan's own vocabulary — everything here is a rectangle. */
+const clashes = (
+  a: { x: number; z: number; w: number; d: number },
+  b: { x: number; z: number; w: number; d: number },
+  pad = 0,
+): boolean =>
+  Math.abs(a.x - b.x) < (a.w + b.w) / 2 + pad && Math.abs(a.z - b.z) < (a.d + b.d) / 2 + pad
+
+/**
+ * A plot's planting, in the order it should be drawn.
+ *
+ * The lawn strips come first — they are the plot with its own house cut out of
+ * it, so nothing is ever laid over a floorboard — then the two gate posts, then
+ * whatever the strips have room for. A prop is refused if it would stand on the
+ * front path, which is the one piece of ground in a garden that has to stay
+ * clear: it is the way in.
+ */
+function gardenOf(plot: Plot, rng: Rng): GardenProp[] {
+  const out: GardenProp[] = []
+  const lawnTint = rng.next()
+  for (const strip of plot.lawns) {
+    out.push({ kind: 'lawn', x: strip.x, z: strip.z, w: strip.w, d: strip.d, h: 0, tint: lawnTint })
+  }
+
+  // Gate posts, one each side of the gap, standing a head above the boundary.
+  const post = 0.34
+  const alongX = Math.abs(plot.gate.x - plot.axis) < 0.001
+  const half = plot.gate.width / 2 + post / 2
+  const postHeight = (plot.fence[0]?.h ?? 1.15) + 0.4
+  for (const side of [-1, 1]) {
+    out.push({
+      kind: 'post',
+      x: plot.gate.x + (alongX ? side * half : 0),
+      z: plot.gate.z + (alongX ? 0 : side * half),
+      w: post,
+      d: post,
+      h: postHeight,
+      tint: plot.fence[0]?.tint ?? 0.5,
+    })
+  }
+
+  // …and then whatever fits, at arm's length from the path and from each other
+  const grown: Array<{ x: number; z: number; w: number; d: number }> = [
+    { x: plot.path.x, z: plot.path.z, w: plot.path.w + 0.5, d: plot.path.d + 0.5 },
+  ]
+  for (const strip of plot.lawns) {
+    const room = Math.min(strip.w, strip.d)
+    if (room < 0.9) continue
+    const count = Math.min(6, Math.floor((strip.w * strip.d) / 6))
+    for (let i = 0; i < count; i++) {
+      const roll = rng.next()
+      const big = room > 2.6 && roll > 0.86
+      const size = big
+        ? rng.float(1.3, 1.9)
+        : Math.min(room - 0.55, rng.float(0.55, 1.05))
+      if (size < 0.35) continue
+      const kind: GardenProp['kind'] = big
+        ? 'tree'
+        : roll < 0.24
+          ? 'bed'
+          : roll < 0.34
+            ? 'stone'
+            : 'bush'
+      const w = kind === 'bed' ? size * 1.9 : size
+      const d = kind === 'bed' ? size * 0.8 : size
+      const spanX = strip.w - w - 0.5
+      const spanZ = strip.d - d - 0.5
+      if (spanX < 0 || spanZ < 0) continue
+      for (let attempt = 0; attempt < 8; attempt++) {
+        const at = {
+          x: strip.x + rng.float(-spanX / 2, spanX / 2),
+          z: strip.z + rng.float(-spanZ / 2, spanZ / 2),
+          w,
+          d,
+        }
+        if (grown.some((o) => clashes(at, o, 0.35))) continue
+        grown.push(at)
+        out.push({
+          kind,
+          ...at,
+          h: kind === 'tree' ? size * 2.4 : kind === 'bed' ? 0.18 : kind === 'stone' ? 0.22 : size * 0.85,
+          tint: rng.next(),
+        })
+        break
+      }
+    }
+  }
+  return out
+}
+
+const PLANNED_GARDENS: GardenProp[] = PLOTS.flatMap((plot) =>
+  gardenOf(plot, GARDEN_RNG.fork(plot.id)),
+)
 
 export const PLANNED_TOWN: TownDefinition = {
   roads: PLANNED_ROADS,
@@ -192,15 +298,16 @@ export const PLANNED_TOWN: TownDefinition = {
   // blocks these and the renderer draws these, and there is only one of them
   partitions: TOWN_PARTITIONS.map((wall) => ({ ...wall })),
   streetlights: streetlights(),
-  fences: PLAYER_FENCE.map((run) => ({ ...run })),
-  paths: [
-    {
-      x: PLAYER_PATH.x,
-      z: (PLAYER_PATH.from + PLAYER_PATH.to) / 2,
-      w: PLAYER_PATH.width,
-      d: PLAYER_PATH.to - PLAYER_PATH.from,
-    },
-  ],
+  fences: PLOTS.flatMap((plot) => plot.fence.map((run) => ({ ...run }))),
+  paths: PLOTS.map((plot) => ({ ...plot.path })),
+  plots: PLOTS.map((plot) => ({
+    id: plot.id,
+    x: (plot.rect.x1 + plot.rect.x2) / 2,
+    z: (plot.rect.z1 + plot.rect.z2) / 2,
+    w: plot.rect.x2 - plot.rect.x1,
+    d: plot.rect.z2 - plot.rect.z1,
+  })),
+  gardens: PLANNED_GARDENS.map((prop) => ({ ...prop })),
   npcHomes: PLANNED_HOMES,
   homeCurb: PLAYER_KERB,
   halfExtent: TOWN_EXTENT,
