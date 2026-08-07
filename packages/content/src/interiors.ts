@@ -725,13 +725,23 @@ class Room {
 
   /** Fit a piece anywhere, as near the room's middle as it will go. */
   nearCentre(defId: string, rotation: number, opts: PlaceOptions = {}): FurnitureItem | null {
+    return this.nearestTo(defId, rotation, { x: this.inner.x, z: this.inner.z }, opts)
+  }
+
+  /** Fit a piece on open floor, as near to a point as the room will allow. */
+  private nearestTo(
+    defId: string,
+    rotation: number,
+    target: Vec2,
+    opts: PlaceOptions = {},
+  ): FurnitureItem | null {
     const candidates: Array<{ x: number; z: number; score: number }> = []
     const x0 = this.inner.x - this.inner.w / 2
     const z0 = this.inner.z - this.inner.d / 2
     for (let x = x0; x <= x0 + this.inner.w; x += GRID) {
       for (let z = z0; z <= z0 + this.inner.d; z += GRID) {
         if (!this.fits(defId, x, z, rotation, opts)) continue
-        candidates.push({ x, z, score: (x - this.inner.x) ** 2 + (z - this.inner.z) ** 2 })
+        candidates.push({ x, z, score: (x - target.x) ** 2 + (z - target.z) ** 2 })
       }
     }
     // Best first, then the next best: the best spot is sometimes the one that
@@ -744,6 +754,45 @@ class Room {
     }
     if (opts.required) throw new Error(`interiors: ${this.id} has no floor left for ${defId}`)
     return null
+  }
+
+  /**
+   * A line of machines down the middle of the room.
+   *
+   * The shape of a working building, and the one thing `againstWall` cannot
+   * say. Pieces are dealt alternately to two ranks either side of the room's
+   * long axis, working from one end to the other, and each one is turned to
+   * face the gap between the ranks — so the operators stand in the aisle, the
+   * aisle runs the length of the shed, and there is still a walking line behind
+   * each rank. That is a milking parlour and a saw line; a row of the same
+   * machines against the back wall is a stockroom.
+   *
+   * Nothing is typed in. The axis is whichever of the room's own sides is
+   * longer, the pitch is the run divided by the number of pairs, the ranks
+   * stand half way out to the walls, and each target is only a *preference*:
+   * `nearestTo` slides the piece to the nearest floor that passes every rule
+   * the rest of the generator enforces, and `anyWall` catches whatever the
+   * open floor will not take.
+   */
+  spine(defIds: string[]): FurnitureItem[] {
+    const alongX = this.inner.w >= this.inner.d
+    const run = (alongX ? this.inner.w : this.inner.d) - 2 * CORNER
+    const acrossHalf = (alongX ? this.inner.d : this.inner.w) / 2
+    const pairs = Math.max(1, Math.ceil(defIds.length / 2))
+    const runCentre = alongX ? this.inner.x : this.inner.z
+    const acrossCentre = alongX ? this.inner.z : this.inner.x
+    const out: FurnitureItem[] = []
+    defIds.forEach((defId, i) => {
+      const lane = i % 2 === 0 ? -1 : 1
+      const along = runCentre - run / 2 + ((Math.floor(i / 2) + 0.5) * run) / pairs
+      const across = acrossCentre + (lane * acrossHalf) / 2
+      // Turned to look across the aisle, which is where its user stands.
+      const rotation = alongX ? (lane < 0 ? 0 : 2) : lane < 0 ? 1 : 3
+      const target: Vec2 = alongX ? { x: along, z: across } : { x: across, z: along }
+      const placed = this.nearestTo(defId, rotation, target) ?? this.anyWall(defId)
+      if (placed) out.push(placed)
+    })
+    return out
   }
 
   /**
@@ -1234,6 +1283,7 @@ function furnishHome(lot: PlannedLot, residents: number): FurnitureItem[] {
  *
  *  - `work`: the tools of the trade. Placed first, so they get the good walls,
  *    and they are what `CareerDef.stations` sends a shift to use.
+ *  - `floor`: the same tools, out on the floor rather than against a wall.
  *  - `pupils`: rows of desks facing the board (the school, and only it).
  *  - `seats`: places to sit at a table.
  *  - `fittings`: everything else that makes it a room and not a warehouse.
@@ -1244,6 +1294,30 @@ function furnishHome(lot: PlannedLot, residents: number): FurnitureItem[] {
  */
 interface VenueProgram {
   work?: string[]
+  /**
+   * Tools stood out on the open floor instead of against a wall.
+   *
+   * The reason this field exists is the shape of the two biggest buildings in
+   * the village. `zone()` fits a piece to a wall, which is right for a shop and
+   * a wrong answer for a shed: the dairy is 22 × 16 m and the sawmill 20 × 14,
+   * and with every machine lined up along the perimeter both of them read —
+   * correctly — as a great deal of bare boards with some equipment pushed to
+   * the edges. A working building is not a room with machines round the wall;
+   * the machines *are* the middle of it and the walls are where the stock and
+   * the paperwork go.
+   *
+   * These are fitted with `nearCentre`, so they pack outwards from the middle
+   * of the hall and the perimeter stays walkable. Nothing about the aisles is
+   * typed in: every one of them falls out of the same walkability grid the rest
+   * of the generator uses, so an island that would strand anything — itself
+   * included — is simply not placed. Consecutive pieces take opposite quarter
+   * turns, which stands them back to back with the working aisle between the
+   * two rows rather than all of them facing one way like a showroom.
+   *
+   * They are deliberately *not* counted by `lavatoriesFor`: a second saw bench
+   * is another thing for the same sawyer to do, not another person on the site.
+   */
+  floor?: string[]
   pupils?: number
   seats?: number
   fittings?: string[]
@@ -1332,19 +1406,51 @@ const PROGRAMME: Record<string, VenueProgram> = {
     seats: 4,
     fittings: ['tv-basic', 'bookcase-basic', 'fridge-basic', 'stove-basic'],
   },
+  // The two sheds. Everything here used to be in `work`, which fits to a wall,
+  // and 22 × 16 m of dairy with ten things round the edge of it is a picture of
+  // an empty floor. The parlour and the saw line are the middle of these
+  // buildings; the walls keep the make-room, the stock and the office.
   dairy: {
-    work: [
+    work: ['milk-churn', 'cheese-press', 'feed-bin', 'milking-stall'],
+    // Dealt in pairs from one end of the hall to the other, so the building
+    // reads the way the milk moves through it: the parlour, then the churns,
+    // then the press, then the crates waiting by the door.
+    floor: [
+      'milking-stall',
+      'milking-stall',
+      'milking-stall',
+      'milking-stall',
+      'milking-stall',
+      'milking-stall',
       'milking-stall',
       'milking-stall',
       'milk-churn',
       'milk-churn',
       'cheese-press',
-      'feed-bin',
+      'cheese-press',
+      'pallet-stack',
+      'pallet-stack',
     ],
     fittings: ['counter', 'counter', 'fridge-basic', 'fridge-basic'],
   },
   sawmill: {
-    work: ['saw-bench', 'saw-bench', 'planer-bench', 'log-stack', 'lumber-rack', 'lumber-rack'],
+    work: ['lumber-rack', 'lumber-rack', 'tool-board', 'log-stack'],
+    // The line the timber takes, in the order it takes it: logs in at one end,
+    // through the benches and the planer, out as sorted boards on pallets.
+    floor: [
+      'log-stack',
+      'log-stack',
+      'saw-bench',
+      'saw-bench',
+      'saw-bench',
+      'planer-bench',
+      'planer-bench',
+      'lumber-rack',
+      'lumber-rack',
+      'lumber-rack',
+      'pallet-stack',
+      'pallet-stack',
+    ],
     fittings: ['counter', 'bookcase-basic', 'plant-potted'],
   },
   brickworks: {
@@ -1443,6 +1549,10 @@ function furnishVenue(lot: PlannedLot): { items: FurnitureItem[]; walls: Partiti
   // now goes, so a class hard-wired to face it would be a class facing a row
   // of lavatory doors.
   for (const defId of plan.work ?? []) zone(defId, strip.workSide)
+
+  // …and then the floor of the shed, which is the half of a workshop the wall
+  // zones cannot express. See `VenueProgram.floor` and `Room.spine`.
+  if (plan.floor) hall.spine(plan.floor)
 
   // Rows of pupils looking at the board: `facing(workSide)` points at the wall
   // the blackboard just went against, so the class faces the teacher without
