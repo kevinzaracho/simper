@@ -1,0 +1,268 @@
+import { ActionQueue, Career, Emergency, Position, WorldObject } from '@simper/core'
+import type { Entity } from '@simper/core'
+import { TOWN } from '@simper/content'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { runSimMinutes } from './scenario'
+import { createTownScenario } from './townScenario'
+import type { TownScenario } from './townScenario'
+
+/**
+ * An ordinary day in the village, watched rather than poked.
+ *
+ * Four bugs found by playing the game for a sim-week, and every one of them was
+ * invisible to a test that set something up and asserted on it a minute later.
+ * They only show themselves in the middle of a day nobody is steering: a
+ * commute that strands one of a household's two drivers, a lunchtime the whole
+ * village sleeps through, a lavatory break that crosses the town, and an
+ * incident nobody ever works.
+ *
+ * All the numbers quoted below are measured on seed 20260804, before and after.
+ *
+ * **One scenario per `describe`, on purpose.** A town scenario costs two recast
+ * builds and a twelve-hour run costs half a minute; five of them was enough to
+ * push four unrelated specs over their own budgets on this host. The day is
+ * watched once and the three questions are asked of the same recording.
+ */
+
+/** Sampled position of one sim, and how long they have been on it. */
+interface Mark {
+  x: number
+  z: number
+  since: number
+}
+
+describe('a day in the village', () => {
+  let town: TownScenario
+  /** Sims that spent more than 45 sim-minutes travelling nowhere, and for how long. */
+  const wedged = new Map<Entity, number>()
+  /** Worst simultaneous sleepers between 10:00 and 16:00, and when. */
+  let worstAsleep = 0
+  let worstAsleepHour = 0
+  /** Thinnest the workforce got during the working day. */
+  let leastAtWork = Infinity
+  /** Things reached for while on shift that were outside the workplace. */
+  const strayed: string[] = []
+  let breaks = 0
+
+  beforeAll(async () => {
+    town = await createTownScenario({ seed: 20260804, randomIncidents: false })
+    const { simWorld } = town
+    const all = [town.player, ...town.npcs]
+    const marks = new Map<Entity, Mark>()
+
+    simWorld.bus.on('actionStarted', (event) => {
+      if (!simWorld.world.getComponent(event.sim, Career)?.atWork) return
+      const objectEntity = event.action.objectEntity
+      if (objectEntity === null) return
+      const object = simWorld.world.getComponent(objectEntity, WorldObject)
+      const def = simWorld.getCareer(event.sim)?.def
+      const building = def && TOWN.venues.find((v) => v.id === def.workplaceId)
+      if (!object || !building) return
+      breaks++
+      // Inside its own walls, with a metre of doorway slack — the same test
+      // `freeStation` applies to a work station.
+      const inside =
+        Math.abs(object.position.x - building.x) <= building.w / 2 + 1 &&
+        Math.abs(object.position.z - building.z) <= building.d / 2 + 1
+      if (inside) return
+      const away = Math.hypot(object.position.x - building.x, object.position.z - building.z)
+      strayed.push(`${simWorld.simName(event.sim)} → ${object.defId} ${away.toFixed(1)} m away`)
+    })
+
+    // 08:00 → 20:00: the commute out, the working day, and the commute back.
+    for (let sample = 0; sample < 29; sample++) {
+      runSimMinutes(simWorld, 25)
+      const now = simWorld.clock.totalMinutes
+      const hour = simWorld.clock.hourOfDay
+      let asleep = 0
+      let atWork = 0
+      for (const sim of all) {
+        const queue = simWorld.world.getComponent(sim, ActionQueue)
+        const pos = simWorld.world.getComponent(sim, Position)!
+        if (queue?.current?.interactionId === 'sleep') asleep++
+        if (simWorld.world.getComponent(sim, Career)?.atWork) atWork++
+
+        // Travelling: walking somewhere, or holding an action that has not
+        // managed to start. A sim asleep in a bed is also motionless and also
+        // has a queue; that one is the game working.
+        const travelling = queue
+          ? queue.current
+            ? queue.current.phase === 'moving'
+            : queue.queue.length > 0
+          : false
+        const mark = marks.get(sim)
+        if (!travelling || !mark || Math.hypot(mark.x - pos.x, mark.z - pos.z) > 0.05) {
+          marks.set(sim, { x: pos.x, z: pos.z, since: now })
+          continue
+        }
+        // Longer than any walk in this village, and far longer than the doorway
+        // shuffle `tickPersonalSpace` produces.
+        const stalled = now - mark.since
+        if (stalled > 45) wedged.set(sim, Math.max(wedged.get(sim) ?? 0, stalled))
+      }
+      if (hour < 10 || hour >= 16) continue
+      if (asleep > worstAsleep) {
+        worstAsleep = asleep
+        worstAsleepHour = hour
+      }
+      leastAtWork = Math.min(leastAtWork, atWork)
+    }
+  }, 900_000)
+
+  afterAll(() => town?.dispose())
+
+  /**
+   * Nobody is left standing in a drive that no car is making.
+   *
+   * `CarTrip` is one component per car and `tickCars` only ever asks a trip's
+   * *current* rider. Two adults of one household both walked out to the same
+   * hatchback, the second `addComponent` overwrote the first's trip, and the
+   * first was left in `driveStage: 'driving'` with no `Movement`, no car and a
+   * queue that could never empty — so they never worked, ate or slept again.
+   *
+   * Measured before the fix: **six residents, one per two-commuter household,
+   * motionless to the centimetre from 09:15 to midnight**, matching the five
+   * the owner found in the browser (same houses, same coordinates: Benítez at
+   * (−22.2, 32.5), Escobar at (51.3, −26.0)). After: none, all day.
+   */
+  it('never leaves anybody standing still with somewhere to be', () => {
+    const names = [...wedged].map(
+      ([sim, minutes]) => `${town.simWorld.simName(sim)} (${Math.round(minutes)} min)`,
+    )
+    expect(names, `going nowhere, for hours: ${names.join(', ')}`).toEqual([])
+  })
+
+  /**
+   * The village is awake in the middle of the day.
+   *
+   * A bed advertises 80–90, more than anything else in the catalogue, and the
+   * autonomy score was `urgency² × advertised` with nothing in it about the
+   * hour — so a sim who got up at seven was worth `0.14 × 90 = 12.9` to a bed
+   * by one in the afternoon, over `minScore` 8, and went to sleep. On top of
+   * that, a worker on a shift break could see the whole village, and a bed at
+   * home outscored the staff room from 190 m away.
+   *
+   * Measured before the fix: **0 asleep at 09:15, 15 at 11:45, 21 at 13:00, 30
+   * at 15:00**, while the workforce fell from 9 to 3 as workers left their
+   * shifts to go to bed. After: at most 1 asleep at any sample between 10:00
+   * and 16:00, and the workforce holds at 11–12.
+   */
+  it('does not go to bed at lunchtime', () => {
+    // A tenth of the village napping is a village; a fifth of it is a bug.
+    expect(
+      worstAsleep,
+      `${worstAsleep} of ${town.npcs.length + 1} asleep at ${worstAsleepHour.toFixed(2)}h`,
+    ).toBeLessThanOrEqual(10)
+    // …and the reason it matters: they were leaving their shifts to do it.
+    expect(leastAtWork, 'the workforce emptied out during the working day').toBeGreaterThan(6)
+  })
+
+  /**
+   * A break is a break from the bench, not from the building.
+   *
+   * `freeStation` has confined a shift's *work* to the workplace footprint
+   * since F1, but nothing confined the break: `tickShift` hands the tick back
+   * to autonomy whenever a need dips, and autonomy scores every object in the
+   * village. Measured before the fix: a worker walking **120.8 m to a toilet**
+   * and four more walking **130–190 m home to their own beds** — the 70 m round
+   * trip the owner traced at the sawmill, worse. After: the furthest thing
+   * anybody reached for on a shift is 11.6 m from the middle of their own
+   * workplace.
+   */
+  it('keeps a shift break inside the workplace', () => {
+    expect(breaks, 'nobody used anything at work at all').toBeGreaterThan(10)
+    expect(strayed, `left the building on shift: ${strayed.join(', ')}`).toEqual([])
+  })
+})
+
+/**
+ * One incident, worked from start to finish.
+ *
+ * `furnishedNav` on purpose: with the village's furniture off the town mesh, a
+ * casualty abandoned inside a bed is standing on perfectly good navmesh and the
+ * second test below passes for the wrong reason. It is the furniture that makes
+ * a spot unreachable, and the furniture is exactly what the headless town has
+ * never had — GOTCHAS has warned about it since F3.
+ */
+describe('an emergency', () => {
+  let town: TownScenario
+  let entity: Entity | null = null
+  /** Where the casualty was perched when they got hurt. */
+  let perch = { x: 0, z: 0 }
+  let victimAfter = { x: 0, z: 0 }
+  let scene = { x: 0, z: 0 }
+  let startedWith = 0
+  let leftAfterThreeHours: number | undefined
+
+  beforeAll(async () => {
+    town = await createTownScenario({
+      seed: 20260804,
+      randomIncidents: false,
+      furnishedNav: true,
+    })
+    const { simWorld } = town
+    runSimMinutes(simWorld, 3 * 60) // 11:00, everyone about their business
+
+    // Somebody sitting or lying on something: the case that broke.
+    const seated = town.npcs.find(
+      (sim) => simWorld.world.getComponent(sim, ActionQueue)?.current?.returnSpot !== undefined,
+    )
+    const victim =
+      seated ?? town.npcs.find((sim) => !simWorld.world.getComponent(sim, Career)?.atWork)!
+    const on = simWorld.world.getComponent(victim, ActionQueue)?.current?.objectEntity
+    const object = on === undefined || on === null ? null : simWorld.world.getComponent(on, WorldObject)
+    perch = object ? { x: object.position.x, z: object.position.z } : { x: NaN, z: NaN }
+
+    entity = simWorld.startEmergency('injury', undefined, victim)
+    if (entity !== null) {
+      const data = simWorld.world.getComponent(entity, Emergency)!
+      scene = { x: data.x, z: data.z }
+      startedWith = data.workLeft
+    }
+    const pos = simWorld.world.getComponent(victim, Position)!
+    victimAfter = { x: pos.x, z: pos.z }
+
+    // Three sim-hours: `injuryWork` is 25 minutes for a lone responder and the
+    // rest is the walk. The owner watched one sit at 25 for three hours and a
+    // save/load, with the alert pinned to the top of the screen.
+    runSimMinutes(simWorld, 180)
+    leftAfterThreeHours =
+      entity === null ? undefined : simWorld.world.getComponent(entity, Emergency)?.workLeft
+  }, 900_000)
+
+  afterAll(() => town?.dispose())
+
+  /**
+   * Reported where the casualty is standing, not inside the furniture they
+   * were on.
+   *
+   * `performSpot: 'on-object'` moves a sim onto the object and `releaseObject`
+   * is what puts them back. Five places force-cleared a queue without going
+   * through it — a shift starting, a call going out, an injury, a guest shown
+   * out, a responder returning — so a sim taken off a bed, a chair or a toilet
+   * stayed standing in the middle of it. Recast erodes a cell round every one
+   * of those, so that sim has no polygon under their feet and `findPath`
+   * answers null to everywhere, permanently.
+   */
+  it('is reported on ground a responder can stand on', () => {
+    expect(entity, 'no incident started').not.toBeNull()
+    expect(Number.isNaN(perch.x), 'nobody in the village was sitting on anything').toBe(false)
+    expect(
+      Math.hypot(victimAfter.x - perch.x, victimAfter.z - perch.z),
+      'the casualty was left standing inside the furniture they were using',
+    ).toBeGreaterThan(0.3)
+    expect(
+      Math.hypot(scene.x - perch.x, scene.z - perch.z),
+      'the incident was reported inside a piece of furniture',
+    ).toBeGreaterThan(0.3)
+  })
+
+  /** …and then somebody turns out, works it, and the banner clears. */
+  it('is worked to nothing and cleared', () => {
+    expect(startedWith).toBeGreaterThan(0)
+    expect(
+      leftAfterThreeHours === undefined,
+      `the alert is still on screen after three hours: workLeft ${leftAfterThreeHours ?? '?'} of ${startedWith}`,
+    ).toBe(true)
+  })
+})

@@ -65,6 +65,20 @@ export interface TownScenarioOptions {
    * but it makes "after three hours they are home again" a coin toss.
    */
   randomIncidents?: boolean
+  /**
+   * Put the village's furniture on the town navmesh, as the app does.
+   *
+   * GOTCHAS: `createTownScenario` builds its mesh from `townNavObstacles(TOWN)`
+   * alone, while `buildRuntime` adds `liveNavObstacles(simWorld)` — so an
+   * interior that is unwalkable in the real game is perfectly green here, and
+   * anything about *reaching* something has been proving less than it claimed.
+   * It costs another recast build, so it is off unless a test needs it.
+   *
+   * Off by default, deliberately: every existing test in this file's suite was
+   * tuned against the bare mesh and changing all of them at once would hide
+   * whatever it broke.
+   */
+  furnishedNav?: boolean
 }
 
 export async function createTownScenario(
@@ -75,6 +89,7 @@ export async function createTownScenario(
     withCareers = true,
     deathEnabled = false,
     randomIncidents = true,
+    furnishedNav = false,
   } = options
   const build = createStarterBuild()
 
@@ -142,8 +157,34 @@ export async function createTownScenario(
     obstacles: collectNavObstacles(STARTER_LOT, OBJECTS),
     build: build.snapshot(),
   })
+  // The same rule `liveNavObstacles` applies in the app: floor-standing,
+  // non-walkable, and never a vehicle (a car parked as an obstacle blocks the
+  // path to itself and nobody can ever board).
+  const defs = new Map(OBJECTS.map((o) => [o.id, o]))
+  const furniture = !furnishedNav
+    ? []
+    : TOWN_FURNITURE.flatMap((item) => {
+        const def = defs.get(item.defId)
+        if (!def) return []
+        if ((def.slot ?? 'floor') !== 'floor' || def.walkable) return []
+        if (def.category === 'vehicles') return []
+        const turned = Math.abs(Math.round(item.rotation)) % 2 === 1
+        return [
+          {
+            x: item.x,
+            z: item.z,
+            w: turned ? def.footprint.d : def.footprint.w,
+            d: turned ? def.footprint.w : def.footprint.d,
+            h: 1.2,
+          },
+        ]
+      })
   const townMesh = await LotNavMesh.create(
-    { halfExtent: TOWN.halfExtent, obstacles: townNavObstacles(TOWN), build: build.snapshot() },
+    {
+      halfExtent: TOWN.halfExtent,
+      obstacles: [...townNavObstacles(TOWN), ...furniture],
+      build: build.snapshot(),
+    },
     { cs: 0.35 },
   )
   const nav = new CompositeNav(homeNav, townMesh, 28, { x: 0.5, z: 12 })
