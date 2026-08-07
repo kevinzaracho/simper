@@ -240,6 +240,16 @@ lastAutosaveDay(ref, starts 0)` — after loading a day-N save it autosaves
   the ghost — and the dock mirrors it; opening any other panel turns it off,
   because a live placement ghost with its catalogue hidden is worse than a
   closed one.
+- **`simWorld.listCatalog()` is not a shop.** It is every definition the sim
+  needs a footprint and an interaction list for, and two families of those are
+  not things a player owns: `trade` (the tools of the village's trades) and
+  `venue` (the door anchor of every building). The venue anchors cost Ƶ0 and
+  `BuyCatalog` sorts by price, so for two releases the first screen of the buy
+  panel was ten rows of the village's own buildings under a chip reading
+  *lugares*, and clicking one armed a placement ghost for a second school. The
+  rule lives in `apps/game/src/catalog.ts`; it is a **category** rule and not
+  `price > 0`, because a free thing is a legitimate catalogue entry and a
+  building is not merchandise at any price. [enforced: `game/catalog.test.ts`]
 - **Chrome buttons do not place themselves.** Every top-right toggle used to be
   `position: fixed` at a hand-typed `right:` offset declared inside the panel it
   opened, and two of them were given the same number — the save menu became
@@ -328,6 +338,18 @@ lastAutosaveDay(ref, starts 0)` — after loading a day-N save it autosaves
 - **Venue furniture is a nav obstacle.** Keep interiors sparse and against the
   back wall — a shop furnished to taste is a shop nobody can walk into.
   [enforced: `testkit/interiors.test.ts`]
+- **…and "against the back wall" is the wrong shape for a shed.** Every fitting
+  method in the generator was `againstWall`, so the dairy (22 × 16) and the
+  sawmill (20 × 14) came out as a perimeter of machines round an acre of bare
+  boards — correct by every test and wrong to look at. `VenueProgram.floor` +
+  `Room.spine` deal a trade's tools into two ranks down the room's own long
+  axis, each piece turned to face the aisle between them so its operator stands
+  in it. Two things not to re-guess: the ranks stand at a quarter of the room's
+  width from the centre line (closer and there is no aisle, further and it is a
+  perimeter again), and `floor` pieces are **not** counted by `lavatoriesFor` —
+  a second saw bench is another thing for the same sawyer to do, not another
+  person on site. Counting them moves the service strip and re-plans the
+  building. [enforced: `testkit/furnishedReach.test.ts`]
 - **…but only in the app.** `createTownScenario` builds its town mesh from
   `townNavObstacles(TOWN)` alone, while `buildRuntime` adds
   `liveNavObstacles(simWorld)` — the furniture. So an interior that is

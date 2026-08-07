@@ -705,6 +705,83 @@ green trees and one bright green lot beside a snow-covered one.
 
 ---
 
+## The two sheds, and a shop that sold buildings
+
+Both of these were reported honestly by earlier agents in this file and left
+open. Neither needed a new object, so neither needed a new mesh, a new sound or
+a new i18n string.
+
+### `againstWall` is the wrong shape for a shed
+
+Every fitting method the interior generator had put a piece against a wall.
+That is right for a shop and wrong for a workshop, and it is the whole of why
+the dairy (22 × 16 m) and the sawmill (20 × 14) read as an acre of bare boards
+with the equipment pushed to the edges: they passed every test in the repo and
+looked like nothing was happening in them. A working building is not a room
+with machines round the wall; **the machines are the middle of it** and the
+walls are where the stock and the paperwork go.
+
+`VenueProgram.floor` is the list of tools that belong out on the floor, and
+`Room.spine` deals them alternately into two ranks down the room's **own** long
+axis, working from one end to the other, each piece turned to face the aisle
+between the ranks so its operator stands in it. Nothing is typed in: the axis
+is whichever of the room's sides is longer, the pitch is the run divided by the
+number of pairs, the ranks stand a quarter of the room's width off the centre
+line, and every target is only a preference — `nearestTo` slides a piece to the
+nearest floor that passes the same walkability rules as everything else, and
+`anyWall` catches whatever the open floor will not take.
+
+- **The dairy** is a parlour now: eight milking stalls in two facing ranks with
+  churns, cheese presses and crates down the working aisle behind them, the
+  make-room (counters and two fridges) across the far end and the plumbing in
+  its cell. Hall pieces 10 → 15.
+- **The sawmill** is a saw line, in the order the timber takes it: two log
+  stacks at the in-feed, three ripsaw benches and two planers through the
+  middle, lumber racks and pallet stacks out at the far end, with the racks,
+  tool board and office against the two end walls. Hall pieces 9 → 16.
+
+Two numbers not to re-guess. The ranks stand at a **quarter of the room's
+width** from the centre line — closer and there is no aisle, further out and it
+is a perimeter again. And `floor` pieces are deliberately **not** counted by
+`lavatoriesFor`: a second saw bench is another thing for the same sawyer to do,
+not another person on site, and counting them re-plans the service strip and
+moves every wall in the building.
+
+Measured on the furnished recast mesh (`testkit/furnishedReach.test.ts`, the
+only test that builds the town navmesh with the furniture in it): reachable
+stand spots **417/417 → 439/439**, venues **207/207 → 229/229**, houses
+unchanged at 210/210. The same 22 decorations are unreachable as before.
+Verified in a real browser at 11:00 with walls down —
+`docs/shots/j1-dairy.png`, `j1-dairy-close.png`, `j1-sawmill.png`,
+`j1-sawmill-close.png`.
+
+**A trap found while shooting those.** `CulledObject` measures 46 m from the
+camera *position*, and `focusCamera(x, z, 26)` on a 22 m building puts its far
+corner at 50 m — so the far half of the dairy rendered **empty**, which looks
+exactly like the bug being fixed. If you are photographing a big building,
+check the distance before believing the picture.
+
+### The buy catalogue opened on ten things you cannot buy
+
+`BuyCatalog` sorts by price and the fifteen `venue` door anchors cost Ƶ0, so
+the first screen of the shop was *Almacén de Ramos Generales*, *Escuela Rural
+Nº 7*, the chapel, the police post and the rest, filed under a category chip
+reading *lugares* — and selecting one armed a placement ghost for a second copy
+of the village school. Reported twice in this file and fixed neither time.
+
+`simWorld.listCatalog()` was never a shop: it is every definition the sim needs
+a footprint and an interaction list for. `apps/game/src/catalog.ts` now owns
+the one rule (`venue` and `trade` are not merchandise) and `catalog.test.ts`
+holds it — including that the first ten rows all cost more than nothing, which
+is the assertion that would have caught this the first time. It is a
+**category** rule and not `price > 0` on purpose: a free thing is a legitimate
+catalogue entry, whereas a building is not merchandise at any price.
+
+115 rows, thirteen category chips, first screen Ƶ40–Ƶ120 of real furniture
+(`docs/shots/j2-catalog.png`).
+
+---
+
 ## Still open
 
 - **The Playwright suite at `workers: 2`.** Still not a signal until serial is
@@ -714,9 +791,6 @@ green trees and one bright green lot beside a snow-covered one.
 - **`m8-town.png` in the montage is still a picture of the starter lot** — it
   zooms with `mouse.wheel(0, 2600)`, i.e. eighty centimetres. Drive it through
   `setCameraZoom(0)` like `m8-perf` now does.
-- **The dairy and the sawmill read as mostly empty floor.** They have their
-  stations and their lavatory and they are reachable, but a working building
-  should look worked-in; there is a lot of bare boards between the pieces.
 - **22 pieces are unreachable by design** — paintings, lamps, plants, wardrobes,
   tables. Nobody is sent to them, so the test excludes them explicitly rather
   than silently. If one of them ever gains an interaction, it will fail, which

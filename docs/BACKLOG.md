@@ -332,9 +332,25 @@ measured numbers is in `docs/HANDOFF.md`; this is the index.
 
 ### Still open after stage G
 
-- **The dairy and the sawmill read as mostly empty floor.** Stations, lavatory
-  and reachability are all correct; there is simply a lot of bare boards between
-  the pieces, and a working building should look worked-in.
+- [x] **The dairy and the sawmill read as mostly empty floor.** Closed: every
+      machine in the village was fitted with `againstWall`, which is the right
+      answer for a shop and the wrong one for a shed. `VenueProgram.floor` +
+      `Room.spine` deal a trade's tools into two ranks down the room's own long
+      axis, each turned to face the working aisle between them. The dairy is a
+      parlour of eight stalls with the churns, presses and crates down the
+      middle (15 pieces in the hall, was 10); the sawmill is a saw line — logs
+      in, three benches and two planers, racks and pallets out (16, was 9).
+      Nothing is hand-placed and no new object was added, so no new mesh, sound
+      or i18n string. Reachable stand spots **417/417 → 439/439** (venues
+      207 → 229) on the furnished recast mesh.
+- [x] **The buy catalogue opened on ten things you could not buy.** Reported
+      twice, never fixed. `BuyCatalog` sorts by price, the fifteen `venue` door
+      anchors cost Ƶ0, so the first screen of the shop was *Almacén de Ramos
+      Generales*, *Escuela Rural Nº 7* and the rest under a chip reading
+      *lugares* — and selecting one armed a placement ghost for a second copy of
+      the village school. `apps/game/src/catalog.ts` now owns the rule (`venue`
+      and `trade` are not merchandise) and `catalog.test.ts` holds it. 115 rows,
+      thirteen categories, first screen Ƶ40–Ƶ120 of real furniture.
 - **Two questions for the owner nobody has asked.** (a) The clinic is a 12 × 9
   first-aid post and he named "the hospital" alongside the school — two
   lavatories in a first-aid post would be a lie about the building. The honest
