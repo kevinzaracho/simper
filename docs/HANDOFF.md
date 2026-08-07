@@ -3,12 +3,144 @@
 Updated: 2026-08-07. Branch `feat/camera-world-ux`, ~58 commits on top of
 `adcf944`, thirteen agents.
 
-**Latest first:** the renderer session below answers the question this file has
+**Latest first:** stage **I** below fixes the four simulation bugs
+`docs/plans/playtest.md` found by playing a sim-week — the frozen neighbours,
+the lunchtime bedtime, the cross-town toilet break and the emergency that never
+completes. After it, the renderer session answers the question this file has
 carried unanswered since F4 — *where does the frame time actually go* — and the
 answer is that **the frame is paid per pixel and barely at all per object**.
 Two of this file's own performance claims were wrong and are corrected in
 place. Stage **H** (the camera snapping back, and what `m3-build > 2-floor
 annex` was really doing) is further down under "What was verified".
+
+---
+
+## Stage I — the four sim bugs (2026-08-07)
+
+All four are in `packages/core/src/sim/simWorld.ts` plus four numbers in
+`packages/content/src/balance.ts`. Held by
+`packages/testkit/src/villageDay.test.ts` — five tests, **all five fail on
+unmodified `main`**, each with the reported symptom in its message. Every
+figure below is the town scenario at seed 20260804, measured before and after.
+
+### The frozen neighbours were one household, one car
+
+`CarTrip` is **one component per car** and `tickCars` only ever asks a trip's
+*current* rider. Two adults of one household both queued a driven commute,
+both walked out to the same hatchback, and the second `addComponent(CarTrip)`
+overwrote the first's trip. Nothing told the first: `driveStage: 'driving'` made
+`tickMovingPhase` return unconditionally, so they sat there with no `Movement`,
+no car and a queue that could never empty — never worked, ate or slept again.
+
+Measured: **six residents, one per two-commuter household, motionless to the
+centimetre from 09:15 to midnight → nought, all day.** The houses match the
+five the owner found in the browser to two decimal places (Benítez −22.2/32.5,
+Escobar 51.3/−26.0); a different seed deals the same houses different names,
+which is why his five and this six are the same bug.
+
+Three parts, and the third is the one that matters: nobody boards a car that
+already carries a `CarTrip`; `queueInteraction` applies the same test
+`driveableCar` always had; and **every tick of a drive re-checks that the car
+still thinks it is carrying this sim**, walking the rest (`resumeOnFoot`) when
+it does not. The first two are the bug, the third is the class of bug — "somebody
+else moves me" is a promise, and the thing that made it can vanish.
+
+### `FAILED __go_here (no-path)` three times a tick came from the ambulance
+
+`queueGoHere` committed without asking the pathfinder; `startAction` discards an
+unpathable go-here in silence; and a bare destination had nothing for
+`Autonomy.avoid` to key on, because that memory holds entities. So the caller
+re-queued the identical doomed walk on the very next tick, for ever — and the
+caller was `tickEmergencies`, aiming its three responders (`crewTarget: 3`, hence
+*three* per tick) at a casualty who was lying inside a bed. `queueGoHere` asks
+first now for autonomy trips, and `AutonomyData.avoidSpots` remembers a place
+the way `avoid` remembers a thing.
+
+### Lunchtime bedtime was two bugs wearing one coat
+
+A bed advertises 80–90, more than anything else in the catalogue, and the
+autonomy score is `urgency² × advertised` with **nothing in it about the hour**.
+Energy drains 0.105/min, so a sim up at seven is at 62 by one in the afternoon:
+`0.14 × 90 = 12.9`, comfortably over `minScore` 8. And a worker on a shift break
+could see the whole village, so a bed at home outscored the staff room from
+190 m away — which is why the workforce drained as the afternoon went on.
+
+| | before | after |
+| --- | --- | --- |
+| asleep at 09:15 | 0 | 0 |
+| asleep at 11:45 | 15 | 0 |
+| asleep at 13:00 | 21 | 0 |
+| asleep at 15:00 | 30 | 1 |
+| at work, 10:00–16:00 | 9 → 3 | 11–12 |
+
+`autonomy.daytimeEnergyWeight` (0.12) scales the energy need outside the sim's
+own `sleepHour`/`wakeHour` — the player, who has no `Npc`, gets
+`defaultSleepHour`/`defaultWakeHour` — and `exhaustedEnergy` (30) is the floor
+below which the hour stops mattering, because somebody genuinely running on
+empty should lie down whatever time it is. **0.25 was not enough**: a bed still
+cleared `minScore` at energy 40 and the village napped at half four instead of
+half twelve. At 0.12 the arithmetic never decides; the floor does.
+
+### The 70 m toilet break was `freeStation`'s rule not being applied to the break
+
+`freeStation` has confined a shift's *work* to the workplace footprint since F1.
+Nothing confined the break, and `tickShift` hands the tick back to autonomy the
+moment a need dips. Measured before: a worker walking **120.8 m to a toilet**,
+and four more walking **130–190 m home to their own beds mid-shift**. After: the
+furthest thing anybody reached for on a shift is **11.6 m** from the middle of
+their own workplace. `tickAutonomy` takes the same `WorkplaceSpot` while
+`career.atWork` — objects, conversation partners and the idle wander alike — and
+`idleFallback` will not send somebody home during a shift.
+
+### Emergencies never completed because the casualty was inside the furniture
+
+`performSpot: 'on-object'` moves a sim onto the bed, the chair or the toilet, and
+`releaseObject` is what puts them back. **Five** places force-cleared a queue
+without going through it — a shift starting, a call going out, an injury, a guest
+shown out, a responder returning — so anyone taken off a piece of furniture stayed
+standing in the middle of it. Recast rasterises each of those and then erodes a
+cell, so that sim has no polygon under their feet and `findPath` answers null to
+everywhere in the world, permanently. `startEmergency` then read their position
+and reported the incident *there*.
+
+`clearQueue` is the only way to empty a queue now, the incident is placed after
+the casualty is back on their feet, and the scene is snapped to walkable ground
+besides. Measured with the furniture on the mesh: **`workLeft` 25 of 25 after
+three sim-hours → cleared, with the victim back on their feet.**
+
+### A test that could not see any of this, until now
+
+`createTownScenario({ furnishedNav: true })` builds the town mesh **with the
+village's furniture on it**, the way `buildRuntime` does. GOTCHAS has warned
+since F3 that the headless town cannot see furniture, and this is what that costs:
+"an emergency reported inside a bed gets cleared" **passes** on the bare mesh,
+because with no furniture the middle of a bed is perfectly good walkable floor.
+It is off by default (a second recast build, and every older test in the suite
+was tuned against the bare mesh) — but **any test about *reaching* something
+should ask for it**.
+
+### Two things left open, both written up in BACKLOG
+
+1. **Day one has a synchronised evening nap.** Every sim spawns at exactly 80
+   energy at 08:00, so the whole village crosses `exhaustedEnergy` inside the
+   same half hour: 32 asleep at 16:20 and 48 by 18:00 on day 1, against a
+   steady-state day 2 of 0–10 right through the working day. It is a cold start
+   in `spawnSim`, not the lunchtime bug — but it is what a player sees on their
+   first afternoon.
+2. **`callOut` never switches autonomy off**, though GOTCHAS says being on a
+   call does. It has not bitten since the scene became reachable, but a
+   responder standing at a scene with an empty queue is five idle minutes from
+   wandering off it.
+
+### And a warning about the suite's wall clock
+
+The first version of `villageDay.test.ts` built five town scenarios and ran four
+separate working days. It passed, and it pushed **four unrelated specs**
+(`career`, `social`, `survival`, `townLife`, `weather`) over their own timeouts
+in the same `pnpm check` — all "Test timed out", no assertion failed. Consolidated
+to two scenarios and one recorded day it runs in **15 s**. GOTCHAS already says a
+test budget is part of the scene; a *new* test is part of every other test's scene
+too.
 
 ---
 
@@ -126,9 +258,11 @@ The bridge now carries each piece's radius for it.
 Sixteen was the first answer and it was wrong in the old direction — it emptied
 half a big room at an ordinary indoor zoom, which is the complaint that started
 this. Ten costs 13% of the headless frame and drops only plates and books under
-40 cm at 40 m. `docs/shots/g5-town-with-cars.png` is the village at ten pixels:
-cars parked along every street, beds and tables visible through the cutaway
-walls. `g5-townwide.png` is the same view before, for comparison.
+40 cm at 40 m. `docs/shots/g5-town-with-cars-headed.png` is the village at ten
+pixels on the owner's card: cars parked along every street, beds and tables
+visible through the cutaway walls, people on the pavements.
+`g5-townwide.png` is the same view before, for comparison, and
+`g5-town-16px-too-empty.png` is what sixteen looked like.
 
 **A related report was investigated and is a proven negative.** The content
 agent reported that `CulledObject` blanked the far half of a 22 m building at
@@ -181,14 +315,33 @@ Both were real and both are fixed; see `docs/shots/g5-clock-dusk.png` and
 
 ### Verified
 
-`pnpm check` 20/20. `m8-perf --workers=1` green with the camera asserted out at
-(117.6, 92.4, 117.6). `m1-engine`, `m3-build` and `m4-buy` — the click-sensitive
+`m8-perf --workers=1` green **three runs in a row**, camera asserted out at
+(117.6, 92.4, 117.6) each time, 980 draw calls, 590 object meshes and 239
+visible sim meshes. `m1-engine`, `m3-build` and `m4-buy` — the click-sensitive
 specs, including the world-point click with a 1% margin — **11/11 green**, in
-8.4 minutes for the three files.
+8.4 minutes for the three files, before the object cull changed.
 
-Headed on the owner's card, whole village in frame, preset `medium`: **69–70
-fps**, taken with another agent's browser holding the GPU, so the true idle
-number is at least that.
+Headed on the owner's card, whole village in frame at the new cull: **17.8 ms
+(56 fps)** at preset `medium`, 1,150 draw calls; and 69–70 fps at the old cull.
+Both were taken with another agent's browser holding the GPU, so the idle
+numbers are at least that.
+
+`pnpm check` is **19/20**. The one failure is `@simper/testkit` —
+`traffic.test.ts`, `social.test.ts`, `death.test.ts` — and it is **not from this
+work**: `git diff` across all four commits below touches no file in `core`,
+`content`, `nav` or `save`, and testkit cannot import the renderer or the app
+(lint-enforced). The sim-behaviour agent has `simWorld.ts`, `components.ts`,
+`types.ts`, `balance.ts` and `townScenario.ts` modified in the working tree.
+The three tests also ran for 140 s, 318 s and 375 s against three agents
+competing for four cores, which is the timing margin GOTCHAS already warns
+about. **Re-run them alone before believing either explanation.**
+
+One observation left unexplained, recorded rather than dismissed: one m8-perf
+run printed a census with **no `sims` key at all** — zero visible sim meshes —
+while passing. It did not recur in the two runs after it (239 both times), and
+measured directly in the same view the group holds 52 children and 159–239
+visible meshes, four of them sims who were driving and would previously have
+been hidden. If you see an empty village, this is the thread to pull.
 
 ### Still open
 
