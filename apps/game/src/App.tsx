@@ -38,7 +38,7 @@ import {
   translate,
   useT,
 } from '@simper/ui'
-import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { memo, useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import type { UiTheme } from '@simper/ui'
 import { audio } from '@simper/audio'
 import { BuildController } from './BuildController'
@@ -49,6 +49,18 @@ import { loadRuntime, rt } from './game'
 import { isSoftwareRenderer } from './softwareGl'
 import { useGameStore } from './store'
 import { BuyController, GroundClickCatcher, ObjectsView, SimsView } from './views'
+
+/**
+ * The player's house, drawn only when the player's house changes.
+ *
+ * `Game` selects the clock, the frame rate and the needs bars, so it re-renders
+ * on every 0.15 s sync — and it is also the component that renders the whole
+ * scene. That reconciled the house's hundred and thirteen meshes nearly seven
+ * times a second for a snapshot that changes when a wall is dragged. Its props
+ * are all stable references (store actions and the snapshot itself), so `memo`
+ * is enough; the one closure it took is a `useCallback` below.
+ */
+const MemoBuildView = memo(BuildView)
 
 /**
  * Drawing-buffer scale per preset — pinned, never inherited from the display.
@@ -354,6 +366,19 @@ function Game() {
   const confirmSell = useGameStore((s) => s.confirmSell)
   const startMoving = useGameStore((s) => s.startMoving)
 
+  /**
+   * Walking to a spot on an upper-floor slab.
+   *
+   * A `useCallback` and not an inline arrow because `MemoBuildView` compares its
+   * props: one closure rebuilt per render puts the whole house back into the
+   * reconciliation it was just taken out of.
+   */
+  const slabClicked = useCallback(
+    (point: { x: number; y: number; z: number }, e: { nativeEvent: MouseEvent }) =>
+      clickGround(point.x, point.z, point.y, e.nativeEvent.clientX, e.nativeEvent.clientY),
+    [clickGround],
+  )
+
   const dockOpen = useGameStore((s) => s.rightPanel !== null) || buyMode
   const resolvedTheme = useResolvedTheme(uiTheme)
   const runtime = rt()
@@ -473,25 +498,14 @@ function Game() {
               }
             />
             {buildSnapshot && (
-              <BuildView
+              <MemoBuildView
                 snapshot={buildSnapshot}
                 cutaway={buildMode ? 'cutaway' : cutaway}
                 activeFloor={activeFloor}
                 roof={roofStyle}
                 onWallClick={buildMode ? wallClicked : undefined}
                 onStairClick={buildMode ? stairClicked : undefined}
-                onSlabClick={
-                  buildMode
-                    ? undefined
-                    : (point, e) =>
-                        clickGround(
-                          point.x,
-                          point.z,
-                          point.y,
-                          e.nativeEvent.clientX,
-                          e.nativeEvent.clientY,
-                        )
-                }
+                onSlabClick={buildMode ? undefined : slabClicked}
               />
             )}
             {buildSnapshot && <InteriorLights snapshot={buildSnapshot} hourOfDay={hourOfDay} />}

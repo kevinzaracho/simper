@@ -13,6 +13,7 @@ import { installRenderProfile } from './renderProfile'
 import { buildSchedule } from './schedule'
 import { SOFTWARE_BUFFER_SCALE, isSoftwareRenderer } from './softwareGl'
 import { useGameStore } from './store'
+import type { PlacedObjectView, SimView } from './store'
 
 /**
  * One sitting of study, in sim-minutes.
@@ -148,6 +149,79 @@ function moodletInfos(player: Entity): MoodletInfo[] {
 }
 
 /**
+ * Hand back the array we sent last time when nothing in it moved.
+ *
+ * **This is the difference between a store snapshot and a re-render.** Every
+ * component that selects `placedObjects` or `sims` compares by identity, so a
+ * freshly built array — even one holding exactly the same six hundred and
+ * seventy-seven objects — is a change, and React reconciles the whole view.
+ * At the 0.15 s sync cadence that is nearly seven full rebuilds a second of a
+ * subtree that changes when somebody buys a sofa.
+ *
+ * The comparison is a few thousand field tests; the render it avoids is
+ * measured in tens of milliseconds. See `docs/HANDOFF.md`, stage O.
+ */
+function keepIdentity<T extends Record<string, unknown>>(
+  previous: T[],
+  next: T[],
+  keys: ReadonlyArray<keyof T>,
+): T[] {
+  if (previous.length !== next.length) return next
+  for (let i = 0; i < next.length; i++) {
+    const a = previous[i] as T
+    const b = next[i] as T
+    for (const key of keys) if (a[key] !== b[key]) return next
+  }
+  return previous
+}
+
+/** The fields of a placed object a view can actually see. */
+const OBJECT_KEYS = [
+  'entity',
+  'defId',
+  'meshId',
+  'tint',
+  'x',
+  'y',
+  'z',
+  'rotation',
+  'inUse',
+  'radius',
+] as const
+
+/**
+ * The same, for sims. Separate from `keepIdentity` because `anim` is a fresh
+ * object every sync by construction, so it has to be compared field by field:
+ * the posture, the activity and what is in their hands are the whole of what
+ * the renderer draws from it.
+ *
+ * Sims genuinely change more often than furniture does — somebody is always
+ * sitting down — so this saves fewer renders than the object list. It costs
+ * nothing when it fails, and the village is asleep for a third of the day.
+ */
+function keepSims(previous: SimView[], next: SimView[]): SimView[] {
+  if (previous.length !== next.length) return next
+  for (let i = 0; i < next.length; i++) {
+    const a = previous[i]!
+    const b = next[i]!
+    if (
+      a.entity !== b.entity ||
+      a.name !== b.name ||
+      a.isPlayer !== b.isPlayer ||
+      a.criminal !== b.criminal ||
+      a.driving !== b.driving ||
+      a.pose !== b.pose ||
+      a.anim.posture !== b.anim.posture ||
+      a.anim.activity !== b.anim.activity ||
+      a.anim.carrying !== b.anim.carrying
+    ) {
+      return next
+    }
+  }
+  return previous
+}
+
+/**
  * Below this, sustained, the machine is not keeping up and the picture is
  * costing more than it is worth.
  *
@@ -212,6 +286,9 @@ export function SimDriver() {
   const lastBuildVersion = useRef(-1)
   /** -1 = never saved this session, so the first sync always lays one down. */
   const lastAutosaveMinutes = useRef(-1)
+  /** The last arrays handed to the store, so an unchanged one is not "new". */
+  const lastPlaced = useRef<PlacedObjectView[]>([])
+  const lastSims = useRef<SimView[]>([])
 
   useFrame((state, delta) => {
     cameraHolder.camera = state.camera
@@ -245,12 +322,20 @@ export function SimDriver() {
     cameraHolder.size = { width: state.size.width, height: state.size.height }
     cameraHolder.controls = state.controls as typeof cameraHolder.controls
     const runtime = rt()
+    // Two `performance.now()` calls a frame, always on: the alternative is
+    // another session arguing about whether the sim or the picture owns the
+    // frame, which this project has now done twice without an instrument.
+    const beforeSim = performance.now()
     runtime.loop.advance(delta)
+    cameraHolder.cost.frames++
+    cameraHolder.cost.deltaMs += delta * 1000
+    cameraHolder.cost.simMs += performance.now() - beforeSim
     if (delta > 0) fpsEma.current = fpsEma.current * 0.92 + (1 / delta) * 0.08
     adaptQuality(fpsEma.current, delta, sinceSlow)
     sinceSync.current += delta
     if (sinceSync.current < SYNC_INTERVAL) return
     sinceSync.current = 0
+    const beforeSync = performance.now()
 
     const { simWorld, player } = runtime
     if (runtime.build.version !== lastBuildVersion.current) {
@@ -260,7 +345,7 @@ export function SimDriver() {
 
     const objects = simWorld.listObjects()
     const hosts = objects.filter(({ def }) => def.providesSurface)
-    const placedObjects = objects.map(({ entity, def, data }) => {
+    const builtObjects = objects.map(({ entity, def, data }) => {
       let y = 0
       if (def.slot === 'surface') {
         const host = hosts.find(
@@ -287,6 +372,8 @@ export function SimDriver() {
         radius: Math.hypot(def.footprint.w, def.footprint.d) / 2,
       }
     })
+    const placedObjects = keepIdentity(lastPlaced.current, builtObjects, OBJECT_KEYS)
+    lastPlaced.current = placedObjects
 
     const base = {
       ticks: simWorld.world.tickCount,
@@ -318,6 +405,7 @@ export function SimDriver() {
     // A dead player still owns the runtime slot until the overlay resets it.
     if (player === null || !simWorld.world.isAlive(player)) {
       useGameStore.setState({ ...base, gameOver, playerPos: null })
+      cameraHolder.cost.syncMs += performance.now() - beforeSync
       return
     }
 
@@ -397,7 +485,7 @@ export function SimDriver() {
     // Riding is a *pose*, not an absence: `tickCars` glides the rider's
     // Position with the car, so the sim is exactly where the car is and is
     // drawn sitting in it (see `SimView`).
-    const sims = simWorld
+    const builtSims = simWorld
       .listSims()
       .map(({ entity, identity, isNpc, criminal, driving }) => ({
         entity,
@@ -409,6 +497,8 @@ export function SimDriver() {
         pose: simWorld.getPose(entity),
         anim: simWorld.getAnimation(entity),
       }))
+    const sims = keepSims(lastSims.current, builtSims)
+    lastSims.current = sims
 
     useGameStore.setState({
       ...base,
@@ -470,6 +560,7 @@ export function SimDriver() {
         studyMinutes: STUDY_MINUTES,
       }),
     })
+    cameraHolder.cost.syncMs += performance.now() - beforeSync
   })
 
   return null

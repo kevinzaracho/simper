@@ -457,6 +457,12 @@ declare global {
         /** Visible meshes per named group — where the draw calls really are. */
         drawn: Record<string, number>
         camera: { x: number; y: number; z: number } | null
+        /**
+         * Milliseconds spent since boot on the sim tick and on the store sync,
+         * with the frame count to divide them by. Two samples, a subtraction,
+         * and the CPU half of the frame stops being a matter of opinion.
+         */
+        cost: { frames: number; simMs: number; syncMs: number; deltaMs: number }
       } | null
       queueByDefId: (defId: string, interactionId: string) => boolean
       setNeed: (need: NeedId, value: number) => void
@@ -651,7 +657,14 @@ function installDebugApi(runtime: AppRuntime): void {
       })
       const cam = cameraHolderModule.cameraHolder.camera
       const camera = cam ? { x: +cam.position.x.toFixed(1), y: +cam.position.y.toFixed(1), z: +cam.position.z.toFixed(1) } : null
-      return { calls, triangles, objects: simWorld.listObjects().length, drawn, camera }
+      return {
+        calls,
+        triangles,
+        objects: simWorld.listObjects().length,
+        drawn,
+        camera,
+        cost: { ...cameraHolderModule.cameraHolder.cost },
+      }
     },
     queueByDefId: (defId, interactionId) => {
       if (runtime.player === null) return false

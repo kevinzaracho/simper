@@ -20,6 +20,21 @@ export const cameraHolder: {
    * whatever the last stray pass drew, and answers "1".
    */
   render: { calls: number; triangles: number }
+  /**
+   * Monotonic totals for the two things the frame loop does besides drawing.
+   *
+   * The frame period has always been the only number this project could read,
+   * and it is the sum of the picture, the sim tick, the store sync, React and
+   * the machine — so every performance argument here has had to be settled by
+   * subtraction (hide a group, time it again). Neither of the two *CPU* terms
+   * could be hidden, so neither had ever been measured, and a stage that made
+   * the sim twenty per cent busier could only be argued about.
+   *
+   * Totals rather than an average on purpose: a reader takes two samples and
+   * divides by the frames between them, which costs nothing in the loop and
+   * lets the caller choose its own window.
+   */
+  cost: { frames: number; simMs: number; syncMs: number; deltaMs: number }
   /** The scene, so the debug API can ask *which* groups are drawing. */
   scene: THREE.Object3D | null
   /**
@@ -36,6 +51,7 @@ export const cameraHolder: {
   size: null,
   controls: null,
   render: { calls: 0, triangles: 0 },
+  cost: { frames: 0, simMs: 0, syncMs: 0, deltaMs: 0 },
   scene: null,
   gl: null,
 }

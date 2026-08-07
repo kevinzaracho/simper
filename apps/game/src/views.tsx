@@ -3,7 +3,7 @@ import type { ThreeEvent } from '@react-three/fiber'
 import { Position } from '@simper/core'
 import type { SimAnimation } from '@simper/core'
 import { Character, MoodHalo, ObjectMesh } from '@simper/renderer'
-import { useRef } from 'react'
+import { memo, useRef } from 'react'
 import * as THREE from 'three'
 import { NPC_COLORS, rt } from './game'
 import { composedName, useGameStore } from './store'
@@ -29,28 +29,49 @@ const dampAngle = (a: number, b: number, dt: number) => {
  */
 const SEAT_HEIGHT = 0.42
 
-function SimView({
+/**
+ * A criminal's palette, as a module constant rather than a literal in the JSX.
+ *
+ * An object written inline is a new object on every render, and `SimView` is
+ * memoised on its props — one literal in the wrong place re-renders a body and
+ * its whole skeleton seven times a second for as long as somebody is wanted.
+ */
+const CRIMINAL_COLORS = { skin: '#d8a878', shirt: '#3a3f4a', pants: '#23262d', hair: '#1a1c20' }
+
+/**
+ * One sim, memoised on what the renderer can actually see of them.
+ *
+ * Every prop here is a primitive or a stable reference on purpose. The handlers
+ * used to be closures built in `SimsView`'s map — new functions on every render,
+ * which defeats `memo` outright — so they are built here and read the live store
+ * at the moment of the click instead. A pose changing anywhere in the village
+ * now re-renders the one sim it belongs to, not all fifty-two.
+ */
+const SimView = memo(function SimView({
   entity,
-  anim,
+  posture,
+  activity,
+  carrying,
   driving,
   colors,
-  onClick,
-  onPointerOver,
-  onPointerOut,
+  talkable,
   mood,
 }: {
   entity: number
-  anim: SimAnimation
+  posture: SimAnimation['posture']
+  activity: SimAnimation['activity']
+  carrying: SimAnimation['carrying']
   /** Riding: sit them in the car rather than running them along beside it. */
   driving: boolean
   colors?: Parameters<typeof Character>[0]['colors']
-  onClick?: (e: ThreeEvent<MouseEvent>) => void
-  onPointerOver?: (e: ThreeEvent<PointerEvent>) => void
-  onPointerOut?: (e: ThreeEvent<PointerEvent>) => void
+  /** Somebody the player may strike up a conversation with. */
+  talkable: boolean
   /** Set only for the player's sim — draws the mood halo above their head. */
   mood?: number
 }) {
   const group = useRef<THREE.Group>(null)
+  const openSocialMenu = useGameStore((s) => s.openSocialMenu)
+  const setCursor = useGameStore((s) => s.setCursor)
 
   useFrame((_, dt) => {
     const g = group.current
@@ -64,11 +85,23 @@ function SimView({
   })
 
   return (
-    <group ref={group} onClick={onClick} onPointerOver={onPointerOver} onPointerOut={onPointerOut}>
+    <group
+      ref={group}
+      onPointerOver={talkable ? () => setCursor('social') : undefined}
+      onClick={
+        talkable
+          ? (e: ThreeEvent<MouseEvent>) => {
+              e.stopPropagation()
+              if (e.delta > 5) return
+              openSocialMenu(entity, e.nativeEvent.clientX, e.nativeEvent.clientY)
+            }
+          : undefined
+      }
+    >
       <Character
-        posture={driving ? 'sitting' : anim.posture}
-        activity={anim.activity}
-        carrying={anim.carrying}
+        posture={driving ? 'sitting' : posture}
+        activity={activity}
+        carrying={carrying}
         // the entity id is the seed: stable across a reload, and enough to
         // stop fifty-two neighbours breathing on the same beat
         seed={entity}
@@ -77,66 +110,119 @@ function SimView({
       {mood !== undefined && <MoodHalo mood={mood} />}
     </group>
   )
-}
+})
 
-/** Every awake sim on the lot: the player plus visiting neighbors. */
-export function SimsView() {
+/**
+ * Every sim in the village: the player and the fifty-one neighbours.
+ *
+ * **`memo` is load-bearing, and so is the identity of `sims`.** `Game` in
+ * `App.tsx` selects `ticks`, `fps`, `timeLabel`, `hourOfDay`, `needs` and
+ * eighty other things that change on every 0.15 s sync, and it is also the
+ * component that renders the whole scene — so without this, the clock ticking
+ * re-rendered fifty-two `SimView`s and six hundred and seventy-seven objects,
+ * nearly seven times a second. Measured town-wide on the owner's card: the
+ * store sync was **the entire frame budget** (17.8 fps with it, 60 with
+ * `setState` stubbed out). `SimDriver` hands back the previous array when
+ * nothing in it moved; this stops the parent's re-render reaching in anyway.
+ */
+export const SimsView = memo(function SimsView() {
   const sims = useGameStore((s) => s.sims)
   const buildMode = useGameStore((s) => s.buildMode)
   const buyMode = useGameStore((s) => s.buyMode)
-  const openSocialMenu = useGameStore((s) => s.openSocialMenu)
-  const setCursor = useGameStore((s) => s.setCursor)
   const mood = useGameStore((s) => s.mood)
 
   return (
     <group name="sims">
-      {sims.map((sim) => {
-        const talkable = !sim.isPlayer && !buildMode && !buyMode
-        return (
-          <SimView
-            key={sim.entity}
-            entity={sim.entity}
-            anim={sim.anim}
-            driving={sim.driving}
-            mood={sim.isPlayer ? mood : undefined}
-            colors={
-              sim.criminal
-                ? { skin: '#d8a878', shirt: '#3a3f4a', pants: '#23262d', hair: '#1a1c20' }
-                : sim.isPlayer
-                  ? undefined
-                  : NPC_COLORS.get(sim.firstName)
-            }
-            onPointerOver={talkable ? () => setCursor('social') : undefined}
-            onClick={
-              talkable
-                ? (e) => {
-                    e.stopPropagation()
-                    if (e.delta > 5) return
-                    openSocialMenu(sim.entity, e.nativeEvent.clientX, e.nativeEvent.clientY)
-                  }
-                : undefined
-            }
-          />
-        )
-      })}
+      {sims.map((sim) => (
+        <SimView
+          key={sim.entity}
+          entity={sim.entity}
+          posture={sim.anim.posture}
+          activity={sim.anim.activity}
+          carrying={sim.anim.carrying}
+          driving={sim.driving}
+          talkable={!sim.isPlayer && !buildMode && !buyMode}
+          mood={sim.isPlayer ? mood : undefined}
+          colors={
+            sim.criminal
+              ? CRIMINAL_COLORS
+              : sim.isPlayer
+                ? undefined
+                : NPC_COLORS.get(sim.firstName)
+          }
+        />
+      ))}
     </group>
   )
-}
+})
 
-/** All placed objects (live from the ECS); click opens interaction or sell menus. */
-export function ObjectsView() {
+/**
+ * All placed objects; click opens interaction or sell menus.
+ *
+ * Memoised for the reason `SimsView` above is, and it matters more here: this
+ * is six hundred and seventy-seven `CulledObject`s, each with a mesh tree under
+ * it, and furniture moves when somebody buys a sofa — not seven times a second.
+ */
+export const ObjectsView = memo(function ObjectsView() {
   const placedObjects = useGameStore((s) => s.placedObjects)
-  const openMenu = useGameStore((s) => s.openMenu)
-  const openSellMenu = useGameStore((s) => s.openSellMenu)
-  const created = useGameStore((s) => s.created)
-  const buildMode = useGameStore((s) => s.buildMode)
-  const buyMode = useGameStore((s) => s.buyMode)
 
-  const selectedBuyItem = useGameStore((s) => s.selectedBuyItem)
-  const setCursor = useGameStore((s) => s.setCursor)
+  return (
+    <group name="objects">
+      {placedObjects.map((obj) => (
+        <PlacedObject
+          key={obj.entity}
+          entity={obj.entity}
+          defId={obj.defId}
+          meshId={obj.meshId}
+          tint={obj.tint}
+          x={obj.x}
+          y={obj.y}
+          z={obj.z}
+          rotation={obj.rotation}
+          inUse={obj.inUse}
+          radius={obj.radius || DEFAULT_OBJECT_RADIUS}
+        />
+      ))}
+    </group>
+  )
+})
 
+/**
+ * One placed piece: its mesh, its cull, and what happens when it is clicked.
+ *
+ * **Every prop is a primitive, and the handlers read the store at the moment of
+ * the click rather than closing over it.** Both are the point. `ObjectsView`
+ * used to build two closures per object per render, which makes `memo`
+ * worthless, and it subscribed to `buyMode`, `created` and `selectedBuyItem`,
+ * so entering buy mode rebuilt six hundred and seventy-seven mesh trees. Now a
+ * chair being sat on re-renders the chair.
+ */
+const PlacedObject = memo(function PlacedObject({
+  entity,
+  defId,
+  meshId,
+  tint,
+  x,
+  y,
+  z,
+  rotation,
+  inUse,
+  radius,
+}: {
+  entity: number
+  defId: string
+  meshId: string
+  tint: string | undefined
+  x: number
+  y: number
+  z: number
+  rotation: number
+  inUse: boolean
+  radius: number
+}) {
   /** Only objects that actually offer something get the cog cursor. */
-  const hoverCursor = (defId: string) => {
+  const hoverCursor = () => {
+    const { created, buildMode, buyMode, selectedBuyItem, setCursor } = useGameStore.getState()
     if (!created || buildMode) return
     if (buyMode) {
       setCursor(selectedBuyItem ? 'place' : 'action')
@@ -146,7 +232,9 @@ export function ObjectsView() {
     setCursor(def && def.interactions.length > 0 ? 'action' : 'default')
   }
 
-  const handleClick = (entity: number, defId: string) => (e: ThreeEvent<MouseEvent>) => {
+  const handleClick = (e: ThreeEvent<MouseEvent>) => {
+    const { created, buildMode, buyMode, selectedBuyItem, openMenu, openSellMenu } =
+      useGameStore.getState()
     if (!created || buildMode || e.delta > 5) return
     // while placing, clicks pass through to the placement plane behind
     if (buyMode && selectedBuyItem) return
@@ -167,24 +255,19 @@ export function ObjectsView() {
   }
 
   return (
-    <group name="objects">
-      {placedObjects.map((obj) => (
-        <CulledObject
-          key={obj.entity}
-          x={obj.x}
-          y={obj.y}
-          z={obj.z}
-          rotation={obj.rotation}
-          radius={obj.radius || DEFAULT_OBJECT_RADIUS}
-          onClick={handleClick(obj.entity, obj.defId)}
-          onPointerOver={() => hoverCursor(obj.defId)}
-        >
-          <ObjectMesh defId={obj.meshId} tint={obj.tint} inUse={obj.inUse} />
-        </CulledObject>
-      ))}
-    </group>
+    <CulledObject
+      x={x}
+      y={y}
+      z={z}
+      rotation={rotation}
+      radius={radius}
+      onClick={handleClick}
+      onPointerOver={hoverCursor}
+    >
+      <ObjectMesh defId={meshId} tint={tint} inUse={inUse} />
+    </CulledObject>
   )
-}
+})
 
 /**
  * How small a placed object may get on screen before it stops being drawn.
