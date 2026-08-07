@@ -214,6 +214,39 @@ measured numbers is in `docs/HANDOFF.md`; this is the index.
       price you cannot afford and the delete button.
 - [x] **The day theme** (`f21093c`). `night` / `day` / `auto`, persisted like
       the locale; the five colours ground thicker rather than a second palette.
+- [x] **The action queue ran underneath the toolbar** (`8c2ac8e`). The same
+      class of bug as the save button, one layer out: the queue centred itself
+      on the viewport and the toolbar pinned itself to the right edge, and
+      neither knew the other existed. Measured at 1440 with five orders queued:
+      queue x 360→1080, toolbar from x 803 — **277 px underneath**, toolbar on
+      top, `elementFromPoint` at the queue's centre answering `schedule-toggle`.
+      A previous session predicted this one in writing and left the coordinates
+      in place. `HudFrame` is nine grid slots and **no piece of chrome declares
+      a `position: fixed` of its own any more**; two items in different tracks
+      of one grid cannot occupy the same pixels at any label length.
+- [x] **The HUD collapsed below ~900 px** (`8c2ac8e`). At 800×600, measured
+      before: the queue over all six toolbar buttons *and* the debug readout,
+      and the needs panel through the clock bar by **77 × 62 px**. Now: the
+      toolbar goes icon-only under 1180 px (an icon is the same width in every
+      language; the label survives as the accessible name), the queue wraps, the
+      needs panel scrolls, the clock is centred on the screen rather than on
+      what was left over, and the zoom rail steps aside from the dock once, for
+      everything in the middle band.
+- [x] **The catalogue clipped a name mid-word** (`8c2ac8e`). "Teléfono de pared
+      Chatterbox (econón": `.ui-row__grow` ellipsises its own inline text and
+      the name is a *block* child of it. Truncation belongs on the box holding
+      the words.
+- [x] **You could not choose Spanish before naming your sim** (`8c2ac8e`).
+      Every chrome button is behind the creation scrim and dead
+      (`elementFromPoint` at `settings-toggle` returns the scrim), so the game
+      booted in English with no way out. The creation modal carries its own
+      language switch — raising the whole toolbar over the scrim would have made
+      build, buy, save and the agenda clickable before a household exists.
+- [x] **The guard grew to the whole HUD** (`24dcb76`). `g1-ui.spec.ts` compared
+      `[data-toolbar-item]` boxes only against each other and never queued an
+      action. It now queues five, and asserts no intersections, everything on
+      screen, and every button and chip topmost at its own centre — in `en` and
+      `es`, at 1440×900 and 800×600.
 
 ### G2 — behaviour
 
@@ -347,6 +380,82 @@ measured numbers is in `docs/HANDOFF.md`; this is the index.
       against a 500 ms baseline — real, ~200 ms of block on build-mode exit, and
       not this. Budgets raised to the measured cost: annex 420 s, `delete tool`
       150 s, `m4-buy > catalog search` 150 s.
+
+### Stage I — the four sim bugs the playtest found (2026-08-07)
+
+From `docs/plans/playtest.md` items 1–4, all four measured on the town
+scenario at seed 20260804 before and after. Regressions in
+`packages/testkit/src/villageDay.test.ts` — five tests, four of which fail on
+unmodified `main` with the reported symptom in the message.
+
+- [x] **Five neighbours froze into permanent statues on day one.** `CarTrip` is
+      one component per car and `tickCars` only ever asks a trip's *current*
+      rider, so when two adults of one household both walked out to the same
+      hatchback the second `addComponent` overwrote the first's trip and the
+      first was left in `driveStage: 'driving'` with no `Movement`, no car, and
+      a queue that could never empty. Measured: **6 residents, one per
+      two-commuter household, motionless to the centimetre from 09:15 to
+      midnight → 0 all day**; the houses and coordinates match the five the
+      owner found in the browser (Benítez −22.2/32.5, Escobar 51.3/−26.0).
+      Three parts: nobody boards a car that already carries a `CarTrip`;
+      `tickMovingPhase` checks every tick that the car it thinks is carrying it
+      still is, and walks (`resumeOnFoot`) when it is not; `queueInteraction`
+      applies the same occupied-car test `driveableCar` always had.
+- [x] **`FAILED __go_here (no-path)` three times a tick, for ever.**
+      `queueGoHere` committed without asking the pathfinder, `startAction`
+      discards an unpathable go-here in silence, and a bare destination had
+      nothing for `Autonomy.avoid` to key on — so the caller re-queued the
+      identical doomed walk on the next tick. `queueGoHere` asks first for
+      autonomy-sourced trips and `AutonomyData.avoidSpots` remembers a place
+      the way `avoid` remembers an object.
+- [x] **Half the village went to bed at lunchtime.** Two causes, both fixed.
+      (a) A bed advertises 80–90, more than anything in the catalogue, and the
+      autonomy score had no hour in it: a sim up at seven was worth
+      `0.14 × 90 = 12.9` to a bed by 13:00, over `minScore` 8.
+      `autonomy.daytimeEnergyWeight` (0.12) and `exhaustedEnergy` (30) put the
+      clock into the urgency, using the sim's own `sleepHour`/`wakeHour`.
+      (b) A worker on a shift break could see the whole village, so a bed at
+      home outscored the staff-room from 190 m. Measured: **asleep 0 at 09:15,
+      15 at 11:45, 21 at 13:00, 30 at 15:00 → at most 1 between 10:00 and
+      16:00**, and the workforce holds at 11–12 instead of falling 9 → 3.
+- [x] **A shift's toilet break was a trip across town.** `freeStation` has
+      confined a shift's *work* to the workplace footprint since F1; nothing
+      confined the break. `tickAutonomy` now takes the same `WorkplaceSpot`
+      while `career.atWork`, and `idleFallback` will not send somebody home
+      mid-shift. Measured: **a 120.8 m walk to a toilet and four workers
+      walking 130–190 m home to bed → nothing further than 11.6 m from the
+      middle of their own workplace**.
+- [x] **Emergencies were never worked and the banner never cleared.** Five
+      places force-cleared a queue without going through `releaseObject`, so a
+      sim taken off a bed, chair or toilet was left standing in the middle of
+      it — no navmesh polygon under their feet, `findPath` null to everywhere.
+      An injury was therefore reported at a coordinate inside a bed, which no
+      responder could reach. `clearQueue` is the one way to empty a queue now,
+      the incident is placed after the casualty stands up, and the scene is
+      snapped to walkable ground. Measured with the furniture on the mesh:
+      **`workLeft` 25 of 25 after three sim-hours → cleared**.
+- [x] **`createTownScenario({ furnishedNav: true })`** puts the village's
+      furniture on the town navmesh the way the app does. GOTCHAS has warned
+      since F3 that the headless town cannot see furniture; the emergency test
+      passes for the wrong reason without it. Off by default — every other test
+      in the suite was tuned against the bare mesh.
+
+### Still open after stage I
+
+- **Day one has a synchronised evening nap.** Every sim spawns at exactly 80
+  energy at 08:00, so the whole village crosses `exhaustedEnergy` inside the
+  same half hour: 32 asleep at 16:20 and 48 by 18:00 on day 1, against a
+  steady-state day 2 of 0–10 through the whole working day. It is a cold-start
+  artefact of `spawnSim` giving everybody the same needs, not the lunchtime bug
+  — but it is what a player sees on their first afternoon. The fix is to derive
+  an NPC's starting energy from their own `wakeHour`; it perturbs every
+  scenario's opening minutes, so it wants its own change and its own run of the
+  suite.
+- **Responders keep their autonomy while on a call.** GOTCHAS says being on a
+  call switches autonomy off; nothing does. It has not bitten since the scene
+  became reachable (a crew clears an injury in ~25 sim-minutes), but a
+  responder standing at a scene with an empty queue is five idle minutes from
+  wandering off it.
 
 ### Still open after stage G
 

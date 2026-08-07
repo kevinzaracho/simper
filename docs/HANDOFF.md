@@ -981,8 +981,101 @@ catalogue entry, whereas a building is not merchandise at any price.
 
 ---
 
+## The HUD stopped placing itself (playtest §5, §6, §10)
+
+A playtester found the action-queue bar running underneath the toolbar
+**unprompted, in normal play**, and predicted correctly that it was the save
+button's bug one layer out: the queue centred itself on the viewport with a
+translate, the toolbar pinned itself to the right edge, and neither knew the
+other existed.
+
+Measured on a real browser at 1440 × 900 with five orders queued, before:
+
+| | before | after |
+| --- | --- | --- |
+| queue box | x 360→1080 | x 166→791 |
+| toolbar box | x 803→1428 | x 803→1428 |
+| overlap | **277 px**, toolbar on top | none |
+| `elementFromPoint` at the queue's centre | `schedule-toggle` | `action-chip-*` |
+
+At 800 × 600 it was worse and it is the case the owner actually plays: the
+queue sat over **all six** toolbar buttons *and* the debug readout, and the
+needs panel went through the clock bar by **77 × 62 px**.
+
+**`HudFrame` (`packages/ui/src/HudFrame.tsx`) is the fix, and the shape of it
+matters.** Nine slots — readout / queue / toolbar, then the alert band, then
+needs / clock — over one CSS grid, and **not one piece of chrome declares a
+`position: fixed` of its own any more**. Two items in different tracks of one
+grid cannot occupy the same pixels, at any label length, in any language, at
+any width; the track shrinks and the widget inside it wraps or ellipsises. That
+is a property, not a number, which is the whole point — the last two attempts
+at this were better numbers.
+
+Four things fell out of it that are worth not re-guessing:
+
+- **A widget in a slot needs its own way to give ground.** A chip cannot shrink
+  past its icon and its ✕ (about 63 px), so five orders in a narrow window would
+  still overflow the track however hard the labels ellipsise. The queue wraps.
+- **The toolbar goes icon-only under 1180 px.** Six Spanish labels are 629 px
+  and a 1280 laptop has nothing left for the queue. An icon is the same width in
+  every language — that is the property being bought — and the label survives as
+  `aria-label` and as the tooltip.
+- **The right-hand dock is not a slot.** It is up to 60vh of panel and belongs
+  to no row, so it floats over the frame and the *middle band* steps aside by
+  `--dock-w` — the same declaration the panels are sized from, so the rail and
+  the panel cannot drift apart. `DOCK_WIDTH` the constant is gone.
+- **The bottom rail's two gutters are the same width on purpose.** Centred in
+  "whatever the needs panel left over" put the clock 116 px right of the middle
+  of the screen. `--gutter-w` sizes the panel and the empty corner opposite it.
+
+Also from the playtest: the catalogue's clipped name ("Teléfono de pared
+Chatterbox (econón") was `.ui-row__grow` ellipsising its own inline text while
+the name is a *block* child of it — truncation belongs on the box holding the
+words. And the creation screen carries its own language switch now, because
+every chrome button is behind the scrim and dead, so the game booted in English
+with no way to Spanish until after you had named your sim. Raising the toolbar
+over the scrim was the wrong fix: it would make build, buy, save and the agenda
+clickable before a household exists.
+
+`g1-ui.spec.ts` grew to match. It used to compare `[data-toolbar-item]` boxes
+**only against each other** and never queued an action, which is exactly why it
+could not see any of this. It queues five orders now and asserts no
+intersections anywhere in the HUD, everything on screen, and every button and
+every chip topmost at its own centre — in `en` and `es`, at 1440 × 900 **and**
+800 × 600. Eight tests, green serially; `m11-saves`, `m11-settings`, `m4-buy`
+and `m13-schedule` green too (including `m4-buy > catalog search`, which this
+file flagged as suspicious).
+
+**How those runs were made trustworthy, because two were not.** Two runs
+against the shared `:5199` server failed in a scattered, non-repeating pattern,
+and every failure snapshot showed the page sitting on the *character creation
+screen* — GOTCHAS' "do not edit source while a Playwright run is going", except
+the editing was another agent's. The clean runs were taken against a **frozen**
+Vite (`server: { hmr: false, watch: { ignored: ['**'] } }`) on a private port
+with a throwaway Playwright config, both deleted afterwards. **In a shared
+worktree that is the only way to judge the suite** — a scattered failure set
+whose snapshots show the creation screen is a reload, not a bug.
+
+Screenshots: `docs/shots/hud-1440-es.png`, `hud-1440-es-dock.png`,
+`hud-800-es.png`, `hud-800-es-dock.png`, `hud-800-es-build.png`,
+`hud-creation-es.png`, `hud-catalog-es.png`.
+
+---
+
 ## Still open
 
+- **At 800 px with a dock panel open, the zoom rail sits beside the panel and
+  that is near the middle of the screen.** It is correct — it is where the rail
+  has to be if it is not to be buried, and the alternative is the bug that was
+  just fixed — but 320 px of panel plus a 46 px rail simply does not fit in the
+  right-hand third of an 800 px window. If it bothers the owner, the honest fix
+  is a narrower dock on a narrow window, not moving the rail.
+- **The build bar is the last piece of chrome that places itself** (`top: 128`,
+  `left: 12`, and a `maxHeight` that reserves 320 px for the needs panel below
+  it). It is not in the frame because its height is a function of a *mode*
+  rather than of a label, and moving it changes what `m3-build` sees. Putting it
+  in the middle band's left slot would delete the last two hand-typed offsets in
+  the HUD — do it with `m3-build` in front of you.
 - **The Playwright suite at `workers: 2`.** Still not a signal until serial is
   green; the standing P1 is that two headed GPU contexts starve each other, and
   the scene is heavier now. The cheap fix is still to move `m1-perf`/`m8-perf`

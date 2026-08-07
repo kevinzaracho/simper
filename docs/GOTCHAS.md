@@ -140,6 +140,56 @@ Prefer throwing over `??` when the fallback is not a real answer.
   `avoidMinutes`; `tickAutonomy`, `freeStation` and `sendToBed` consult it.
   **Anything new that can fail to path needs the same memory**, and anything
   that queues a *position* must ask the pathfinder before committing.
+- **An action left in `moving` with nothing moving it is a queue that never
+  empties.** `driveStage: 'driving'` made `tickMovingPhase` return unconditionally
+  — the car system moves us — and `CarTrip` is **one component per car** while
+  `tickCars` only ever asks a trip's *current* rider. Two adults of one household
+  both walked out to the same hatchback, the second `addComponent(CarTrip)`
+  overwrote the first's trip, and nothing told the first: no `Movement`, no car,
+  no progress, ever. Measured seed 20260804, **six residents, one per
+  two-commuter household, motionless to the centimetre from 09:15 to midnight**;
+  the owner found five of them in the browser. Nobody boards an occupied car now,
+  and every tick of a drive re-checks that the car is still carrying *this* sim,
+  falling back to walking (`resumeOnFoot`). **Any new state that suspends a
+  sim's own movement needs the same liveness check** — "somebody else moves me"
+  is a promise, and the thing that made it can vanish.
+- **`queue.current = null` is not how you empty a queue.** `releaseObject` is
+  what returns a sim to their `returnSpot`, and `performSpot: 'on-object'` moves
+  them onto the bed, the chair or the toilet. Five places cleared a queue
+  directly — a shift starting, a call going out, an injury, a guest shown out, a
+  responder returning — and every one left a sim standing in the middle of the
+  furniture. Recast rasterises each of those and then erodes a cell, so that sim
+  has **no polygon under their feet and `findPath` answers null to everywhere,
+  permanently**. It is also how an incident came to be reported at a coordinate
+  inside a bed: `workLeft` unmoved at 25 for three sim-hours and a save/load,
+  with the alert pinned on screen and ~3 `no-path` per tick from the dispatcher.
+  Use `clearQueue`.
+- **A go-here that cannot be pathed has nothing for `avoid` to key on.** The
+  object memory above only remembers entities; a bare destination is a
+  coordinate. `startAction` discards an unpathable go-here in silence, so the
+  caller queued the identical doomed walk on the next tick, for ever.
+  `queueGoHere` asks the pathfinder before committing (autonomy-sourced trips)
+  and `AutonomyData.avoidSpots` remembers the place. Pass `checked: true` when
+  the caller has already asked — the idle wander does, because a random tile it
+  could not reach is noise, not a grievance.
+- **Autonomy scores the whole village, so anything that confines a sim must
+  say so.** `freeStation` has kept a shift's *work* inside the workplace
+  footprint since F1 and nothing kept the *break* there: `tickShift` hands the
+  tick back whenever a need dips, and the best-advertised lavatory in town won.
+  Measured: a worker walking **120.8 m to a toilet**, and four more walking
+  130–190 m home to their own beds mid-shift — which is where "nine at work at
+  09:15, three by 16:20" came from. `tickAutonomy` takes the same
+  `WorkplaceSpot` while `career.atWork`, and `idleFallback` will not send
+  somebody home during a shift.
+- **A need's urgency can depend on the hour, and sleep's does.** A bed
+  advertises 80–90, more than anything else in the catalogue, and the score was
+  `urgency² × advertised` with no clock in it — so a sim up at seven scored a
+  bed at `0.14 × 90 = 12.9` by one in the afternoon, over `minScore` 8, and the
+  village went to bed at lunchtime (0 asleep at 09:15, 21 of 52 at 13:00, 30 at
+  15:00). `autonomy.daytimeEnergyWeight` scales energy outside the sim's own
+  `sleepHour`/`wakeHour`, and `exhaustedEnergy` is the floor below which the
+  hour stops mattering. **If you add another need whose object out-advertises
+  everything, ask whether it is always equally urgent.**
 - **Autonomy is O(sims × objects) per tick and `idleTicks` only resets on
   success.** With the village awake and nobody dormant, a sim with nothing
   worth doing rescanned every object and every body every tick, for ever:
@@ -258,6 +308,24 @@ lastAutosaveDay(ref, starts 0)` — after loading a day-N save it autosaves
   rule lives in `apps/game/src/catalog.ts`; it is a **category** rule and not
   `price > 0`, because a free thing is a legitimate catalogue entry and a
   building is not merchandise at any price. [enforced: `game/catalog.test.ts`]
+- **No piece of HUD chrome may declare its own position, full stop.** The
+  toolbar was fixed once (below) and the bug came straight back one layer out:
+  the action queue centred itself on the viewport with a translate while the
+  toolbar pinned itself to the right edge, and neither knew the other was
+  there. Measured at 1440 with five orders queued, **the queue ran 277 px
+  underneath the toolbar** and `elementFromPoint` at its centre answered
+  `schedule-toggle` — the chips could not be read and could not be cancelled.
+  At 800 the same arithmetic put the queue over all six buttons and the debug
+  readout, and the needs panel through the clock bar by 77 × 62 px. Every
+  widget lives in a slot of `HudFrame` now (`packages/ui/src/HudFrame.tsx`, grid
+  in `theme.tsx`), because **two items in different tracks of one grid cannot
+  occupy the same pixels** at any label length, in any language, at any width.
+  Two rules that fall out of it: a widget in a slot needs an internal way to
+  give ground (wrap, or `min-width: 0` plus an ellipsis) or it will overflow its
+  track and the guarantee is void; and **the right-hand dock is not a slot** —
+  it floats over the frame, so the middle band steps aside by `--dock-w`, which
+  is the same declaration the panels are sized from. [enforced:
+  `e2e/g1-ui.spec.ts`, both locales, 1440 and 800]
 - **Chrome buttons do not place themselves.** Every top-right toggle used to be
   `position: fixed` at a hand-typed `right:` offset declared inside the panel it
   opened, and two of them were given the same number — the save menu became
@@ -362,7 +430,12 @@ lastAutosaveDay(ref, starts 0)` — after loading a day-N save it autosaves
   `townNavObstacles(TOWN)` alone, while `buildRuntime` adds
   `liveNavObstacles(simWorld)` — the furniture. So an interior that is
   unwalkable in the real game can be perfectly green headless. Anything that
-  adds furniture to a venue has to be looked at in a browser.
+  adds furniture to a venue has to be looked at in a browser. **A test about
+  *reaching* something must pass `furnishedNav: true`**, which builds the same
+  mesh the app does: without it, "an emergency inside a bed gets cleared"
+  passes, because with the furniture off the mesh the middle of a bed is
+  perfectly good walkable floor. It costs a second recast build, so it is off
+  by default and every older test in the suite is still on the bare mesh.
 - **An approach spot is a navmesh number, not a furniture number.** `act()` in
   `bases.ts` defaults `standOffset` to `{x: 0, z: 0.8}` and cannot see a
   footprint, so every deep piece in the catalogue stood its user inside itself:
@@ -658,7 +731,20 @@ lastAutosaveDay(ref, starts 0)` — after loading a day-N save it autosaves
   station used to set it, and `tickCareers` then skipped them for the rest of
   the day because `lastWorkedDay` already said they had been in: they stayed
   out and were never paid. `OnCall` carries `wasAtWork` and walks them back.
-- **Being on a call switches autonomy off, so it must have a ceiling.** Two
+- **An incident is reported wherever the casualty is standing, so stand them
+  up first.** `startEmergency` read the victim's `Position` before clearing
+  their queue, and a sim mid-`performSpot: 'on-object'` is standing in the
+  middle of the bed. The scene was therefore a coordinate no responder could
+  path to, the dispatcher re-queued three walks a tick for ever, and `workLeft`
+  never moved off 25. The `Injured` block runs before the coordinate is read
+  now, and the spot is snapped to the navmesh besides.
+- **Being on a call was supposed to switch autonomy off and does not.** Nothing
+  in `callOut` touches `Autonomy.enabled`; the ceiling below is real, the
+  premise it is written on is not. It has not bitten since the scene became
+  reachable — a crew clears an injury in about 25 sim-minutes — but a responder
+  standing at a scene with an empty queue is five idle minutes from wandering
+  off it. BACKLOG carries it.
+- **A call has a ceiling for a reason.** Two
   overlapping incidents held a volunteer at a scene indefinitely — through
   dinner, through bed, and eventually into the starvation clock.
   `maxCallMinutes` sends them home and `restUntilMinutes` keeps the next tick
