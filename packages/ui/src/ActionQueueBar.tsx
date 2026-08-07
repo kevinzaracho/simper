@@ -1,4 +1,3 @@
-import type { CSSProperties } from 'react'
 import { useT } from './i18n'
 
 export type QueueChipPhase = 'queued' | 'moving' | 'performing' | 'abandoning'
@@ -14,17 +13,6 @@ export interface ActionQueueBarProps {
   onCancel: (id: number) => void
 }
 
-const barStyle: CSSProperties = {
-  position: 'fixed',
-  top: 12,
-  left: '50%',
-  transform: 'translateX(-50%)',
-  display: 'flex',
-  alignItems: 'center',
-  gap: 6,
-  fontSize: 12,
-}
-
 const PHASE_ICON: Record<QueueChipPhase, string> = {
   queued: '⋯',
   moving: '👣',
@@ -32,12 +20,20 @@ const PHASE_ICON: Record<QueueChipPhase, string> = {
   abandoning: '✕',
 }
 
-/** Sims-style action queue: current + queued actions, click ✕ to cancel. */
+/**
+ * Sims-style action queue: current + queued actions, click ✕ to cancel.
+ *
+ * It used to centre itself on the viewport with a `position: fixed` and a
+ * translate, which is how four queued actions came to run 135 px underneath the
+ * toolbar. It occupies the top-centre slot of `HudFrame` now and grows into the
+ * room that slot actually has; past that the chips ellipsise rather than
+ * disappear behind something.
+ */
 export function ActionQueueBar({ actions, onCancel }: ActionQueueBarProps) {
   const t = useT()
   if (actions.length === 0) return null
   return (
-    <div style={barStyle} data-testid="action-queue">
+    <div className="ui-queuebar" style={{ fontSize: 12 }} data-testid="action-queue">
       {actions.map((action) => (
         <div
           key={action.id}
@@ -46,7 +42,9 @@ export function ActionQueueBar({ actions, onCancel }: ActionQueueBarProps) {
           data-phase={action.phase}
         >
           <span className="ui-queue__icon">{PHASE_ICON[action.phase]}</span>
-          <span>{t(action.label)}</span>
+          <span className="ui-queue__label" title={t(action.label)}>
+            {t(action.label)}
+          </span>
           {action.phase !== 'abandoning' && (
             <button
               type="button"

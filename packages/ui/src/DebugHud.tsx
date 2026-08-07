@@ -9,11 +9,8 @@ export interface DebugHudProps {
   onToggle: () => void
 }
 
-/** Position and layout only — everything else is `.ui-tray`. */
+/** Size only — `HudFrame` decides where, and `.ui-tray` how it looks. */
 const hudStyle: CSSProperties = {
-  position: 'fixed',
-  top: 12,
-  left: 12,
   padding: '8px 10px',
   fontSize: 12,
   lineHeight: 1.6,

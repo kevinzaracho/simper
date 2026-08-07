@@ -1,5 +1,4 @@
 import type { CSSProperties } from 'react'
-import { DOCK_RIGHT, DOCK_WIDTH } from './theme'
 import { useT } from './i18n'
 
 export interface CameraBarProps {
@@ -13,33 +12,27 @@ export interface CameraBarProps {
   onToggleFollow: () => void
   /** No sim yet (creation screen): centre/follow are meaningless. */
   disabled?: boolean
-  /**
-   * A right-dock panel is open, so step aside.
-   *
-   * The rail and the dock were both anchored at `right: 12` and the panels
-   * win on z-index, so opening the catalogue buried the zoom control
-   * completely — in the one mode where you most want to zoom, placing
-   * furniture. Verified in `tools/screenshots/out/g1s13-full-schedule.png`.
-   */
-  docked?: boolean
 }
 
 const SLIDER_LENGTH = 150
 const STEP = 0.12
 
-/** Position and layout only — everything else is `.ui-tray`. */
-const barStyle = (docked: boolean): CSSProperties => ({
-  position: 'fixed',
-  // clears the toolbar row that lives at top 12
-  top: 56,
-  right: docked ? DOCK_RIGHT + DOCK_WIDTH + 8 : DOCK_RIGHT,
+/**
+ * Layout only — `HudFrame` decides where, and `.ui-tray` how it looks.
+ *
+ * The rail used to compute its own `right:` from the dock's width, which was
+ * right until the window was narrower than the arithmetic assumed and the zoom
+ * control ended up floating over the middle of the village
+ * (`docs/shots/pt-45-angosto-700.png`). Stepping aside from the dock is the
+ * middle band's job now, once, for everything in it.
+ */
+const barStyle: CSSProperties = {
   display: 'flex',
   flexDirection: 'column',
   alignItems: 'center',
   gap: 6,
   padding: '10px 8px',
-  transition: 'right var(--dur-3) var(--ease)',
-})
+}
 
 /**
  * A rotated horizontal range input. `writing-mode: vertical-*` is the modern
@@ -72,11 +65,10 @@ export function CameraBar({
   follow,
   onToggleFollow,
   disabled = false,
-  docked = false,
 }: CameraBarProps) {
   const t = useT()
   return (
-    <div className="ui-tray" style={barStyle(docked)} data-testid="camera-bar">
+    <div className="ui-tray" style={barStyle} data-testid="camera-bar">
       <button
         type="button"
         className="ui-iconbtn"

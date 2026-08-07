@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react'
-import { DOCK_RIGHT, DOCK_TOP, DOCK_WIDTH } from './theme'
+import { DOCK_RIGHT, DOCK_TOP, DOCK_WIDTH_VAR } from './theme'
 import type { SaveSlotInfo } from './CreationScreen'
 import { useT } from './i18n'
 
@@ -18,7 +18,7 @@ const panelStyle: CSSProperties = {
   position: 'fixed',
   top: DOCK_TOP,
   right: DOCK_RIGHT,
-  width: DOCK_WIDTH,
+  width: DOCK_WIDTH_VAR,
   zIndex: 20,
 }
 

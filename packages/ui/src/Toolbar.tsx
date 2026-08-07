@@ -19,6 +19,10 @@ import type { ReactNode } from 'react'
  * Every item carries `data-toolbar-item` so a regression test can collect the
  * bounding boxes and assert that no two of them intersect, in every locale.
  *
+ * The row places nothing at all any more, not even itself: it is the top-right
+ * slot of `HudFrame`, which is what stops it from growing into the action
+ * queue beside it.
+ *
  * This file renders no words of its own: `label` arrives already translated
  * from the composition root, which is why it is listed in `WORDLESS`.
  */
@@ -95,7 +99,15 @@ const ICON_PATHS: Record<ToolbarIcon, ReactNode> = {
 }
 
 export interface ToolbarButtonProps {
-  /** Decoration — never the only thing that carries meaning. */
+  /**
+   * Decoration at a laptop width, and the whole button below 1180 px.
+   *
+   * Six Spanish labels are 629 px of toolbar, which leaves a 1280 px laptop
+   * nothing for the action queue and the debug readout. An icon is the same
+   * width in every language — that is the property being bought here — and the
+   * label survives as the button's accessible name and its tooltip, so the
+   * only thing lost is ink. `theme.tsx` owns the breakpoint.
+   */
   icon?: ToolbarIcon
   /** Already translated by the caller. */
   label: string
@@ -114,6 +126,10 @@ export function ToolbarButton({ icon, label, active = false, onClick, testId }: 
       data-toolbar-item
       data-testid={testId}
       aria-pressed={active}
+      // the label is hidden by CSS on a narrow window, so the button has to
+      // keep saying what it is to a screen reader and to a hovering pointer
+      aria-label={label}
+      title={label}
       onClick={onClick}
     >
       {icon !== undefined && (
@@ -133,7 +149,7 @@ export function ToolbarButton({ icon, label, active = false, onClick, testId }: 
           {ICON_PATHS[icon]}
         </svg>
       )}
-      <span>{label}</span>
+      <span className="ui-btn__label">{label}</span>
     </button>
   )
 }

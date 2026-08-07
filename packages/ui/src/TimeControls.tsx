@@ -25,14 +25,19 @@ export interface TimeControlsProps {
   weatherLabel?: string
 }
 
-/** Position and layout only — everything else is `.ui-tray`. */
+/**
+ * Layout only — `HudFrame` decides where, and `.ui-tray` how it looks.
+ *
+ * It wraps rather than overruns: at 700 px the clock, the weather, the money
+ * and the four speed buttons do not fit on one line beside the needs panel, and
+ * a bar that wraps is legible where a bar that overflows is not.
+ */
 const barStyle: CSSProperties = {
-  position: 'fixed',
-  bottom: 16,
-  left: '50%',
-  transform: 'translateX(-50%)',
   display: 'flex',
   alignItems: 'center',
+  justifyContent: 'center',
+  flexWrap: 'wrap',
+  maxWidth: '100%',
   gap: 12,
   padding: '9px 14px',
 }

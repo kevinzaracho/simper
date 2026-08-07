@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react'
-import { DOCK_RIGHT, DOCK_TOP, DOCK_WIDTH } from './theme'
+import { DOCK_RIGHT, DOCK_TOP, DOCK_WIDTH_VAR } from './theme'
 import { useT } from './i18n'
 
 /** One standing claim on the player's week. */
@@ -51,7 +51,7 @@ const panel: CSSProperties = {
   top: DOCK_TOP,
   right: DOCK_RIGHT,
   maxHeight: '70vh',
-  width: DOCK_WIDTH,
+  width: DOCK_WIDTH_VAR,
   zIndex: 14,
   display: 'flex',
   flexDirection: 'column',

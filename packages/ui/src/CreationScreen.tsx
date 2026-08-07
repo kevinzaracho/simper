@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { useT } from './i18n'
+import { LOCALES, useT } from './i18n'
+import type { Locale } from './i18n'
 import type { CSSProperties } from 'react'
 
 export interface SaveSlotInfo {
@@ -16,12 +17,38 @@ export interface CreationScreenProps {
   /** Existing saves shown as a "continue" list under the name form. */
   slots?: SaveSlotInfo[]
   onLoadSlot?: (slotId: string) => void
+  /**
+   * The language switch, on the screen the player meets first.
+   *
+   * The game boots in English, and every chrome button — settings included —
+   * is behind this scrim: `document.elementFromPoint` at the centre of
+   * `settings-toggle` returns the scrim, not the button. So an owner who plays
+   * in Spanish had to name his sim in a language he did not choose before he
+   * could reach the control that changes it.
+   *
+   * Raising the whole toolbar above the scrim would have fixed the symptom and
+   * broken the screen: build, buy, save and the agenda would all become
+   * clickable before a sim exists, and every one of them would open a panel
+   * about a household that has not been created. A modal owns its own
+   * affordances. This is the one setting that has to be reachable here, so this
+   * is the one that is here.
+   */
+  locale?: Locale
+  onLocale?: (locale: Locale) => void
 }
 
 const overlayStyle: CSSProperties = { zIndex: 30 }
 
+const titleRow: CSSProperties = { display: 'flex', alignItems: 'center', gap: 12 }
+
 /** New-sim screen: a simper needs a real name before life can start. */
-export function CreationScreen({ onCreate, slots = [], onLoadSlot }: CreationScreenProps) {
+export function CreationScreen({
+  onCreate,
+  slots = [],
+  onLoadSlot,
+  locale,
+  onLocale,
+}: CreationScreenProps) {
   const t = useT()
   const [firstName, setFirstName] = useState('')
   const [lastName, setLastName] = useState('')
@@ -31,7 +58,30 @@ export function CreationScreen({ onCreate, slots = [], onLoadSlot }: CreationScr
     <div className="ui-scrim" style={overlayStyle} data-testid="creation-screen">
       <div className="ui-modal">
         <div className="ui-modal__body">
-          <div className="ui-wordmark">SIMPER</div>
+          <div style={titleRow}>
+            <div className="ui-wordmark">SIMPER</div>
+            {onLocale && (
+              <div
+                className="ui-seg"
+                role="group"
+                aria-label={t('Language')}
+                style={{ marginLeft: 'auto' }}
+              >
+                {LOCALES.map((option) => (
+                  <button
+                    key={option.id}
+                    type="button"
+                    className="ui-seg__item"
+                    data-testid={`creation-locale-${option.id}`}
+                    aria-pressed={locale === option.id}
+                    onClick={() => onLocale(option.id)}
+                  >
+                    {option.label}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
           <div className="ui-lede" style={{ marginTop: -6 }}>
             {t('Who is moving into the little house?')}
           </div>

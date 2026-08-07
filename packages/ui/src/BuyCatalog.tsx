@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import type { CSSProperties } from 'react'
-import { DOCK_RIGHT, DOCK_TOP, DOCK_WIDTH } from './theme'
+import { DOCK_RIGHT, DOCK_TOP, DOCK_WIDTH_VAR } from './theme'
 import { useName, useT } from './i18n'
 import type { ComposedName } from './i18n'
 
@@ -29,7 +29,7 @@ const panelStyle: CSSProperties = {
   top: DOCK_TOP,
   right: DOCK_RIGHT,
   bottom: 76,
-  width: DOCK_WIDTH,
+  width: DOCK_WIDTH_VAR,
   display: 'flex',
   flexDirection: 'column',
   zIndex: 10,

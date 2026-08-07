@@ -20,12 +20,22 @@ export interface NeedsPanelProps {
   moodlets: MoodletInfo[]
 }
 
-/** Position and size only — everything else is `.ui-tray`. */
+/**
+ * Size only — `HudFrame` decides where, and `.ui-tray` how it looks.
+ *
+ * The cap is not decoration. At 700 × 640 the panel used to run off the bottom
+ * of the screen with the *Social* meter cut in half, and a long enough moodlet
+ * run would do it on any window; it scrolls now instead of vanishing. 84 px is
+ * the frame's top rail plus its two gutters, i.e. everything above this panel
+ * that is not the panel.
+ */
 const panelStyle: CSSProperties = {
-  position: 'fixed',
-  bottom: 16,
-  left: 16,
-  width: 232,
+  // the same declaration the bottom rail sizes its two gutters from, so the
+  // panel and the space reserved for it cannot drift apart
+  width: 'var(--gutter-w)',
+  maxWidth: '100%',
+  maxHeight: 'calc(100vh - 84px)',
+  overflow: 'hidden auto',
   padding: '11px 13px 6px',
 }
 

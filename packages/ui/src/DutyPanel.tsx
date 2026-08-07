@@ -6,18 +6,16 @@ export interface DutyPanelProps {
   score: number
 }
 
-/** Position and layout only — everything else is `.ui-tray`. */
+/** Layout only — `HudFrame` decides where, and `.ui-tray` how it looks. */
 const style: CSSProperties = {
-  position: 'fixed',
-  top: 56,
-  left: '50%',
-  transform: 'translateX(-50%)',
   display: 'flex',
   alignItems: 'center',
+  flexWrap: 'wrap',
+  justifyContent: 'center',
+  maxWidth: '100%',
   gap: 10,
   padding: '8px 14px',
   fontSize: 13,
-  zIndex: 12,
 }
 
 /** On-duty HUD for playable careers: current objective + shift score. */

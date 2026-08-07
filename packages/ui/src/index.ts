@@ -11,7 +11,9 @@ export {
   useT,
 } from './i18n'
 export type { ComposedName, Locale, TranslationParams, Translator } from './i18n'
-export { DOCK_RIGHT, DOCK_TOP, DOCK_WIDTH, UI_CSS, UiStyles } from './theme'
+export { DOCK_RIGHT, DOCK_TOP, DOCK_WIDTH_VAR, UI_CSS, UiStyles } from './theme'
+export { HudFrame } from './HudFrame'
+export type { HudFrameProps } from './HudFrame'
 export { DebugHud } from './DebugHud'
 export type { DebugHudProps } from './DebugHud'
 export { TimeControls } from './TimeControls'

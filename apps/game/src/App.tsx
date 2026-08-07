@@ -24,6 +24,7 @@ import {
   GameOverOverlay,
   InteractionMenu,
   DutyPanel,
+  HudFrame,
   SchedulePanel,
   NeedsPanel,
   RelationshipPanel,
@@ -520,6 +521,10 @@ function Game() {
             onCreate={createSim}
             slots={slots}
             onLoadSlot={(slotId) => void loadGame(slotId)}
+            // the scrim owns the screen, so the one setting you might need
+            // before naming a sim has to be on the scrim
+            locale={locale}
+            onLocale={setLocale}
           />
         )}
         <SettingsPanel
@@ -555,54 +560,69 @@ function Game() {
           />
         )}
 
-        {created && (
-          <AlertBanner
-            alerts={emergencies.map((e) => ({
-              id: e.entity,
-              kind: e.kind,
-              progress: e.progress,
-            }))}
-            onFocus={(id) => {
-              const scene = emergencies.find((e) => e.entity === id)
-              if (scene) focusOn(scene.x, scene.z)
-            }}
-          />
-        )}
         <NoticeBanner notice={notice} onDismiss={dismissNotice} />
-        {created && <NeedsPanel needs={needs} mood={mood} moodlets={moodlets} />}
-        {duty && <DutyPanel taskLabel={duty.taskLabel} score={duty.score} />}
-        {created && <ActionQueueBar actions={queue} onCancel={cancelAction} />}
-        <TimeControls
-          speed={speed}
-          onSpeedChange={setSpeed}
-          timeLabel={timeLabel}
-          day={day}
-          // already in the store since the agenda shipped; the clock just
-          // never got handed it
-          weekday={WEEKDAYS[today % WEEKDAYS.length]}
-          season={season}
-          funds={created ? funds : undefined}
-          billPending={billPending}
-          jobLabel={jobLabel}
-          weatherLabel={`${WEATHER_ICONS[weather.kind] ?? '☀'} ${Math.round(weather.airTemp)}°`}
-        />
-        <DebugHud
-          ticks={ticks}
-          entityCount={runtime.simWorld.world.entityCount}
-          fps={fps}
-          expanded={hudExpanded}
-          onToggle={toggleHud}
-        />
-        <ChromeToolbar />
-        <CameraBar
-          zoom={cameraZoom}
-          onZoom={setCameraZoom}
-          onCenter={centerOnPlayer}
-          follow={cameraFollow}
-          onToggleFollow={toggleCameraFollow}
-          disabled={!created || playerPos === null}
-          // the dock and the rail were both at right: 12 and the dock wins
+        {/* Every piece of chrome that used to pin itself to an edge now lives
+            in one grid. Nothing here carries a coordinate: the frame owns the
+            nine slots, and two widgets in different tracks of it cannot land on
+            each other however long the words in them get. See HudFrame. */}
+        <HudFrame
           docked={dockOpen}
+          topLeft={
+            <DebugHud
+              ticks={ticks}
+              entityCount={runtime.simWorld.world.entityCount}
+              fps={fps}
+              expanded={hudExpanded}
+              onToggle={toggleHud}
+            />
+          }
+          topCenter={created ? <ActionQueueBar actions={queue} onCancel={cancelAction} /> : null}
+          topRight={<ChromeToolbar />}
+          midCenter={
+            <>
+              {duty && <DutyPanel taskLabel={duty.taskLabel} score={duty.score} />}
+              {created && (
+                <AlertBanner
+                  alerts={emergencies.map((e) => ({
+                    id: e.entity,
+                    kind: e.kind,
+                    progress: e.progress,
+                  }))}
+                  onFocus={(id) => {
+                    const scene = emergencies.find((e) => e.entity === id)
+                    if (scene) focusOn(scene.x, scene.z)
+                  }}
+                />
+              )}
+            </>
+          }
+          midRight={
+            <CameraBar
+              zoom={cameraZoom}
+              onZoom={setCameraZoom}
+              onCenter={centerOnPlayer}
+              follow={cameraFollow}
+              onToggleFollow={toggleCameraFollow}
+              disabled={!created || playerPos === null}
+            />
+          }
+          bottomLeft={created ? <NeedsPanel needs={needs} mood={mood} moodlets={moodlets} /> : null}
+          bottomCenter={
+            <TimeControls
+              speed={speed}
+              onSpeedChange={setSpeed}
+              timeLabel={timeLabel}
+              day={day}
+              // already in the store since the agenda shipped; the clock just
+              // never got handed it
+              weekday={WEEKDAYS[today % WEEKDAYS.length]}
+              season={season}
+              funds={created ? funds : undefined}
+              billPending={billPending}
+              jobLabel={jobLabel}
+              weatherLabel={`${WEATHER_ICONS[weather.kind] ?? '☀'} ${Math.round(weather.airTemp)}°`}
+            />
+          }
         />
         {created && (
           <BuyCatalog

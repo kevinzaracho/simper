@@ -1,4 +1,3 @@
-import type { CSSProperties } from 'react'
 import { useT } from './i18n'
 
 export interface AlertInfo {
@@ -14,30 +13,22 @@ export interface AlertBannerProps {
   onFocus: (id: number) => void
 }
 
-const barStyle: CSSProperties = {
-  position: 'fixed',
-  top: 56,
-  left: '50%',
-  transform: 'translateX(-50%)',
-  display: 'flex',
-  flexDirection: 'column',
-  gap: 6,
-  zIndex: 13,
-  pointerEvents: 'none',
-}
-
 /**
  * "Something is on fire on the other side of town."
  *
  * An incident the player never notices may as well not have happened, and the
  * camera is almost never pointed at one when it starts. Clicking takes you
  * there; the bar tracks how far the responders have got.
+ *
+ * It hangs in the middle band of `HudFrame` rather than centring itself, so at
+ * 700 px it can no longer land on top of the relationships panel — the band
+ * steps aside from the dock, and the banner ellipsises inside what is left.
  */
 export function AlertBanner({ alerts, onFocus }: AlertBannerProps) {
   const t = useT()
   if (alerts.length === 0) return null
   return (
-    <div style={barStyle} data-testid="alert-banner">
+    <div className="ui-alerts" data-testid="alert-banner">
       {alerts.map((alert) => (
         <button
           key={alert.id}
@@ -47,13 +38,15 @@ export function AlertBanner({ alerts, onFocus }: AlertBannerProps) {
           data-testid={`alert-${alert.kind}`}
           onClick={() => onFocus(alert.id)}
         >
-          <span style={{ fontSize: 16 }}>{alert.kind === 'fire' ? '🔥' : '🚑'}</span>
-          <span style={{ fontWeight: 700 }}>
+          <span style={{ fontSize: 16, flex: 'none' }}>{alert.kind === 'fire' ? '🔥' : '🚑'}</span>
+          <span className="ui-alert__label">
             {t(alert.kind === 'fire' ? 'Fire in town!' : 'Somebody is hurt!')}
           </span>
-          <span className="ui-meta">{t('go there')}</span>
+          <span className="ui-meta" style={{ flex: 'none' }}>
+            {t('go there')}
+          </span>
           {/* how far the responders have got, on the same meter the needs use */}
-          <span className="ui-meter ui-meter--slim" data-level="warn" style={{ width: 60 }}>
+          <span className="ui-meter ui-meter--slim ui-alert__meter" data-level="warn">
             <i
               data-testid="alert-progress"
               style={{ width: `${Math.round(alert.progress * 100)}%` }}

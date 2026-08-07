@@ -41,7 +41,18 @@
  */
 export const DOCK_TOP = 58
 export const DOCK_RIGHT = 12
-export const DOCK_WIDTH = 320
+
+/**
+ * The dock's width as the *layout* sees it, and why it is a CSS variable.
+ *
+ * Two things have to agree about how wide the dock is: the panel itself, and
+ * whatever has to get out of its way (the zoom rail, the emergency banner). The
+ * moment those are two separate numbers one of them is wrong — that is the
+ * `right: 392` family of bug all over again. So there is one declaration,
+ * `--dock-w`, and everything reads it. It also shrinks on a narrow window,
+ * which a constant cannot do: at 380 px a 320 px panel is the whole screen.
+ */
+export const DOCK_WIDTH_VAR = 'var(--dock-w)'
 
 export const UI_CSS = `
 /* The page has no reset — nine lines in index.html set margin and background
@@ -130,6 +141,14 @@ export const UI_CSS = `
   /* ── spacing (4px base) ───────────────────────────────────────────── */
   --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px;
   --sp-5: 20px; --sp-6: 24px; --sp-8: 32px;
+
+  /* The one right-hand dock. See DOCK_WIDTH_VAR above for why this is a
+     variable and not five copies of 320. */
+  --dock-w: min(320px, calc(100vw - 96px));
+  /* The width of the bottom rail's left gutter — the needs panel — and
+     therefore of its right one too, because a clock centred between a panel
+     and an empty corner is a clock 116 px right of where the eye expects it. */
+  --gutter-w: 232px;
 
   /* ── radii, by role — not one value everywhere ────────────────────── */
   --r-btn: 6px;  --r-panel: 10px;  --r-modal: 14px;  --r-pill: 999px;
@@ -611,9 +630,18 @@ export const UI_CSS = `
 .simper-ui .ui-mark[data-tone="brass"]   { background: color-mix(in srgb, var(--brass) 26%, transparent); }
 .simper-ui .ui-mark[data-tone="azulejo"] { background: color-mix(in srgb, var(--azulejo) 28%, transparent); }
 .simper-ui .ui-mark[data-tone="vino"]    { background: color-mix(in srgb, var(--vino) 26%, transparent); }
-.simper-ui .ui-buy__name { display: block; }
+/* The row's growing cell ellipsises its *own* inline text, and these are block
+   children of it — so an over-long name was hard-clipped mid-word with no
+   ellipsis at all: the catalogue read "Teléfono de pared Chatterbox (econón".
+   Truncation has to be declared on the box that actually holds the words. */
+.simper-ui .ui-buy__name,
 .simper-ui .ui-buy__meta {
   display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.simper-ui .ui-buy__meta {
   font-size: var(--fs-100);
   color: var(--text-3);
 }
@@ -684,17 +712,45 @@ export const UI_CSS = `
 /* The overshoot is the point. A queued action appearing instantly reads as a
    log line; the same chip arriving with a 6px rise and a little bounce reads
    as the sim having taken the order. It costs one keyframe. */
+/* The row itself is transparent and must not eat clicks aimed at the town
+   through the gaps between chips. */
+.simper-ui .ui-queuebar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  /* A chip cannot shrink past its own icon and its own ✕ — about 63 px — so
+     with five orders queued in a narrow window the row would still overflow the
+     slot however hard the labels ellipsise, and an overflowing row is the bug
+     this whole frame exists to stop. It wraps instead: the rail gets taller,
+     the band below it moves down, and nothing lands on anything. */
+  flex-wrap: wrap;
+  gap: var(--sp-1);
+  min-width: 0;
+  max-width: 100%;
+  pointer-events: none;
+}
 .simper-ui .ui-queue {
   display: inline-flex;
   align-items: center;
   gap: var(--sp-2);
+  /* the chip gives ground before the row does: an ellipsised label you can
+     still click ✕ on beats a chip shoved under the toolbar */
+  min-width: 0;
+  flex: 0 1 auto;
   padding: 5px 6px 5px 11px;
   border: 1px solid var(--hair);
   border-radius: var(--r-pill);
   background: var(--tray);
   color: var(--text-1);
   box-shadow: var(--e-2);
+  pointer-events: auto;
   animation: simper-pop var(--dur-3) var(--ease-pop);
+}
+.simper-ui .ui-queue__label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 @keyframes simper-pop {
   from { opacity: 0; transform: translateY(6px) scale(.94); }
@@ -709,8 +765,9 @@ export const UI_CSS = `
   border-color: var(--vino);
   background: color-mix(in srgb, var(--vino) 55%, transparent);
 }
-.simper-ui .ui-queue__icon { font-size: var(--fs-200); color: var(--text-2); }
+.simper-ui .ui-queue__icon { flex: none; font-size: var(--fs-200); color: var(--text-2); }
 .simper-ui .ui-queue__x {
+  flex: none;
   display: grid;
   place-items: center;
   width: 18px;
@@ -783,9 +840,20 @@ export const UI_CSS = `
 /* ── emergency banner ───────────────────────────────────────────────── */
 /* It has to be seen from across a town, so it breathes a rim. Same trick as
    the meters, same escape hatch under reduced motion. */
+.simper-ui .ui-alerts {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sp-1);
+  min-width: 0;
+  max-width: 100%;
+  pointer-events: none;
+}
 .simper-ui .ui-alert {
   display: flex;
   align-items: center;
+  min-width: 0;
+  max-width: 100%;
   gap: var(--sp-3);
   padding: var(--sp-2) var(--sp-3);
   border: 1px solid var(--clay);
@@ -804,6 +872,14 @@ export const UI_CSS = `
   border-color: var(--vino);
   --alert-ring: color-mix(in srgb, var(--vino) 32%, transparent);
 }
+.simper-ui .ui-alert__label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 700;
+}
+.simper-ui .ui-alert__meter { flex: none; width: 60px; }
 .simper-ui .ui-alert:hover { background: var(--surface-3); transform: translateY(-1px); }
 .simper-ui .ui-alert:focus-visible { outline: none; box-shadow: var(--ring); }
 @keyframes simper-alert {
@@ -925,19 +1001,97 @@ export const UI_CSS = `
   color: var(--text-1);
 }
 
+/* ── the HUD frame ──────────────────────────────────────────────────── */
+/* Nine slots over the whole viewport, and the reason there are nine of them.
+ *
+ * The chrome used to place itself: the toolbar pinned to the top-right, the
+ * action queue centred at the top with a translate, the clock centred at the
+ * bottom with another, the needs panel at bottom-left, the zoom rail at
+ * right 12. None of those five knew the others existed, so how much room each
+ * had was a function of how long the words in it happened to be — and the
+ * moment a Spanish label or a fourth queued action grew past the arithmetic
+ * somebody had done in their head, two of them occupied the same pixels.
+ * Measured, with four actions queued at 1440: the queue ran x 506→934, the
+ * toolbar x 799→1428, and the toolbar was on top, so the third chip could
+ * neither be read nor cancelled.
+ *
+ * A grid cannot do that. Two items in different tracks of the same grid do not
+ * overlap, at any label length, in any language, at any viewport width — the
+ * track shrinks and the item inside it wraps or ellipsises instead. That is the
+ * whole idea: the row is a layout, not a set of coordinates.
+ *
+ * The frame itself never eats a click — pointer events are off on it — and
+ * each widget takes its own back. */
+.simper-ui .ui-hud {
+  position: fixed;
+  inset: 0;
+  z-index: 12;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: var(--sp-2);
+  padding: var(--sp-3);
+  pointer-events: none;
+}
+.simper-ui .ui-hud__row {
+  display: grid;
+  /* the sides take what they need and no more; the middle takes the rest, and
+     a zero minimum on every track is what lets one shrink instead of a widget
+     spilling out of it */
+  grid-template-columns: minmax(0, auto) minmax(0, 1fr) minmax(0, auto);
+  gap: var(--sp-3);
+  min-width: 0;
+}
+.simper-ui .ui-hud__row--top { align-items: start; }
+.simper-ui .ui-hud__row--mid { align-items: start; min-height: 0; }
+.simper-ui .ui-hud__row--bottom { align-items: end; }
+/* Two gutters of the same width, one of which is empty. Sized rather than
+   content-fitted on purpose: the clock is the thing the eye goes to and it has
+   to sit in the middle of the screen, not in the middle of whatever the needs
+   panel left over. Both still collapse under pressure — the minimum is 0 — so
+   on a narrow window the clock wraps instead of the panel being squashed. */
+.simper-ui .ui-hud__row--bottom {
+  grid-template-columns: minmax(0, var(--gutter-w)) minmax(0, 1fr) minmax(0, var(--gutter-w));
+}
+/* The one right-hand dock floats over this frame rather than living in it —
+   it is 60vh of panel and does not belong in a row. The middle band is the
+   only row tall enough to reach it, so that is the row that steps aside, and
+   it steps aside by exactly the width the dock declares. */
+.simper-ui .ui-hud[data-docked="true"] .ui-hud__row--mid {
+  padding-right: calc(var(--dock-w) + var(--sp-2));
+}
+.simper-ui .ui-hud__row--mid { transition: padding-right var(--dur-3) var(--ease); }
+.simper-ui .ui-hud__cell {
+  display: flex;
+  min-width: 0;
+  gap: var(--sp-2);
+}
+.simper-ui .ui-hud__cell > * { pointer-events: auto; max-width: 100%; }
+.simper-ui .ui-hud__cell--start { justify-content: flex-start; }
+.simper-ui .ui-hud__cell--center {
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+}
+.simper-ui .ui-hud__cell--end { justify-content: flex-end; }
+.simper-ui .ui-hud__row--bottom > .ui-hud__cell--center { justify-content: flex-end; }
+
 /* ── the toolbar (A3a) ──────────────────────────────────────────────── */
 .simper-ui .ui-toolbar {
-  position: fixed;
-  top: var(--sp-3);
-  right: var(--sp-3);
   display: flex;
   gap: var(--sp-2);
   flex-wrap: wrap;
   justify-content: flex-end;
-  max-width: calc(100vw - var(--sp-6));
-  z-index: 12;
+  max-width: 100%;
 }
 .simper-ui .ui-toolbar .ui-btn { padding: var(--sp-2) var(--sp-3); }
+/* On a laptop the six labels are 629 px of Spanish and there is not room for
+   them plus a queue plus the debug readout. An icon is the same width in every
+   language, which is the property that matters here — the label survives as the
+   button's accessible name and its tooltip, so nothing is lost but ink. */
+@media (max-width: 1180px) {
+  .simper-ui .ui-toolbar .ui-btn__label { display: none; }
+  .simper-ui .ui-toolbar .ui-btn { gap: 0; padding: var(--sp-2); }
+}
 
 /* ── scrollbars ─────────────────────────────────────────────────────── */
 /* The catalogue's list is 130 rows deep and the browser was drawing a light
