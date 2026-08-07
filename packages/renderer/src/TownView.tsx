@@ -2,8 +2,8 @@ import { useFrame } from '@react-three/fiber'
 import type { ThreeEvent } from '@react-three/fiber'
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
-import { WALL_THICKNESS, buildingShell } from '@simper/core'
+import { WALL_THICKNESS, buildingShell, doorwayOf } from '@simper/core'
+import { MeshBuilder, shade } from './geometry'
 import { PALETTE } from './palette'
 import { lawnColor, useWorldSurface } from './season'
 
@@ -94,18 +94,38 @@ const Mat = ({ color, opacity = 1 }: { color: string; opacity?: number }) => (
 export type ShellMode = 'full' | 'cutaway' | 'down'
 
 /**
- * Wall height per mode, as a fraction of the building's real height.
+ * Wall height per mode, in metres — not as a fraction of the building.
  *
- * `cutaway` keeps the walls standing and takes the roof off — you look down
- * into a building from above, and the town still has a skyline. Cutting every
- * wall in town by default turned the place into a floor plan. `down` is the
- * setting that flattens everything, which is the town-wide view the owner
- * asked for; it is a deliberate choice, not the state you boot into.
+ * It used to be a fraction, and a fraction cannot mean the same thing to a
+ * 2.8 m cottage and a 7 m school: `cutaway` was ×1, so cutting the walls left
+ * every building in the village standing at its full height with its roof
+ * taken off, while the player's own house dropped to 1.05 m. That is exactly
+ * what the owner reported — *his own house looks right and the others look
+ * like a different, taller storey* — and it is why the default view reads as a
+ * village of roofless boxes.
+ *
+ * A cut wall is a cut wall at 1.2 m whatever it is cut from, and `BuildView`
+ * uses the same two numbers for the player's lot. Change them together or the
+ * complaint comes straight back.
  */
-const SHELL_HEIGHT: Record<ShellMode, number> = { full: 1, cutaway: 1, down: 0.28 }
+export const CUT_WALL_HEIGHT = 1.2
+export const DOWN_WALL_HEIGHT = 0.25
+/** The player's own walls, and therefore where their roof starts. */
+export const FULL_WALL_HEIGHT = 2.85
 
-/** A building the player is standing in always opens up, whatever the mode. */
-const OCCUPIED_HEIGHT = 0.34
+/**
+ * A building the player is standing in opens up whatever the mode says — and
+ * it opens up to the *cutaway* height, so walking through a door looks like
+ * the setting the player already understands rather than a fourth state.
+ */
+const wallHeightFor = (mode: ShellMode, height: number, occupied: boolean): number => {
+  if (occupied || mode === 'cutaway') return Math.min(CUT_WALL_HEIGHT, height)
+  if (mode === 'down') return Math.min(DOWN_WALL_HEIGHT, height)
+  return height
+}
+
+/** A roof needs walls under it; there is no roof over a cutaway. */
+const roofedIn = (mode: ShellMode, occupied: boolean): boolean => mode === 'full' && !occupied
 
 /**
  * A partition is the same plaster as the shell, one shade back.
@@ -116,74 +136,274 @@ const OCCUPIED_HEIGHT = 0.34
  * says "this is the same building, further in", which is what it is.
  */
 const PARTITION_TINT = 0.72
-const scratchColour = new THREE.Color()
-const shade = (color: string, factor: number): string =>
-  `#${scratchColour.set(color).multiplyScalar(factor).getHexString()}`
+
+// ── the parts a building is made of ────────────────────────────────────────
+
+/** Floor slab: an interior reads as a room and not as a hole. */
+const FLOOR_TOP = 0.12
+const FLOOR_COLOR = '#cbbfa8'
 
 /**
- * A building drawn as four walls with its doorway open.
+ * Door: head height, leaves, jambs and the mullion between them.
  *
- * The wall slabs come from `buildingShell` in core — the very same call the
- * navmesh uses. Computing them twice is how you get a doorway that is drawn
- * open and blocked on the mesh, or a wall you can see and walk through.
+ * The opening `buildingShell` leaves is 2.6 m so two sims never jam in it, and
+ * a 2.6 m single slab of wood reads as a barn. The jambs take 0.3 m off each
+ * side — which is exactly the band recast erodes around the wall, so nothing a
+ * sim can walk on is drawn over — and a mullion splits what is left into two
+ * leaves, which is what makes it read as a door rather than a panel.
  */
-function Shell({
-  w,
-  d,
-  door,
-  height,
-  color,
-  mode,
-  occupied,
-  partitions = [],
-}: {
+const DOOR_HEIGHT = 2.1
+const DOOR_JAMB = 0.3
+const DOOR_MULLION = 0.12
+const DOOR_COLOR = '#8f5c37'
+const DOOR_FRAME_COLOR = '#5c3a26'
+
+/**
+ * Windows.
+ *
+ * The glass is a third of the wall's thickness and centred in it, so it is
+ * recessed 30 cm behind the plaster on both sides. That is not decoration: a
+ * pane the same thickness as its wall has its two big faces exactly coplanar
+ * with the wall's, which is the vertical flicker the owner reported at every
+ * window in his house.
+ */
+const SILL_HEIGHT = 0.95
+const HEAD_HEIGHT = 2.15
+const WINDOW_WIDTH = 1.3
+/** Window pitch, and the clearance kept from a corner or a doorway. */
+const WINDOW_PITCH = 3.1
+const WINDOW_MARGIN = 1.0
+const GLASS_COLOR = '#a9cddf'
+
+/** Eaves overhang, and how steep a roof gets. */
+const EAVE = 0.5
+const ROOF_THICKNESS = 0.18
+
+interface BuildingSpec {
+  x: number
+  z: number
   w: number
   d: number
   door: { x: number; z: number }
-  height: number
   color: string
-  mode: ShellMode
-  /** Someone is inside: open it up regardless of the global setting. */
-  occupied: boolean
-  /** Internal walls, in the building's own frame. */
-  partitions?: Array<{ x: number; z: number; w: number; d: number }>
-}) {
-  const walls = useMemo(
-    () => buildingShell(0, 0, w, d, { x: door.x, z: door.z }, height),
-    [w, d, door.x, door.z, height],
+  /** Wall height with the walls up. */
+  height: number
+  roofColor: string
+}
+
+/**
+ * One wall of a building, with windows punched through it.
+ *
+ * The slab arrives from `buildingShell` in core — the very same call the
+ * navmesh makes — and is cut into a sill band, a head band and the piers
+ * between the openings. Doing it here rather than in core is deliberate: the
+ * navmesh wants a solid box and a player wants to see a window, and a window
+ * that blocked a sim would be a wall.
+ */
+function addWall(
+  out: MeshBuilder,
+  slab: { x: number; z: number; w: number; d: number },
+  top: number,
+  color: string,
+  windows: boolean,
+): void {
+  const alongX = slab.w >= slab.d
+  const length = alongX ? slab.w : slab.d
+  const thickness = alongX ? slab.d : slab.w
+  const put = (offset: number, span: number, y: number, h: number, c: string, t = thickness) => {
+    if (span <= 0.02 || h <= 0.02) return
+    out.box(
+      { x: slab.x + (alongX ? offset : 0), y, z: slab.z + (alongX ? 0 : offset) },
+      alongX ? span : t,
+      h,
+      alongX ? t : span,
+      c,
+    )
+  }
+
+  const usable = length - 2 * WINDOW_MARGIN
+  const count = windows && top >= HEAD_HEIGHT + 0.35 ? Math.min(5, Math.floor(usable / WINDOW_PITCH)) : 0
+  if (count < 1) {
+    put(0, length, top / 2, top, color)
+    return
+  }
+
+  // sill band and head band run the whole length; the piers fill what is left
+  put(0, length, SILL_HEIGHT / 2, SILL_HEIGHT, color)
+  put(0, length, (HEAD_HEIGHT + top) / 2, top - HEAD_HEIGHT, color)
+
+  const centres: number[] = []
+  for (let i = 0; i < count; i++) {
+    centres.push(-usable / 2 + (usable * (i + 0.5)) / count)
+  }
+  const bandY = (SILL_HEIGHT + HEAD_HEIGHT) / 2
+  const bandH = HEAD_HEIGHT - SILL_HEIGHT
+  let cursor = -length / 2
+  for (const centre of centres) {
+    const from = centre - WINDOW_WIDTH / 2
+    const to = centre + WINDOW_WIDTH / 2
+    put((cursor + from) / 2, from - cursor, bandY, bandH, color)
+    put(centre, WINDOW_WIDTH, bandY, bandH, GLASS_COLOR, thickness / 3)
+    // a sill, sticking out both sides: the ledge is what tells you at a glance
+    // that the pale rectangle is a window and not a painted panel
+    put(centre, WINDOW_WIDTH + 0.34, SILL_HEIGHT, 0.1, shade(color, 0.88), thickness + 0.22)
+    cursor = to
+  }
+  put((cursor + length / 2) / 2, length / 2 - cursor, bandY, bandH, color)
+}
+
+/**
+ * The door: a lintel over it, a jamb each side and two leaves inside it.
+ *
+ * `buildingShell` leaves a 2.6 m hole so two sims never jam in a doorway, and
+ * for two releases that hole was the whole of a village door — nothing in it,
+ * and above it the wall simply stopped. The leaves sit in the middle of the
+ * wall's own 0.9 m thickness, which both reads as a reveal and puts 30 cm of
+ * daylight between the door and the plaster, so neither can fight the other.
+ */
+function addDoor(
+  out: MeshBuilder,
+  gap: { x: number; z: number; width: number; alongX: boolean; nx: number; nz: number },
+  top: number,
+  color: string,
+): void {
+  if (gap.width <= 0.4 || top < DOOR_HEIGHT * 0.75) return
+  const t = WALL_THICKNESS
+  const head = Math.min(DOOR_HEIGHT, top)
+  const put = (offset: number, span: number, y: number, h: number, c: string, depth: number, push = 0) => {
+    if (span <= 0.02 || h <= 0.02) return
+    out.box(
+      {
+        x: gap.x + (gap.alongX ? offset : push * gap.nx),
+        y,
+        z: gap.z + (gap.alongX ? push * gap.nz : offset),
+      },
+      gap.alongX ? span : depth,
+      h,
+      gap.alongX ? depth : span,
+      c,
+    )
+  }
+
+  // the wall above the door. Only drawn, never blocked: a lintel among the
+  // navmesh's slabs is a building nobody can get into.
+  put(0, gap.width, (head + top) / 2, top - head, color, t)
+
+  const half = gap.width / 2
+  for (const side of [-1, 1]) {
+    put(side * (half - DOOR_JAMB / 2), DOOR_JAMB, head / 2, head, DOOR_FRAME_COLOR, t)
+  }
+  // the leaves sit in the middle of the wall's own thickness, which is both a
+  // reveal to look at and 30 cm of daylight between the door and the plaster,
+  // so neither can fight the other for a pixel
+  const inset = t / 2 - 0.22
+  const leaf = (gap.width - 2 * DOOR_JAMB - DOOR_MULLION) / 2
+  for (const side of [-1, 1]) {
+    put(side * ((leaf + DOOR_MULLION) / 2), leaf, head / 2, head - 0.04, DOOR_COLOR, 0.14, inset)
+  }
+  put(0, DOOR_MULLION, head / 2, head, DOOR_FRAME_COLOR, 0.16, inset)
+  // a step, so the door has a threshold rather than floating over the grass
+  put(0, gap.width + 0.3, FLOOR_TOP / 2, FLOOR_TOP, shade(color, 0.82), t + 0.4, t / 2 + 0.15)
+}
+
+/**
+ * A pitched roof, and the two gable walls that close it.
+ *
+ * The gables are the fix for the owner's first complaint. A pane sloping from
+ * a ridge down to an eave leaves a triangle of open air at each end of the
+ * ridge, and nothing was ever drawn in it — so every house in the village had
+ * a 1.4 m hole above its walls, the player's own had 2.2 m, and you could look
+ * straight through the roof into the bedroom. The pane's centre plane passes
+ * exactly through the top outer corner of the wall it lands on, so the roof
+ * beds into the wall instead of hovering over it.
+ */
+function addRoof(out: MeshBuilder, b: BuildingSpec, wallColor: string): void {
+  const ridgeAlongX = b.w >= b.d
+  const major = ridgeAlongX ? b.w : b.d
+  const minor = ridgeAlongX ? b.d : b.w
+  const rise = Math.min(2.6, Math.max(0.9, minor * 0.28))
+  const run = minor / 2
+  const slope = Math.hypot(run, rise)
+  const length = slope + EAVE
+  const angle = Math.atan2(rise, run)
+  const cos = run / slope
+  const sin = rise / slope
+
+  for (const side of [1, -1]) {
+    const across = side * (length / 2) * cos
+    const y = b.height + rise - (length / 2) * sin
+    if (ridgeAlongX) {
+      out.box(
+        { x: b.x, y, z: b.z + across, tiltX: side * angle },
+        major + 2 * EAVE,
+        ROOF_THICKNESS,
+        length,
+        b.roofColor,
+      )
+    } else {
+      out.box(
+        { x: b.x + across, y, z: b.z, tiltZ: -side * angle },
+        length,
+        ROOF_THICKNESS,
+        major + 2 * EAVE,
+        b.roofColor,
+      )
+    }
+  }
+
+  // the triangle at each end of the ridge, sitting on the end wall — which is
+  // *centred* on the footprint line, not tucked inside it
+  const t = WALL_THICKNESS
+  for (const end of [1, -1]) {
+    const at = (end * major) / 2
+    out.gable(
+      ridgeAlongX
+        ? { x: b.x + at, y: b.height, z: b.z, turnY: Math.PI / 2 }
+        : { x: b.x, y: b.height, z: b.z + at },
+      minor,
+      rise,
+      t,
+      wallColor,
+    )
+  }
+}
+
+/**
+ * Every box a building is made of, for both the merged village and the one
+ * building the player happens to be standing in.
+ *
+ * There used to be two implementations of this — React meshes for the occupied
+ * building, slabs for the merged one — and they disagreed about wall height,
+ * about roofs and about doors. One generator is the only way they cannot.
+ */
+function addBuilding(
+  out: MeshBuilder,
+  b: BuildingSpec,
+  mode: ShellMode,
+  occupied: boolean,
+  partitions: Array<{ x: number; z: number; w: number; d: number; h: number }>,
+): void {
+  const top = wallHeightFor(mode, b.height, occupied)
+  const roofed = roofedIn(mode, occupied)
+  const doorLocal = { x: b.door.x - b.x, z: b.door.z - b.z }
+
+  out.box(
+    { x: b.x, y: FLOOR_TOP / 2, z: b.z },
+    b.w - WALL_THICKNESS,
+    FLOOR_TOP,
+    b.d - WALL_THICKNESS,
+    FLOOR_COLOR,
   )
-  const wallHeight = height * (occupied ? OCCUPIED_HEIGHT : SHELL_HEIGHT[mode])
-  const solid = mode === 'full' && !occupied
-  return (
-    <>
-      {/* the floor, so an interior reads as a room and not as a hole */}
-      <mesh position={[0, 0.04, 0]} rotation-x={-Math.PI / 2} receiveShadow>
-        <planeGeometry args={[w - WALL_THICKNESS, d - WALL_THICKNESS]} />
-        <Mat color="#cbbfa8" />
-      </mesh>
-      {walls.map((wall, i) => (
-        <mesh
-          key={i}
-          position={[wall.x, wallHeight / 2, wall.z]}
-          castShadow={solid}
-          receiveShadow
-        >
-          <boxGeometry args={[wall.w, wallHeight, wall.d]} />
-          <Mat color={color} />
-        </mesh>
-      ))}
-      {/* The internal walls of the one building the player is standing in.
-          A handful of meshes, in the cheapest camera position in the game —
-          and the only view in which knowing where the lavatory door is
-          actually matters. */}
-      {partitions.map((wall, i) => (
-        <mesh key={`p${i}`} position={[wall.x, wallHeight / 2, wall.z]} receiveShadow>
-          <boxGeometry args={[wall.w, wallHeight, wall.d]} />
-          <Mat color={shade(color, PARTITION_TINT)} />
-        </mesh>
-      ))}
-    </>
-  )
+  for (const slab of buildingShell(0, 0, b.w, b.d, doorLocal, top)) {
+    addWall(out, { x: b.x + slab.x, z: b.z + slab.z, w: slab.w, d: slab.d }, top, b.color, mode === 'full')
+  }
+  const gap = doorwayOf(b.x, b.z, b.w, b.d, b.door)
+  addDoor(out, gap, top, b.color)
+  for (const wall of partitions) {
+    const h = Math.min(top, wall.h)
+    out.box({ x: wall.x, y: h / 2, z: wall.z }, wall.w, h, wall.d, shade(b.color, PARTITION_TINT))
+  }
+  if (roofed) addRoof(out, b, b.color)
 }
 
 /** Is `point` standing inside this footprint (with a small doorway margin)? */
@@ -208,88 +428,53 @@ function isInside(
 // and each of them drawn a second time into the shadow map.
 //
 // None of it moves. So none of it needs to be its own object: the whole
-// village merges into one geometry for walls and floors and one for roofs,
-// with the colour carried per vertex instead of per material.
+// village merges into one geometry, with the colour carried per vertex instead
+// of per material. Doors, windows, sills and gables cost triangles inside that
+// one geometry and not a single extra call.
 //
 // Two things are deliberately kept out of the merge:
-//  - the building the player is standing in, which ghosts its walls and drops
-//    its roof, and is therefore the one building that *does* change; and
+//  - the building the player is standing in, which cuts its walls down and
+//    drops its roof, and is therefore the one building that *does* change; and
 //  - the signs, because a sign is how you tell the sawmill from the dairy.
 
-interface Slab {
-  x: number
-  y: number
-  z: number
-  w: number
-  h: number
-  d: number
-  color: string
-  /** Roof panes are tilted; everything else is square to the world. */
-  tiltX?: number
-}
+const VENUE_HEIGHT = 4
+const TALL_VENUE_HEIGHT = 7
+/** Matches `HOME_HEIGHT` in content, which is what the navmesh blocks. */
+const HOME_HEIGHT = 3
 
-/**
- * One geometry from many boxes, each keeping its colour.
- *
- * `THREE.Color.set` converts to the renderer's working colour space, so these
- * vertex colours match what `<meshStandardMaterial color=...>` would have
- * produced for the same hex — merging must not quietly change the palette.
- */
-function mergeSlabs(slabs: Slab[]): THREE.BufferGeometry | null {
-  if (slabs.length === 0) return null
-  const parts: THREE.BufferGeometry[] = []
-  const colour = new THREE.Color()
-  const matrix = new THREE.Matrix4()
-  for (const slab of slabs) {
-    const box = new THREE.BoxGeometry(slab.w, slab.h, slab.d)
-    matrix.makeRotationX(slab.tiltX ?? 0)
-    matrix.setPosition(slab.x, slab.y, slab.z)
-    box.applyMatrix4(matrix)
-    colour.set(slab.color)
-    const count = box.attributes.position!.count
-    const colors = new Float32Array(count * 3)
-    for (let i = 0; i < count; i++) {
-      colors[i * 3] = colour.r
-      colors[i * 3 + 1] = colour.g
-      colors[i * 3 + 2] = colour.b
-    }
-    box.setAttribute('color', new THREE.BufferAttribute(colors, 3))
-    parts.push(box)
+const venueHeight = (venue: TownVenue): number =>
+  venue.tall ? TALL_VENUE_HEIGHT : VENUE_HEIGHT
+
+const homeOf = (home: TownLike['npcHomes'][number]) => {
+  const w = home.w ?? 7
+  const d = home.d ?? 6
+  return {
+    x: home.x,
+    z: home.z,
+    w,
+    d,
+    // older callers passed homes without a door; the front is the sensible guess
+    door: home.door ?? { x: home.x, z: home.z + d / 2 + 1.5 },
+    color: home.color,
+    height: HOME_HEIGHT,
+    roofColor: PALETTE.roofCoral,
   }
-  const merged = mergeGeometries(parts)
-  for (const part of parts) part.dispose()
-  return merged
 }
 
-/** A building reduced to the boxes it is made of. */
-function shellSlabs(
-  b: { x: number; z: number; w: number; d: number; door: { x: number; z: number }; color: string },
-  height: number,
-  wallHeight: number,
-): Slab[] {
-  const walls = buildingShell(0, 0, b.w, b.d, { x: b.door.x - b.x, z: b.door.z - b.z }, height)
-  const slabs: Slab[] = walls.map((wall) => ({
-    x: b.x + wall.x,
-    y: wallHeight / 2,
-    z: b.z + wall.z,
-    w: wall.w,
-    h: wallHeight,
-    d: wall.d,
-    color: b.color,
-  }))
-  // the floor, so an interior reads as a room and not as a hole. A flat box
-  // rather than a plane: one geometry cannot mix box and plane attributes.
-  slabs.push({
-    x: b.x,
-    y: 0.04,
-    z: b.z,
-    w: b.w - WALL_THICKNESS,
-    h: 0.08,
-    d: b.d - WALL_THICKNESS,
-    color: '#cbbfa8',
-  })
-  return slabs
-}
+const venueSpec = (venue: TownVenue): BuildingSpec => ({
+  x: venue.x,
+  z: venue.z,
+  w: venue.w,
+  d: venue.d,
+  door: venue.door,
+  color: venue.color,
+  height: venueHeight(venue),
+  roofColor: PALETTE.roofSlate,
+})
+
+/** Is this venue a building at all, or a piece of ground? */
+const isGround = (venue: TownVenue): boolean =>
+  venue.kind === 'park' || venue.kind === 'cemetery'
 
 function MergedTown({
   town,
@@ -305,80 +490,29 @@ function MergedTown({
   onVenueClick?: ((venue: TownVenue, e: ThreeEvent<MouseEvent>) => void) | undefined
   onVenuePointerOver?: (() => void) | undefined
 }) {
-  const roofed = mode === 'full'
-  const { shell, roofs } = useMemo(() => {
-    const shellSlabsAll: Slab[] = []
-    const roofSlabs: Slab[] = []
+  const geometry = useMemo(() => {
+    const out = new MeshBuilder()
     for (const venue of town.venues) {
-      if (venue.id === occupiedId) continue
-      if (venue.kind === 'park' || venue.kind === 'cemetery') continue
-      const height = venue.tall ? 7 : 4
-      shellSlabsAll.push(...shellSlabs(venue, height, height * SHELL_HEIGHT[mode]))
-      // The internal walls join the merge rather than becoming their own
-      // meshes: fifty-eight partitions is +0 draw calls this way and +58 the
-      // obvious way, on a town view that was 980 calls before stage F.
-      for (const wall of town.partitions ?? []) {
-        if (wall.building !== venue.id) continue
-        const wallHeight = wall.h * SHELL_HEIGHT[mode]
-        shellSlabsAll.push({
-          x: wall.x,
-          y: wallHeight / 2,
-          z: wall.z,
-          w: wall.w,
-          h: wallHeight,
-          d: wall.d,
-          color: shade(venue.color, PARTITION_TINT),
-        })
-      }
-      if (roofed) {
-        roofSlabs.push({
-          x: venue.x,
-          y: height + 0.25,
-          z: venue.z,
-          w: venue.w + 0.8,
-          h: 0.5,
-          d: venue.d + 0.8,
-          color: PALETTE.roofSlate,
-        })
-      }
+      if (venue.id === occupiedId || isGround(venue)) continue
+      addBuilding(
+        out,
+        venueSpec(venue),
+        mode,
+        false,
+        (town.partitions ?? []).filter((w) => w.building === venue.id),
+      )
     }
     for (const [i, home] of town.npcHomes.entries()) {
       if (`home:${i}` === occupiedId) continue
-      const w = home.w ?? 7
-      const d = home.d ?? 6
-      const door = home.door ?? { x: home.x, z: home.z + d / 2 + 1.5 }
-      shellSlabsAll.push(
-        ...shellSlabs({ ...home, w, d, door }, 2.8, 2.8 * SHELL_HEIGHT[mode]),
-      )
-      if (roofed) {
-        const rise = 1.4
-        const eave = 0.3
-        for (const side of [1, -1]) {
-          roofSlabs.push({
-            x: home.x,
-            y: 2.8 + rise / 2,
-            z: home.z + (side * d) / 4,
-            w: w + 2 * eave,
-            h: 0.12,
-            d: Math.hypot(d / 2, rise) + eave,
-            tiltX: side * Math.atan2(rise, d / 2),
-            color: PALETTE.roofCoral,
-          })
-        }
-      }
+      addBuilding(out, homeOf(home), mode, false, [])
     }
-    return { shell: mergeSlabs(shellSlabsAll), roofs: mergeSlabs(roofSlabs) }
-  }, [town, mode, occupiedId, roofed])
+    return out.build()
+  }, [town, mode, occupiedId])
 
-  // The merged geometries are rebuilt whenever the player crosses a threshold
-  // or the wall mode changes; the old ones have to go back to the GPU or the
-  // walk from the shop to the dairy leaks a village a time.
-  useEffect(() => {
-    return () => {
-      shell?.dispose()
-      roofs?.dispose()
-    }
-  }, [shell, roofs])
+  // The merged geometry is rebuilt whenever the player crosses a threshold or
+  // the wall mode changes; the old one has to go back to the GPU or the walk
+  // from the shop to the dairy leaks a village a time.
+  useEffect(() => () => geometry?.dispose(), [geometry])
 
   /**
    * One mesh means one raycast hit for the whole village, so the venue is
@@ -397,70 +531,189 @@ function MergedTown({
     }
   }, [onVenueClick, town.venues, occupiedId])
 
-  const solid = mode === 'full'
+  if (!geometry) return null
   return (
     <group name="shells">
-      {shell && (
-        <mesh
-          geometry={shell}
-          castShadow={solid}
-          receiveShadow
-          onClick={handleClick}
-          onPointerOver={onVenuePointerOver}
-        >
-          <meshLambertMaterial vertexColors flatShading />
-        </mesh>
-      )}
-      {roofs && (
-        <mesh geometry={roofs} castShadow receiveShadow>
-          <meshLambertMaterial vertexColors flatShading />
-        </mesh>
-      )}
+      <mesh
+        geometry={geometry}
+        castShadow={mode === 'full'}
+        receiveShadow
+        onClick={handleClick}
+        onPointerOver={onVenuePointerOver}
+      >
+        <meshLambertMaterial vertexColors flatShading />
+      </mesh>
     </group>
   )
 }
 
-/**
- * Every road, kerb and centre-line dash in one geometry.
- *
- * Measured at 284 visible meshes for the town group, most of them the dashed
- * centre lines: a road emits one dash every six metres, and the village has
- * some long streets. Tarmac does not move either.
- */
+/** The one building the player is standing in, drawn by the same generator. */
+function OpenBuilding({
+  spec,
+  mode,
+  partitions,
+  onClick,
+  onPointerOver,
+}: {
+  spec: BuildingSpec
+  mode: ShellMode
+  partitions: Array<{ x: number; z: number; w: number; d: number; h: number }>
+  onClick?: ((e: ThreeEvent<MouseEvent>) => void) | undefined
+  onPointerOver?: (() => void) | undefined
+}) {
+  const geometry = useMemo(() => {
+    const out = new MeshBuilder()
+    addBuilding(out, spec, mode, true, partitions)
+    return out.build()
+  }, [spec, mode, partitions])
+  useEffect(() => () => geometry?.dispose(), [geometry])
+  if (!geometry) return null
+  return (
+    <group name="venue-open">
+      <mesh geometry={geometry} receiveShadow onClick={onClick} onPointerOver={onPointerOver}>
+        <meshLambertMaterial vertexColors flatShading />
+      </mesh>
+    </group>
+  )
+}
+
+// ── The streets ────────────────────────────────────────────────────────────
+//
+// Every road, kerb and centre-line dash used to be one geometry with every
+// piece at the same height, which is fine until two roads cross: the village
+// has eight streets and every one of the junctions between them had two slabs
+// of tarmac with **identical** top faces, plus a kerb 2 mm above a
+// carriageway. At the town-wide camera the depth buffer resolves about 1.3 cm,
+// so all of it fought — which is the shimmer the owner reported at every
+// corner in the village.
+//
+// The fix is not to separate them further, it is to stop drawing them twice.
+// A street is clipped where another street crosses it, the junction itself is
+// one pad, the kerbs stop short of it the way a real dropped kerb does, and
+// the centre line has no dashes inside it. What is left is layered by real
+// heights: 6 cm of paint and an 11 cm kerb, both of which a kerb and a painted
+// line genuinely are.
+
+/** Top of the tarmac, of the paint, and of the kerb. */
+const ROAD_TOP = 0.03
+const DASH_TOP = 0.09
+const KERB_TOP = 0.14
+const KERB_WIDTH = 1.6
+const KERB_COLOR = '#b8bcc2'
+const DASH_COLOR = '#e8e4d8'
+
+interface Lane {
+  horizontal: boolean
+  /** The fixed coordinate: z for an east–west street, x for a north–south one. */
+  centre: number
+  from: number
+  to: number
+  width: number
+}
+
+const laneOf = (road: TownRoad): Lane => {
+  const horizontal = Math.abs(road.x2 - road.x1) >= Math.abs(road.z2 - road.z1)
+  return horizontal
+    ? { horizontal, centre: (road.z1 + road.z2) / 2, from: Math.min(road.x1, road.x2), to: Math.max(road.x1, road.x2), width: road.width }
+    : { horizontal, centre: (road.x1 + road.x2) / 2, from: Math.min(road.z1, road.z2), to: Math.max(road.z1, road.z2), width: road.width }
+}
+
+/** `[from, to]` with every `cut` interval taken out of it. */
+function subtract(from: number, to: number, cuts: Array<[number, number]>): Array<[number, number]> {
+  let spans: Array<[number, number]> = [[from, to]]
+  for (const [a, b] of cuts) {
+    const next: Array<[number, number]> = []
+    for (const [s, e] of spans) {
+      if (b <= s || a >= e) {
+        next.push([s, e])
+        continue
+      }
+      if (a > s) next.push([s, a])
+      if (b < e) next.push([b, e])
+    }
+    spans = next
+  }
+  return spans.filter(([a, b]) => b - a > 0.2)
+}
+
 function MergedRoads({ roads }: { roads: TownRoad[] }) {
   const geometry = useMemo(() => {
-    const slabs: Slab[] = []
-    for (const road of roads) {
-      const len = Math.hypot(road.x2 - road.x1, road.z2 - road.z1)
-      const cx = (road.x1 + road.x2) / 2
-      const cz = (road.z1 + road.z2) / 2
-      const horizontal = Math.abs(road.x2 - road.x1) > Math.abs(road.z2 - road.z1)
-      /** Local (along, across) → world, for whichever way this street runs. */
-      const at = (along: number, across: number) =>
-        horizontal
-          ? { x: cx + along, z: cz + across }
-          : { x: cx - across, z: cz + along }
-      const span = (along: number, across: number, l: number, a: number, y: number, color: string) => {
-        const p = at(along, across)
-        slabs.push({
-          x: p.x,
-          y,
-          z: p.z,
-          w: horizontal ? l : a,
-          h: 0.02,
-          d: horizontal ? a : l,
-          color,
-        })
+    const out = new MeshBuilder()
+    const lanes = roads.map(laneOf)
+    const put = (lane: Lane, along: number, across: number, l: number, a: number, y: number, h: number, color: string) => {
+      const x = lane.horizontal ? along : lane.centre - across
+      const z = lane.horizontal ? lane.centre + across : along
+      out.box({ x, y: y - h / 2, z }, lane.horizontal ? l : a, h, lane.horizontal ? a : l, color)
+    }
+
+    for (const [i, lane] of lanes.entries()) {
+      const crossings = lanes
+        .map((other, j) => ({ other, j }))
+        .filter(
+          ({ other }) =>
+            other.horizontal !== lane.horizontal &&
+            other.centre >= lane.from &&
+            other.centre <= lane.to &&
+            lane.centre >= other.from &&
+            lane.centre <= other.to,
+        )
+
+      // the carriageway, minus every junction it runs through
+      const roadCuts = crossings.map(
+        ({ other }) => [other.centre - other.width / 2, other.centre + other.width / 2] as [number, number],
+      )
+      for (const [a, b] of subtract(lane.from, lane.to, roadCuts)) {
+        put(lane, (a + b) / 2, 0, b - a, lane.width, ROAD_TOP, 0.05, PALETTE.road)
+        // the centre line, dashed, and never inside a junction. Its box runs
+        // from the ground up, so nothing floats over the tarmac at a low angle
+        for (let at = a + 3; at <= b - 1.1; at += 6) {
+          put(lane, at, 0, 2.2, 0.25, DASH_TOP, DASH_TOP, DASH_COLOR)
+        }
       }
-      span(0, 0, len, road.width, 0.015, PALETTE.road)
-      for (const side of [-1, 1]) {
-        span(0, (side * (road.width + 1.6)) / 2, len, 1.6, 0.017, '#b8bcc2')
+
+      // the kerbs, which stop short of a junction the way a real one does
+      const kerbCuts = crossings.map(
+        ({ other }) =>
+          [
+            other.centre - other.width / 2 - KERB_WIDTH,
+            other.centre + other.width / 2 + KERB_WIDTH,
+          ] as [number, number],
+      )
+      for (const [a, b] of subtract(lane.from, lane.to, kerbCuts)) {
+        for (const side of [-1, 1]) {
+          put(lane, (a + b) / 2, (side * (lane.width + KERB_WIDTH)) / 2, b - a, KERB_WIDTH, KERB_TOP, KERB_TOP, KERB_COLOR)
+        }
       }
-      for (let i = 0; i < Math.floor(len / 6); i++) {
-        span(-len / 2 + 3 + i * 6, 0, 2.2, 0.25, 0.025, '#e8e4d8')
+
+      // and the junction itself, once per pair rather than once per street:
+      // its tarmac, and the four corner kerbs neither street may draw, because
+      // two kerbs meeting at a corner would overlap in exactly the square they
+      // share and fight there instead
+      for (const { other, j } of crossings) {
+        if (j < i) continue
+        const x = lane.horizontal ? other.centre : lane.centre
+        const z = lane.horizontal ? lane.centre : other.centre
+        const spanX = lane.horizontal ? other.width : lane.width
+        const spanZ = lane.horizontal ? lane.width : other.width
+        out.box({ x, y: ROAD_TOP - 0.025, z }, spanX, 0.05, spanZ, PALETTE.road)
+        for (const sx of [-1, 1]) {
+          for (const sz of [-1, 1]) {
+            out.box(
+              {
+                x: x + (sx * (spanX + KERB_WIDTH)) / 2,
+                y: KERB_TOP / 2,
+                z: z + (sz * (spanZ + KERB_WIDTH)) / 2,
+              },
+              KERB_WIDTH,
+              KERB_TOP,
+              KERB_WIDTH,
+              KERB_COLOR,
+            )
+          }
+        }
       }
     }
-    return mergeSlabs(slabs)
+    return out.build()
   }, [roads])
 
   useEffect(() => () => geometry?.dispose(), [geometry])
@@ -473,165 +726,80 @@ function MergedRoads({ roads }: { roads: TownRoad[] }) {
   )
 }
 
-function VenueBuilding({
+/**
+ * A lawn rather than a building: the plaza, the cemetery, the paddocks.
+ *
+ * The plaza is the only one that gets benches and a fountain. They used to be
+ * drawn on every `park`, and three of the four parks are open country — which
+ * is where the "six red-brown slabs lying flat in the outlying fields, next to
+ * small pale-blue discs" in the play-test came from. They were park benches,
+ * in a paddock, half a kilometre from anybody.
+ */
+function Grounds({
   venue,
   onClick,
   onPointerOver,
-  occupant,
-  mode,
-  partitions = [],
 }: {
   venue: TownVenue
   onClick?: ((venue: TownVenue, e: ThreeEvent<MouseEvent>) => void) | undefined
   onPointerOver?: (() => void) | undefined
-  /** Player position; the shell opens up while they're inside. */
-  occupant?: { x: number; z: number } | null
-  mode: ShellMode
-  /** This building's own internal walls, in world coordinates. */
-  partitions?: TownPartition[]
 }) {
-  const height = venue.tall ? 7 : 4
-  const open = isInside(occupant, venue.x, venue.z, venue.w, venue.d)
-  // The plaza and the cemetery are lawns, and a lawn has a season. These two
-  // were hard-coded green, which is why the winter shot had a bright summer
-  // square lying in the middle of a snowfield.
   const surface = useWorldSurface()
-  if (venue.kind === 'park') {
-    return (
-      <group
-        name="grounds"
-        position={[venue.x, 0, venue.z]}
-        onClick={onClick ? (e) => onClick(venue, e) : undefined}
-        onPointerOver={onPointerOver}
-      >
-        <mesh position={[0, 0.02, 0]} rotation-x={-Math.PI / 2} receiveShadow>
-          <planeGeometry args={[venue.w, venue.d]} />
-          <Mat color={lawnColor(surface, '#7cc47a')} />
-        </mesh>
-        {/* benches + a little fountain */}
-        {[-6, 6].map((x) => (
-          <mesh key={x} position={[x, 0.35, 4]} castShadow>
-            <boxGeometry args={[1.8, 0.4, 0.6]} />
-            <Mat color={PALETTE.woodWarm} />
+  const cemetery = venue.kind === 'cemetery'
+  return (
+    <group
+      name="grounds"
+      position={[venue.x, 0, venue.z]}
+      onClick={onClick ? (e) => onClick(venue, e) : undefined}
+      onPointerOver={onPointerOver}
+    >
+      {/* clear of the terrain by more than the depth buffer can resolve at the
+          town-wide camera; at 2 cm the plaza used to shimmer against the lawn */}
+      <mesh position={[0, 0.06, 0]} rotation-x={-Math.PI / 2} receiveShadow>
+        <planeGeometry args={[venue.w, venue.d]} />
+        <Mat color={lawnColor(surface, cemetery ? '#8fae86' : '#7cc47a')} />
+      </mesh>
+      {venue.id === 'plaza' && (
+        <>
+          {[-6, 6].map((x) => (
+            <mesh key={x} position={[x, 0.35, 4]} castShadow>
+              <boxGeometry args={[1.8, 0.4, 0.6]} />
+              <Mat color={PALETTE.woodWarm} />
+            </mesh>
+          ))}
+          <mesh position={[0, 0.4, -2]} castShadow>
+            <cylinderGeometry args={[1.6, 1.8, 0.8, 10]} />
+            <Mat color="#cfd8dc" />
           </mesh>
-        ))}
-        <mesh position={[0, 0.4, -2]} castShadow>
-          <cylinderGeometry args={[1.6, 1.8, 0.8, 10]} />
-          <Mat color="#cfd8dc" />
-        </mesh>
-        <mesh position={[0, 0.85, -2]}>
-          <cylinderGeometry args={[1.2, 1.3, 0.15, 10]} />
-          <meshStandardMaterial color={PALETTE.water} transparent opacity={0.8} />
-        </mesh>
-      </group>
-    )
-  }
-  if (venue.kind === 'cemetery') {
-    return (
-      <group
-        name="grounds"
-        position={[venue.x, 0, venue.z]}
-        onClick={onClick ? (e) => onClick(venue, e) : undefined}
-        onPointerOver={onPointerOver}
-      >
-        <mesh position={[0, 0.02, 0]} rotation-x={-Math.PI / 2} receiveShadow>
-          <planeGeometry args={[venue.w, venue.d]} />
-          <Mat color={lawnColor(surface, '#8fae86')} />
-        </mesh>
-        {[-4, -1, 2, 5].map((x, i) => (
+          <mesh position={[0, 0.85, -2]}>
+            <cylinderGeometry args={[1.2, 1.3, 0.15, 10]} />
+            <meshStandardMaterial color={PALETTE.water} transparent opacity={0.8} />
+          </mesh>
+        </>
+      )}
+      {cemetery &&
+        [-4, -1, 2, 5].map((x, i) => (
           <group key={x} position={[x, 0, i % 2 === 0 ? -2 : 2]}>
-            <mesh position={[0, 0.05, 0.15]} receiveShadow>
+            <mesh position={[0, 0.1, 0.15]} receiveShadow>
               <boxGeometry args={[0.8, 0.1, 0.55]} />
               <Mat color="#95a08f" />
             </mesh>
-            <mesh position={[0, 0.45, 0]} castShadow>
+            <mesh position={[0, 0.5, 0]} castShadow>
               <boxGeometry args={[0.6, 0.8, 0.15]} />
               <Mat color="#aeb6ba" />
             </mesh>
-            <mesh position={[0, 0.85, 0]} rotation={[Math.PI / 2, 0, 0]} castShadow>
+            <mesh position={[0, 0.9, 0]} rotation={[Math.PI / 2, 0, 0]} castShadow>
               <cylinderGeometry args={[0.3, 0.3, 0.15, 12]} />
               <Mat color="#aeb6ba" />
             </mesh>
           </group>
         ))}
-      </group>
-    )
-  }
-  return (
-    <group
-      name="venue-open"
-      position={[venue.x, 0, venue.z]}
-      onClick={onClick ? (e) => onClick(venue, e) : undefined}
-      onPointerOver={onPointerOver}
-    >
-      <Shell
-        w={venue.w}
-        d={venue.d}
-        door={{ x: venue.door.x - venue.x, z: venue.door.z - venue.z }}
-        height={height}
-        color={venue.color}
-        mode={mode}
-        occupied={open}
-        partitions={partitions.map((wall) => ({
-          x: wall.x - venue.x,
-          z: wall.z - venue.z,
-          w: wall.w,
-          d: wall.d,
-        }))}
-      />
-      {/* the roof lifts away entirely once the walls come down, Sims-style */}
-      {mode === 'full' && !open && (
-        <mesh position={[0, height + 0.25, 0]} castShadow>
-          <boxGeometry args={[venue.w + 0.8, 0.5, venue.d + 0.8]} />
-          <Mat color={PALETTE.roofSlate} />
-        </mesh>
-      )}
-      {/* The door leaf, only while the walls are up: with them cut down it
-          has nothing to hang in and reads as a slab floating in mid-air. */}
-      {mode === 'full' && !open && (
-        <mesh
-          position={[
-            venue.door.x - venue.x !== 0
-              ? Math.sign(venue.door.x - venue.x) * (venue.w / 2 + 0.02)
-              : 0,
-            1.1,
-            venue.door.z - venue.z !== 0
-              ? Math.sign(venue.door.z - venue.z) * (venue.d / 2 + 0.02)
-              : 0,
-          ]}
-          rotation-y={venue.door.x - venue.x !== 0 ? Math.PI / 2 : 0}
-        >
-          <planeGeometry args={[1.6, 2.2]} />
-          <meshStandardMaterial color="#4a3f36" side={THREE.DoubleSide} />
-        </mesh>
-      )}
-      {/* sign board */}
-      <mesh
-        position={[
-          venue.door.x - venue.x !== 0
-            ? Math.sign(venue.door.x - venue.x) * (venue.w / 2 + 0.05)
-            : 0,
-          height - 0.8,
-          venue.door.z - venue.z !== 0
-            ? Math.sign(venue.door.z - venue.z) * (venue.d / 2 + 0.05)
-            : 0,
-        ]}
-        rotation-y={venue.door.x - venue.x !== 0 ? Math.PI / 2 : 0}
-      >
-        <planeGeometry args={[Math.min(venue.w * 0.7, 8), 1.1]} />
-        <meshStandardMaterial
-          color="#2b3140"
-          emissive={venue.color}
-          emissiveIntensity={0.35}
-          side={THREE.DoubleSide}
-        />
-      </mesh>
     </group>
   )
 }
 
 /**
- * The parts of a venue that cannot be merged: its sign and its door leaf.
+ * The one part of a venue that cannot be merged: its sign.
  *
  * The walls come from `MergedTown`, but a sign is how you tell the sawmill
  * from the dairy at a glance — merging fifteen of those into one grey mass
@@ -639,29 +807,34 @@ function VenueBuilding({
  * whole point of stage E2.
  */
 function VenueTrim({ venue, mode }: { venue: TownVenue; mode: ShellMode }) {
-  const height = venue.tall ? 7 : 4
+  // A sign belongs over the door, not under the gutter. It used to hang at
+  // `height - 0.8`, which on a 7 m chapel is 6.25 m — and now that the roof
+  // overhangs half a metre it sat in the eaves' own shadow and could not be
+  // read from any camera in the game.
+  const height = Math.min(venueHeight(venue) - 0.8, 3.3)
   const offX = venue.door.x - venue.x
   const offZ = venue.door.z - venue.z
-  const faceX = offX !== 0 ? Math.sign(offX) * (venue.w / 2 + 0.05) : 0
-  const faceZ = offZ !== 0 ? Math.sign(offZ) * (venue.d / 2 + 0.05) : 0
+  /**
+   * A sign hangs *on* the wall, and this one has been inside it since it was
+   * written. `buildingShell` centres a wall slab on the footprint line, so a
+   * 0.9 m wall's outer face is `WALL_THICKNESS / 2` beyond `w / 2` — and the
+   * old offset was 0.05, i.e. 40 cm of plaster in front of the board. Every
+   * venue sign in the village was buried, and so was the door leaf that used
+   * the same arithmetic, which is the whole of "there are no doors".
+   */
+  const proud = WALL_THICKNESS / 2 + 0.1
+  const faceX = offX !== 0 ? Math.sign(offX) * (venue.w / 2 + proud) : 0
+  const faceZ = offZ !== 0 ? Math.sign(offZ) * (venue.d / 2 + proud) : 0
   const turn = offX !== 0 ? Math.PI / 2 : 0
+  // the board spans the face it hangs on, which is the *other* axis on a side
+  // wall — measured off `w` either way, a sign on a deep narrow shed was cut
+  // to the width of its gable
+  const across = offX !== 0 ? venue.d : venue.w
+  if (mode !== 'full') return null
   return (
     <group name="venue-trim" position={[venue.x, 0, venue.z]}>
-      {mode === 'full' && (
-        <mesh
-          position={[
-            offX !== 0 ? Math.sign(offX) * (venue.w / 2 + 0.02) : 0,
-            1.1,
-            offZ !== 0 ? Math.sign(offZ) * (venue.d / 2 + 0.02) : 0,
-          ]}
-          rotation-y={turn}
-        >
-          <planeGeometry args={[1.6, 2.2]} />
-          <meshStandardMaterial color="#4a3f36" side={THREE.DoubleSide} />
-        </mesh>
-      )}
-      <mesh position={[faceX, height - 0.8, faceZ]} rotation-y={turn}>
-        <planeGeometry args={[Math.min(venue.w * 0.7, 8), 1.1]} />
+      <mesh position={[faceX, height, faceZ]} rotation-y={turn}>
+        <planeGeometry args={[Math.min(across * 0.7, 8), 1.1]} />
         <meshStandardMaterial
           color="#2b3140"
           emissive={venue.color}
@@ -669,53 +842,6 @@ function VenueTrim({ venue, mode }: { venue: TownVenue; mode: ShellMode }) {
           side={THREE.DoubleSide}
         />
       </mesh>
-    </group>
-  )
-}
-
-function NpcHome({
-  home,
-  occupant,
-  mode,
-}: {
-  home: { x: number; z: number; color: string; w?: number; d?: number; door?: { x: number; z: number } }
-  occupant?: { x: number; z: number } | null
-  mode: ShellMode
-}) {
-  // The size comes with the house now. It used to be typed here as 7×6 while
-  // the furniture was fitted to a different rectangle, so anything the plan
-  // grew ended up with a bed through the wall.
-  const w = home.w ?? 7
-  const d = home.d ?? 6
-  const open = isInside(occupant, home.x, home.z, w, d)
-  // older callers passed homes without a door; the front is the sensible guess
-  const door = home.door ?? { x: home.x, z: home.z + d / 2 + 1.5 }
-  const roofed = mode === 'full' && !open
-  const rise = 1.4
-  const eave = 0.3
-  return (
-    <group name="venue-open" position={[home.x, 0, home.z]}>
-      <Shell
-        w={w}
-        d={d}
-        door={{ x: door.x - home.x, z: door.z - home.z }}
-        height={2.8}
-        color={home.color}
-        mode={mode}
-        occupied={open}
-      />
-      {roofed &&
-        [1, -1].map((side) => (
-          <mesh
-            key={side}
-            position={[0, 2.8 + rise / 2, (side * d) / 4]}
-            rotation-x={side * Math.atan2(rise, d / 2)}
-            castShadow
-          >
-            <boxGeometry args={[w + 2 * eave, 0.12, Math.hypot(d / 2, rise) + eave]} />
-            <Mat color={PALETTE.roofCoral} />
-          </mesh>
-        ))}
     </group>
   )
 }
@@ -850,11 +976,25 @@ export function TownView({
     )
     return i === -1 ? null : i
   }, [town.npcHomes, occupant])
-  const occupiedId = useMemo(() => {
-    const venue = town.venues.find((v) => isInside(occupant, v.x, v.z, v.w, v.d))
-    if (venue) return venue.id
-    return occupiedHomeIndex === null ? null : `home:${occupiedHomeIndex}`
-  }, [town.venues, occupant, occupiedHomeIndex])
+  const occupiedVenue = useMemo(
+    () => town.venues.find((v) => !isGround(v) && isInside(occupant, v.x, v.z, v.w, v.d)) ?? null,
+    [town.venues, occupant],
+  )
+  const occupiedId = occupiedVenue
+    ? occupiedVenue.id
+    : occupiedHomeIndex === null
+      ? null
+      : `home:${occupiedHomeIndex}`
+  const occupiedPartitions = useMemo(
+    () => (town.partitions ?? []).filter((w) => w.building === occupiedVenue?.id),
+    [town.partitions, occupiedVenue],
+  )
+  const occupiedSpec = useMemo(() => {
+    if (occupiedVenue) return venueSpec(occupiedVenue)
+    const home = occupiedHomeIndex === null ? null : town.npcHomes[occupiedHomeIndex]
+    return home ? homeOf(home) : null
+  }, [occupiedVenue, occupiedHomeIndex, town.npcHomes])
+
   return (
     <group name="town">
       <MergedRoads roads={town.roads} />
@@ -892,7 +1032,8 @@ export function TownView({
           ))}
         </group>
       ))}
-      {/* Fifty-one buildings' worth of walls, floors and roofs, in two calls */}
+      {/* Every wall, floor, door, window, gable and roof in the village, in
+          one call — bar the building the player is standing in. */}
       <MergedTown
         town={town}
         mode={mode}
@@ -900,26 +1041,31 @@ export function TownView({
         onVenueClick={onVenueClick}
         onVenuePointerOver={onVenuePointerOver}
       />
-      {/* Signs, doors and the two places that are grounds rather than
-          buildings — a park is a lawn with a fountain on it, and merging it
-          into the walls would draw a chapel over the cemetery. */}
+      {occupiedSpec && (
+        <OpenBuilding
+          spec={occupiedSpec}
+          mode={mode}
+          partitions={occupiedPartitions}
+          onClick={
+            occupiedVenue && onVenueClick ? (e) => onVenueClick(occupiedVenue, e) : undefined
+          }
+          onPointerOver={occupiedVenue ? onVenuePointerOver : undefined}
+        />
+      )}
+      {/* Signs, and the places that are grounds rather than buildings — a park
+          is a lawn with a fountain on it, and merging it into the walls would
+          draw a chapel over the cemetery. */}
       {town.venues.map((venue) =>
-        venue.kind === 'park' || venue.kind === 'cemetery' || venue.id === occupiedId ? (
-          <VenueBuilding
+        isGround(venue) ? (
+          <Grounds
             key={venue.id}
             venue={venue}
             onClick={onVenueClick}
             onPointerOver={onVenuePointerOver}
-            occupant={occupant}
-            mode={mode}
-            partitions={(town.partitions ?? []).filter((w) => w.building === venue.id)}
           />
         ) : (
           <VenueTrim key={venue.id} venue={venue} mode={mode} />
         ),
-      )}
-      {occupiedHomeIndex !== null && town.npcHomes[occupiedHomeIndex] && (
-        <NpcHome home={town.npcHomes[occupiedHomeIndex]} occupant={occupant} mode={mode} />
       )}
       <Streetlights lights={town.streetlights} lit={lit} />
     </group>

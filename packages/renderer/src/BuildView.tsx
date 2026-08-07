@@ -1,7 +1,10 @@
 import type { ThreeEvent } from '@react-three/fiber'
+import { useMemo } from 'react'
 import { LEVEL_HEIGHT, STAIR_RUN } from '@simper/core'
 import type { BuildSnapshot, StairData, WallData } from '@simper/core'
+import { gableGeometry } from './geometry'
 import { PALETTE } from './palette'
+import { CUT_WALL_HEIGHT, DOWN_WALL_HEIGHT, FULL_WALL_HEIGHT } from './TownView'
 
 export type CutawayMode = 'full' | 'cutaway' | 'down'
 
@@ -20,8 +23,20 @@ const FLOOR_COLORS: Record<string, string> = {
 }
 
 const WALL_T = 0.14
+/** The floor slab the walls stand on; the roof starts at `+ FULL_WALL_HEIGHT`. */
+const WALL_BASE = 0.1
+
+/**
+ * The three wall modes, in the same metres the rest of the village uses.
+ *
+ * These used to be private numbers here (2.85 / 1.05 / 0.14) while `TownView`
+ * used *fractions* of each building's own height, so "walls: cutaway" cut the
+ * player's house to 1.05 m and left every other building in the village at its
+ * full height with the roof taken off. Whatever these are, they must be what
+ * the town uses — that is the whole of the owner's third complaint.
+ */
 const wallHeightFor = (mode: CutawayMode): number =>
-  mode === 'full' ? 2.85 : mode === 'cutaway' ? 1.05 : 0.14
+  mode === 'full' ? FULL_WALL_HEIGHT : mode === 'cutaway' ? CUT_WALL_HEIGHT : DOWN_WALL_HEIGHT
 
 /**
  * Wall segments are exactly one grid cell long.
@@ -47,7 +62,7 @@ interface WallProps {
 
 function WallMesh({ wall, height, onClick }: WallProps) {
   const { edge, opening } = wall
-  const baseY = edge.floor * LEVEL_HEIGHT + 0.1
+  const baseY = edge.floor * LEVEL_HEIGHT + WALL_BASE
   const horizontal = edge.dir === 'h'
   const cx = horizontal ? edge.x + 0.5 : edge.x
   const cz = horizontal ? edge.z : edge.z + 0.5
@@ -55,12 +70,23 @@ function WallMesh({ wall, height, onClick }: WallProps) {
   const color = WALL_COLORS[wall.covering] ?? PALETTE.wallCream
   const size = (l: number, h: number): [number, number, number] =>
     horizontal ? [l, h, WALL_T] : [WALL_T, h, l]
+  /**
+   * The same box with a thickness of its own.
+   *
+   * A pane of glass exactly as thick as its wall has its two big faces
+   * *coplanar* with the wall's, and two coplanar faces fight for the pixel —
+   * which is the vertical flicker the owner reported at every window. Glass is
+   * a third of the wall now and centred in it, so it sits in a reveal.
+   */
+  const sizeT = (l: number, h: number, t: number): [number, number, number] =>
+    horizontal ? [l, h, t] : [t, h, l]
   const offset = (d: number): [number, number, number] => (horizontal ? [d, 0, 0] : [0, 0, d])
 
   const handle = onClick ? (e: ThreeEvent<MouseEvent>) => onClick(wall, e) : undefined
 
   if (opening === 'door') {
     const postH = height
+    const head = Math.min(2.1, height)
     return (
       <group position={[cx, baseY, cz]} onClick={handle}>
         {[-0.42, 0.42].map((d) => {
@@ -72,6 +98,15 @@ function WallMesh({ wall, height, onClick }: WallProps) {
             </mesh>
           )
         })}
+        {/* The leaf. A doorframe with nothing hanging in it is what the owner
+            meant by "there are no doors": recessed into the wall so no face of
+            it can ever be coplanar with the jambs beside it. */}
+        {height > 1.6 && (
+          <mesh position={[0, head / 2, 0]} castShadow>
+            <boxGeometry args={sizeT(0.66, head - 0.06, 0.06)} />
+            <Mat color="#8a5a3c" />
+          </mesh>
+        )}
         {height > 2.2 && (
           <mesh position={[0, 2.1 + (height - 2.1) / 2, 0]} castShadow>
             <boxGeometry args={size(len, height - 2.1)} />
@@ -93,8 +128,14 @@ function WallMesh({ wall, height, onClick }: WallProps) {
         {height > 2.2 && (
           <>
             <mesh position={[0, 0.95 + 0.55, 0]}>
-              <boxGeometry args={size(0.98, 1.1)} />
+              <boxGeometry args={sizeT(0.98, 1.1, 0.05)} />
               <meshStandardMaterial color="#bcdcec" transparent opacity={0.4} roughness={0.2} />
+            </mesh>
+            {/* the ledge, projecting past the plaster on both sides: without
+                it a window reads as a painted panel rather than an opening */}
+            <mesh position={[0, 0.95, 0]} castShadow receiveShadow>
+              <boxGeometry args={sizeT(0.96, 0.08, WALL_T + 0.16)} />
+              <Mat color="#e6dcc6" />
             </mesh>
             <mesh position={[0, 2.05 + (height - 2.05) / 2, 0]} castShadow>
               <boxGeometry args={size(len, height - 2.05)} />
@@ -117,16 +158,26 @@ function WallMesh({ wall, height, onClick }: WallProps) {
 }
 
 /**
- * Corner posts at every wall endpoint.
+ * Corner posts, at the corners and nowhere else.
  *
  * Butt-jointed segments leave a WALL_T × WALL_T notch wherever two walls meet
  * at an angle — the gap the old 1.1-long segments papered over by overlapping.
- * Posts fill it properly. Endpoints are de-duplicated through a Set: two posts
- * stacked in the same place would be coincident geometry, i.e. exactly the
- * z-fighting we are getting rid of.
+ * A post fills it properly. Two things about this were wrong for a year and
+ * both of them are the z-fighting the owner sees inside his own house:
+ *
+ * - **A post went on every endpoint**, including the twenty-odd where two
+ *   collinear segments simply carry on. A post is 0.14 across and centred on
+ *   the node, so it buried 7 cm of the segment either side of it and its two
+ *   long faces were *exactly coplanar* with the wall's — a fighting strip
+ *   every metre, along every wall in the house. A run of wall needs no post.
+ * - **A post was exactly as thick as the wall.** Even at a real corner that
+ *   leaves coplanar faces over the 7 cm it overlaps. It stands 1 cm proud now,
+ *   which reads as a pilaster and cannot fight anything.
  */
+const POST_T = WALL_T + 0.02
+
 function WallPosts({ walls, height }: { walls: WallData[]; height: number }) {
-  const nodes = new Map<string, { x: number; z: number; floor: number }>()
+  const nodes = new Map<string, { x: number; z: number; floor: number; dirs: Set<string> }>()
   for (const { edge } of walls) {
     const ends =
       edge.dir === 'h'
@@ -139,22 +190,27 @@ function WallPosts({ walls, height }: { walls: WallData[]; height: number }) {
             { x: edge.x, z: edge.z + 1 },
           ]
     for (const end of ends) {
-      nodes.set(`${end.x}|${end.z}|${edge.floor}`, { ...end, floor: edge.floor })
+      const key = `${end.x}|${end.z}|${edge.floor}`
+      const node = nodes.get(key) ?? { ...end, floor: edge.floor, dirs: new Set<string>() }
+      node.dirs.add(edge.dir)
+      nodes.set(key, node)
     }
   }
   return (
     <>
-      {[...nodes.entries()].map(([key, node]) => (
-        <mesh
-          key={key}
-          position={[node.x, node.floor * LEVEL_HEIGHT + 0.1 + height / 2, node.z]}
-          castShadow
-          receiveShadow
-        >
-          <boxGeometry args={[WALL_T, height, WALL_T]} />
-          <Mat color={PALETTE.wallCream} />
-        </mesh>
-      ))}
+      {[...nodes.entries()]
+        .filter(([, node]) => node.dirs.size > 1)
+        .map(([key, node]) => (
+          <mesh
+            key={key}
+            position={[node.x, node.floor * LEVEL_HEIGHT + WALL_BASE + height / 2, node.z]}
+            castShadow
+            receiveShadow
+          >
+            <boxGeometry args={[POST_T, height, POST_T]} />
+            <Mat color={PALETTE.wallCream} />
+          </mesh>
+        ))}
     </>
   )
 }
@@ -280,36 +336,96 @@ function ClusterRoof({
     minZ = Math.min(minZ, w.edge.z)
     maxZ = Math.max(maxZ, w.edge.z + (w.edge.dir === 'v' ? 1 : 0))
   }
-  const width = maxX - minX + 0.6
-  const depth = maxZ - minZ + 0.6
+  const spanX = maxX - minX
+  const spanZ = maxZ - minZ
   const cx = (minX + maxX) / 2
   const cz = (minZ + maxZ) / 2
-  const baseY = (topFloor + 1) * LEVEL_HEIGHT + 0.05
+  /**
+   * The top of the walls, and not a guess at it.
+   *
+   * This used to be `(topFloor + 1) * LEVEL_HEIGHT + 0.05` — 3.05 — while the
+   * walls stood from 0.1 to 2.95. Ten centimetres of daylight all the way
+   * round the house, which is the gap in the silhouette the owner drew.
+   */
+  const baseY = topFloor * LEVEL_HEIGHT + WALL_BASE + FULL_WALL_HEIGHT
+  const EAVE = 0.35
   if (style === 'flat') {
     return (
       <mesh position={[cx, baseY + 0.09, cz]} castShadow>
-        <boxGeometry args={[width, 0.18, depth]} />
+        <boxGeometry args={[spanX + 2 * EAVE, 0.18, spanZ + 2 * EAVE]} />
         <Mat color={PALETTE.roofSlate} />
       </mesh>
     )
   }
-  const roofH = Math.min(2.2, depth * 0.4)
-  const slopeLen = Math.hypot(depth / 2, roofH)
-  const angle = Math.atan2(roofH, depth / 2)
+  const ridgeAlongX = spanX >= spanZ
+  const major = ridgeAlongX ? spanX : spanZ
+  const minor = ridgeAlongX ? spanZ : spanX
+  const roofH = Math.min(2.2, minor * 0.4)
+  const run = minor / 2
+  const slope = Math.hypot(run, roofH)
+  // the pane runs from the ridge down past the wall line by the eaves, so the
+  // roof lands *on* the wall rather than hovering over it
+  const paneLen = slope + EAVE
+  const angle = Math.atan2(roofH, run)
   return (
     <group position={[cx, baseY, cz]}>
-      {[1, -1].map((side) => (
+      {[1, -1].map((side) => {
+        const across = (side * paneLen * run) / (2 * slope)
+        const y = roofH - (paneLen * roofH) / (2 * slope)
+        return (
+          <mesh
+            key={side}
+            position={ridgeAlongX ? [0, y, across] : [across, y, 0]}
+            rotation-x={ridgeAlongX ? side * angle : 0}
+            rotation-z={ridgeAlongX ? 0 : -side * angle}
+            castShadow
+          >
+            <boxGeometry
+              args={
+                ridgeAlongX
+                  ? [major + 2 * EAVE, 0.14, paneLen]
+                  : [paneLen, 0.14, major + 2 * EAVE]
+              }
+            />
+            <Mat color={PALETTE.roofCoral} />
+          </mesh>
+        )
+      })}
+      {/* The gable ends. Without them a pitched roof is a lid held up over two
+          triangles of open air, and you look straight into the bedroom from
+          either end of the house — 2.2 m of it here. */}
+      <GableEnds ridgeAlongX={ridgeAlongX} major={major} minor={minor} rise={roofH} />
+    </group>
+  )
+}
+
+function GableEnds({
+  ridgeAlongX,
+  major,
+  minor,
+  rise,
+}: {
+  ridgeAlongX: boolean
+  major: number
+  minor: number
+  rise: number
+}) {
+  const geometry = useMemo(() => gableGeometry(minor, rise, WALL_T), [minor, rise])
+  return (
+    <>
+      {[1, -1].map((end) => (
         <mesh
-          key={side}
-          position={[0, roofH / 2, (side * depth) / 4]}
-          rotation-x={side * angle}
+          key={end}
+          geometry={geometry}
+          position={ridgeAlongX ? [(end * major) / 2, 0, 0] : [0, 0, (end * major) / 2]}
+          rotation-y={ridgeAlongX ? Math.PI / 2 : 0}
           castShadow
+          receiveShadow
         >
-          <boxGeometry args={[width, 0.14, slopeLen]} />
-          <Mat color={PALETTE.roofCoral} />
+          <Mat color={PALETTE.wallCream} />
         </mesh>
       ))}
-    </group>
+    </>
   )
 }
 
@@ -337,7 +453,7 @@ export function BuildView({
     <group name="build">
       {snapshot.walls.map((wall) => {
         if (wall.edge.floor > activeFloor) return null
-        const height = wall.edge.floor < activeFloor ? 2.85 : wallHeight
+        const height = wall.edge.floor < activeFloor ? FULL_WALL_HEIGHT : wallHeight
         return (
           <WallMesh
             key={`${wall.edge.floor}|${wall.edge.dir}|${wall.edge.x}|${wall.edge.z}`}
@@ -352,7 +468,10 @@ export function BuildView({
         walls={snapshot.walls.filter((w) => w.edge.floor === activeFloor)}
         height={wallHeight}
       />
-      <WallPosts walls={snapshot.walls.filter((w) => w.edge.floor < activeFloor)} height={2.85} />
+      <WallPosts
+        walls={snapshot.walls.filter((w) => w.edge.floor < activeFloor)}
+        height={FULL_WALL_HEIGHT}
+      />
       {snapshot.tiles.map((tile) => {
         if (tile.floor > activeFloor) return null
         const color = FLOOR_COLORS[tile.finish] ?? '#e2cba4'
