@@ -3,7 +3,12 @@
 Updated: 2026-08-07. Branch `feat/camera-world-ux`, ~58 commits on top of
 `adcf944`, thirteen agents.
 
-**Latest first:** stage **I** below fixes the four simulation bugs
+**Latest first:** stage **J** (immediately below) closes the two loose ends
+stage I left — day one's synchronised evening nap, and `callOut` never
+switching autonomy off. Read J's first section before touching anything about
+sleep: **the received explanation of the day-one nap was half right, and the
+half it missed applies to every day of the game.** Then stage **I** fixes the
+four simulation bugs
 `docs/plans/playtest.md` found by playing a sim-week — the frozen neighbours,
 the lunchtime bedtime, the cross-town toilet break and the emergency that never
 completes. After it, the renderer session answers the question this file has
@@ -12,6 +17,125 @@ answer is that **the frame is paid per pixel and barely at all per object**.
 Two of this file's own performance claims were wrong and are corrected in
 place. Stage **H** (the camera snapping back, and what `m3-build > 2-floor
 annex` was really doing) is further down under "What was verified".
+
+---
+
+## Stage J — day one, and the ceiling that was never there (2026-08-07)
+
+Two loose ends from stage I. The second is four lines; the first is the one
+worth reading, because **the explanation this file and BACKLOG both carried was
+half of the cause, and taking it at face value fixes almost nothing.**
+
+### "It is a cold start" — measured, it is a third of the problem
+
+The received account: every sim spawns at exactly 80 energy at 08:00, so the
+whole village crosses `exhaustedEnergy` inside the same half hour. That much is
+true. Measured on the town scenario at seed 20260804, hour by hour on day one,
+unmodified:
+
+| clock | asleep of 52 | at work |
+| --- | --- | --- |
+| 12:00 | 0 | 12 |
+| 15:00 | 0 | 11 |
+| 16:00 | **17** | 5 |
+| 17:00 | **45** | 2 |
+| 18:00 | **49** | 2 |
+| 22:00 | 18 | 0 |
+
+The named fix — derive starting energy from the sim's own `wakeHour` — was
+applied on its own first, and it is worth **one hour**: 6 asleep at 16:00, 24
+at 17:00, 40 at 18:00, 47 at 19:00. The reason is arithmetic anybody can
+redo: the village's `wakeHour`s are 6 and 7, so a correct derivation puts
+everybody at 87–94 at eight in the morning, which is where 80 already was give
+or take an hour of drain. **A stagger cannot fix a threshold that everybody
+reaches.**
+
+### The other two thirds: `exhaustedEnergy` was five hours early, every day
+
+That number carried its own justification in `balance.ts` — *"a sim who woke at
+100 reaches it about sixteen hours later — their own bedtime, give or take"* —
+and the justification is wrong. Energy drains 0.105 a sim-minute, so:
+
+- 100 → 30 is **11.1 h**. A village that gets up at six reaches it at **17:07**.
+- 100 → 0 is **15.9 h**, i.e. 21:52, and their `sleepHour` is 22.
+
+**The decay rate is what says when bedtime is**, and it says the floor has to be
+near the bottom or it fires before the evening. This was never a day-one bug:
+on unmodified code days two and three have **27–37 of 52 asleep at 20:00** and
+10–13 at 16:00. Day one was simply the day they all did it together.
+
+`exhaustedEnergy` is **10** now — reached 14.3 h after waking, 20:17 for a
+six-o'clock riser, an hour after the exhausted moodlet (distress 15) has already
+appeared, which is what "genuinely running on empty" was always supposed to
+mean. It is still far under `SHIFT_BREAK_NEED` (34), so a worker on a break
+still gets a chair and not a bed.
+
+### And the needs are staggered anyway, because hunger was doing it too
+
+`spawnSim` wrote a flat 80 to every need of every sim. Hunger ran the identical
+alarm an hour behind energy: **0 sims under the errand threshold at 15:00 and 16
+at 16:00**, i.e. a third of the village walking home for a sandwich at once.
+`SimWorld.startingNeeds` now derives energy from the sim's own `wakeHour` and
+puts every other need a seeded fraction of *its own cycle* in
+(`balance.needs.start.phase`, 0–0.4). A fraction and not a number of points on
+purpose: a need's value already is its position on its own clock, so one range
+staggers a fifteen-hour hunger by six hours and a six-hour bladder by two and a
+half. `Rng.fork` per sim, so the seed still builds the same village.
+
+### Day one, after
+
+| clock | asleep of 52 | at work |
+| --- | --- | --- |
+| 12:00 | 0 | 12 |
+| 16:00 | **0** | 5 |
+| 18:00 | **7** | 2 |
+| 22:00 | 47 | 0 |
+
+**Played, not only measured.** A fresh game through the creation screen, speed
+3, day one watched from 08:00 to midnight in a headed Chromium (five and a half
+real minutes): **0 asleep at 12:00 and 16:00, 5 at 18:00, 46 at 22:00** — the
+browser and the headless scenario agree to a sim or two. `docs/shots/day1-*.png`:
+the village at 16:00 with its cars on the streets and nobody in bed, the sawmill
+at 15:00 with two sawyers at the log stack, and the whole town dark at 22:00
+with the player's own queue reading *Sleep*. The first afternoon is a working
+afternoon.
+
+Two new tests in `villageDay.test.ts`, both failing on unmodified code with the
+symptom in the message ("every sim was created with the same energy: 80"; "48 of
+52 asleep at 17.58h on day one"). **Nothing else in the suite moved** — 30
+files, 110 tests, run uncached. The only fixtures that needed touching are the
+two hand-written `SimBalance` literals in `core`'s own unit tests, which pin the
+new `start` block at exactly 80 so their decay arithmetic stays readable.
+
+### What is still wrong with sleep, and it is not this
+
+Found while measuring, not caused by it: **the village's sleep cycle precesses
+off the clock.** `sleep` ends at `completeWhenFull: 'energy'` at 0.35–0.4 a
+minute, so a night is four to six hours and a sim's day is ~20 h against a 24 h
+clock. By day two people are going to bed and getting up at every hour: 33 of 52
+asleep at 07:00 on day two, 28 still asleep at eight, which is why only three of
+the twelve who should be at work are in. Fixing it means the beds' fill rate or
+ending sleep at `wakeHour` — content changes outside this remit. BACKLOG carries
+it. **Day one is right either way**, and day one is the day the owner sees.
+
+### `callOut` never switched autonomy off — now it does, without storing a flag
+
+GOTCHAS asserted it, `maxCallMinutes`'s own comment in `balance.ts` asserted it,
+and a test's comment asserted it. Nothing did it. It stayed hidden because the
+dispatcher re-queues the walk to the scene every tick while a responder is
+travelling, so their queue is never empty and `tickAutonomy` skips them anyway
+— but the moment they **arrive** the dispatcher stops queueing. Measured: a
+volunteer standing on a burning building started **three `__go_here`s in the
+first hour**, walking home, because rung one of `idleFallback`'s ladder is "go
+home".
+
+`tickAutonomy` now skips anybody holding `OnCall`, next to `Duty` and
+`Criminal`, on exactly the same grounds: they answer to another system. **It is
+deliberately not `Autonomy.enabled = false` in `callOut`**, which is what the
+documents implied and what the obvious fix would have been: `enabled` is a saved
+field and `OnCall` is removed from five separate places, so one missed restore
+strands a sim for the rest of the game *and* through a reload. A skip cannot
+leak.
 
 ---
 

@@ -440,22 +440,52 @@ unmodified `main` with the reported symptom in the message.
       passes for the wrong reason without it. Off by default — every other test
       in the suite was tuned against the bare mesh.
 
+### Stage I, the two loose ends — closed 2026-08-07
+
+- [x] **Day one's synchronised evening nap.** Closed, and the diagnosis this
+      entry carried was only half of it. Two causes, both measured on seed
+      20260804 before and after.
+      (a) Every sim was created at exactly 80 of every need, and 80 is a
+      *time*: fifty points above `exhaustedEnergy` is seven hours fifty-five
+      minutes of drain, so the whole village crossed it inside the same half
+      hour. Energy now comes from the sim's own `wakeHour` and every other need
+      from a seeded fraction of its own cycle (`balance.needs.start`,
+      `SimWorld.startingNeeds`).
+      (b) **The cold start was the smaller half.** `exhaustedEnergy: 30` is
+      reached 11.1 h after waking — five past five in the afternoon — while its
+      own comment claimed sixteen hours, i.e. bedtime. That fires nearly five
+      hours early *every day*: unmodified, 27–37 of 52 asleep at 20:00 on days
+      two and three. Fixing only the spawn moved the collapse one hour and no
+      further (6 asleep at 16:00, 40 at 18:00, 47 at 19:00). At 10 the floor
+      lands at 20:17 for a six-o'clock riser, an hour and a half before their
+      `sleepHour`.
+      Headless day one, before → after: **16:00 17 → 0, 17:00 45 → 3, 18:00
+      49 → 7, 22:00 → 47**, and the workforce holds at 11–12 through the
+      afternoon instead of falling to 2. Played in a real browser, same day,
+      same numbers (`docs/shots/day1-*.png`). Guarded by two new tests in
+      `villageDay.test.ts`, both of which fail on the old code with the reported
+      symptom.
+- [x] **Responders kept their autonomy while on a call.** They do not now.
+      `tickAutonomy` skips `OnCall` beside `Duty` and `Criminal` — a skip and
+      **not** `Autonomy.enabled = false`, because `enabled` is saved and
+      `OnCall` is removed from five places, so a single missed restore would
+      strand a sim through a save file. Measured: a volunteer standing on a
+      burning building started three `__go_here`s in the first hour, walking
+      home. `volunteers.test.ts > stays at the scene instead of wandering off
+      it`.
+
 ### Still open after stage I
 
-- **Day one has a synchronised evening nap.** Every sim spawns at exactly 80
-  energy at 08:00, so the whole village crosses `exhaustedEnergy` inside the
-  same half hour: 32 asleep at 16:20 and 48 by 18:00 on day 1, against a
-  steady-state day 2 of 0–10 through the whole working day. It is a cold-start
-  artefact of `spawnSim` giving everybody the same needs, not the lunchtime bug
-  — but it is what a player sees on their first afternoon. The fix is to derive
-  an NPC's starting energy from their own `wakeHour`; it perturbs every
-  scenario's opening minutes, so it wants its own change and its own run of the
-  suite.
-- **Responders keep their autonomy while on a call.** GOTCHAS says being on a
-  call switches autonomy off; nothing does. It has not bitten since the scene
-  became reachable (a crew clears an injury in ~25 sim-minutes), but a
-  responder standing at a scene with an empty queue is five idle minutes from
-  wandering off it.
+- **The village's sleep cycle precesses off the clock.** Found while measuring
+  the above, not caused by it. `sleep` ends at `completeWhenFull: 'energy'`
+  (0.35–0.4/min gross), so a night is four to six hours, not eight: a sim is
+  awake ~15 h and asleep ~5, a cycle of ~20 h against a 24 h day. By day two the
+  village is going to bed and getting up at every hour of the clock — measured
+  on unmodified code, **33 of 52 asleep at 07:00 on day two and 28 still asleep
+  at 08:00** (28 and 19 after this change), which is why only three of the
+  twelve who should be at work are in by eight. The fix is a
+  content change to the beds' fill rate or an end-of-sleep at `wakeHour`, both
+  outside this change's remit; day one is right either way.
 
 ### Still open after stage G
 

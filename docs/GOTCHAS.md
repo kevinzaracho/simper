@@ -190,6 +190,28 @@ Prefer throwing over `??` when the fallback is not a real answer.
   `sleepHour`/`wakeHour`, and `exhaustedEnergy` is the floor below which the
   hour stops mattering. **If you add another need whose object out-advertises
   everything, ask whether it is always equally urgent.**
+- **A need is a clock, so a starting value is a time — and one starting value
+  is one alarm for the whole village.** `spawnSim` created every sim at exactly
+  80 of everything. 80 energy at 08:00 is fifty points above `exhaustedEnergy`,
+  which at 0.105/min is seven hours fifty-five minutes, so all fifty-two crossed
+  it between half three and four and went to bed: measured, **0 asleep at 15:00,
+  17 at 16:00, 45 at 17:00, 49 of 52 at 18:00** on day one. Hunger did the same
+  thing an hour later. Energy comes from the sim's own `wakeHour` now (they got
+  up, they have been up since) and every other need from a seeded fraction of
+  its own cycle — `balance.needs.start`, `SimWorld.startingNeeds`, forked per
+  sim so a seed still reproduces the village exactly. **Anything that creates a
+  sim must go through it rather than writing a flat number.**
+- **`exhaustedEnergy` is a bedtime, and its arithmetic was wrong by five
+  hours.** It carried the comment "a sim who woke at 100 reaches it about
+  sixteen hours later — their own bedtime, give or take" while sitting at 30,
+  which is 11.1 h of drain: five past five in the afternoon for a village that
+  gets up at six or seven. That is *every* day and not only the first —
+  measured on unmodified code, 27–37 of 52 asleep at 20:00 on days two and
+  three. The decay rate is what decides when bedtime is (0.105/min empties a
+  full sim in 15.9 h, and their `sleepHour` is 22), so **a daytime floor is only
+  honest near the bottom**; it is 10. Staggering the spawn without this moved
+  the collapse by exactly one hour and no further. [enforced:
+  `testkit/villageDay.test.ts > is still working through its first afternoon`]
 - **Autonomy is O(sims × objects) per tick and `idleTicks` only resets on
   success.** With the village awake and nobody dormant, a sim with nothing
   worth doing rescanned every object and every body every tick, for ever:
@@ -738,12 +760,23 @@ lastAutosaveDay(ref, starts 0)` — after loading a day-N save it autosaves
   path to, the dispatcher re-queued three walks a tick for ever, and `workLeft`
   never moved off 25. The `Injured` block runs before the coordinate is read
   now, and the spot is snapped to the navmesh besides.
-- **Being on a call was supposed to switch autonomy off and does not.** Nothing
-  in `callOut` touches `Autonomy.enabled`; the ceiling below is real, the
-  premise it is written on is not. It has not bitten since the scene became
-  reachable — a crew clears an injury in about 25 sim-minutes — but a responder
-  standing at a scene with an empty queue is five idle minutes from wandering
-  off it. BACKLOG carries it.
+- **Being on a call switches autonomy off — as a skip, not a stored flag.**
+  This entry read "was supposed to and does not" for two stages, and it was
+  true: nothing in `callOut` ever touched `Autonomy`. It stayed invisible
+  because the dispatcher re-queues the walk to the scene every tick while a
+  responder is still travelling, which keeps their queue non-empty and
+  `tickAutonomy` out of it — but the moment they *arrive* the dispatcher stops
+  queueing and the queue is empty for good. Measured: a volunteer standing on a
+  burning building started **three `__go_here`s in the first hour**, the first
+  rung of `idleFallback`'s ladder being "go home". `tickAutonomy` now skips
+  anybody holding `OnCall`, beside `Duty` and `Criminal`, on the same grounds:
+  they answer to another system. **Do not "fix" this by writing
+  `Autonomy.enabled = false` in `callOut`**, which is what the documents used to
+  imply. `enabled` is a saved field and `OnCall` is removed from five different
+  places; one of them forgetting to hand free will back strands a sim for the
+  rest of the game and through a save file. Nothing stored, nothing to leak.
+  [enforced: `testkit/volunteers.test.ts > stays at the scene instead of
+  wandering off it`]
 - **A call has a ceiling for a reason.** Two
   overlapping incidents held a volunteer at a scene indefinitely — through
   dinner, through bed, and eventually into the starvation clock.
