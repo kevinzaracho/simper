@@ -25,12 +25,28 @@ test('perf HUD reports ~60fps on the test lot', async ({ page }) => {
    * exactly what `m8-perf` says about the town view in its own comment.
    */
   await page.waitForTimeout(14_000)
+  /**
+   * The census and the preset beside the frame rate, as `m8-perf` prints them.
+   *
+   * A red run here says nothing on its own: the preset is deliberately left
+   * free, so "42 fps" can mean the machine is slow *or* that the game held a
+   * heavier preset than it used to. Only one of those is a regression, and
+   * without this line the reader cannot tell them apart.
+   */
+  console.log('lot census:', JSON.stringify(
+    await page.evaluate(() => ({
+      stats: window.__simper?.getRenderStats(),
+      graphics: window.__simperUi?.getState().graphics,
+    })),
+  ))
   const fps = page.getByTestId('fps')
   await expect
     .poll(
       async () => {
         const text = (await fps.textContent()) ?? ''
-        return Number(text.replace(/\D+/g, ''))
+        const value = Number(text.replace(/\D+/g, ''))
+        console.log('fps sample:', value)
+        return value
       },
       { timeout: 10_000 },
     )

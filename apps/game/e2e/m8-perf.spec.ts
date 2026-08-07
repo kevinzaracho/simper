@@ -68,9 +68,24 @@ test('the frame rate holds up across the whole town view', async ({ page }) => {
     'the camera came back to the lot before the frame rate was read',
   ).toBeGreaterThan(80)
   const fps = page.getByTestId('fps')
+  /**
+   * Print every reading, not just the one that ends the poll.
+   *
+   * A green run stops at the first sample over the floor and a red one throws
+   * before anything can be logged, so for the whole life of this spec a passing
+   * run recorded no frame rate at all — which is why "is it marginal?" could
+   * only ever be answered by running it until it failed. The census above is
+   * deterministic; this is the number that is not, and it belongs in the log
+   * beside it.
+   */
   await expect
-    .poll(async () => Number(((await fps.textContent()) ?? '').replace(/\D+/g, '')), {
-      timeout: 10_000,
-    })
+    .poll(
+      async () => {
+        const value = Number(((await fps.textContent()) ?? '').replace(/\D+/g, ''))
+        console.log('fps sample:', value)
+        return value
+      },
+      { timeout: 10_000 },
+    )
     .toBeGreaterThanOrEqual(50)
 })

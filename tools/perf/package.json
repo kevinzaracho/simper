@@ -1,0 +1,12 @@
+{
+  "name": "@simper/perf",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "budget": "node frame-budget.mjs"
+  },
+  "devDependencies": {
+    "playwright": "^1.61.1"
+  }
+}
