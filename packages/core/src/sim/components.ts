@@ -84,6 +84,16 @@ export interface AutonomyData {
    * with a clean slate, which is the right default anyway.
    */
   avoid?: Array<{ object: Entity; untilMinutes: number }>
+  /**
+   * The same memory for a *place*, which `avoid` cannot hold.
+   *
+   * A go-here carries a destination and no object, so an unreachable spot had
+   * nothing to be remembered by: the emergency dispatcher aimed three
+   * responders at a casualty lying inside a bed and re-queued the identical
+   * walk every tick for three sim-days. Optional for the same reason `avoid`
+   * is — an older save loads with a clean slate.
+   */
+  avoidSpots?: Array<{ x: number; z: number; untilMinutes: number }>
 }
 
 export interface NpcData {

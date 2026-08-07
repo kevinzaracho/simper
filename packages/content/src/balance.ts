@@ -45,6 +45,32 @@ export const BALANCE: SimBalance = {
     // last resort — anything the sim actually wants gets seven more minutes to
     // outscore a wander.
     idleFallbackMinutes: 12,
+    // Sleep advertises 80–90 — more than anything else in the catalogue — and
+    // the score was `urgency² × advertised` with nothing in it about the hour.
+    // Energy drains 0.105/min, so a sim up at seven is at 62 by one in the
+    // afternoon: `0.14 × 90 = 12.9`, comfortably over `minScore` 8, and the
+    // whole village went to bed at lunchtime. Measured on seed 20260804,
+    // unchanged: **0 asleep at 09:15, 21 of 52 at 13:00, 32 at 15:05**, the
+    // player's own sim among them at 12:35.
+    //
+    // Low enough that it is `exhaustedEnergy`, and not the arithmetic, that
+    // decides when a waking sim lies down: at 0.25 a bed still cleared
+    // `minScore` at energy 40 and the whole village napped at half four —
+    // measured, 32 asleep at 16:20 and 48 by 18:00. At 0.12 the best a bed can
+    // score in daylight above the floor is 5.1, so nothing sleeps by day until
+    // the floor says so.
+    daytimeEnergyWeight: 0.12,
+    // Below this the hour stops mattering. Energy drains 0.105/min, so a sim
+    // who woke at 100 reaches it about sixteen hours later — their own bedtime,
+    // give or take — and anyone hitting it earlier had a bad night and has
+    // earned a nap. It sits above the distress threshold (15) and below
+    // `SHIFT_BREAK_NEED` (34), so a worker whose shift has just handed them the
+    // tick back gets a chair rather than a bed.
+    exhaustedEnergy: 30,
+    // The player's sim has no `Npc`, so no bedtime of their own. A village
+    // night, matching the middle of the residents' own hours.
+    defaultSleepHour: 22,
+    defaultWakeHour: 7,
   },
   economy: {
     // middle-class start: the house is furnished; this is the redecorating buffer

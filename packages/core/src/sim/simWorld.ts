@@ -488,6 +488,43 @@ export class SimWorld {
     return new Set(live.map((a) => a.object))
   }
 
+  /** How near a remembered dead end counts as the same dead end. */
+  private static readonly AVOID_SPOT_RADIUS = 2.5
+
+  /** …and how many of them one sim may hold a grudge about at once. */
+  private static readonly AVOID_SPOT_MAX = 12
+
+  /**
+   * Remember a *place* this sim could not reach — `avoidObject` for a bare
+   * destination, which is the half of the memory that was missing.
+   */
+  private avoidSpot(sim: Entity, at: Vec2): void {
+    const auto = this.world.getComponent(sim, Autonomy)
+    if (!auto) return
+    const untilMinutes = this.clock.totalMinutes + this.balance.autonomy.avoidMinutes
+    const list = (auto.avoidSpots ??= [])
+    const known = list.find((s) => Math.hypot(s.x - at.x, s.z - at.z) <= SimWorld.AVOID_SPOT_RADIUS)
+    if (known) {
+      known.untilMinutes = untilMinutes
+      return
+    }
+    // Bounded: a list nobody ever trims is a leak in a save file. The oldest
+    // grievance is the one worth forgetting first.
+    if (list.length >= SimWorld.AVOID_SPOT_MAX) list.shift()
+    list.push({ x: at.x, z: at.z, untilMinutes })
+  }
+
+  /** Is this somewhere the sim has just failed to reach? Expired entries pruned. */
+  private avoidingSpot(sim: Entity, at: Vec2): boolean {
+    const auto = this.world.getComponent(sim, Autonomy)
+    const list = auto?.avoidSpots
+    if (!auto || !list || list.length === 0) return false
+    const now = this.clock.totalMinutes
+    const live = list.filter((s) => s.untilMinutes > now)
+    if (live.length !== list.length) auto.avoidSpots = live
+    return live.some((s) => Math.hypot(s.x - at.x, s.z - at.z) <= SimWorld.AVOID_SPOT_RADIUS)
+  }
+
   /** Debug/test view: object entities currently earmarked, and by whom. */
   listClaims(): Array<{ object: Entity; sim: Entity }> {
     const out: Array<{ object: Entity; sim: Entity }> = []
@@ -647,10 +684,7 @@ export class SimWorld {
   showGuestOut(sim: Entity): void {
     if (this.world.hasComponent(sim, Guest)) this.world.removeComponent(sim, Guest)
     const queue = this.world.getComponent(sim, ActionQueue)
-    if (queue) {
-      queue.current = null
-      queue.queue.length = 0
-    }
+    if (queue) this.clearQueue(sim, queue)
     const npc = this.world.getComponent(sim, Npc)
     if (npc) this.queueGoHere(sim, npc.homeSpot, 'autonomy')
     this.bus.emit('guestShownOut', { sim })
@@ -829,7 +863,11 @@ export class SimWorld {
     // leaving them watching television standing in the middle of the room
     if (this.tryAutoSeat(sim, queue, objectEntity, object, interaction, source)) return true
     if (queue.queue.length >= this.balance.maxQueuedActions) return false
-    const car = options.drive ? this.findCar() : null
+    // …and never a car that is already out on the road: `CarTrip` is one
+    // component per car, so a second rider boarding overwrites the first's
+    // trip and strands them mid-drive.
+    const found = options.drive ? this.findCar() : null
+    const car = found && !this.world.hasComponent(found.entity, CarTrip) ? found : null
     queue.queue.push({
       id: queue.nextActionId++,
       interactionId,
@@ -863,10 +901,31 @@ export class SimWorld {
     sim: Entity,
     destination: PathPoint,
     source: ActionSource = 'player',
-    options: { drive?: boolean } = {},
+    options: { drive?: boolean; checked?: boolean } = {},
   ): boolean {
     const queue = this.world.getComponent(sim, ActionQueue)
     if (!queue || queue.queue.length >= this.balance.maxQueuedActions) return false
+    // Ask the pathfinder before committing.
+    //
+    // A go-here that cannot be pathed is discarded in silence by `startAction`
+    // — it returns without setting `queue.current`, and the action was already
+    // shifted off the queue — and unlike an object, a bare destination has
+    // nothing for `Autonomy.avoid` to key on. So the caller queued the
+    // identical doomed walk on the very next tick, for ever: measured in the
+    // browser at roughly **three `FAILED __go_here (no-path)` per tick for
+    // three sim-days**, the emergency dispatcher aiming its three responders at
+    // a casualty who was lying inside a bed. Remembering the spot is what turns
+    // a permanent loop into one failure.
+    if (source === 'autonomy' && !options.checked) {
+      const pos = this.world.getComponent(sim, Position)
+      if (pos) {
+        if (this.avoidingSpot(sim, destination)) return false
+        if (!this.pathFinder.findPath(pos, destination)) {
+          this.avoidSpot(sim, destination)
+          return false
+        }
+      }
+    }
     const car = options.drive ? this.driveableCar(sim, destination) : null
     queue.queue.push({
       id: queue.nextActionId++,
@@ -1863,6 +1922,40 @@ export class SimWorld {
     pos.z = snapped.z
   }
 
+  /**
+   * Where an action is aimed: a bare destination, or an object's approach spot.
+   */
+  private destinationOf(action: ActionInstance): Vec2 | null {
+    if (action.objectEntity === null) return action.destination ?? null
+    const object = this.world.getComponent(action.objectEntity, WorldObject)
+    const interaction = object ? this.interactionFor(action) : undefined
+    if (!object || !interaction) return null
+    const offset = rotateOffset(interaction.standOffset, object.rotation)
+    return { x: object.position.x + offset.x, z: object.position.z + offset.z }
+  }
+
+  /**
+   * Carry on to the same place on your own legs.
+   *
+   * Reached for whenever a drive falls apart mid-trip. Walking is always
+   * available in a village 260 m across, and an action sitting in `moving`
+   * with nothing moving it is a queue that never empties again — so the one
+   * outcome this must never have is "do nothing and leave the action there".
+   */
+  private resumeOnFoot(sim: Entity, queue: ActionQueueData, action: ActionInstance): void {
+    const pos = this.world.getComponent(sim, Position)
+    const target = pos ? this.destinationOf(action) : null
+    const path = pos && target ? this.pathFinder.findPath(pos, target) : null
+    if (path) {
+      this.world.addComponent(sim, Movement, { path, nextIndex: 0 })
+      return
+    }
+    queue.current = null
+    this.releaseObject(sim, action)
+    this.avoidObject(sim, action.objectEntity)
+    this.bus.emit('actionFailed', { sim, action, reason: 'no-path' })
+  }
+
   private tickMovingPhase(sim: Entity, queue: ActionQueueData, action: ActionInstance): void {
     if (action.cancelRequested) {
       this.world.removeComponent(sim, Movement)
@@ -1873,7 +1966,25 @@ export class SimWorld {
       return
     }
     // drive stages: reached the car → road trip → walk to the door
-    if (action.driveStage === 'driving') return // the car system moves us
+    if (action.driveStage === 'driving') {
+      const trip =
+        action.carEntity !== undefined
+          ? this.world.getComponent(action.carEntity, CarTrip)
+          : undefined
+      if (trip && trip.rider === sim) return // the car system moves us
+      // The car is not carrying us, and nothing was ever going to tell us.
+      // `tickCars` only asks a trip's *current* rider, and `CarTrip` is one
+      // component per car: two adults of one household both walked out to the
+      // same hatchback, the second `addComponent` overwrote the first's trip,
+      // and the first was left in `driving` with no `Movement`, no car and a
+      // queue that could never empty — so they never worked, ate or slept
+      // again. Measured on seed 20260804: six residents, one per two-commuter
+      // household, frozen to the centimetre from 09:15 until midnight.
+      delete action.driveStage
+      delete action.carEntity
+      this.resumeOnFoot(sim, queue, action)
+      return
+    }
     if (action.driveStage === 'to-car' && !this.world.hasComponent(sim, Movement)) {
       const car =
         action.carEntity !== undefined
@@ -1885,7 +1996,12 @@ export class SimWorld {
         action.objectEntity !== null
           ? this.world.getComponent(action.objectEntity, WorldObject)?.position
           : action.destination
-      if (!car || !destination || !this.roadRouter || action.carEntity === undefined) {
+      // …and somebody else may have got to it first. The check `driveableCar`
+      // makes is made when the trip is *queued*, which is a walk across a lot
+      // before this line runs.
+      const taken =
+        action.carEntity !== undefined && this.world.hasComponent(action.carEntity, CarTrip)
+      if (!car || !destination || !this.roadRouter || action.carEntity === undefined || taken) {
         delete action.driveStage
         delete action.carEntity
       } else {
@@ -2377,6 +2493,31 @@ export class SimWorld {
     this.bus.emit('actionCancelled', { sim, action })
   }
 
+  /**
+   * Empty a sim's queue and put them back on their own two feet.
+   *
+   * Five places force-clear a queue — a shift starting, a call going out, an
+   * injury, a guest being shown out, a responder coming back — and every one of
+   * them used to leave a sim who was mid-`performSpot: 'on-object'` standing in
+   * the middle of the furniture. `releaseObject` is what returns them to their
+   * `returnSpot`, and a bed, a toilet and a chair are all nav obstacles: recast
+   * rasterises each one and then erodes a cell round it, so a sim abandoned on
+   * top of one has no polygon under their feet and `findPath` answers null to
+   * everywhere in the world, permanently. It is also how an incident came to be
+   * reported at a coordinate inside a bed, which no responder could ever walk
+   * to — the alert stayed on screen for a sim-day with `workLeft` unmoved.
+   */
+  private clearQueue(sim: Entity, queue: ActionQueueData): void {
+    if (queue.current) this.releaseObject(sim, queue.current)
+    if (queue.companion) this.releaseObject(sim, queue.companion)
+    for (const action of queue.queue) this.releaseClaim(sim, action.objectEntity)
+    if (queue.pendingCompanion) this.releaseClaim(sim, queue.pendingCompanion.objectEntity)
+    queue.current = null
+    queue.companion = null
+    queue.pendingCompanion = null
+    queue.queue.length = 0
+  }
+
   private releaseObject(sim: Entity, action: ActionInstance): void {
     if (action.objectEntity !== null) {
       const object = this.world.getComponent(action.objectEntity, WorldObject)
@@ -2730,8 +2871,7 @@ export class SimWorld {
         if (dist < 2.5) {
           career.atWork = true
           career.lastWorkedDay = day
-          queue.current = null
-          queue.queue.length = 0
+          this.clearQueue(sim, queue)
           this.world.removeComponent(sim, Movement)
         } else if (!queue.current && queue.queue.length === 0) {
           // a shift gets you out of bed: an NPC resting at home wakes for it
@@ -3231,6 +3371,21 @@ export class SimWorld {
       if (candidates.length === 0) return null
       hurt = this.rng.fork(`injury-${this.clock.totalMinutes}`).pick(candidates)
     }
+    if (kind === 'injury' && hurt !== undefined) {
+      if (!this.world.getComponent(hurt, Position)) return null
+      // a hurt sim stops running their own life until somebody sees to them.
+      // This happens *before* the scene coordinate is read on purpose: clearing
+      // the queue is also what stands them up off whatever they were sitting,
+      // lying or perching on, and the incident is reported where they end up.
+      const autonomy = this.world.getComponent(hurt, Autonomy)
+      this.world.addComponent(hurt, Injured, { autonomyWas: autonomy?.enabled ?? true })
+      this.setAutonomyEnabled(hurt, false)
+      const queue = this.world.getComponent(hurt, ActionQueue)
+      if (queue) this.clearQueue(hurt, queue)
+      this.world.removeComponent(hurt, Movement)
+      this.addTimedMoodlet(hurt, 'hurt')
+      this.lastInjuryMinutes = this.clock.totalMinutes
+    }
     if (hurt !== undefined && spot === undefined) {
       const pos = this.world.getComponent(hurt, Position)
       if (!pos) return null
@@ -3241,6 +3396,13 @@ export class SimWorld {
       spot = this.rng.fork(`fire-${this.clock.totalMinutes}`).pick(this.fireSpots)
     }
     if (!spot) return null
+    // A scene nobody can stand at is a scene nobody can clear, and the alert
+    // banner has no way of knowing the difference. `workRadius` is generous
+    // enough that a metre of snapping costs nothing; being off the mesh by a
+    // metre costs the whole incident.
+    const snap = this.pathFinder.closestPoint?.bind(this.pathFinder)
+    const walkable = snap ? snap({ x: spot.x, y: 0, z: spot.z }) : null
+    if (walkable) spot = { x: walkable.x, z: walkable.z }
 
     const work = kind === 'fire' ? balance.fireWork : balance.injuryWork
     const entity = this.world.createEntity()
@@ -3253,22 +3415,6 @@ export class SimWorld {
       workTotal: work,
       startedMinutes: this.clock.totalMinutes,
     })
-
-    if (kind === 'injury' && hurt !== undefined) {
-      // a hurt sim stops running their own life until somebody sees to them
-      const autonomy = this.world.getComponent(hurt, Autonomy)
-      this.world.addComponent(hurt, Injured, { autonomyWas: autonomy?.enabled ?? true })
-      this.setAutonomyEnabled(hurt, false)
-      const queue = this.world.getComponent(hurt, ActionQueue)
-      if (queue) {
-        queue.current = null
-        queue.queue.length = 0
-        queue.companion = null
-      }
-      this.world.removeComponent(hurt, Movement)
-      this.addTimedMoodlet(hurt, 'hurt')
-      this.lastInjuryMinutes = this.clock.totalMinutes
-    }
 
     this.bus.emit('emergencyStarted', { entity, kind, at: { x: spot.x, z: spot.z } })
     return entity
@@ -3416,11 +3562,7 @@ export class SimWorld {
     const npc = this.world.getComponent(sim, Npc)
     if (npc) npc.dormant = false
     const queue = this.world.getComponent(sim, ActionQueue)
-    if (queue) {
-      queue.current = null
-      queue.queue.length = 0
-      queue.companion = null
-    }
+    if (queue) this.clearQueue(sim, queue)
     this.world.removeComponent(sim, Movement)
     this.world.addComponent(sim, OnCall, {
       wasAtWork,
@@ -3482,8 +3624,7 @@ export class SimWorld {
       if (Math.hypot(workplace.x - pos.x, workplace.z - pos.z) < 2.5) {
         career.atWork = true
         career.lastWorkedDay = this.clock.day
-        queue.current = null
-        queue.queue.length = 0
+        this.clearQueue(sim, queue)
         this.world.removeComponent(sim, Movement)
         this.world.removeComponent(sim, OnCall)
       } else if (!queue.current && queue.queue.length === 0) {
@@ -3957,10 +4098,22 @@ export class SimWorld {
         if ((auto.idleTicks + sim) % rethinkTicks !== 0) continue
       }
       const avoid = this.avoiding(sim)
+      // A break is a break from the bench, not from the building. `freeStation`
+      // has confined a shift's *work* to the workplace footprint since F1;
+      // nothing confined the break, and autonomy scores the whole village — so
+      // a worker whose bladder dipped picked the best-advertised lavatory
+      // anywhere. Measured on seed 20260804: a 120.8 m walk to a toilet, and,
+      // because a bed outscores everything, four workers who left a shift to
+      // walk 130–190 m home and go to sleep. That is where "nine at work at
+      // 09:15, three by 16:20" came from, and half of what made the village
+      // look abandoned at midday.
+      const confine = this.confinement(sim)
+      const energyWeight = this.energyWeight(sim, needs)
       let best: { object: Entity; interactionId: string; score: number } | null = null
       for (const [objectEntity, object, def] of objects) {
         if (this.isTaken(object, sim)) continue
         if (avoid?.has(objectEntity)) continue
+        if (confine && !SimWorld.inWorkplace(confine, object.position)) continue
         // Nobody helps themselves to someone else's fridge, bed or bathroom.
         // Without this every NPC in town treated the player's house as a public
         // amenity — it holds the only furniture in the world.
@@ -3970,7 +4123,7 @@ export class SimWorld {
           let score = 0
           for (const [need, amount] of Object.entries(interaction.advertised)) {
             const urgency = (100 - needs[need as keyof Needs]) / 100
-            score += urgency * urgency * amount
+            score += urgency * urgency * amount * (need === 'energy' ? energyWeight : 1)
           }
           score -= distance * distanceCost
           if (score > (best?.score ?? -Infinity)) {
@@ -3984,6 +4137,7 @@ export class SimWorld {
         let nearest: { entity: Entity; dist: number } | null = null
         for (const [entity, otherPos] of bodies) {
           if (entity === sim) continue
+          if (confine && !SimWorld.inWorkplace(confine, otherPos)) continue
           const otherQueue = this.world.getComponent(entity, ActionQueue)
           if (otherQueue?.current?.phase === 'performing') continue
           const dist = Math.hypot(otherPos.x - pos.x, otherPos.z - pos.z)
@@ -4024,8 +4178,55 @@ export class SimWorld {
       // to be the end of the method, so the sim did nothing this tick and every
       // tick after it. Measured: **484 sim-minutes** of one neighbour standing
       // perfectly still on his own doorstep with an empty queue. Eight hours.
-      if (auto.idleTicks >= fallbackTicks) this.idleFallback(sim, auto, pos, bodies, courted)
+      if (auto.idleTicks >= fallbackTicks) {
+        this.idleFallback(sim, auto, pos, bodies, courted, confine)
+      }
     }
+  }
+
+  /**
+   * The walls a sim may not leave right now, or null if they are free.
+   *
+   * Only a shift confines anybody, and it is the same `WorkplaceSpot` —
+   * footprint and all — that `freeStation` has always used to keep a trade
+   * inside its own building.
+   */
+  private confinement(sim: Entity): WorkplaceSpot | null {
+    const career = this.world.getComponent(sim, Career)
+    if (!career?.atWork) return null
+    const def = this.careerDefs.get(career.careerId)
+    if (!def?.workplaceId) return null
+    return this.workplaceFor(def)
+  }
+
+  /**
+   * What the energy need is allowed to weigh right now.
+   *
+   * Sleep advertises 80–90, more than anything else in the catalogue, and the
+   * score is `urgency² × advertised` with nothing in it about the time of day.
+   * A sim up at seven is down to about 62 energy by one in the afternoon,
+   * which is `0.14 × 90 = 12.9` — comfortably over `minScore` — so the whole
+   * village went to bed at lunchtime.
+   *
+   * Being tired at two in the afternoon is not the same as being tired at
+   * midnight, so the hour is part of the urgency. A sim's own `sleepHour` and
+   * `wakeHour` decide when their night is; the player, who has no `Npc`, gets
+   * the village's. Below `exhaustedEnergy` the clock stops mattering, because
+   * somebody genuinely running on empty should lie down whatever time it is.
+   */
+  private energyWeight(sim: Entity, needs: Needs): number {
+    const { daytimeEnergyWeight, exhaustedEnergy, defaultSleepHour, defaultWakeHour } =
+      this.balance.autonomy
+    if (needs.energy <= exhaustedEnergy) return 1
+    const npc = this.world.getComponent(sim, Npc)
+    const sleepHour = npc?.sleepHour ?? defaultSleepHour
+    const wakeHour = npc?.wakeHour ?? defaultWakeHour
+    const hour = this.clock.hourOfDay
+    const night =
+      sleepHour > wakeHour
+        ? hour >= sleepHour || hour < wakeHour
+        : hour >= sleepHour && hour < wakeHour
+    return night ? 1 : daytimeEnergyWeight
   }
 
   /** How far a sim will wander when there is genuinely nothing to do. */
@@ -4051,6 +4252,7 @@ export class SimWorld {
     pos: PositionData,
     bodies: Array<[Entity, PositionData]>,
     courted: Set<Entity>,
+    confine: WorkplaceSpot | null,
   ): void {
     // Survival outranks the floor, and the guard is the *mild* threshold, not
     // the severe one. A sim who is already uncomfortably cold does not potter
@@ -4061,11 +4263,14 @@ export class SimWorld {
     // round a snowbound lawn for six sim-hours and never went inside.
     const body = this.world.getComponent(sim, BodyTemp)
     if (body && Math.abs(body.value) >= this.balance.weather.mildThreshold) return
-    // (a) home. Asking the pathfinder first, because a go-here that cannot be
-    // pathed is discarded silently and would simply be re-chosen next time —
-    // and unlike an object, a destination has nothing for `avoid` to key on.
-    const npc = this.world.getComponent(sim, Npc)
-    if (npc && !this.atHome(npc, pos) && this.pathFinder.findPath(pos, npc.homeSpot)) {
+    // (a) home — but not in the middle of a shift. Nine hours is a long time
+    // to have nothing to do and "go home" is not the answer to it.
+    //
+    // `queueGoHere` asks the pathfinder itself now, and remembers a spot it
+    // could not reach. This used to ask first and throw the answer away, which
+    // was two navmesh queries for every step anybody took.
+    const npc = confine ? undefined : this.world.getComponent(sim, Npc)
+    if (npc && !this.atHome(npc, pos)) {
       if (this.queueGoHere(sim, npc.homeSpot, 'autonomy')) {
         auto.idleTicks = 0
         return
@@ -4082,6 +4287,7 @@ export class SimWorld {
       let nearest: { entity: Entity; dist: number } | null = null
       for (const [entity, otherPos] of bodies) {
         if (entity === sim || courted.has(entity)) continue
+        if (confine && !SimWorld.inWorkplace(confine, otherPos)) continue
         const theirs = this.world.getComponent(entity, ActionQueue)
         if (!theirs || theirs.current || theirs.queue.length > 0) continue
         const dist = Math.hypot(otherPos.x - pos.x, otherPos.z - pos.z)
@@ -4121,8 +4327,15 @@ export class SimWorld {
       const spot = snap ? snap(wanted) : wanted
       if (!spot) continue
       if (Math.hypot(spot.x - pos.x, spot.z - pos.z) < SimWorld.WANDER_MIN) continue
+      if (confine && !SimWorld.inWorkplace(confine, spot)) continue
+      // `checked`: this loop has to ask the pathfinder anyway to choose between
+      // its four candidates, and a wander is a direction rather than a goal —
+      // there is nothing worth remembering about a random tile it could not
+      // reach, and remembering them would fill `avoidSpots` with noise.
       if (!this.pathFinder.findPath(pos, spot)) continue
-      if (this.queueGoHere(sim, { x: spot.x, y: spot.y, z: spot.z }, 'autonomy')) {
+      if (this.queueGoHere(sim, { x: spot.x, y: spot.y, z: spot.z }, 'autonomy', {
+        checked: true,
+      })) {
         auto.idleTicks = 0
         return
       }

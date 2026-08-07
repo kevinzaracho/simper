@@ -358,6 +358,20 @@ export interface AutonomyBalance {
   avoidMinutes: number
   /** Idle this long with nothing worth doing → go home, chat, or wander. */
   idleFallbackMinutes: number
+  /**
+   * What the energy need is worth outside the sim's own sleeping hours.
+   *
+   * A bed advertises more than anything else in the catalogue and the score
+   * has never had an hour in it, so half the village went to bed at lunchtime.
+   * Below 1 this makes being tired at two in the afternoon a different thing
+   * from being tired at midnight.
+   */
+  daytimeEnergyWeight: number
+  /** …and below this the clock stops mattering: a nap is right at any hour. */
+  exhaustedEnergy: number
+  /** Bedtime and rising hour for a sim with no schedule of their own. */
+  defaultSleepHour: number
+  defaultWakeHour: number
 }
 
 export interface BillingBalance {

@@ -33,6 +33,10 @@ const balance: SimBalance = {
     claimMinutes: 20,
     avoidMinutes: 45,
     idleFallbackMinutes: 12,
+    daytimeEnergyWeight: 0.25,
+    exhaustedEnergy: 30,
+    defaultSleepHour: 22,
+    defaultWakeHour: 7,
   },
   economy: {
     startingFunds: 1000,
