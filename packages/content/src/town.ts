@@ -9,6 +9,7 @@ import type {
 import { HOME_SHELL } from './interiors'
 import type { PartitionWall } from './interiors'
 import { parkingSlotFor } from './townPlan'
+import type { FenceRun } from './townPlan'
 
 /**
  * Simperton: a small American-style town around the player's lot (origin).
@@ -76,6 +77,23 @@ export interface TownDefinition {
   lake: { x: number; z: number; radius: number }
   bridges: Array<{ x: number; z: number; w: number; d: number }>
   streetlights: Vec2[]
+  /**
+   * Property boundaries: solid where a hedge stands, absent at a gate.
+   *
+   * One array, drawn by the renderer and blocked by the navmesh, for the same
+   * reason the partitions are: a boundary you can see and walk through is worse
+   * than no boundary at all, and a boundary you cannot see and cannot walk
+   * through is a sim standing in a field wondering why.
+   */
+  fences: FenceRun[]
+  /**
+   * Front paths: the dirt a lot's door leads down, and the way through its gate.
+   *
+   * Flat ground rather than an obstacle, so nothing here is on the navmesh — but
+   * it has to be data rather than a mesh literal, because the path, the gate in
+   * the hedge and the front door all have to sit on the same centre line.
+   */
+  paths: Array<{ x: number; z: number; w: number; d: number }>
   /** Where each starter NPC's home shell sits (matches NPCS order). */
   npcHomes: Array<{
     /** Household id — what this family's furniture and car belong to. */
@@ -350,6 +368,12 @@ export function townNavObstacles(town: TownDefinition): TownNavObstacle[] {
   for (const wall of town.partitions) {
     out.push({ x: wall.x, z: wall.z, w: wall.w, d: wall.d, h: wall.h })
   }
+  // Property boundaries. The gap in one of these is a gate, and it is the whole
+  // point: without them a sim leaves the garden through the hedge, wherever the
+  // straight line happens to cross it.
+  for (const fence of town.fences) {
+    out.push({ x: fence.x, z: fence.z, w: fence.w, d: fence.d, h: fence.h })
+  }
   // river with gaps at the bridges
   const { river, bridges } = town
   const gaps = bridges
@@ -381,4 +405,4 @@ export function townNavObstacles(town: TownDefinition): TownNavObstacle[] {
   return out
 }
 
-export { PLANNED_TOWN as TOWN, PLAYER_KERB } from './townDerived'
+export { PLANNED_TOWN as TOWN, PLAYER_KERB, PLAYER_PATH } from './townDerived'

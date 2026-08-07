@@ -4,6 +4,9 @@ import {
   ARROYO,
   HOUSE_LOTS,
   LOTS,
+  PLAYER_FENCE,
+  PLAYER_KERB_Z,
+  PLAYER_PATH_X,
   ROAD_GRAPH,
   STREETS,
   TOWN_EXTENT,
@@ -156,8 +159,25 @@ const BRIDGES = STREETS.filter((s) => s.z !== undefined && s.from <= ARROYO.x &&
  * its front door faces south — so the lot addresses Calle Sarmiento, and this
  * is where a car bought by the player waits.
  */
-const PLAYER_STREET = STREETS.find((s) => s.name === 'Calle Sarmiento')!
-export const PLAYER_KERB: Vec2 = { x: 2, z: PLAYER_STREET.z! - PLAYER_STREET.w / 2 - 1.5 }
+export const PLAYER_KERB: Vec2 = { x: 2, z: PLAYER_KERB_Z }
+
+/**
+ * The player's front path, from the doorstep to the kerb.
+ *
+ * It used to stop at z 9.7 — eleven metres short of the tarmac — which is what
+ * the owner meant by *"el caminito, que llega CASI hasta la calle"*. A path
+ * that stops in the middle of a lawn is not an entrance, and with nothing
+ * bounding the lot there was no entrance: sims left through the hedge that
+ * wasn't there. The path now runs to the kerb and through the one gap in the
+ * boundary, and the two share `PLAYER_PATH_X` so they cannot drift apart.
+ */
+export const PLAYER_PATH = {
+  x: PLAYER_PATH_X,
+  width: 1.4,
+  /** The doorstep end: just clear of the front wall of the starter house. */
+  from: 2.7,
+  to: PLAYER_KERB_Z - 0.1,
+}
 
 export const PLANNED_TOWN: TownDefinition = {
   roads: PLANNED_ROADS,
@@ -172,6 +192,15 @@ export const PLANNED_TOWN: TownDefinition = {
   // blocks these and the renderer draws these, and there is only one of them
   partitions: TOWN_PARTITIONS.map((wall) => ({ ...wall })),
   streetlights: streetlights(),
+  fences: PLAYER_FENCE.map((run) => ({ ...run })),
+  paths: [
+    {
+      x: PLAYER_PATH.x,
+      z: (PLAYER_PATH.from + PLAYER_PATH.to) / 2,
+      w: PLAYER_PATH.width,
+      d: PLAYER_PATH.to - PLAYER_PATH.from,
+    },
+  ],
   npcHomes: PLANNED_HOMES,
   homeCurb: PLAYER_KERB,
   halfExtent: TOWN_EXTENT,

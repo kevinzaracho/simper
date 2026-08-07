@@ -2,10 +2,15 @@ import { describe, expect, it } from 'vitest'
 import { PARKING } from './balance'
 import {
   ARROYO,
+  FENCE_THICKNESS,
   HOUSE_LOTS,
   LOTS,
   PARKING_SLOTS,
+  PLAYER_FENCE,
+  PLAYER_GATE,
   PLAYER_GROUND,
+  PLAYER_LOT,
+  PLAYER_PATH_X,
   ROAD_GRAPH,
   STREETS,
   TOWN_EXTENT,
@@ -147,6 +152,65 @@ describe('parking', () => {
       if (slot.street !== lot.street) bad.push(`${lot.label} estaciona en otra calle`)
     }
     expect(bad, bad.join(' | ')).toEqual([])
+  })
+})
+
+describe("the player's boundary", () => {
+  /**
+   * Sample the whole property line and ask, at each metre, whether a hedge
+   * stands there. Exactly one stretch may be open, and it has to be the gate.
+   */
+  const solidAt = (x: number, z: number): boolean =>
+    PLAYER_FENCE.some(
+      (f) => Math.abs(x - f.x) <= f.w / 2 + 0.01 && Math.abs(z - f.z) <= f.d / 2 + 0.01,
+    )
+
+  it('closes the whole boundary except at the gate', () => {
+    const open: string[] = []
+    for (let x = PLAYER_LOT.x1; x <= PLAYER_LOT.x2; x += 0.25) {
+      for (const z of [PLAYER_LOT.z1, PLAYER_LOT.z2]) {
+        const inGate = z === PLAYER_LOT.z2 && Math.abs(x - PLAYER_GATE.x) < PLAYER_GATE.width / 2
+        if (solidAt(x, z) === inGate) {
+          open.push(`(${x.toFixed(2)}, ${z}) ${inGate ? 'has a hedge across the gate' : 'is open'}`)
+        }
+      }
+    }
+    for (let z = PLAYER_LOT.z1; z <= PLAYER_LOT.z2; z += 0.25) {
+      for (const x of [PLAYER_LOT.x1, PLAYER_LOT.x2]) {
+        if (!solidAt(x, z)) open.push(`(${x}, ${z.toFixed(2)}) is open`)
+      }
+    }
+    expect(open, open.slice(0, 8).join(' | ')).toEqual([])
+  })
+
+  it('puts the gate on the front door and the front path', () => {
+    expect(PLAYER_GATE.x).toBe(PLAYER_PATH_X)
+    expect(PLAYER_GATE.z).toBe(PLAYER_LOT.z2)
+    // wide enough that two sims pass through it once recast has eroded a cell
+    // off each jamb — the same reason a doorway is 2.6 m
+    expect(PLAYER_GATE.width - 2 * 0.35).toBeGreaterThan(2)
+  })
+
+  it('keeps the garden in front of the house and short of the kerb', () => {
+    expect(PLAYER_LOT.z2).toBeGreaterThan(PLAYER_GROUND.z2)
+    const car = PARKING_SLOTS.filter((s) => s.street === 'Calle Sarmiento')
+    expect(car.length).toBeGreaterThan(0)
+    for (const slot of car) {
+      const front = slot.z - PARKING.carWidth / 2
+      if (slot.x < PLAYER_LOT.x1 || slot.x > PLAYER_LOT.x2) continue
+      expect(front, `a car at (${slot.x}, ${slot.z}) stands in the hedge`).toBeGreaterThan(
+        PLAYER_LOT.z2 + FENCE_THICKNESS / 2,
+      )
+    }
+  })
+
+  it('is thick enough for the navmesh to believe in', () => {
+    // the town mesh voxelises at cs 0.35 and then erodes a cell: a boundary
+    // thinner than a wall exists in the data and not on the mesh
+    for (const run of PLAYER_FENCE) {
+      expect(Math.min(run.w, run.d)).toBeGreaterThanOrEqual(0.9)
+      expect(run.h).toBeGreaterThan(0.5)
+    }
   })
 })
 

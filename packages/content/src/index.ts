@@ -18,9 +18,16 @@ export type { LotDefinition, LotObjectPlacement, NavObstacleBox } from './lot'
 export { OBJECTS as objectCatalog } from './objects'
 export {
   ARROYO,
+  FENCE_HEIGHT,
+  FENCE_THICKNESS,
+  GATE_WIDTH,
   HOUSE_LOTS,
   LOTS,
   PARKING_SLOTS,
+  PLAYER_FENCE,
+  PLAYER_GATE,
+  PLAYER_LOT,
+  PLAYER_PATH_X,
   ROAD_GRAPH,
   STREETS,
   TOWN_EXTENT,
@@ -28,8 +35,15 @@ export {
   lotById,
   parkingSlotFor,
 } from './townPlan'
-export type { LotKind, LotTier, ParkingSlot, PlannedLot, PlannedStreet } from './townPlan'
-export { TOWN, townNavObstacles } from './town'
+export type {
+  FenceRun,
+  LotKind,
+  LotTier,
+  ParkingSlot,
+  PlannedLot,
+  PlannedStreet,
+} from './townPlan'
+export { PLAYER_KERB, PLAYER_PATH, TOWN, townNavObstacles } from './town'
 export { VENUE_DEFS } from './venues'
 export type { RoadSegment, TownDefinition, TownNavObstacle, VenueKind, VenueSpec } from './town'
 export {

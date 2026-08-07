@@ -126,6 +126,99 @@ export const ARROYO = { x: 112, w: 8 }
  */
 export const PLAYER_GROUND = { x1: -13, x2: 13, z1: -11, z2: 9 }
 
+/**
+ * The player's property line, and the one gap in it.
+ *
+ * `PLAYER_GROUND` is what the *allocator* reserves — it is deliberately not
+ * changed here, because every lot in the village was dealt against it and every
+ * saved coordinate in the game is downstream of that deal. What was missing is
+ * the other question: where does the property *end*, for somebody walking?
+ * Nothing answered it, so the navmesh let a sim step off the lawn anywhere
+ * along a twenty-six metre frontage, and the front path — which stops well
+ * short of the tarmac — was decoration.
+ *
+ * So the fenced garden runs from the back of `PLAYER_GROUND` forward to the
+ * verge of the street the lot addresses, and the only way through it is a gate
+ * on the front door's own centre line. Two rules hold it together and neither
+ * may be typed by hand:
+ *
+ * - **The gate is the path.** `PLAYER_PATH_X` is the middle of the front door
+ *   (the starter build's doorway spans the tile x 0→1) and therefore the middle
+ *   of the dirt path and of the gate. Move one and all three move.
+ * - **The front hedge stands clear of a parked car.** A car at this street's
+ *   kerb is `PARKING.carWidth` across, so the hedge sits back far enough that a
+ *   neighbour parking outside never has a shrub through the door.
+ */
+export const PLAYER_PATH_X = 0.5
+/** Clear width of the gate: a doorway two sims can pass in. */
+export const GATE_WIDTH = 3
+/** How thick the boundary hedge is — at least a wall, or the navmesh leaks. */
+export const FENCE_THICKNESS = 0.9
+/** …and how tall. Anything over a step blocks; this reads as a hedge. */
+export const FENCE_HEIGHT = 1.15
+
+/** The street the player's lot addresses, and the kerb it leads to. */
+const PLAYER_STREET = STREETS.find((s) => s.name === 'Calle Sarmiento')!
+/** Kerb line, by the same arithmetic every other lot's `kerb` uses. */
+export const PLAYER_KERB_Z = PLAYER_STREET.z! - PLAYER_STREET.w / 2 - 1.5
+/** Verge between the hedge and the kerb: half a car and a footstep. */
+const FRONT_VERGE = 2.5
+
+export const PLAYER_LOT: Rect = {
+  x1: PLAYER_GROUND.x1,
+  x2: PLAYER_GROUND.x2,
+  z1: PLAYER_GROUND.z1,
+  z2: PLAYER_KERB_Z - FRONT_VERGE,
+}
+
+/** The gap in the front hedge, in world x. */
+export const PLAYER_GATE = {
+  x: PLAYER_PATH_X,
+  z: PLAYER_LOT.z2,
+  width: GATE_WIDTH,
+}
+
+export interface FenceRun {
+  x: number
+  z: number
+  w: number
+  d: number
+  h: number
+}
+
+/**
+ * The boundary as solid boxes, with the gate left out.
+ *
+ * Butt-jointed rather than overlapped at the corners: two boxes sharing a
+ * square share a face, and two coplanar faces fight for the same pixels — the
+ * bug the wall posts and the road junctions were both fixed for.
+ */
+function playerFence(): FenceRun[] {
+  const t = FENCE_THICKNESS
+  const h = FENCE_HEIGHT
+  const { x1, x2, z1, z2 } = PLAYER_LOT
+  const width = x2 - x1
+  const runs: FenceRun[] = [
+    // back, running the full width; the sides butt into it
+    { x: (x1 + x2) / 2, z: z1, w: width, d: t, h },
+    { x: x1, z: (z1 + z2) / 2, w: t, d: z2 - z1 - t, h },
+    { x: x2, z: (z1 + z2) / 2, w: t, d: z2 - z1 - t, h },
+  ]
+  // the frontage, minus the gate
+  const gapFrom = PLAYER_GATE.x - PLAYER_GATE.width / 2
+  const gapTo = PLAYER_GATE.x + PLAYER_GATE.width / 2
+  for (const [a, b] of [
+    [x1, gapFrom],
+    [gapTo, x2],
+  ] as Array<[number, number]>) {
+    if (b - a < 0.2) continue
+    runs.push({ x: (a + b) / 2, z: z2, w: b - a, d: t, h })
+  }
+  return runs
+}
+
+export const PLAYER_FENCE: readonly FenceRun[] = playerFence()
+
 // ── the allocator ──────────────────────────────────────────────────────────
 
 const streetRects: Array<Rect & { tag: string }> = STREETS.map((s) =>
@@ -468,6 +561,9 @@ function parkingProblem(at: Vec2, street: PlannedStreet): string | null {
   if (Math.abs(at.x) > TOWN_EXTENT - 4 || Math.abs(at.z) > TOWN_EXTENT - 4) return 'off the map'
   for (const w of waterRects) if (overlaps(car, w, 1)) return `in the ${w.tag}`
   if (overlaps(car, PLAYER_GROUND)) return "on the player's ground"
+  // …and not inside their garden either, now that the garden has a hedge round
+  // it: a car parked through the front boundary is a car nobody drove there.
+  if (overlaps(car, PLAYER_LOT)) return "inside the player's garden"
   for (const s of streetRects) {
     if (s.tag === street.name) continue
     if (overlaps(car, s, PARKING.junctionPad)) return `in the ${s.tag} junction`
