@@ -772,6 +772,58 @@ acomoda como para agarrar algo".
       the top of a bed is still accepted. The method is public for exactly this;
       it belongs to whoever owns `apps/game/src/store.ts`.
 
+## Stage R — the architecture of the world (2026-08-07)
+
+The owner's five complaints about the *village* rather than the simulation, all
+of them prefaced with *"pasa en mi casa y en todos los edificios — debe ser un
+problema del mundo directamente."* He was right: five complaints, four lines of
+arithmetic. Full account with the measured census in HANDOFF stage R.
+
+- [x] **Walls did not reach the roof, because there were no gable ends.** Two
+      tilted slabs meeting at a ridge leave a triangle of open air at each end
+      of it and nothing in this game ever drew one: **1.4 m over every
+      neighbour's bedroom, 2.2 m over the player's own**, seen straight through
+      into the room. Second, smaller cause in the same place: `AutoRoof` sat at
+      3.05 while the walls ran to 2.95 — ten centimetres of daylight round the
+      whole house from a constant nobody had checked. `MeshBuilder.gable` in the
+      new `renderer/src/geometry.ts`.
+- [x] **"Buildings with no roof" and "walls: low is inconsistent" were the same
+      line.** `SHELL_HEIGHT` was a *fraction* of each building's height —
+      `cutaway` ×1 — while `BuildView` used metres. So the mode the game boots
+      into left every building in the village at full height with its roof taken
+      off, and cut only the player's house. `CUT_WALL_HEIGHT` (1.2) and
+      `DOWN_WALL_HEIGHT` (0.25) are now shared by both.
+- [x] **There were no doors, and the venues' doors were buried.** The 2.6 m
+      opening had no lintel, so the wall stopped at the ground; and a wall slab
+      is centred on the footprint line, so `venue.w / 2 + 0.02` put the door
+      leaf **43 cm inside the plaster**. Every venue sign had the same
+      arithmetic. Doors are a lintel, jambs, two leaves, a mullion and a step,
+      with the jambs inside the navmesh's own erosion band. Windows and sills
+      on every wall in the village while the walls are up.
+- [x] **Z-fighting, four independent coplanar surfaces.** Two carriageways with
+      identical top faces at every junction (and a kerb 2 mm over one); a wall
+      post buried in the wall at *every* node rather than at corners; window
+      glass exactly as thick as its wall; and the `t × t` square two building
+      faces share at every corner. All four fixed by removing the coplanarity,
+      not by nudging: streets are clipped at junctions and the junction drawn
+      once, posts go on corners only and stand proud, glass is a third of the
+      wall, and `faceLength` butts the side walls into the corners the front and
+      back already cover.
+- [x] **The paddocks had park benches and a fountain in them.** `Grounds` drew
+      the plaza's furniture for every `kind: 'park'`, and three of the four
+      parks are open country — the *"six red-brown slabs lying flat in the
+      outlying fields next to small pale-blue discs"* of the play-test.
+- [x] **The merge is tighter, not looser.** Town group, default `cutaway` view:
+      **56 → 31 meshes**; `full`: 70 → 44; the player's house 113 → 89. All the
+      new geometry (doors, windows, sills, gables, pitched venue roofs, kerbed
+      junctions) is **+14,700 triangles** town-wide inside the same two merged
+      geometries and costs **no** draw calls. `m8-perf --workers=1` 6/6 at
+      **60 fps** town-wide.
+
+**Left deliberately undone:** venue roofs are gabled slate like the houses'
+terracotta; a chapel with a spire or a tower would need a per-kind roof style,
+which is a content decision and not a bug.
+
 ## P1 — known bugs / risks
 
 - [x] **Fill rate — settled 2026-08-07.** The suspicion in this entry (overdraw
