@@ -11,42 +11,62 @@ import {
  * Lighting pass: ambient occlusion, anti-aliasing and gentle color grading.
  * Beauty comes from light, not geometry — keep effects subtle and fast.
  *
- * **Ambient occlusion is by far the most expensive thing the renderer does.**
- * Measured on the owner's card (Radeon RX 550), town-wide, 432 draw calls and
- * 27k triangles:
+ * **Ambient occlusion is by far the most expensive thing the renderer does,
+ * and the rest of this chain is nearly free.** That distinction is the whole
+ * reason `ao` is a prop. Measured on the owner's card (Radeon RX 550), the
+ * whole village in frame, camera asserted at (117.6, 92.4, 117.6), the *pixel
+ * ratio pinned* so all three arms draw the same 1.30 Mpx, and the shadow pass
+ * on in all three — frame period from rAF to rAF, p25 because the machine had
+ * other work on it:
  *
- * | preset | what runs | fps |
- * | --- | --- | --- |
- * | high | this pass + shadows | 2 |
- * | medium | shadows only | 12 |
- * | low | neither | 19 |
+ * | what runs | ms/frame |
+ * | --- | --- |
+ * | this chain, AO included | 25-43 |
+ * | this chain without `<N8AO>` | 11-17 |
+ * | no composer at all | 9-13 |
  *
- * Six times the frame time for one screen-space pass. The geometry was never
- * the problem on this machine and two sessions spent optimising it — this is
- * why `getRenderStats` now exists, and why the table above is written down
- * rather than remembered.
+ * So SMAA plus the grade plus the vignette — everything the picture's *look*
+ * comes from — is 2-5 ms, and the occlusion is another 14-20 on top. `medium`
+ * can afford the look; only `high` can afford the occlusion.
+ *
+ * Two things this table corrects. It is **not six times**: the "high 2 fps,
+ * medium 12, low 19" that Effects.tsx, GOTCHAS and HANDOFF all carried was
+ * measured on a machine that turned out to have a game running on the other
+ * half of the GPU, and HANDOFF's own later idle table (38/70/65) already
+ * disagreed with it without anyone reconciling the two. And it is **not
+ * resolution**: `dpr` was unpinned on `high` only, which sounded like an
+ * explanation and is not one on a display at 100% — see `GRAPHICS_DPR` in
+ * `apps/game/src/App.tsx` for what that variable really costs and where.
  *
  * `halfRes` is the single biggest lever on N8AO: the AO buffer is a soft,
  * low-frequency signal, so quarter of the pixels costs almost nothing visible
  * and roughly quarters the work.
  */
-export function LightingEffects() {
-  return (
-    <EffectComposer>
-      <N8AO
-        halfRes
-        aoRadius={0.9}
-        intensity={2.2}
-        distanceFalloff={1}
-        quality="performance"
-        // The town view looks 200 m down the z axis; letting AO reach that far
-        // is a lot of depth samples for occlusion nobody can see at that size.
-        screenSpaceRadius={false}
-      />
-      <SMAA />
-      <HueSaturation saturation={0.12} />
-      <BrightnessContrast contrast={0.05} />
-      <Vignette eskil={false} offset={0.12} darkness={0.42} />
-    </EffectComposer>
-  )
+export function LightingEffects({ ao = true }: { ao?: boolean }) {
+  // An array rather than `{ao && …}` in the JSX: `EffectComposer` types its
+  // children as elements, and a `false` child does not typecheck even though
+  // React would drop it.
+  const passes = [
+    ...(ao
+      ? [
+          <N8AO
+            key="ao"
+            halfRes
+            aoRadius={0.9}
+            intensity={2.2}
+            distanceFalloff={1}
+            quality="performance"
+            // The town view looks 200 m down the z axis; letting AO reach that
+            // far is a lot of depth samples for occlusion nobody can see at
+            // that size.
+            screenSpaceRadius={false}
+          />,
+        ]
+      : []),
+    <SMAA key="smaa" />,
+    <HueSaturation key="hue" saturation={0.12} />,
+    <BrightnessContrast key="contrast" contrast={0.05} />,
+    <Vignette key="vignette" eskil={false} offset={0.12} darkness={0.42} />,
+  ]
+  return <EffectComposer>{passes}</EffectComposer>
 }

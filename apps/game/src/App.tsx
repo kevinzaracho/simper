@@ -50,6 +50,32 @@ import { isSoftwareRenderer } from './softwareGl'
 import { useGameStore } from './store'
 import { BuyController, GroundClickCatcher, ObjectsView, SimsView } from './views'
 
+/**
+ * Drawing-buffer scale per preset — pinned, never inherited from the display.
+ *
+ * `high` used to pass no `dpr` at all, which is not "1": R3F's default is
+ * `[1, 2]`, i.e. *whatever `window.devicePixelRatio` says*, clamped. On the
+ * owner's machine (Windows at 96 DPI) that resolves to 1 and always has, which
+ * is why the preset gap was never resolution — measured with all three presets
+ * side by side, `gl.getPixelRatio()` reads 1 for every one of them. But on any
+ * scaled display it resolves to 2, and 2 is **four times the pixels of `low`**
+ * on the one preset that is fill-bound: at a pinned dpr the whole high↔medium
+ * gap is the ambient-occlusion pass, and that pass is the part that scales with
+ * pixels (1.30 Mpx → 2.92 Mpx took `high` from ~28 ms to ~50-130 ms a frame
+ * while `medium` moved 11 → 13). So the most expensive preset was the one whose
+ * cost nobody had written down, and a player on a 150% laptop got a slideshow
+ * for a reason no setting on this machine could reproduce.
+ *
+ * Capped at the same 1.5 `medium` already had, so the ladder reads as one
+ * change per step: `low` no shadows and no effects, `medium` shadows and the
+ * colour grade, `high` the same picture plus ambient occlusion.
+ */
+const GRAPHICS_DPR: Record<string, number | [number, number]> = {
+  low: 1,
+  medium: [1, 1.5],
+  high: [1, 1.5],
+}
+
 const WEATHER_ICONS: Record<string, string> = {
   clear: '☀',
   rain: '🌧',
@@ -393,7 +419,7 @@ function Game() {
         <Canvas
           key={graphics}
           shadows={graphics === 'low' ? false : 'percentage'}
-          dpr={graphics === 'low' ? 1 : graphics === 'medium' ? [1, 1.5] : undefined}
+          dpr={GRAPHICS_DPR[graphics] ?? 1}
           onCreated={({ gl }) => {
             if (!isSoftwareRenderer(gl)) return
             setEffectsOn(false)
@@ -496,7 +522,12 @@ function Game() {
             {buyMode && selectedBuyItem && <BuyController />}
             {created && <SimsView />}
           </LotScene>
-          {effectsOn && graphics === 'high' && <LightingEffects />}
+          {/* The colour grade is not what costs: measured town-wide at a pinned
+              dpr, the whole chain minus AO is 2-5 ms of a ~12 ms frame and the
+              AO pass alone is another ~14. So `medium` gets the look and `high`
+              gets the occlusion — which also means the automatic step-down no
+              longer changes the game's palette out from under the player. */}
+          {effectsOn && graphics !== 'low' && <LightingEffects ao={graphics === 'high'} />}
         </Canvas>
         <BuildBar
           buildMode={buildMode}
