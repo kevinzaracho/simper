@@ -2,7 +2,6 @@ import { expect, test } from '@playwright/test'
 import { bootGame } from './helpers'
 
 test('AC: audio unlocks on gesture, volumes persist, weather drives ambience', async ({ page }) => {
-  test.setTimeout(120_000)
   await bootGame(page)
   // bootGame clicked buttons, so the first pointerdown already unlocked audio
   expect(await page.evaluate(() => window.__simper!.getAudioState().unlocked)).toBe(true)
@@ -34,7 +33,6 @@ test('AC: audio unlocks on gesture, volumes persist, weather drives ambience', a
 })
 
 test('graphics presets switch live and persist', async ({ page }) => {
-  test.setTimeout(120_000)
   await bootGame(page)
   await page.getByTestId('settings-toggle').click()
   await page.getByTestId('graphics-low').click()

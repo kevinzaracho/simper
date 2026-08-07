@@ -47,7 +47,7 @@ test.use({ deviceScaleFactor: 3 })
 test.describe('animation', () => {
   // The whole meal chain runs in here — cook, carry, sit, eat — and at a
   // speed slow enough to photograph. That does not fit the default minute.
-  test.setTimeout(240_000)
+  test.setTimeout(120_000)
 
   test('draws a sim standing, sitting, and holding their dinner', async ({ page }, testInfo) => {
     await bootGame(page)

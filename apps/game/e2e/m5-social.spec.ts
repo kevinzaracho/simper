@@ -8,7 +8,6 @@ const at = (page: Page, x: number, y: number, z: number) =>
 test('AC: the full social loop — meet, chat, relationship and memories update', async ({
   page,
 }) => {
-  test.setTimeout(120_000)
   await bootGame(page)
   await page.evaluate(() => window.__simper!.setAutonomy(false))
 

@@ -5,7 +5,7 @@ import { bootGame } from './helpers'
 const dutyInfo = (page: Page) => page.evaluate(() => window.__simper!.getDutyInfo())
 
 test('AC: a full police shift — patrol, dispatch, chase, arrest, clock out', async ({ page }) => {
-  test.setTimeout(300_000)
+  test.setTimeout(180_000)
   await bootGame(page)
   await page.evaluate(() => window.__simper!.setAutonomy(false))
   expect(await page.evaluate(() => window.__simper!.assignCareerNow('law-enforcement'))).toBe(true)
@@ -21,8 +21,17 @@ test('AC: a full police shift — patrol, dispatch, chase, arrest, clock out', a
   )
 
   // play the shift: walk wherever the duty points; chase when a suspect flees
+  /**
+   * Poll three times a second, not once.
+   *
+   * The loop only *acts* when `taskIndex` moves, so a finer poll gives no extra
+   * orders — it just stops the officer standing at a finished task for up to a
+   * second waiting to be told about the next one, eight or nine times a shift.
+   * The iteration count is raised to match, so the ceiling on this loop is the
+   * same 240 s of wall clock it always was.
+   */
   let lastTaskIndex = -1
-  for (let step = 0; step < 240; step++) {
+  for (let step = 0; step < 800; step++) {
     const info = await dutyInfo(page)
     if (!info) break // shift over
     if (info.taskIndex !== lastTaskIndex) {
@@ -36,7 +45,7 @@ test('AC: a full police shift — patrol, dispatch, chase, arrest, clock out', a
         ] as const)
       }
     }
-    await page.waitForTimeout(1000)
+    await page.waitForTimeout(300)
   }
 
   // the shift wrapped: duty HUD gone, an arrest was made, results-based pay landed

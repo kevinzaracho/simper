@@ -53,22 +53,23 @@ async function zoomOut(page: Page) {
 }
 
 /**
- * The longest spec in the suite, and its budget is the host's, not the game's.
+ * The longest spec in the suite, and its budget used to be the host's.
  *
  * It was red at 180 s and red at 300 s, and the failure always pointed at
  * whatever click or `evaluate` happened to be in flight when the budget ran
  * out — which read like a wedged main thread and was diagnosed as one twice.
- * It is not. Measured headless on SwiftShader, idle machine: **a frame costs
- * ~450–500 ms** whatever the view (474 draw calls zoomed out, 1,065 in the
- * close-up this spec runs in — the median frame time is the same either way,
- * so the software renderer is fill-bound and the geometry is beside the
- * point), and a single `page.evaluate` round trip therefore costs 1.2–1.7 s.
- * This spec makes about forty of them plus half a dozen polls. It passes in
- * **4.1 minutes**; the deferred WASM navmesh rebuild inside that is worth one
- * 717 ms frame against a 500 ms baseline — real, and nowhere near the story.
+ * It never was: on the old headless renderer a frame cost 450–500 ms, a single
+ * `page.evaluate` round trip therefore cost 1.2–1.7 s, and this spec makes
+ * about forty of them plus half a dozen polls. It passed in 4.1 minutes and
+ * carried a 420 s budget to prove it.
+ *
+ * The suite runs on the real card now (`channel: 'chromium'`, see the config):
+ * the frame is 17 ms, a round trip is ~15 ms, and this spec measures **69 s at
+ * `workers: 2`**. The budget follows the measurement, because a budget seven
+ * times the cost cannot fail before the whole run does.
  */
 test('AC: build a 2-floor annex with stairs; the sim walks both floors', async ({ page }) => {
-  test.setTimeout(420_000)
+  test.setTimeout(180_000)
   await bootGame(page)
   // this test drives the sim manually for minutes; autonomy would hijack the queue
   await page.evaluate(() => window.__simper!.setAutonomy(false))
@@ -166,10 +167,6 @@ test('cutaway modes cycle and change the render', async ({ page }) => {
 })
 
 test('coverings, finishes and roof styles are selectable', async ({ page }) => {
-  // Two wall drags and a floor drag, each of which re-runs the navmesh, on a
-  // town whose mesh got a lot denser when buildings became hollow shells.
-  // The work is the same as it ever was; it no longer fits in a minute.
-  test.setTimeout(150_000)
   await bootGame(page)
   await zoomOut(page)
   await page.getByTestId('build-toggle').click()
@@ -192,9 +189,6 @@ test('coverings, finishes and roof styles are selectable', async ({ page }) => {
 })
 
 test('delete tool removes walls and the navmesh updates live', async ({ page }) => {
-  // Boot plus a drag plus two projections: six page round trips at 1.2–1.7 s
-  // each on software GL, on top of a ~25 s boot. It never fitted in 60 s.
-  test.setTimeout(150_000)
   await bootGame(page)
   await zoomOut(page)
   await page.getByTestId('build-toggle').click()

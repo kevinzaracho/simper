@@ -111,9 +111,9 @@ function overlapX(a: Box, b: Box): number {
  * the bundle evaluates, not after the game boots.
  */
 async function bootInLocale(page: Page, locale: 'en' | 'es', size?: { width: number; height: number }) {
-  // Booting the village is 20–30 s on software GL before a single assertion
-  // runs; the default 60 s budget expires halfway down the dock.
-  test.setTimeout(180_000)
+  // Five queued orders, eleven bounding boxes and eleven `elementFromPoint`
+  // probes on a booted village: 59 s at `workers: 2`, the slowest test here.
+  test.setTimeout(150_000)
   if (size) await page.setViewportSize(size)
   await page.addInitScript((value) => {
     window.localStorage.setItem('simper-locale', value)
@@ -247,7 +247,6 @@ for (const locale of ['en', 'es'] as const) {
    * language he did not choose.
    */
   test(`AC: the language can be chosen before the sim is named (${locale})`, async ({ page }) => {
-    test.setTimeout(120_000)
     await page.addInitScript((value) => {
       window.localStorage.setItem('simper-locale', value)
     }, locale)

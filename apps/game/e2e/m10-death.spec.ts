@@ -4,7 +4,6 @@ import { bootGame, firstNeighbour } from './helpers'
 test('AC: an NPC death schedules a funeral and raises a gravestone in the cemetery', async ({
   page,
 }) => {
-  test.setTimeout(120_000)
   await bootGame(page)
   await page.evaluate(() => window.__simper!.setAutonomy(false))
 

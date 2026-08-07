@@ -1,8 +1,53 @@
 import { expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
 
+/**
+ * Hold the graphics preset still for the length of a spec.
+ *
+ * `adaptQuality` steps the preset down after five sustained seconds under
+ * 45 fps, the preset is the `<Canvas key>`, and a Canvas remount recreates the
+ * camera — so a world point projected before the remount is aimed at a camera
+ * that no longer exists. It used to be free: headless was SwiftShader,
+ * `isSoftwareRenderer` switched adaptation off, and no spec ever saw it. The
+ * day the suite got a real GPU (`channel: 'chromium'`) it came back, and it
+ * came back in exactly the specs that click at world coordinates — measured,
+ * three of them went red at once: the coral wall drag placed **0** segments,
+ * the delete click missed its wall, and the computer's menu opened as the
+ * desk's.
+ *
+ * `medium` is not a downgrade; it is what the suite has always rendered.
+ * Software GL forced postprocessing off and left shadows on, which is `medium`
+ * exactly. Writing the key also sets `graphicsChosen`, and `downgradeGraphics`
+ * refuses to overrule a preset the player picked — so the picture holds still
+ * without anything in the app knowing it is being tested.
+ *
+ * The perf specs pass `adaptiveGraphics: true`, because *whether the game turns
+ * itself down to hold the frame rate* is the thing they are there to assert.
+ */
+const GRAPHICS_KEY = 'simper-graphics'
+
+export interface BootOptions {
+  /** Leave `adaptQuality` free to step the preset down. Perf specs only. */
+  adaptiveGraphics?: boolean
+}
+
 /** Boot the game through the character creation screen, like a player would. */
-export async function bootGame(page: Page, firstName = 'Bella', lastName = 'Prueba') {
+export async function bootGame(
+  page: Page,
+  firstName = 'Bella',
+  lastName = 'Prueba',
+  options: BootOptions = {},
+) {
+  if (!options.adaptiveGraphics) {
+    // Only when nothing is stored yet: this runs before *every* navigation,
+    // and `m11-settings` picks `low` and then reloads to prove it stuck.
+    await page.addInitScript(
+      ([key, preset]) => {
+        if (!window.localStorage.getItem(key!)) window.localStorage.setItem(key!, preset!)
+      },
+      [GRAPHICS_KEY, 'medium'] as const,
+    )
+  }
   await page.goto('/')
   await expect(page.getByTestId('creation-screen')).toBeVisible({ timeout: 30_000 })
   await page.getByTestId('first-name-input').fill(firstName)

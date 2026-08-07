@@ -5,7 +5,9 @@ import { bootGame } from './helpers'
 test.use({ headless: false })
 
 test('the frame rate holds up across the whole town view', async ({ page }) => {
-  await bootGame(page)
+  // adaptation is the assertion here — "the game delivers the frame rate, not
+  // that any one preset does" — so this is the one spec that must not pin it
+  await bootGame(page, 'Bella', 'Prueba', { adaptiveGraphics: true })
   /**
    * Pull the camera out until Simperton is in frame.
    *

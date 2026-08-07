@@ -86,11 +86,8 @@ test('AC: queue an interaction, cancel mid-way, state stays consistent', async (
 })
 
 test('rapid micromanagement triggers the Bossed Around pushback', async ({ page }) => {
-  // Every ground click and every hover over it runs a real path query, and the
-  // town navmesh got a lot denser when buildings became hollow shells rather
-  // than solid blocks — four wall slabs each instead of one box. Eight orders'
-  // worth of those no longer fits in the default minute.
-  test.setTimeout(150_000)
+  // Every ground click and every hover over it runs a real path query on the
+  // town navmesh; eight orders' worth of that measures 24 s at `workers: 2`.
   await bootGame(page)
   await page.waitForTimeout(1_000)
   await page.getByTestId('speed-0').click()

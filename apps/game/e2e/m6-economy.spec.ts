@@ -6,7 +6,6 @@ const at = (page: Page, x: number, y: number, z: number) =>
   page.evaluate(([wx, wy, wz]) => window.__simper!.screenPosAt(wx, wy, wz), [x, y, z] as const)
 
 test('finding a job via the computer shows up in the HUD', async ({ page }) => {
-  test.setTimeout(120_000)
   await bootGame(page)
   await page.evaluate(() => window.__simper!.setAutonomy(false))
 

@@ -63,7 +63,7 @@ async function clickForMenu(page: Page, x: number, y: number, z: number, expectT
 test('AC: buy a car, drive to the shop, shop, cook the groceries at home', async ({
   page,
 }) => {
-  test.setTimeout(300_000)
+  test.setTimeout(180_000)
   await bootGame(page)
   await page.evaluate(() => window.__simper!.setAutonomy(false))
 
@@ -107,7 +107,6 @@ test('AC: buy a car, drive to the shop, shop, cook the groceries at home', async
 })
 
 test('the town surrounds the lot: venues, roads and neighbors homes render', async ({ page }) => {
-  test.setTimeout(150_000)
   await bootGame(page)
   const closeUp = await page.screenshot()
   await zoomOut(page)

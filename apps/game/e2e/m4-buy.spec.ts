@@ -63,10 +63,6 @@ test('buy → place → use → sell, with funds moving correctly', async ({ pag
 })
 
 test('catalog search and quality filters work', async ({ page }) => {
-  // Same arithmetic as `m3-build`: a ~25 s boot plus UI waits that each cost
-  // several 500 ms software-GL frames. The page snapshot at the 60 s failure
-  // showed the item it was waiting for already on screen.
-  test.setTimeout(150_000)
   await bootGame(page)
   await page.getByTestId('buy-toggle').click()
   await expect(page.getByTestId('buy-catalog')).toBeVisible()
@@ -92,8 +88,6 @@ test('catalog search and quality filters work', async ({ page }) => {
 })
 
 test('invalid placements show a red ghost and do not charge', async ({ page }) => {
-  // Marginal at 60 s and over it about half the time: same arithmetic again.
-  test.setTimeout(150_000)
   await bootGame(page)
   await zoomOut(page)
   await page.getByTestId('buy-toggle').click()
