@@ -70,6 +70,7 @@ import type {
   ParkingSpace,
   RelationshipData,
   RoadRouter,
+  RoutineDef,
   SimBalance,
   SimPose,
   SimPosture,
@@ -181,6 +182,14 @@ export interface SimWorldOptions {
    * A career with no entry here falls back to the carpool spot.
    */
   workplaces?: Record<string, WorkplaceSpot>
+  /**
+   * What the people the payroll does not account for do with their day.
+   *
+   * Keyed by routine id; a `Resident.routine` names one. Passed in for the
+   * same reason `workplaces` is — the chapel, the club and the canteen are
+   * coordinates, and core has never heard of any of them.
+   */
+  routines?: Record<string, RoutineDef>
   /** Car routing over the town's roads. */
   roadRouter?: RoadRouter
   /**
@@ -233,6 +242,7 @@ export class SimWorld {
   private readonly relationships = new Map<string, RelationshipData>()
   private readonly carpoolSpot: Vec2
   private readonly workplaces: Record<string, WorkplaceSpot>
+  private readonly routines: Record<string, RoutineDef>
   private readonly school: SimWorldOptions['school']
   /** Looked up once — the school's door anchor never moves. */
   private schoolAnchor: Entity | null = null
@@ -245,6 +255,15 @@ export class SimWorld {
    */
   private readonly claimed = new Set<Entity>()
   private readonly minutesPerTick: number
+  /**
+   * The moment this world came into existence, on its own clock.
+   *
+   * Only one thing asks: whether a sim could have turned up for a shift that
+   * started before there was a world to turn up in. It is not saved, so a
+   * loaded game treats the moment of loading the same way — which is the same
+   * answer for the same reason.
+   */
+  private readonly bornMinutes: number
 
   /** Household billing: one bill at a time, consequences when it goes stale. */
   readonly billing = {
@@ -283,6 +302,7 @@ export class SimWorld {
     this.rng = new Rng(options.seed)
     this.balance = options.balance
     this.minutesPerTick = options.calendar.simMinutesPerTick
+    this.bornMinutes = this.clock.totalMinutes
     this.pathFinder = options.pathFinder ?? directPath
     this.build = options.build ?? new BuildState()
     this.funds = options.balance.economy.startingFunds
@@ -296,6 +316,7 @@ export class SimWorld {
     for (const def of options.careers ?? []) this.careerDefs.set(def.id, def)
     this.carpoolSpot = options.carpoolSpot ?? { x: 0.5, z: 12 }
     this.workplaces = options.workplaces ?? {}
+    this.routines = options.routines ?? {}
     this.school = options.school
     this.roadRouter = options.roadRouter ?? null
     this.parkingSlots = options.parkingSlots ?? []
@@ -1389,6 +1410,10 @@ export class SimWorld {
         if (!busy && !this.atHome(npc, pos)) this.queueGoHere(e, npc.homeSpot, 'autonomy')
         continue
       }
+      // …and, for everybody the payroll does not account for, somewhere to be.
+      // After the errand on purpose: a routine yields to the body exactly as a
+      // shift does, so nobody sits in the chapel with an empty stomach.
+      if (!night && !busy && this.tickRoutine(e, pos)) continue
       if (night) {
         if (busy) continue
         // The street first, the bedroom after. Aiming straight at the bed from
@@ -2764,7 +2789,21 @@ export class SimWorld {
     defIds: readonly string[],
     workplace: WorkplaceSpot,
     from: Vec2,
-    options: { interactionId?: string; avoidDefId?: string; vary?: boolean } = {},
+    options: {
+      interactionId?: string
+      /**
+       * A different interaction per object, for callers whose "stations" are
+       * not all the same kind of thing.
+       *
+       * A trade's tools share the rule "the interaction that pays the career"
+       * and a classroom is twenty of one desk, so one id was enough for both.
+       * A routine is not: an evening at the club is a chair, a sofa, the
+       * television and the console, and each of them is a different verb.
+       */
+      interactions?: Readonly<Record<string, string>>
+      avoidDefId?: string
+      vary?: boolean
+    } = {},
   ): { entity: Entity; interactionId: string; defId: string } | null {
     if (defIds.length === 0) return null
     const wanted = new Set(defIds)
@@ -2780,10 +2819,11 @@ export class SimWorld {
       // For a trade, the work interaction is the one that pays into the career
       // — by definition, so there is no second list to keep in step with the
       // first. A classroom names its lesson outright.
+      const wantedId = options.interactions?.[object.defId] ?? options.interactionId
       const interaction =
-        options.interactionId === undefined
+        wantedId === undefined
           ? def?.interactions.find((i) => i.careerPerformance !== undefined)
-          : def?.interactions.find((i) => i.id === options.interactionId)
+          : def?.interactions.find((i) => i.id === wantedId)
       if (!interaction) continue
       free.push({
         entity,
@@ -2846,6 +2886,59 @@ export class SimWorld {
     // Every bench taken. Yielding to autonomy is the whole fallback: the room
     // is public, so it finds them a chair or a coffee rather than leaving them
     // standing to attention in the doorway for the rest of the shift.
+  }
+
+  /**
+   * Somewhere to be, for the half of the village that is not on a payroll.
+   *
+   * Measured on seed 20260804 before this existed: of fifty-two residents at
+   * ten in the morning, twelve were at work, sixteen were at school and
+   * **fourteen had an empty queue** — six retired people, the homemakers and
+   * whichever trade was off shift, standing about their own front rooms all
+   * day. The club, the chapel and the canteen held nobody at any hour of any
+   * day, which is a village with three public buildings nobody has ever been
+   * inside.
+   *
+   * The whole method is `freeStation` pointed at a chair instead of a saw
+   * bench, and that is the point of writing it this way rather than as a
+   * second mechanism:
+   *
+   * - **The claim is the capacity.** `queueInteraction` marks the chair at
+   *   enqueue, so a chapel with twelve pews takes twelve people and the
+   *   thirteenth simply does not go. Sending everybody to the door anchor
+   *   instead is the bug F1 dug out of the school — one lesson and fourteen
+   *   children stood on the step.
+   * - **A routine that finds nothing does nothing.** No walk to the door "to
+   *   be near it": the fallback is autonomy, which is better at improvising
+   *   than any table could be. That is what keeps this from re-creating a
+   *   doorstep crowd on the one afternoon everybody is free at once.
+   * - **The stagger is not decoration.** This runs inside `tickNpcs`, which
+   *   runs every tick for every neighbour, and `freeStation` is a scan of
+   *   every object in the world. Reconsidering twenty times a sim-minute is
+   *   what cost autonomy 52 s of a 67 s run before it was staggered; a routine
+   *   asks once a sim-minute, offset by entity id.
+   */
+  private tickRoutine(sim: Entity, pos: Vec2): boolean {
+    const routineId = this.world.getComponent(sim, Resident)?.routine
+    if (routineId === undefined) return false
+    const routine = this.routines[routineId]
+    if (!routine) return false
+    const rethinkTicks = Math.max(1, Math.round(1 / this.minutesPerTick))
+    const ticks = Math.round(this.clock.totalMinutes / this.minutesPerTick)
+    if ((ticks + sim) % rethinkTicks !== 0) return false
+    const hour = this.clock.hourOfDay
+    const weekday = (this.clock.day - 1) % 7
+    for (const block of routine.blocks) {
+      if (hour < block.from || hour >= block.to) continue
+      if (block.days && !block.days.includes(weekday)) continue
+      const station = this.freeStation(sim, Object.keys(block.stations), block.place, pos, {
+        interactions: block.stations,
+        vary: true,
+      })
+      if (!station) continue
+      if (this.queueInteraction(sim, station.entity, station.interactionId, 'autonomy')) return true
+    }
+    return false
   }
 
   private tickCareers(): void {
@@ -2921,8 +3014,19 @@ export class SimWorld {
         continue
       }
       if (hour >= def.startHour && hour < def.endHour) {
-        if (hour >= def.startHour + 2) {
-          // slept through the shift
+        // Slept through it — unless the shift began before the world did.
+        //
+        // The clock starts at eight on the first morning, and the two trades
+        // that keep animals start at five and six. So on day one every milker
+        // and every farmhand in the village was handed *"Faltó al trabajo"*,
+        // −10 performance and the rest of the day off, at the first tick, for
+        // a shift that had never existed — and the dairy, the biggest building
+        // in the village, stood empty on the only day a new player is
+        // guaranteed to look at it. Measured: 7 of 52 penalised at 08:00 on
+        // day one, and `atWork` at ten in the morning 13 against 21 on day
+        // two. Nobody can be late for something that had not started.
+        const shiftBegan = (day - 1) * 24 * 60 + def.startHour * 60
+        if (hour >= def.startHour + 2 && shiftBegan >= this.bornMinutes) {
           career.lastWorkedDay = day
           career.performance = Math.max(0, career.performance - 10)
           this.addTimedMoodlet(sim, 'missed-work')
@@ -4376,6 +4480,39 @@ export class SimWorld {
     // round a snowbound lawn for six sim-hours and never went inside.
     const body = this.world.getComponent(sim, BodyTemp)
     if (body && Math.abs(body.value) >= this.balance.weather.mildThreshold) return
+    // (0) You are on a shift and you are not in the building. Go back to it.
+    //
+    // Confinement was written as a rule about *choosing* — `freeStation` and
+    // `tickAutonomy` will not offer a worker anything outside their own walls —
+    // and there was no rule at all about a worker who is already outside them.
+    // The two are not the same, and the difference is a sim who cannot pick
+    // anything, cannot walk anywhere (rung (d) requires the destination to be
+    // inside the workplace too) and therefore does nothing whatsoever until
+    // their shift ends.
+    //
+    // It happens because a conversation follows its partner. `tickAutonomy`
+    // checks that the person it is walking to is inside the building *at the
+    // moment it chooses them*; they then walk out, the chase follows, and
+    // `tell-joke` fails with `target-moved` twenty-five metres up the road.
+    // Measured on seed 41: a farmhand left standing at (55.7, 35.6) — outside
+    // the dairy, on shift — **motionless for ninety sim-minutes**, from the
+    // failed joke until the end of her shift. Any other way a confined sim ends
+    // up outside is repaired by the same rung, which is the point of putting it
+    // here rather than in the social code.
+    //
+    // Aim at the middle of the floor and not at the door. A venue's door
+    // anchor sits ~1.5 m *outside* its own face — the navmesh erosion band
+    // makes a flush door unreachable — so walking to it and stopping leaves
+    // the worker exactly as far outside the building as they were before, and
+    // the whole ladder runs again twelve minutes later: measured, the ninety
+    // minutes became three thirty-one-minute laps of the same doorstep.
+    if (confine && !SimWorld.inWorkplace(confine, pos)) {
+      const inside = confine.area ? { x: confine.area.x, z: confine.area.z } : confine
+      if (this.queueGoHere(sim, inside, 'autonomy') || this.queueGoHere(sim, confine, 'autonomy')) {
+        auto.idleTicks = 0
+        return
+      }
+    }
     // (a) it is the middle of your own night: go back to bed.
     //
     // `tickNpcs` has always done this for the neighbours and there has never

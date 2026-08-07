@@ -204,6 +204,15 @@ export interface ResidentData {
   role: 'student' | 'worker' | 'homemaker' | 'retired'
   /** The household they belong to; matches `IdentityData.household`. */
   household: string
+  /**
+   * The daily programme they keep when no shift and no lesson claims them.
+   *
+   * A `RoutineDef` id, resolved against the table `SimWorld` was built with.
+   * Optional on purpose: an old save loads with nobody keeping a routine
+   * rather than failing to load at all, and the player has none because the
+   * player answers to the player.
+   */
+  routine?: string
 }
 
 /**

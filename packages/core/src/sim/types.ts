@@ -269,6 +269,43 @@ export interface WorkplaceSpot extends Vec2 {
 }
 
 /**
+ * One block of a day that is neither a shift nor a lesson.
+ *
+ * The village pays about half its adults. The other half — the retired, the
+ * people who keep the house, and every child after one o'clock — had a role in
+ * the padrón and *nothing whatsoever to do with it*: measured at 10:00, two of
+ * six retired residents were doing anything at all, and the club, the chapel
+ * and the canteen were empty every hour of the day. A routine is the cheapest
+ * honest answer to that. It is not a job — nobody is paid, nothing is
+ * promoted — it is somewhere to be at eleven in the morning.
+ *
+ * Deliberately the same shape as a shift, and run by the same machinery:
+ * `place` is a `WorkplaceSpot`, so `freeStation` confines a routine to its own
+ * building exactly as it confines a trade to its workshop, and `stations`
+ * claims a chair the way a shift claims a saw bench. That is what caps the
+ * congregation at the number of pews rather than piling twelve people on one
+ * door anchor — which is the bug F1 fixed in the school and would otherwise
+ * have re-created in the chapel.
+ */
+export interface RoutineBlock {
+  /** Sim hours, `[from, to)`. A block that wraps midnight is not a thing. */
+  from: number
+  to: number
+  /** Days of the week (0 = first day); every day when omitted. */
+  days?: number[]
+  /** The building, and the floor its things stand on. */
+  place: WorkplaceSpot
+  /** What is worth doing there: object def id → the interaction to perform. */
+  stations: Readonly<Record<string, string>>
+}
+
+/** One person's whole day off the payroll, in order. */
+export interface RoutineDef {
+  id: string
+  blocks: RoutineBlock[]
+}
+
+/**
  * One kerbside space a car may stand still in.
  *
  * `rotation` is quarter turns, the same units every placed object uses, and it

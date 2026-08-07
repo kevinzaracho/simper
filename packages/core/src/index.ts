@@ -97,6 +97,8 @@ export type {
   CareerDef,
   CareerLevelDef,
   WorkplaceSpot,
+  RoutineBlock,
+  RoutineDef,
   DeathCause,
   DutyState,
   DutyTaskDef,
