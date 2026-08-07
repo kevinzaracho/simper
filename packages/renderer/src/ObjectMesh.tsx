@@ -53,6 +53,52 @@ const IRON = '#4a5058'
 const LINEN = '#f4efe4'
 const PORCELAIN = '#f5f2ea'
 
+/**
+ * The back of something hung on a wall.
+ *
+ * Five pieces in the catalogue are boards — the notice board, the case board,
+ * the blackboard, the hose rack and the kit locker — and every one of them was
+ * modelled from the front only, so from behind, or from above with the walls
+ * cut down, they were a flat coloured rectangle floating in the room. The
+ * default view of this game is `cutaway`, which means *the back of a wall
+ * fitting is on screen as often as the front is*.
+ *
+ * A batten frame, a hanging rail, and the heads of the screws that hold it up.
+ * Nine boxes, no draw call: `parts.ts` merges the lot into the piece's own
+ * geometry and the whole village shares it.
+ */
+function wallBack(
+  color: string,
+  w: number,
+  h: number,
+  y: number,
+  z: number,
+  depth = 0.035,
+): Part[] {
+  const back = shade(color, 0.62)
+  const batten = shade(color, 0.78)
+  const inset = Math.min(0.14, w * 0.12)
+  const out: Part[] = [
+    // the panel itself, a shade darker than the face, standing proud of nothing
+    bx(back, [0, y, z - depth / 2], [w - 0.02, h - 0.02, depth]),
+    // two vertical battens and a rail across the top, which is what it hangs on
+    bx(batten, [-(w / 2 - inset), y, z - depth - 0.015], [inset * 0.7, h - 0.1, 0.03]),
+    bx(batten, [w / 2 - inset, y, z - depth - 0.015], [inset * 0.7, h - 0.1, 0.03]),
+    bx(batten, [0, y + h / 2 - 0.07, z - depth - 0.015], [w - inset, 0.06, 0.03]),
+    bx(batten, [0, y - h / 2 + 0.07, z - depth - 0.02], [w - inset, 0.05, 0.02]),
+  ]
+  for (const x of [-(w / 2 - inset), w / 2 - inset]) {
+    for (const dy of [h / 2 - 0.07, -(h / 2 - 0.07)]) {
+      out.push(
+        cy(IRON, [x, y + dy, z - depth - 0.032], [0.016, 0.016, 0.014, 6], {
+          rot: [Math.PI / 2, 0, 0],
+        }),
+      )
+    }
+  }
+  return out
+}
+
 /** Four legs under a rectangle. */
 function legs(color: string, w: number, d: number, h: number, thick = 0.07): Part[] {
   const out: Part[] = []
@@ -1642,6 +1688,7 @@ function Blackboard({ inUse }: { inUse: boolean }) {
         const parts: Part[] = [
           bx(WOOD_DEEP, [0, 1.25, -0.03], [2.3, 1.4, 0.06]),
           bx('#2f3a33', [0, 1.25, 0.02], [2.16, 1.26, 0.05]),
+          ...wallBack(WOOD_DEEP, 2.3, 1.4, 1.25, -0.06),
           bx(WOOD, [0, 0.56, 0.03], [2.3, 0.12, 0.16]),
           bx(shade(WOOD, 0.85), [0, 0.62, 0.09], [2.3, 0.02, 0.04]),
           // chalk and a duster on the tray
@@ -1845,6 +1892,7 @@ function CaseBoard() {
         const parts: Part[] = [
           bx('#6f4b39', [0, 1.2, -0.06], [1.66, 1.16, 0.05]),
           bx('#c9a178', [0, 1.2, -0.03], [1.56, 1.06, 0.03]),
+          ...wallBack('#6f4b39', 1.66, 1.16, 1.2, -0.085),
         ]
         const pins: Array<[number, number, string]> = [
           [-0.5, 1.35, PALETTE.sunshine],
@@ -1880,6 +1928,7 @@ function HoseRack() {
           bx('#8a5b46', [0, 1, -0.18], [1.35, 1.5, 0.06]),
           bx(shade('#8a5b46', 0.8), [0, 1, -0.14], [1.25, 1.4, 0.02]),
           bx('#6f4b39', [0, 1.77, -0.18], [1.4, 0.07, 0.1]),
+          ...wallBack('#8a5b46', 1.35, 1.5, 1, -0.21),
         ]
         for (const x of [-0.32, 0.32]) {
           for (const y of [0.65, 1.25]) {
@@ -1924,6 +1973,18 @@ function KitLocker({ inUse }: { inUse: boolean }) {
           bx(PALETTE.sunshine, [0.26, 1.16, -0.06], [0.34, 0.06, 0.02]),
           bx('#2f3a44', [-0.2, 0.5, -0.14], [0.3, 0.6, 0.14]),
           bx('#3a3f45', [0.3, 0.3, -0.1], [0.28, 0.5, 0.22]),
+          // The back of it: a pressed panel with stiffening ribs and a vent.
+          // A locker seen from behind used to be one flat red rectangle, which
+          // is what you get looking down into a fire station with the walls cut.
+          bx(shade(body, 0.6), [0, 0.95, -0.375], [1.14, 1.88, 0.03]),
+          bx(shade(body, 0.74), [-0.44, 0.95, -0.4], [0.08, 1.78, 0.03]),
+          bx(shade(body, 0.74), [0.44, 0.95, -0.4], [0.08, 1.78, 0.03]),
+          bx(shade(body, 0.74), [0, 1.83, -0.4], [0.94, 0.08, 0.03]),
+          bx(shade(body, 0.74), [0, 0.17, -0.4], [0.94, 0.08, 0.03]),
+          bx(IRON, [0, 1.58, -0.405], [0.34, 0.22, 0.02]),
+          ...[0, 1, 2, 3].map((i) =>
+            bx('#20242a', [0, 1.66 - i * 0.055, -0.418], [0.3, 0.02, 0.01]),
+          ),
         ]
         for (const side of [-1, 1]) {
           const turn =
@@ -2055,6 +2116,7 @@ function NoticeBoard() {
         const parts: Part[] = [
           bx('#6f4b39', [0, 1.28, -0.05], [1.5, 1.05, 0.05]),
           bx('#c9a178', [0, 1.28, -0.02], [1.4, 0.95, 0.03]),
+          ...wallBack('#6f4b39', 1.5, 1.05, 1.28, -0.075),
         ]
         const notes: Array<[number, number, string]> = [
           [-0.45, 1.42, '#f4f1ea'],
@@ -2390,40 +2452,80 @@ function DryingRack() {
   )
 }
 
-/** A pallet with a load strapped to it. */
+/**
+ * A pallet with a load strapped to it.
+ *
+ * The previous version read as one brown lump the moment you got close, for two
+ * reasons that are worth writing down because they are the same reason.
+ * **Adjacent boxes with no gap between them are one box** — the crates sat at
+ * ±0.24 and ±0.20 while measuring 0.44 × 0.42, so they touched on one axis and
+ * *overlapped by two centimetres* on the other, and flat shading gives two
+ * coplanar faces the same normal and therefore the same light. And a pallet
+ * whose deck is a solid slab is a plinth: a pallet is legible precisely because
+ * you can see daylight through it.
+ *
+ * So: real gaps, a deck with slots in it, corner posts and a lid rim on every
+ * crate, one crate turned and one missing off the top course. All merged, so it
+ * is still one draw call.
+ */
 function PalletStack() {
   return (
     <Solid
       id="pallet-stack"
       build={() => {
         const parts: Part[] = []
-        for (const z of [-0.34, 0, 0.34]) {
-          parts.push(bx('#c9a178', [0, 0.07, z], [1.1, 0.14, 0.16]))
-        }
-        for (const x of [-0.48, -0.16, 0.16, 0.48]) {
-          parts.push(bx('#d8b98c', [x, 0.17, 0], [0.2, 0.05, 0.9]))
-        }
-        parts.push(bx('#c9a178', [0, 0.02, 0], [1.1, 0.04, 0.9]))
-        // the load: crates rather than one lump, with a strap over the top
         const random = lcg(7717)
-        for (const y of [0.32, 0.58]) {
-          for (const [dx, dz] of [
-            [-0.24, -0.2],
-            [0.24, -0.2],
-            [-0.24, 0.2],
-            [0.24, 0.2],
-          ]) {
-            parts.push(
-              bx(random() < 0.5 ? '#b45f43' : '#a8563f', [dx!, y, dz!], [0.44, 0.24, 0.42], {
-                rot: [0, span(random, -0.05, 0.05), 0],
-              }),
-            )
-            parts.push(bx('#8f4634', [dx!, y + 0.12, dz!], [0.44, 0.02, 0.42]))
-          }
+        // three bearers, and the bottom boards between them rather than a slab
+        for (const z of [-0.34, 0, 0.34]) {
+          parts.push(bx('#c9a178', [0, 0.07, z], [1.1, 0.13, 0.15]))
+          parts.push(bx(shade('#c9a178', 0.82), [0, 0.02, z], [1.1, 0.04, 0.19]))
         }
-        parts.push(bx(PALETTE.sunshine, [0, 0.46, 0], [0.99, 0.04, 0.04]))
-        parts.push(bx(PALETTE.sunshine, [0, 0.46, 0], [0.04, 0.04, 0.85]))
-        parts.push(bx('#f4f1ea', [0, 0.62, 0.44], [0.2, 0.14, 0.01]))
+        for (const x of [-0.47, -0.155, 0.155, 0.47]) {
+          parts.push(bx('#d8b98c', [x, 0.165, 0], [0.19, 0.04, 0.9]))
+          // the shadow line under each deck board, which is what makes a deck
+          parts.push(bx(shade('#d8b98c', 0.6), [x, 0.14, 0], [0.19, 0.012, 0.9]))
+        }
+
+        // the load: eight crates with air between them, and one gone
+        const crate = (x: number, y: number, z: number, turn: number) => {
+          const body = random() < 0.5 ? '#b45f43' : '#a8563f'
+          const rot = { rot: [0, turn, 0] as const }
+          parts.push(bx(body, [x, y, z], [0.4, 0.22, 0.38], rot))
+          // corner posts and a rim, so a crate is a crate and not a brick
+          for (const sx of [-1, 1]) {
+            for (const sz of [-1, 1]) {
+              parts.push(
+                bx(shade(body, 0.72), [x + sx * 0.185, y, z + sz * 0.175], [0.05, 0.23, 0.05], {
+                  rot: [0, turn, 0],
+                  about: [x, y, z],
+                }),
+              )
+            }
+          }
+          parts.push(bx(shade(body, 1.18), [x, y + 0.115, z], [0.41, 0.025, 0.39], rot))
+          parts.push(bx(shade(body, 0.55), [x, y + 0.098, z], [0.36, 0.012, 0.34], rot))
+        }
+        const spots: Array<[number, number]> = [
+          [-0.27, -0.23],
+          [0.27, -0.23],
+          [-0.27, 0.23],
+          [0.27, 0.23],
+        ]
+        for (const [dx, dz] of spots) crate(dx, 0.31, dz, span(random, -0.04, 0.04))
+        // the top course is short one, and one of the rest is off square
+        for (const [i, [dx, dz]] of spots.entries()) {
+          if (i === 1) continue
+          crate(dx, 0.56, dz, span(random, -0.09, 0.09) + (i === 2 ? 0.22 : 0))
+        }
+
+        // the strap, over the top and down both sides, and the docket
+        parts.push(bx(PALETTE.sunshine, [0, 0.685, 0.23], [0.98, 0.035, 0.03]))
+        parts.push(bx(PALETTE.sunshine, [-0.49, 0.44, 0.23], [0.03, 0.52, 0.03]))
+        parts.push(bx(PALETTE.sunshine, [0.49, 0.44, 0.23], [0.03, 0.52, 0.03]))
+        parts.push(bx(shade(PALETTE.sunshine, 0.7), [0.2, 0.685, 0.23], [0.09, 0.05, 0.045]))
+        parts.push(bx('#f4f1ea', [-0.27, 0.31, 0.196], [0.17, 0.12, 0.008]))
+        parts.push(bx('#8f9aa6', [-0.27, 0.345, 0.201], [0.12, 0.014, 0.004]))
+        parts.push(bx('#8f9aa6', [-0.27, 0.31, 0.201], [0.13, 0.012, 0.004]))
         return parts
       }}
     />
