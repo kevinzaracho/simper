@@ -594,6 +594,73 @@ unmodified `main` with the reported symptom in the message.
       frame time there. Either make the AO zoom-aware, or make `high` mean
       something a player can see at the zoom they play at.
 
+### Stage N — the roster, not the clock (2026-08-07)
+
+Three independent agents arrived at the same sentence from three directions:
+**the workforce at ten in the morning is 12–18 of 52, and a workplace usually
+holds one or two people.** Every fix since the owner's first complaint had been
+mechanical — sims no longer freeze, vanish, teleport, pile up, nap at noon or
+drift off the clock — and what was left is that most of the village had no
+trade and no routine at all.
+
+- [x] **Five residents had a job title and no job.** `occupation: 'Farmhand'`
+      with `careerId: undefined`, on the grounds that the paddocks are open
+      ground with no door to clock in at. They stood idle from dawn to dusk,
+      every day, for ever. The paddocks still have no door; the **dairy is the
+      farm's yard**, and that is where the feed bins, the parlour and the
+      pallets are. A `farming` career, four posts, 06:00–15:00. The dairy holds
+      **1 → 6** at ten in the morning.
+- [x] **A village office takes one clerk, not two.** The spare post went to the
+      saw line: the sawmill is 3 → 4.
+- [x] **`routines.ts` — a day for everybody the payroll does not account for.**
+      Six retired, three homemakers, fifteen children after one o'clock and
+      half the wage earners after their shift. The chapel in the morning, the
+      club in the afternoon, the canteen after four. It is a shift without
+      wages and runs on the same machinery — `place` is a `WorkplaceSpot`,
+      `freeStation` confines it, and a claimed chair *is* the capacity, which
+      is what stops it becoming the school's doorstep crowd. The chapel and the
+      club go 8 → 14 seats, the canteen 12 → 16.
+- [x] **Nobody can be late for a shift that started before the world did.** The
+      clock starts at eight and the dairy at five, so day one handed 7 of 52
+      *"Faltó al trabajo"* at the first tick.
+- [x] **A shift cost half a day's energy.** `decayPerMinute.energy` is tuned so
+      the waking day and the bar are the same length, so every point a job takes
+      comes off the far end of the evening — and the station rates cost 27–59
+      over a nine-hour shift. With the dairy and the fields staffed: 16 of 52
+      asleep at 18:00 on day one, **all of them wage earners**.
+      `WORK_ENERGY_SCALE` (0.2) prices a whole shift at about nine points.
+- [x] **Confinement was a rule about choosing and not about being.** A chat
+      follows its partner out of the building; the worker who followed could
+      then pick nothing and walk nowhere. Ninety motionless sim-minutes,
+      measured.
+
+Occupancy, seed 20260804, day two (before → after): clocked in at 10:00
+**15 → 22**; empty queue at 10:00 **11 → 9**, at 16:00 **15 → 8**. Per venue at
+10:00: dairy **1 → 6**, sawmill 4 → 4, chapel **0 → 3**, club **1 → 3**, school
+16 → 16. The chapel, the club and the canteen held **nobody at any hour of any
+day** before this. Headless cost: a town day **10.8 s → 13.0 s**.
+
+Tests: `villageDay.test.ts > a village with somewhere to be` (three, all three
+red on the old code with the symptom in the message).
+
+**Still open, and worth someone's afternoon:**
+
+- **The evening is the thinnest hour left.** 26 of 52 occupied at 19:00 on day
+  two, against 47 at 10:00. `NPC_ERRAND_NEED` sends everybody home for dinner
+  at about six and nothing brings them out again; the `after-shift-*` blocks run
+  to 20:00–20:30 and mostly lose to a hungry sim. A supper at the canteen —
+  `eat-out` is already there and already costs money — would be the honest fix,
+  and it needs household-scoped spending to be safe.
+- **The plaza and the pitch have no capacity.** Both are open ground with a
+  single door anchor, so a routine cannot send anybody there: one sim at a time.
+  Benches would give the retired somewhere outdoors and put people on the street
+  rather than only in buildings. One new object (mesh, Spanish name, sound,
+  i18n) plus a scatter path for furniture on open ground.
+- **The works still shut at four.** At 16:00 only 6–8 are on a payroll, which is
+  the honest schedule for this village and is now covered by routines rather
+  than by an empty street. If it ever needs to look busier, the lever is
+  `endHour`, not another routine.
+
 ## P1 — known bugs / risks
 
 - [x] **Fill rate — settled 2026-08-07.** The suspicion in this entry (overdraw

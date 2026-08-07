@@ -253,6 +253,50 @@ Prefer throwing over `??` when the fallback is not a real answer.
   whole village asleep. `idleFallback`'s first rung is now "it is your own
   night, go back to bed". **Anything that models a routine has to cover the sim
   with no `Npc` component too.**
+- **Confining a sim is two rules, and only one of them was written.**
+  `freeStation` and `tickAutonomy` will not *offer* a worker anything outside
+  their own building, and nothing at all said what to do about a worker who is
+  already outside it — so such a sim can pick nothing, and cannot even wander,
+  because `idleFallback`'s last rung also requires the destination to be inside
+  the workplace. It happens because **a conversation follows its partner**:
+  `tickAutonomy` checks the other person is in the building at the moment it
+  chooses them, they walk out, the chase follows, and `tell-joke` fails with
+  `target-moved` twenty-five metres up the road. Measured seed 41: a farmhand
+  motionless at (55.7, 35.6) — outside the dairy, on shift — for **ninety
+  sim-minutes**, until her shift ended. `idleFallback` walks a stranded worker
+  back, and **to the middle of the floor, not to the door**: a venue's door
+  anchor sits ~1.5 m *outside* its own face for the navmesh erosion band, so
+  walking to it and stopping leaves them exactly as far out as before and the
+  whole ladder runs again twelve minutes later (the ninety minutes became three
+  thirty-one-minute laps of the same doorstep). [enforced:
+  `testkit/crowding.test.ts > never leaves a sim standing still`]
+- **Nobody can be late for a shift that started before the world did.** The
+  clock starts at 08:00 on day one; the dairy starts at five and the farm at
+  six. `tickCareers` handed every milker and every farmhand `missed-work`, −10
+  performance and the rest of the day off on the first tick — 7 of 52 on the
+  only day a new player is guaranteed to look at, with the biggest shed in the
+  village standing empty. `SimWorld.bornMinutes` is what the penalty is now
+  measured against. Anything else that penalises a sim for missing a moment
+  must ask whether the moment was reachable.
+- **A work station's `perMinute` energy is a rate against a bar that is already
+  spoken for.** `decayPerMinute.energy` (0.105) is tuned so the waking day and
+  the energy bar are the same length — a sim up at six on a full bar is ready
+  for bed at ten at night, by construction. So **every point a job takes comes
+  off the far end of the evening**, and the authored station rates (−0.04 to
+  −0.11 a minute) cost 27–59 over a nine-hour shift: measured, 16 of 52 asleep
+  at 18:00 on day one, *every one of them a wage earner* — no retired resident,
+  no homemaker and no child was tired at all, which is the tell. The authored
+  numbers are kept, because they say which trades are heavy; `WORK_ENERGY_SCALE`
+  in balance.ts decides what a whole shift may add up to. **If you add a new
+  per-minute energy cost anywhere, price it against the whole day, not against
+  the interaction.**
+- **A routine is a shift without wages, and it must claim a chair.** Sending a
+  dozen people to a venue's *door anchor* is the bug F1 dug out of the school —
+  one lesson and fourteen children on the step — and `routines.ts` avoids it
+  the only way that works: a block names objects, `freeStation` claims one, and
+  a chapel with twelve pews takes twelve people. A block that finds nothing free
+  does **nothing**; it must never queue a consolation walk to the door, which
+  is how a doorstep crowd comes back.
 - **Autonomy is O(sims × objects) per tick and `idleTicks` only resets on
   success.** With the village awake and nobody dormant, a sim with nothing
   worth doing rescanned every object and every body every tick, for ever:

@@ -3,7 +3,14 @@
 Updated: 2026-08-07. Branch `feat/camera-world-ux`, ~58 commits on top of
 `adcf944`, thirteen agents.
 
-**Latest first:** stage **M** (immediately below) closes the last thing left
+**Latest first:** stage **N** (immediately below) is the roster rather than the
+clock — **half the village had no trade and no routine at all**, and the three
+public rooms in the town had never had anybody in them. Read its first section
+before you touch a career, a `Resident` or anything that costs a need per
+minute: two of the three bugs behind it are arithmetic that any new content
+can re-create, and one of them (**a work station's energy rate is a rate
+against a bar that is already spoken for**) will bite the next person who adds
+a job. Then stage **M** closes the last thing left
 open about sleep — **the village's night had come off the clock**, and by day
 two thirty of fifty-two were asleep at seven in the morning. If you touch
 anything about a need, a bed or a routine, read its first three paragraphs:
@@ -32,6 +39,176 @@ answer is that **the frame is paid per pixel and barely at all per object**.
 Two of this file's own performance claims were wrong and are corrected in
 place. Stage **H** (the camera snapping back, and what `m3-build > 2-floor
 annex` was really doing) is further down under "What was verified".
+
+---
+
+## Stage N — the roster, not the clock (2026-08-07)
+
+Three agents got here from three directions and wrote the same sentence:
+**the workforce at ten in the morning is twelve to eighteen of fifty-two, and a
+workplace usually holds one or two people.** Every fix since the owner's first
+complaint has been mechanical — nobody freezes, vanishes, teleports, piles up,
+naps at noon or drifts off the clock any more, and they reliably reach the tools
+of their trade. What was left is that **most of them had no trade and no routine
+at all**.
+
+### What the village turned out to be
+
+Fifty-two people: eighteen households, thirty-six adults, fifteen children, the
+player. Six of the adults are retired. So the honest ceiling on a payroll is
+about thirty, and the roster was already twenty-eight — the village was not
+short of jobs, it was short of *jobs that existed*:
+
+- **Five residents held `occupation: 'Farmhand'` and `careerId: undefined`.**
+  The reason was written down and was even true — "the paddocks are open ground
+  with no door on them, so a farmhand has no building to report to" — and the
+  consequence was five adults standing in their front rooms from dawn to dusk,
+  every day, for ever. The paddocks still have no door. **The dairy is the
+  farm's yard**: the feed bins, the parlour, the pallets going out. Four
+  farmhands report there on a `farming` career, 06:00–15:00, and the dairy —
+  22 × 16 m, the biggest shed in the village — goes from **one person to six**
+  at ten in the morning.
+- **The village office had two clerks.** It has one. The spare post is on the
+  saw line, which goes 3 → 4. A workshop of three reads as a skeleton crew.
+- **Everybody else got a routine.** `packages/content/src/routines.ts`: the
+  chapel in the morning and the club in the afternoon for the retired, the club
+  or the chapel for the homemakers, the club or the canteen for the children
+  after the bell, and the club or the canteen after the shift for half the wage
+  earners. Staggered against each other by an hour or two per variant, because a
+  village that moves twenty people into one room at once is not a village.
+
+### A routine is a shift without wages, and that is not a metaphor
+
+`RoutineBlock.place` is a `WorkplaceSpot` and `RoutineDef` is run by the same
+`freeStation` a trade is. That is the whole design and it is worth defending:
+
+- **A claimed chair is the capacity.** The chapel takes as many people as it has
+  pews and the thirteenth does not go. The alternative — point everybody at the
+  venue's *door anchor* — is exactly the bug F1 dug out of the school: one
+  lesson and fourteen children on the step. The chapel and the club went 8 → 14
+  seats and the canteen 12 → 16 for the same reason: the seats **are** the
+  number of people who can be in the room.
+- **A block that finds nothing free does nothing.** No consolation walk to the
+  door. The fallback is autonomy, which improvises better than any table, and
+  a walk-to-the-door is how a doorstep crowd comes back.
+- **It yields to the body.** The routine call sits *after* `tickNpcs`'s errand
+  branch, so a hungry retiree goes home before the chapel, exactly as a worker
+  on shift gets the tick back when a need dips.
+
+### Two pieces of arithmetic that were wrong, and both will bite again
+
+**1. Nobody can be late for a shift that started before the world did.** The
+clock starts at 08:00 on day one. The dairy starts at five and the farm at six.
+`tickCareers` therefore handed every milker and every farmhand *"Faltó al
+trabajo"*, −10 performance and the rest of the day off **on the first tick** —
+7 of 52 penalised for a shift that had never existed, and the biggest building
+in the village standing empty on the only day a new player is guaranteed to look
+at it. `SimWorld.bornMinutes` is what the penalty is measured against now.
+
+**2. A work station's `perMinute` energy is a rate against a bar that is already
+spoken for.** This is the one to remember. `decayPerMinute.energy` is 0.105 and
+it is tuned so that **the waking day and the energy bar are the same length**: a
+sim up at six on a full bar is ready for bed at ten at night, by construction.
+So every point a job takes comes off the far end of the evening — and the
+authored station rates (−0.04 to −0.11 a minute) cost **27 to 59 points over a
+nine-hour shift**, against a day that costs 57 in total. A farmhand up at six
+was under `exhaustedEnergy` by half past three in the afternoon.
+
+The tell is in the census, and it is the reason this was findable at all:
+measured on seed 20260804 with the dairy and the fields finally staffed,
+**16 of 52 asleep at 18:00 on day one — every single one of them a wage
+earner.** No retired resident, no homemaker and no child was tired at all.
+
+The authored numbers stay, because as a *table* they are right: they say which
+trades are heavy and which are paperwork. `WORK_ENERGY_SCALE` in `balance.ts`
+decides what they may add up to. At 0.2 a nine-hour shift costs about nine
+points — an hour and a half of evening, which is what `station()`'s own comment
+has always claimed it was. Day one, 14:00–18:00, asleep: **7 before, 16 with the
+new staff, 0 after.**
+
+**3. Confining a sim is two rules and only one was written.** `freeStation` and
+`tickAutonomy` will not *offer* a worker anything outside their own building.
+Nothing said what to do about a worker already outside it — and such a sim can
+pick nothing and cannot even wander, because `idleFallback`'s last rung also
+requires the destination to be inside the workplace. It happens because **a
+conversation follows its partner**: autonomy checks the other person is in the
+building at the moment it chooses them, they walk out, the chase follows, and
+`tell-joke` fails with `target-moved` twenty-five metres up the road. Measured
+seed 41: a farmhand motionless at (55.7, 35.6) for **ninety sim-minutes**, until
+her shift ended. She walks back now — **to the middle of the floor, not to the
+door**, because a venue's door anchor sits ~1.5 m outside its own face for the
+navmesh erosion band, and walking to it and stopping leaves you exactly as far
+out as before. The first attempt turned ninety minutes into three thirty-one
+minute laps of the same doorstep.
+
+### The numbers, before and after
+
+Seed 20260804, headless town scenario. Day two is the ordinary day; day one
+starts at 08:00, after two of the village's shifts have already begun.
+
+*Occupied* = at work, at school, inside a venue, or using something. *Idle* =
+empty queue, nothing chosen.
+
+| day two | occupied | clocked in | idle |
+| --- | --- | --- | --- |
+| 08:30 | — → 42 | — → 18 | — → 7 |
+| 10:00 | 40 → **48** | 15 → **22** | 11 → **9** |
+| 13:00 | — → 47 | — → 20 | — → 8 |
+| 16:00 | 34 → **41** | 8 → 8 | 15 → **8** |
+| 19:00 | — → 26 | — → 4 | — → 12 |
+
+Day one, same measure: 10:00 **34 → 46** occupied and **12 → 21** clocked in;
+13:00 33 → 45; 16:00 23 → 34; 19:00 11 → 14.
+
+Headcount inside each building at 10:00 on day two:
+
+| | before | after |
+| --- | --- | --- |
+| school | 16 | 16 |
+| dairy | **1** | **6** |
+| sawmill | 4 | 4 |
+| brickworks | 3 | 3 |
+| fire station | 3 | 3 |
+| clinic | 2 | 2 |
+| store | 1 | 2 |
+| **chapel** | **0** | **3** |
+| **club** | 1 | **3** |
+| canteen | 0 | 0 (2 at 16:00) |
+
+The chapel, the club and the canteen held **nobody at any hour of any day
+sampled** before this. That is three furnished, lit, walkable buildings nobody
+had ever been inside.
+
+**Cost.** A town day headless: **10.8 s → 13.0 s** (measured as 40 sim-hours in
+18.0 s → 21.7 s). Twenty per cent, and it is autonomy plus one `freeStation`
+scan per idle sim per sim-minute — the routine tick is staggered by entity id
+for exactly the reason `tickAutonomy` is.
+
+### What moved in the suite, and why each move is a correction
+
+`pnpm check` 20/20 uncached; the testkit is 119 tests across 31 files.
+
+- **`crowding > never stacks more than a handful`, 3 → 4.** The case that moved
+  it: at 19:45 the four Cabreras — both parents and both children, the largest
+  household in the padrón — stood in their own front room, one couple on
+  `tell-joke` and the other two on `chat` and a dining chair, spread over 2.6 m.
+  Two conversations in a *monoambiente* is not a pile-up, and a conversation
+  *requires* standing a metre apart, so a metric counting bodies within 1.6 m
+  will read every sociable evening as a heap. The bound is the size of the
+  biggest family for that reason; five still fails.
+- **`emergencies > a crew works in parallel` now parks the whole brigade.** It
+  parked only the *paid* firefighters far away, and `crewTarget` reaches past
+  the payroll on purpose — measured, a volunteer farmhand stood **0.4 m from
+  the seat of the fire in both arms** of the measurement, so "one firefighter
+  alone" was two people and the ratio meant nothing. Which residents are
+  volunteers changed when the roster did; the spec's own premise ("travel is not
+  the variable") did not.
+- **`villageDay > a village with somewhere to be` is new** — three tests, all
+  three red on the old code with the symptom in the message.
+
+Nothing else in the suite moved. `furnishedReach` reports **463/463** reachable
+stand spots (venues 253/253, houses 210/210), up from 439/439: every new chair
+and feed bin is on floor a sim can get to.
 
 ---
 
@@ -1873,6 +2050,29 @@ Screenshots: `docs/shots/hud-1440-es.png`, `hud-1440-es-dock.png`,
 
 ## Still open
 
+- **The evening is the thinnest hour left in the day.** Twenty-six of fifty-two
+  are occupied at 19:00 on day two, against forty-seven at 10:00.
+  `NPC_ERRAND_NEED` sends everybody home for dinner at about six and nothing
+  brings them back out; the `after-shift-*` routine blocks run to 20:00–20:30
+  and mostly lose to a hungry sim, correctly. The honest fix is **supper at the
+  canteen** — `eat-out` already exists there and already costs money — and it
+  needs household-scoped spending before an NPC can be sent to it. See GOTCHAS,
+  "Anything that earns or spends".
+- **A save made before stage N loads without routines**, and its farmhands load
+  without the `farming` career, because both travel on the sim rather than on
+  the world: `Resident.routine` is a new optional field and an old snapshot
+  simply has no value in it. Nothing crashes and nothing is lost — the village
+  behaves the way it did when the save was written, which is defensible — but
+  the *same* is true of every career a save predates, and if it ever matters the
+  fix belongs beside `refurnishTown` in `game.ts` rather than in `@simper/save`,
+  which has never heard of a padrón.
+- **The plaza and the pitch have no capacity at all.** Both are open ground with
+  a single door anchor, so a routine cannot send anybody there: one sim at a
+  time, which is the school bug. Benches would give the retired somewhere
+  outdoors and put people *on the street* rather than only inside buildings —
+  the town-wide view is still a village whose life is all indoors. It costs one
+  new object (mesh, Spanish name, sound, i18n) plus a way to scatter furniture
+  on open ground with the reachability check the interior generator already has.
 - **At 800 px with a dock panel open, the zoom rail sits beside the panel and
   that is near the middle of the screen.** It is correct — it is where the rail
   has to be if it is not to be buried, and the alternative is the bug that was
