@@ -140,19 +140,26 @@ export function objectHeading(quarterTurns: number): number {
  * The authored `standOffset` is the fallback for the degenerate case only (a
  * sim standing exactly on the object's centre), and it is used backwards —
  * an approach vector points away from the piece, and facing points into it.
+ *
+ * **Null means "no opinion", and it has a real case.** A venue anchor is a
+ * 0.8 m walkable marker on a doorstep with `standOffset: {x: 0, z: 0}` and no
+ * geometry to face; snapping to its rotation would stand fifteen children on
+ * the school step all pointing due north, which is more obviously wrong than
+ * fifteen of them facing the way they arrived. The caller leaves `facing`
+ * alone.
  */
 export function facingForUse(
   object: { position: Vec2; rotation: number },
   interaction: Pick<InteractionDefinition, 'performSpot' | 'standOffset'>,
   from: Vec2,
-): number {
+): number | null {
   if (interaction.performSpot === 'on-object') return objectHeading(object.rotation)
   const dx = object.position.x - from.x
   const dz = object.position.z - from.z
   if (Math.hypot(dx, dz) > 0.05) return Math.atan2(dx, dz)
   const offset = rotateOffset(interaction.standOffset, object.rotation)
   if (offset.x !== 0 || offset.z !== 0) return Math.atan2(-offset.x, -offset.z)
-  return objectHeading(object.rotation)
+  return null
 }
 
 const clamp01to100 = (v: number) => Math.max(0, Math.min(100, v))
@@ -2251,7 +2258,8 @@ export class SimWorld {
     // "stand" facing is measured from where the sim actually stopped.
     const pos = this.world.getComponent(sim, Position)
     if (pos) {
-      pos.facing = facingForUse(object, interaction, pos)
+      const facing = facingForUse(object, interaction, pos)
+      if (facing !== null) pos.facing = facing
       if (interaction.performSpot === 'on-object') {
         action.returnSpot = { x: pos.x, z: pos.z }
         pos.x = object.position.x
