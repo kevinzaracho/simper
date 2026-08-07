@@ -20,6 +20,11 @@ const readFunds = async (page: Page) => {
 test('buy → place → use → sell, with funds moving correctly', async ({ page }) => {
   test.setTimeout(120_000)
   await bootGame(page)
+  // This test cancels an order and then expects the queue to stay empty long
+  // enough to sell the chair out from under the sim. Since stage N the player
+  // has a routine of their own, so autonomy refills that gap within a tick —
+  // the same reason seven other specs already switch it off.
+  await page.evaluate(() => window.__simper!.setAutonomy(false))
   await zoomOut(page)
 
   // open the catalog and pick an armchair
