@@ -3,7 +3,13 @@
 Updated: 2026-08-07. Branch `feat/camera-world-ux`, ~58 commits on top of
 `adcf944`, thirteen agents.
 
-**Latest first:** stage **R** (immediately below) is the one the owner can see
+**Latest first:** stage **S** (immediately below) is the one the owner laughed
+at — **the catalogue was made of featureless blocks**, the bookcase had no books
+and the fridge nothing inside it. Read its second section before you add detail
+to anything: a piece of furniture is a merged list of boxes now, so detail costs
+triangles and not draw calls, and the rebuild took the `objects` group from 491
+meshes to 90 in the player's house while adding books, doors, drawers and
+groceries. Then stage **R** is the one the owner can see
 from the postcard view: **the village had no gable ends, so every pitched roof
 in it was a lid held over a triangle of open air** — 1.4 m over each
 neighbour's bedroom and 2.2 m over the player's own — and *"walls: cutaway"*,
@@ -69,6 +75,125 @@ answer is that **the frame is paid per pixel and barely at all per object**.
 Two of this file's own performance claims were wrong and are corrected in
 place. Stage **H** (the camera snapping back, and what `m3-build > 2-floor
 annex` was really doing) is further down under "What was verified".
+
+---
+
+## Stage S — the furniture was made of blocks (2026-08-07)
+
+The owner opened his fridge and laughed at it. *"la biblioteca wordsworth, es
+un rectángulo relleno, no se le ven libros"* — the Wordsworth bookcase is a
+filled rectangle with no books in it — and *"la heladera lo mismo, cuando la
+abre es un bloque macizo"*: the fridge is a solid block, and opening it reveals
+nothing. Both were exactly true. The bookcase was one slab of wood with twelve
+identical blocks stuck to its front, all the same width and height; the fridge
+was a white box with a thinner white box hinged to it and a stripe for a
+handle. So was almost everything else: seventy meshes, five to fifteen boxes
+each, no plinths, no panels, no reveals, no contents.
+
+### The reason the catalogue was made of blocks is that detail cost draw calls
+
+Every `<mesh>` is a draw call, 677 objects are placed in the village, and the
+`objects` group alone was drawing **491 meshes** standing in the player's house
+and **544** inside the school. Adding books to a shelf in that scheme is adding
+forty draw calls to every bookcase in the village, and this scene's frame goes
+on CPU work, not on the GPU.
+
+So detail is not paid for in draw calls any more. `renderer/src/parts.ts`
+describes a piece as a **list of boxes** — `bx`, `cy`, `sp`, `tor` — and merges
+them into one vertex-coloured geometry, cached under a key that names the mesh
+and everything that changes its shape, and shared by every copy of the piece in
+the world. A bookcase with thirty-four books and a bookcase with none cost the
+same: one call. Seventy geometries exist however many houses are furnished.
+
+Measured properly — **one tree, one server restart, only `ObjectMesh.tsx` and
+`parts.ts` swapped**, same cameras, `medium`:
+
+| view | draw calls | `objects` meshes | triangles |
+| --- | --- | --- | --- |
+| standing in the player's house | 823 → **507** | 491 → 90 | 35.6 k → 66.6 k |
+| standing inside the school | 743 → **292** | 544 → 95 | 33.6 k → 55.9 k |
+| the whole village in frame | 743 → **442** | 320 → 76 | 34.1 k → 62.5 k |
+
+Triangles roughly double and draw calls fall by 38–61%. `m8-perf --workers=1`
+twice: **55 fps** and **59 fps** town-wide, both with the owner playing the game
+on :5173 at the same time, so treat those as floors. No level of detail was
+needed and none was added: the pixel-size cull in `views.tsx`
+(`MIN_OBJECT_PIXELS`) is untouched and still doing the same job.
+
+### Two things about this that will bite the next person
+
+**Flat shading makes a reveal invisible unless it is also a colour.** Two
+coplanar faces have the same normal and take the same light, so a drawer front
+standing a centimetre proud of its carcass cannot be seen at all. `shade()` in
+`parts.ts` is why every panel, plinth, seam and shadow line in the catalogue
+reads; geometry alone would have produced the same blocks with more triangles.
+
+**A baked geometry must have every variant in its cache key.** An open fridge
+door, a lit hob, a sofa's accent colour: all of them are vertices now, not
+material properties. A key that forgets one hands the wrong shape to every copy
+of the piece in the village.
+
+### What the two named pieces look like now
+
+The **bookcase** has a plinth, sides, a back panel, four shelves and a cornice,
+and on each shelf a seeded run of books that vary in width, height and depth,
+with the pale block of pages showing beside each spine. Roughly one in eight
+positions is left as a gap and one in eight is a flat stack of three or four
+volumes; one in seven leans. On the top shelf there is a pot plant and a box.
+It reads as a bookcase somebody uses.
+
+The **fridge** has a freezer door and a main door, each with a moulded panel and
+a handle on stand-offs rather than a stripe, a badge and two magnets. Open, the
+carcass is **hollow**: a freezer compartment with two boxes in it, three
+shelves, a crisper drawer, and a seeded scatter of jars, bottles and packets —
+plus two shelves on the back of the door itself with bottles in them, which is
+the half of a fridge you only ever see when it is open.
+
+### The rest of the audit
+
+Twenty-one more pieces were rebuilt: wardrobe (panelled doors, cornice, drawer),
+dresser (three drawers with reveals and knobs, legs), counter and shop till
+(plinth, doors, drawer band, worktop lip), microwave (door, window, panel),
+stove (oven door and window, four knobs, hob grates, splashback), sink and bath
+(a well cut into the top by four rim walls, taps, plughole), toilet (cistern,
+seat ring, raised lid), shower (tiled courses behind the glass, riser and head),
+sofa and armchair (separate seat and back cushions, rolled arms), dining chair
+(back slats), tables and desk (aprons, drawers, a lower shelf), beds
+(headboards, legs, turned-back bedding), TV (a cabinet with doors under it), the
+car (windows, headlights, tail lights, indicators, bumpers, plates, mirrors,
+door lines, wheel arches, hub caps) and every trade station.
+
+Two of them were not "blocks" but bugs. **`space-heater` and `ac-unit` had no
+case in the switch at all**, so both had been rendering as the deliberately-ugly
+purple fallback box — which is meant to be an alarm and evidently is not one.
+And **the log stack was one log drawn three times inside itself**: `rotation-z`
+lays a cylinder along **x**, and the three logs of the bottom row were offset
+along x by 60 cm each with a length of 1.9 m. It is a pyramid across the depth
+of the stack now, with the cut ends showing.
+
+### Left undone, and how to look at it yourself
+
+The *backs* of the wall-mounted pieces are plain — a notice board, a case board,
+a blackboard, a hose rack and a kit locker all stand against a wall. The pallet
+stack's crates still read as one lump close up. `mirror`, `gravestone` and the
+two venue anchors were changed and **could not be verified in a browser**: no
+grave exists in a fresh game and a wall-mounted mirror does not appear as a buy
+ghost on open ground.
+
+`tools/screenshots/furniture.mjs <tag> <port>` is the harness: it finds one
+placed instance of each mesh, photographs it from two opposite sides with the
+walls down, adds the pieces nobody in the village owns as buy ghosts, and
+assembles contact sheets (`docs/shots/furn-<tag>-sheet-N.png`). Compare
+`furn-before-sheet-*` with `furn-after-sheet-*`. Two things it had to learn:
+at the default `cutaway` the walls stay up and half the shots are photographs of
+the outside of a building, and `focusCamera` always stands in the +x/+z quadrant
+so a piece against the far wall faces away from it.
+
+`tools/screenshots/measure.mjs <tag> <port>` is the census. **Do not use two
+frozen servers for a before and an after**: a frozen server is a snapshot of the
+*whole tree*, three other agents are editing this one, and the first attempt at
+the table above "found" thirteen venue signs appearing and the player's house
+losing 24 meshes, none of which had anything to do with the catalogue.
 
 ---
 

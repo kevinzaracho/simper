@@ -723,6 +723,33 @@ lastAutosaveDay(ref, starts 0)` — after loading a day-N save it autosaves
 - **New object bases need a mesh case** in `renderer/src/ObjectMesh.tsx`
   keyed by `meshId` (tiers/tints share the base meshId) — otherwise they
   render as the fallback purple box, which is deliberately ugly so you notice.
+  It is not much of an alarm: `space-heater` and `ac-unit` shipped as purple
+  boxes and lived there until somebody photographed the whole catalogue.
+- **A piece of furniture is a `Part[]`, not a tree of `<mesh>`.** `parts.ts`
+  merges the boxes into one vertex-coloured geometry, cached per mesh id and
+  shared by every copy in the village, so **detail costs triangles and not draw
+  calls** — forty books on a shelf draw in one call, and the catalogue as a
+  whole went 823 → 507 calls in the player's house and 743 → 292 inside the
+  school while roughly doubling its triangles. Two rules fall out:
+  - **Flat shading means a reveal has to be a colour, not a step.** Two coplanar
+    faces get the same normal and therefore the same light, so a drawer front
+    standing a centimetre proud of its carcass is *invisible*. `shade()` is why
+    every panel, plinth and shadow line in the catalogue can be seen at all.
+  - **The `id` must name every variant.** The geometry is baked, so an open
+    fridge door, an accent colour and a lit hob are separate cache keys. An id
+    that forgets one hands the wrong geometry to every instance of the piece.
+- **`rotation-z` lays a cylinder along x.** The log stack was five 1.9 m logs at
+  five *x* offsets — i.e. the same log, three times, inside itself — and had
+  been since it was written. If a cylinder is turned, offset it along an axis it
+  is not now lying on.
+- **A frozen dev server is a snapshot of the whole tree, not of your file.**
+  Two runs against two servers measure the other three agents' work as well as
+  yours: a first before/after here "found" thirteen venue signs appearing and
+  the player's house losing 24 meshes, none of which had anything to do with the
+  catalogue. A before/after pair is *one* tree with only your own files swapped
+  (`git checkout -- <file>`, restart, measure, restore, restart, measure) — and
+  a server somebody else started may be older than your last edit, so check the
+  thing you changed is actually in what it serves.
 
 ## Tests
 

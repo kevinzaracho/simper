@@ -824,6 +824,48 @@ arithmetic. Full account with the measured census in HANDOFF stage R.
 terracotta; a chapel with a spire or a tower would need a per-kind roof style,
 which is a content decision and not a bug.
 
+## Stage S — the furniture was made of blocks (2026-08-07)
+
+*"la biblioteca wordsworth, es un rectángulo relleno, no se le ven libros"* and
+*"la heladera lo mismo, cuando la abre es un bloque macizo."* He was laughing at
+it, which is worse than complaining. The audit found the same thing everywhere:
+seventy meshes, every one of them a handful of boxes with nothing on them.
+
+- [x] **Detail is paid for in triangles now, not in draw calls.**
+      `renderer/src/parts.ts` describes a piece as a list of boxes and merges it
+      into one vertex-coloured geometry, cached per mesh id and shared by every
+      copy of it in the village. Forty books on a shelf cost the same as one
+      plank. Measured on one tree with only `ObjectMesh.tsx` swapped: the
+      player's house **823 → 507** calls, inside the school **743 → 292**,
+      town-wide **743 → 442**; the `objects` group 491 → 90, 544 → 95, 320 → 76.
+      Triangles roughly double (35 k → 67 k in the house). `m8-perf
+      --workers=1` twice, **55 and 59 fps** town-wide with the owner playing on
+      :5173 at the same time.
+- [x] **The bookcase and the fridge**, first, because they were named. Books of
+      varying width, height, depth and lean with gaps and flat stacks; a fridge
+      whose carcass is hollow when the door is open, with a freezer, three
+      shelves, a crisper, groceries and shelves on the back of the door itself.
+- [x] **Everything else that read as a block**: wardrobe, dresser, counter,
+      microwave, stove, sink, toilet, bath, TV cabinet, sofa, armchair, chair,
+      tables, desk, beds, car, and every trade station. Carcasses got plinths,
+      doors got panels and handles, drawers got reveals, shelving got stock.
+- [x] **`space-heater` and `ac-unit` had no mesh case at all** and had been
+      rendering as the deliberately-ugly purple fallback box. Both exist now.
+- [x] **The log stack was five copies of one log inside itself.**
+      `rotation-z` lays a cylinder along **x**, and the five logs were offset
+      along x — so a 1.9 m log at x = −0.6, 0 and +0.6 was the same log three
+      times. It is a pyramid across the depth of the stack.
+
+**Left undone, and none of it is a block:** the *backs* of wall-mounted pieces
+(notice board, case board, blackboard, hose rack, kit locker) are plain — they
+stand against a wall and are only seen from behind in a debug camera. The
+pallet stack's crates still read as one lump close up. `mirror`, `gravestone`
+and the two venue anchors were changed but could not be verified in a browser:
+no grave exists in a fresh game and a wall mirror does not show up as a buy
+ghost. **Instancing is the next lever** — 677 objects share ~70 geometries and
+one material, which is exactly the shape `InstancedMesh` wants, but it belongs
+to `views.tsx` and not to the catalogue.
+
 ## P1 — known bugs / risks
 
 - [x] **Fill rate — settled 2026-08-07.** The suspicion in this entry (overdraw
