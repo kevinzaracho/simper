@@ -489,6 +489,38 @@ lastAutosaveDay(ref, starts 0)` — after loading a day-N save it autosaves
   it floats over the frame, so the middle band steps aside by `--dock-w`, which
   is the same declaration the panels are sized from. [enforced:
   `e2e/g1-ui.spec.ts`, both locales, 1440 and 800]
+
+  The build bar was the last hold-out and joined in stage U — it had been at
+  `top: 128; left: 12` with `maxHeight: calc(100vh - 128px - 320px)`, where 128
+  was "the debug readout above me" and 320 "the needs panel below me". **A
+  number typed about a neighbour you cannot see is the whole family of bug**,
+  and it does not stop being one because it happens to be right today.
+- **A widget gives ground by scrolling or by wrapping. One that can do neither
+  must not be capped.** The corollary of the rule above, and it cost a round.
+  The middle band's slots were made to stretch and their children capped at
+  `max-height: 100%` — correct for the build bar, which has `overflow: auto` and
+  scrolls. Applied to the whole row it **squashed the zoom rail**: at 800×600
+  the band is 162 px, the rail is ~290, and a flex column of 26 px buttons and a
+  150 px slider shell has no scroll and no wrap, so it *shrinks*. Measured:
+  `zoom-in` too thin to click and the two buttons below it drawn as slivers. The
+  rail cannot give ground at all — its slider is a rotated `<input>` of fixed
+  length, so shrinking the shell leaves the control sticking out of it — and the
+  right answer for such a widget is to let it overflow the band into empty
+  scene, which is what it has always done. The cap is scoped to
+  `.ui-hud__row--mid > .ui-hud__cell--start`. [enforced: `g1-ui.spec.ts` checks
+  the rail's three buttons are the top element at their own centres]
+- **The dock is one thing and must be declared once.** Five panels live in
+  `rightPanel` and each wrote its own geometry: `zIndex` 20, 20, 14, **10**,
+  **10** — so two of them drew *under* the HUD frame (z 12) and three over it —
+  and heights `82vh`, none, `70vh`, `60vh`, `bottom: 76`. The `82vh` reached
+  y 550 at 800×600 where the clock bar starts at 544, i.e. it covered the clock.
+  `DOCK_STYLE` in `theme.tsx` is the whole of it. Two properties of it worth not
+  re-guessing: it is a **`max-height` and not a `bottom`** (pinned to the floor,
+  a three-row agenda is 600 px of empty panel), and its reserve for the bottom
+  rail steps from 76 px to 112 under 1020 px wide because **the clock wraps to
+  two lines there** — the centre track is `100vw - 512px` against 509 px of
+  Spanish. That breakpoint is a measurement, like the toolbar's icon-only rule,
+  not a device size.
 - **Chrome buttons do not place themselves.** Every top-right toggle used to be
   `position: fixed` at a hand-typed `right:` offset declared inside the panel it
   opened, and two of them were given the same number — the save menu became
@@ -510,6 +542,21 @@ lastAutosaveDay(ref, starts 0)` — after loading a day-N save it autosaves
   water look clickable and queued walk orders no sim could ever complete.
   Proximity is not reachability: ask `findPath`, which already returns null when
   the route cannot reach the goal. [enforced: `store.ts` `reachablePoint`]
+
+  **…and `findPath` only answers the lake half.** Open water is an *island*, so
+  there is no route to it and the pathfinder says so. A bed is not: it stands in
+  a room with a door, so the route to the roof of it is perfectly real and the
+  sim walks there and stands on the mattress. The owner found it in one session
+  — *"se para donde está la cama, fue solo con Ir acá y quedó parado atravesando
+  la cama"* — and measured over 900 sim-minutes on the furnished mesh, one in
+  eighteen autonomy destinations lands within a body's width of a footprint.
+  `SimWorld.insideFurniture(point, pad)` is the second question and it applies
+  `liveNavObstacles`' own rule, because those are the boxes recast is given.
+  A **player click slides** to the nearest floor around the furniture rather
+  than being refused (the player aimed at a place; a step to the side of the bed
+  is what they meant); the idle wander rejects outright, because a random tile
+  is not a wish. `performSpot: 'on-object'` puts a sim inside furniture on
+  purpose and must never be routed through either.
 - **`placeObject(..., household)` takes `null` for public property, never
   `undefined`.** A default parameter treats an explicit `undefined` as "not
   supplied" and hands the object to the player's household — which quietly
@@ -1264,3 +1311,68 @@ lastAutosaveDay(ref, starts 0)` — after loading a day-N save it autosaves
   running beside it. Its timeout is 420 s for that reason. If it fails with
   *"hunger collapsed"* that is the balance margin BACKLOG warns about and is a
   real signal; if it fails with *"Test timed out"* it is the machine.
+
+## Audio
+
+- **`exponentialRampToValueAtTime(0, …)` throws in a browser and is fine in a
+  stub.** Every envelope in the package ends at `1e-4` for that reason, and
+  `fakeContext.ts` throws on a target of zero too — a test that passes in Node
+  and takes the audio graph down in Chrome is worse than no test at all.
+- **A one-shot with no end is an oscillator that never stops.** Nothing in
+  WebAudio garbage-collects a running source: `stop()` is the only thing that
+  ends one, and an `onended` that disconnects is the only thing that frees the
+  nodes behind it. The offline render asserts every cue's tail dies before its
+  buffer does; the unit tests assert every source that starts also stops, and
+  that `synth.live` returns to zero. [enforced: `packages/audio/src/audio.test.ts`,
+  `tools/audition.mjs`]
+- **Every `setTargetAtTime` is a cross-thread message.** Six ambient layers at
+  the store sync's 6.7 Hz is four hundred messages a second for a mix that
+  changes when the *hour* does; `Ambience.apply` short-circuits when the hour,
+  season, weather, room and speed have not materially moved. Anything new that
+  the sync drives per-frame has to do the same.
+- **Do not build a noise buffer per sound.** The old `noiseBurst` allocated a
+  fresh `Float32Array` and filled it with `Math.random()` for every one-shot —
+  a flush was thirty thousand calls on the main thread. There is one three-
+  second seeded buffer, read from a different offset at a jittered rate, and it
+  is indistinguishable.
+- **Levels are a table, not a habit.** The `gain` in every cue recipe is
+  *relative*; `BUS_TRIM` in `synth.ts` sets the absolute loudness once. Before
+  it existed, the whole village making every noise it has peaked at −14.7 dBFS,
+  i.e. inaudible over a fan — and the only way to fix that one cue at a time is
+  to re-tune all twenty-one.
+- **A repeated grain is a buzz, not a sound.** The sim can complete four actions
+  in a tick and the interface can reject six clicks in a second. `COOLDOWN` in
+  `engine.ts` floors how often each cue may fire, and `critical` is 25 s because
+  a warning repeated is wallpaper.
+- **Peak is not monotone with distance and that is the panner working.** A
+  source on top of the listener is centred and equal-power splits it across both
+  channels; the same source eight metres east is hard-panned and *peaks higher*
+  in one of them while carrying less energy. Measure attenuation on RMS. (The
+  first version of the audition tool also read only channel 0 and reported a saw
+  to the east at −340 dBFS, which is not attenuation, it is the other speaker.)
+- **`about:blank` is an opaque origin**, so touching `localStorage` there throws
+  a SecurityError — and the audio settings loader touches it at import, so the
+  whole package failed to evaluate in the harness with no symptom but an
+  undefined global. Any Playwright harness that loads app code needs a real
+  origin; `page.route(...).fulfill()` gives one without taking a port.
+- **An `OfflineAudioContext`'s clock does not move while it renders.** Anything
+  that schedules itself against "now" — the whole ambient scatter — piles a
+  morning's birdsong onto sample zero. `Synth.offset` is wound on by hand in the
+  audition tool and is always zero in the game.
+- **A game-state flag in the renderer's sim filter has a sibling here**: a
+  sound keyed to an object that no longer exists. `setMachines` diffs by a
+  position-derived id and stops what is not in the new set; a loop keyed by
+  anything mutable would leak a voice per object per session.
+
+## Rendering — the backs of things
+
+- **The default view is `cutaway`, so the back of a wall fitting is on screen
+  as often as its front.** Five pieces — notice board, case board, blackboard,
+  hose rack, kit locker — were modelled from the front only and read as flat
+  coloured rectangles floating in the room from above. `wallBack()` in
+  `ObjectMesh.tsx` is the batten frame; use it for anything new that hangs.
+- **Two boxes that touch are one box.** Flat shading gives coplanar faces the
+  same normal and therefore the same light, so the pallet stack's eight crates —
+  spaced at ±0.24 and ±0.20 while measuring 0.44 × 0.42, i.e. touching on one
+  axis and *overlapping* on the other — drew as a single brown lump. A gap is
+  not a detail, it is what makes the pieces countable.

@@ -876,6 +876,58 @@ ghost. **Instancing is the next lever** — 677 objects share ~70 geometries and
 one material, which is exactly the shape `InstancedMesh` wants, but it belongs
 to `views.tsx` and not to the catalogue.
 
+## Stage U — the last widget that placed itself (2026-08-07)
+
+Five interface leftovers earlier agents found and could not reach, plus two
+handed over mid-session. Full account with the measurements in HANDOFF; the
+instrument is `tools/screenshots/hud.mjs` (56 layouts: two locales × two themes
+× two widths × seven states, each photographed and each widget's box recorded).
+
+- [x] **The build bar was the last piece of chrome that placed itself.**
+      `top: 128; left: 12`, capped at `calc(100vh - 128px - 320px)` — two
+      numbers hand-typed about neighbours it cannot see, which is the exact
+      arithmetic the toolbar and the action queue each got wrong before it. It
+      is `HudFrame`'s new middle-left slot; both numbers are gone.
+      `g1-ui.spec.ts` measures it at rest **and** in build mode with the wall
+      tool open, which is nearly four times as tall and had never been checked.
+- [x] **…and the trap that set.** Capping every child of the middle band
+      squashed the zoom rail — 162 px of band, ~290 px of rail, and a flex
+      column shrinks where it cannot scroll: zoom-in too thin to click, the two
+      buttons below it slivers. **A widget gives ground by scrolling or by
+      wrapping; one that can do neither must not be capped.** Scoped to the
+      left slot alone. `g1-ui` caught this, which is the guard working.
+- [x] **The alert's progress meter read as an empty unlabelled button**
+      (playtest §10). A bare 60 px pill beside something that is a button, with
+      nothing saying what it measured or what its value was, and at 0 % nothing
+      in it at all. Captioned line now — **RESPUESTA · trough · 33 %** — with
+      `role="progressbar"`. `data-testid="alert-progress"` unchanged.
+- [x] **One dock, five different answers about it.** `zIndex` 20/20/14/10/10, so
+      the catalogue and the relationships list drew *under* the HUD frame and
+      settings and saves drew *over* it. Height `82vh`/none/`70vh`/`60vh`/
+      `bottom: 76` — and the `82vh` covered the clock at 800×600. One
+      `DOCK_STYLE` in `theme.tsx`, a **cap** rather than a height (pinning
+      `bottom` gave the jobless sim's agenda 600 px of empty cream).
+- [x] **At 800 px the dock left the middle band 206 px.** The honest fix the
+      finding agent named: a narrower dock on a narrow window.
+      `--dock-w: min(320px, calc(100vw - 96px), max(240px, calc(100vw -
+      550px)))` — 250 px at 800, unchanged 320 at 1440, every term a
+      measurement so there is no width where the layout changes its mind. Test
+      per panel per width that the rail survives it.
+- [x] **`m8-town.png` was a photograph of the starter lot**, for as long as the
+      montage has existed, because `capture.mjs` zoomed with
+      `mouse.wheel(0, 2600)` — the nudge HANDOFF has twice recorded as worth
+      eighty centimetres. `setCameraZoom(0)` now.
+- [x] **Nothing that does nothing is drawn.** Playtest §10's other half: on the
+      creation screen every control in the HUD is behind the scrim and dead
+      (`elementFromPoint` answers `DIV.ui-scrim`) and all of them were drawn at
+      full strength. The frame renders none until `created`; the debug readout
+      stays, being the only thing there that tells rather than asks.
+- [x] **A player click could park a sim on top of a bed** (handover).
+      `reachablePoint` asked `findPath`, which is right for the lake and wrong
+      for furniture — a bed stands in a room with a door, so the path is real.
+      It asks `SimWorld.insideFurniture` too and **slides to the nearest floor**
+      over four rings rather than refusing.
+
 ## Stage T — the night, and the way off the property (2026-08-07)
 
 Two complaints from the same session. *"De noche, veo solamente que hay luz en
@@ -918,19 +970,18 @@ every lamp a yellow pinprick with nothing under it.
       the old code did. `pnpm check` 20/20 with all 125 testkit tests green;
       `furnishedReach` still reports every stand spot reachable.
 
-**Still open, and the first two are one line each for somebody else:**
+**Still open — the first two closed in stage U:**
 
-- **`occupancy` is a prop nobody passes.** `TownViewProps.occupancy` takes the
-  ids of the buildings with somebody in them; until `apps/game` fills it, the
-  renderer falls back to a stable per-building habit that thins out through the
-  small hours (`awakeFraction`). It looks right and it is not true. What the
-  bridge needs to push is one array of `venue-*` / household ids, through
-  `stable()` like every other sync value.
-- **The trees scatter inside the garden.** `townExclusions` in `game.ts` still
-  excludes the *old* front path (`z 2.5…11.5`) and the house pad; it should
-  exclude `PLAYER_LOT` minus the garden, or at least the new path. Fifteen trees
-  stand inside the hedge (`docs/shots/luz-porton.png`) — it reads as a wooded
-  garden rather than a mistake, but nobody chose it.
+- [x] **`occupancy` is a prop nobody passes** — closed in stage U.
+      `apps/game/src/occupancy.ts` answers it from where the sims actually are,
+      pushed through `stable()` from `SimDriver`. Sorted, because it is the key
+      the merged glow geometry is memoised on and an array that is never equal
+      to itself would rebuild that geometry every sync. A footprint plus 1.5 m,
+      because a door anchor sits off the face for the erosion band and a strict
+      test would leave the lights off for somebody visibly walking in.
+- [x] **The trees scatter inside the garden** — closed in stage U. The
+      exclusion comes off `TOWN.fences` and `TOWN.paths` now rather than a
+      coordinate somebody measured before the path was extended.
 - **Street lamps are scenery, not merchandise.** The owner wants to buy them.
   See HANDOFF stage T for exactly what `bases.ts` needs; the rendering and the
   lighting are done and the pool is `MeshBuilder.disc`.
@@ -1032,3 +1083,58 @@ every lamp a yellow pinprick with nothing under it.
   `worktree-simper-plan`) duplicates `main` — safe to
   `git worktree remove` + delete the branch once nothing references it.
 - Remote is `github.com/kvnzrch/simper`; `main` is pushed and current.
+
+## Stage G7 — sound, and the meshes with no back (2026-08-07)
+
+The owner asked for the game to be *más jugable — tipo efectos, cosas así*, and
+`packages/audio` was the one package nobody had touched all day: 399 lines,
+twelve one-shots written as literals, one weather loop. Full account with every
+measured number in `docs/HANDOFF.md`, stage G7.
+
+- [x] **The soundscape follows the world.** A layered outdoor bed — wind, rain,
+      snow, a dawn chorus, an evening one, crickets after dark, cicadas in a
+      summer afternoon — scaled by the hour and the season, with rain and wind
+      getting their own *indoor* voices rather than being turned down. Nine room
+      tones, one per kind of building, mapped from `townPlan.ts`'s own `kind` by
+      `roomToneFor()`.
+- [x] **Spatialisation, and it was worth the cost.** `audio.setMachines()` takes
+      the array the renderer already gets, keeps the six nearest in-use machines
+      within 85 m and puts each through an `equalpower` panner plus a
+      distance-dependent lowpass. Measured RMS for one saw bench: **0 m −31.3 dB,
+      8 m −32.9, 25 m −44.6, 60 m −58.4, 95 m −66.0**, and the pass over 677
+      objects costs **75 µs at 2 Hz**.
+- [x] **Nothing plays twice the same.** Every one-shot takes its pitch, length,
+      filter and noise offset from a seeded `Rng`. Repetition is what makes
+      synthesised audio grating and the old table was twelve literals.
+- [x] **The mix is a measurement.** `tools/audition.mjs` renders the real
+      `Synth` on an `OfflineAudioContext` in a real Chromium and fails if
+      anything clips, renders silence, never decays, holds a NaN or carries DC.
+      Everything at once went **−14.7 dBFS → −3.8**; the spread between the
+      loudest and quietest cue is 18.6 dB.
+- [x] **Four interface cues, sparingly**: `place` (wooden, not a beep), `deny`,
+      `critical` (capped at one every 25 s) and `newDay`.
+- [x] **It costs 3.3 µs of a 16,000 µs frame** per store sync. The old code
+      allocated a fresh noise buffer per one-shot — thirty thousand
+      `Math.random()` calls for a flush, on the main thread.
+- [x] **Five wall fittings had no back**, and the game boots into `cutaway`, so
+      you look down at them. `wallBack()` gives boards a batten frame; the kit
+      locker gets a ribbed pressed back.
+- [x] **The pallet stack was one lump** because its crates touched on one axis
+      and overlapped by two centimetres on the other, and flat shading gives
+      coplanar faces the same light.
+
+**Open, and small:**
+
+- **The wiring.** `SimDriver.tsx` and `store.ts` were held by other agents this
+  session, so `setScene` / `setListener` / `setMachines` and the four new cues
+  are not called yet. The exact four edits, with the code, are in HANDOFF stage
+  G7 under "THE WIRING". Until they land the bed runs at a fixed 08:00 with no
+  room tone and no spatial machine — everything else already works through the
+  `setAmbience` shim.
+- **Nobody has listened to it.** `node packages/audio/tools/audition.mjs --page`
+  writes a self-contained page with a button per sound and the hour, weather and
+  room on controls. It needs a human with speakers; a machine can only prove the
+  graph is sane.
+- **No interface volume slider.** The three channels in `SettingsPanel` are
+  master/sfx/ambience and `packages/ui` was another agent's; the new cues ride
+  sfx.

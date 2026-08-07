@@ -3,7 +3,15 @@
 Updated: 2026-08-07. Branch `feat/camera-world-ux`, ~58 commits on top of
 `adcf944`, thirteen agents.
 
-**Latest first:** stage **T** (immediately below) is the night, and the front
+**Latest first:** stage **U** (immediately below) is the interface finished —
+**the build bar was the last widget in the game that placed itself**, the
+emergency banner's progress meter read as an empty unlabelled button, the one
+right-hand dock was described five different ways by the five panels in it, and
+on the creation screen every control in the HUD was drawn at full strength and
+dead. Read its second section before you cap a widget's height: **a widget gives
+ground by scrolling or by wrapping, and one that can do neither must not be
+capped** — the zoom rail cannot, and capping it squashed its buttons to slivers.
+Then stage **T** is the night, and the front
 gate — **the village had no lights in it after dark and the property had no
 edge**. Read its first section before you add anything that glows: none of the
 new light is a light, all of it merges into one draw call, and the landmine it
@@ -82,6 +90,173 @@ place. Stage **H** (the camera snapping back, and what `m3-build > 2-floor
 annex` was really doing) is further down under "What was verified".
 
 ---
+
+## Stage U — the last widget that placed itself (2026-08-07)
+
+Five interface leftovers that earlier agents found, reported honestly and could
+not reach, plus two handed over mid-session. Every layout claim below was
+measured in a real headed Chromium against a **frozen** dev server, in both
+locales, in both themes, at 1440×900 and 800×600, with each of the five dock
+panels open and with build mode open — 56 layouts, and the instrument is
+committed: `tools/screenshots/hud.mjs` takes the pictures and, next to each
+one, the bounding box of every widget on screen.
+
+### The build bar was the last piece of chrome that placed itself
+
+`position: fixed; top: 128; left: 12`, capped at
+`calc(100vh - 128px - 320px)`. The 128 stood for "the debug readout above me"
+and the 320 for "the needs panel below me" — two numbers typed by hand about
+neighbours the bar cannot see, which is precisely the arithmetic the toolbar got
+wrong (six buttons, two given the same offset) and the action queue got wrong
+after it (277 px underneath the toolbar). `HudFrame` grew a **middle-left slot**
+and the bar moved into it; both numbers are gone. The row above takes what it
+needs, the row below takes what it needs, the band is what is left, and the bar
+scrolls inside it.
+
+`g1-ui.spec.ts` now watches `build-bar` alongside the other five widgets, and it
+takes the measurement **twice**: at rest, where the bar is three rows, and in
+build mode with the wall tool selected, where it is eleven rows plus a swatch
+strip. That second state is nearly four times the first and had never been
+checked by anything but an eye.
+
+### …and the trap that set, which is the general rule
+
+Making the *cell* stretch and capping its child at `max-height: 100%` is the
+right answer for the build bar and the wrong one for everything else in that
+band. Applied to the whole row it **squashed the zoom rail**: at 800×600 the
+middle band is 162 px, the rail wants ~290, and a flex column of 26 px buttons
+and a 150 px slider shell does not scroll — it shrinks. Measured result: the
+zoom-in button too thin to click (`g1-ui` caught it, which is the guard doing
+its job) and the two buttons below it drawn as slivers.
+
+**A widget gives ground by scrolling or by wrapping. One that can do neither
+must not be capped.** The rail cannot: its slider is a rotated `<input>` of
+fixed length, so shrinking the shell would leave the control sticking out of it.
+It keeps its natural height and overflows the band into empty scene, which is
+what it has always done and what the right-hand column has room for. The cap is
+scoped to `.ui-hud__row--mid > .ui-hud__cell--start` alone.
+
+### The alert's progress meter read as an empty unlabelled button
+
+Playtest §10. It was a bare 60 px pill in a row of words, immediately beside
+something that *is* a button ("ir"), with nothing saying what it measured or
+what its value was — and at 0 %, which is where an incident starts and where the
+play-test found one still sitting a sim-day later, it is a dark rounded
+rectangle with nothing in it. It is a captioned line now, on its own row under
+the headline: **RESPUESTA · trough · 33 %**, plus `role="progressbar"` with the
+value on it. `data-testid="alert-progress"` is unchanged.
+
+### The one dock had five different answers about itself
+
+Not a bug anyone reported — found by measuring, and worth recording because it
+is the same shape as the six `right:` offsets that made the save button
+unclickable. Five panels live in one dock and each declared it:
+
+| | settings | saves | agenda | vínculos | catálogo |
+| --- | --- | --- | --- | --- | --- |
+| `zIndex` | 20 | 20 | 14 | **10** | **10** |
+| height | `82vh` | none | `70vh` | `60vh` | `bottom: 76` |
+
+So the catalogue and the relationships list drew *under* the HUD frame (z 12)
+while settings and saves drew *over* it, for no reason anybody chose. And the
+`82vh` was wrong where it mattered: at 800×600 the settings panel reached y 550
+and the clock bar starts at 544 — **it covered the clock**, at the one window
+size the owner reports the HUD falling apart at.
+
+One `DOCK_STYLE` in `theme.tsx` now, spread by all five. Two things about it:
+
+- It is a **cap** (`max-height`), not a height. Pinning `bottom` instead was
+  tried and looks worse than any of the five it replaced — the agenda of a sim
+  with no job is three rows, and stretched to the floor at 1440×900 that is
+  600 px of empty cream with a sentence at the top of it. A panel is as tall as
+  what is in it and stops before the clock.
+- The reserve for the bottom rail is 76 px, and 112 under 1020 px wide. That
+  breakpoint is a measurement, not a device: the clock's centre track is
+  `100vw - 512px` and the Spanish bar is 509 px of content, so under ~1021 it
+  wraps to two lines — 48 px tall to 84 — and 76 is then 20 px short of it.
+
+### At 800 px the dock left the middle band 206 px
+
+The honest fix the finding agent named, and it is the right one: a **narrower
+dock on a narrow window**, not a rail somewhere else. `--dock-w` had two terms
+(320 px, and a `100vw - 96px` panic guard) and was missing the one that matters
+— what the *rest* of the middle band needs. It has three now:
+
+```
+--dock-w: min(320px, calc(100vw - 96px), max(240px, calc(100vw - 550px)));
+```
+
+550 is the build bar (172), the zoom rail (46), the frame's padding and three
+gaps, plus ~250 for the middle. Measured at 800×600: the dock is 250 px, the
+rail sits at x 484–530 with the catalogue at 538, and the emergency banner gets
+276 px instead of 206. At 1440 nothing moves — it is still 320. Every term is a
+measurement, so there is no width at which the layout suddenly changes its mind.
+
+`g1-ui` has a test per panel per width that the rail does not end up under it,
+that its three buttons are the top element at their own centres, and that the
+panel does not reach the clock. It polls rather than measuring on the click: the
+band steps aside over `--dur-3` (260 ms) and the rail genuinely *is* under the
+panel for a fifth of a second. That is a transition, not a layout.
+
+### `m8-town.png` was a photograph of the starter lot
+
+For as long as the montage has existed. `tools/screenshots/capture.mjs` zoomed
+out with `page.mouse.wheel(0, 2600)` — HANDOFF has recorded twice that the wheel
+is a *nudge*, measured at eighty centimetres for a 3000-unit scroll, and that it
+is why every frame rate this repo ever published was a close-up of the player's
+lot with a town-wide label on it. The montage went on doing it. It calls
+`setCameraZoom(0)` now, the far stop of the same control the camera bar's slider
+drives, and the two other wheel zooms in the file are explicit zoom values with
+the boot zoom captured by name.
+
+### Nothing that does nothing is drawn
+
+Playtest §10, first bullet, and the half of it that was left. The creation
+screen is a scrim over the whole viewport, so **every control behind it is
+dead** — `elementFromPoint` at the centre of `settings-toggle`, `build-toggle`,
+`speed-2` and `zoom-in` all answer `DIV.ui-scrim`. A previous session fixed the
+consequence the owner hit (no way to choose Spanish before naming your sim, so
+the locale switch went on the modal) and left a toolbar, a zoom rail, a build
+bar and a row of speed buttons drawn at full strength and swallowing clicks. The
+frame renders none of them until `created`. The debug readout stays: it is the
+only thing there that is telling rather than asking, and it is how you can see
+the world is building.
+
+### Two handovers taken in the same pass
+
+- **A player click could still park a sim on top of a bed.** The owner's words:
+  *"se para donde está la cama, fue solo con Ir acá y quedó parado atravesando
+  la cama"*. `reachablePoint` in `store.ts` asked `findPath`, which is the right
+  question for the lake — open water is an island, so there is no route to it —
+  and the wrong one for furniture, because a bed stands in a room with a door
+  and the path is perfectly real. `SimWorld.insideFurniture` is the question;
+  a click that lands on furniture now **slides to the nearest floor around it**
+  over four rings, rather than being refused, because the player aimed at a
+  place and "a step to the side of the bed" is what they meant. Refused only
+  when there is no floor within ~2 m, and the cursor has already said so.
+- **A window was lit whether or not anybody was home.** `TownViewProps.
+  occupancy` was a prop nobody passed, so the renderer chose the lit windows
+  from a hash of each building's id against an hour-of-night curve. It looks
+  exactly right and it means nothing. `apps/game/src/occupancy.ts` answers it
+  from where the sims actually are, pushed through `stable()` — sorted, because
+  it is the key the merged glow geometry is memoised on and an array that is
+  never equal to itself would rebuild that geometry every sync. It is a **prop
+  and not a filter**: a building nobody is in is still a building with its
+  lights off.
+- **Fifteen trees stood inside the player's garden.** `townExclusions` in
+  `game.ts` excluded the front path as it ran before the path was extended to
+  the kerb and the lot was hedged. It reads as a wooded plot rather than as a
+  mistake, which is the worst kind. It comes off `TOWN.fences` and `TOWN.paths`
+  now — same rule as everything else about a building in this game.
+
+### What is still open
+
+- **`DebugHud` is production chrome that says "debug".** "SIMPER debug · tick
+  151 fps 39" is the top-left corner of the shipped game, permanently. The
+  play-test did not flag it and four E2E specs read it, so it was left alone —
+  but a player's first impression of the finished game should probably not be a
+  developer readout, and if it stays it should read as a chosen instrument.
+- The catalogue's quality-tier filter (`★☆☆ ★★☆ ★★★`) is an unlabelled row.
 
 ## Stage T — the night, and the way off the property (2026-08-07)
 
@@ -3129,3 +3304,200 @@ Screenshots: `docs/shots/hud-1440-es.png`, `hud-1440-es-dock.png`,
 - **Lighthouse mobile is 0.34** (desktop 0.97) — the synchronous recast WASM
   navmesh boot dominates TBT under throttle. The real fix is the worker navmesh
   in BACKLOG P2.
+
+## Stage G7 — the village has a soundscape, and it is measured
+
+`packages/audio` had not been touched in a day of work and was one 399-line
+file: twelve one-shots written as literals, fifteen looping voices, and a
+"weather bed" that was one filtered noise loop. The owner asked for the game to
+be *más jugable — tipo efectos, cosas así*. What follows is what it sounds like
+now, how each claim was checked, and **exactly what another agent has to wire**,
+because `SimDriver.tsx` and `store.ts` were held by other agents this session.
+
+### The rule that made all of it testable
+
+`Synth` (`packages/audio/src/synth.ts`) builds its graph over **any**
+`BaseAudioContext`. That one decision is why every number below exists: the
+audition tool constructs the *real* class on an `OfflineAudioContext` inside a
+real Chromium, renders it, and looks at the samples. Nothing is modelled and
+nothing is mocked at the DSP level.
+
+    node packages/audio/tools/audition.mjs           # render everything, measure, fail loudly
+    node packages/audio/tools/audition.mjs --page    # a page a human clicks through
+    node packages/audio/tools/audition.mjs --cost    # what it costs the frame
+
+It takes **no port and starts no dev server** — Playwright is resolved out of
+`tools/perf`, the package is transpiled with the `typescript` already in
+`node_modules` and concatenated into one script, and the page is served by
+`page.route(...).fulfill()`.
+
+### What the village sounds like
+
+- **A layered outdoor bed that follows the clock and the calendar.** Wind is
+  always there and is the floor everything else sits on; rain and snow have
+  their own voices; birds fade in at 04:20, peak before six and are gone by
+  midday, with a smaller evening chorus; crickets take over after half eight at
+  night; cicadas run through a summer afternoon and nothing else. Season scales
+  all four (`BIRD_SEASON`, `CRICKET_SEASON`).
+- **Rain sounds different indoors** — a separate voice (`RAIN_ROOF`), lower and
+  with the drum of the sheet in it, not the same hiss turned down. Wind
+  likewise (`WIND_MUFFLED`).
+- **Thunder**, scheduled from the seeded stream when it is really raining
+  (intensity > 0.55), 14–55 s apart: a swelling low roll with a crack in front
+  of it 45% of the time.
+- **Nine room tones**, one per kind of building — workshop, byre, classroom,
+  canteen, shop, clinic, office, chapel, home. `roomToneFor(venueKind)` maps
+  every venue kind in `townPlan.ts` and a test holds it.
+- **Machines you can hear from the street.** `audio.setMachines()` takes the
+  same `{ defId, x, z, inUse }` array the renderer already gets, keeps the six
+  nearest in-use machines within 85 m, and puts each one through a `PannerNode`
+  plus a distance-dependent lowpass — so a saw two streets away is a *dull* saw
+  and not a quiet one.
+- **Twenty-one one-shots, none of which ever plays twice the same.** Every
+  recipe pulls its pitch, length, filter and noise offset from the seeded `Rng`.
+  Four are new: `place` (a wooden set-down, not a beep, because putting
+  furniture down is the most repeated action in the game), `deny`, `critical`
+  (a soft low double knock, capped at one every 25 s), and `newDay` (a bell).
+- **Fifteen activity voices got a body and a wobble.** They were a single
+  band-passed noise each; a machine now has a resonant band underneath it and a
+  slow LFO on the cutoff, which is the difference between "a hiss" and "a motor
+  under load".
+
+### Measured — the offline render
+
+Peak/RMS/DC/tail for all 21 cues, 12 ambient scenes, four wound-on-clock
+scatters and a saw bench at five ranges. Every assertion is in the tool.
+
+| | before | after |
+| --- | --- | --- |
+| everything at once, peak | −14.7 dBFS | **−3.8 dBFS** |
+| loudest cue over quietest | — | 18.6 dB |
+| clipped / NaN / DC offset | — | 0 / 0 / 0 |
+| cues that never decay | — | 0 |
+
+`BUS_TRIM` (2.4, in `synth.ts`) is where −14.7 → −3.8 came from, and it exists
+so the cue table can stay *relative*: the game was authored at a level you
+cannot hear over a fan, and re-tuning twenty-one recipes to fix that is how a
+mix stops being a mix.
+
+One saw bench, listener at the origin, RMS: **0 m −31.3 dB, 8 m −32.9, 25 m
+−44.6, 60 m −58.4, 95 m −66.0** — monotone, with the stereo width falling from
+0.024 to 0.0006 as it recedes.
+
+The scatter, 24 s of wound-on clock, grains fired: **dawn 33, a summer night
+72, a storm 1 (the thunder), one o'clock in autumn 0.** That is the scheduler
+being tested rather than the curves.
+
+### Measured — what it costs the frame
+
+Live `AudioContext`, owner's machine (`--cost`):
+
+| | µs |
+| --- | --- |
+| `setScene`, nothing changed | 0.5 |
+| `setScene`, the hour moved | 2.6 |
+| `setMachines`, inside the 0.5 s throttle | 0.2 |
+| `setMachines`, the real scan over 677 objects, standing still | 75 |
+| …walking, so six loops are torn down and rebuilt | 275 |
+| `setListener` | 2.5 |
+| one cue built, mean of all 21 | 68 |
+| `footstep` | 0.1 |
+
+**One store sync costs 3.3 µs of a 16,000 µs frame**, and the machine scan
+(2 Hz) adds 0.15–0.55 ms per *second*. The mixing itself is on the audio thread.
+
+Two things make it that cheap and both are worth keeping. `Ambience.apply`
+skips the layer recompute when the hour, season, weather, room and speed have
+not materially moved — six layers at 6.7 Hz is four hundred cross-thread
+parameter messages a second for a mix that changes when the *hour* does. And
+the noise buffer is generated once: the old `noiseBurst` built a fresh
+`Float32Array` per one-shot, so a flush was thirty thousand `Math.random()`
+calls on the main thread.
+
+### THE WIRING — what another agent must add
+
+None of this is blocked. `SimDriver` already calls `setAmbience(kind,
+intensity)`, which is kept as a shim onto `setScene`, so the game gains the
+layered bed, the weather, the trim and all twenty-one improved cues **with no
+change at all**. What it does not get without the calls below is the hour, the
+season, the room you are standing in, spatial machines, and the four new
+interface cues.
+
+**1. `apps/game/src/SimDriver.tsx`, in the sync, replacing the `setAmbience`
+line (~519).** Everything on the right-hand side is already in scope there.
+
+    audio.setScene({
+      hourOfDay: simWorld.clock.hourOfDay,
+      season: simWorld.clock.season as Season,
+      weather: { kind: simWorld.weather.kind, intensity: simWorld.weather.intensity },
+      indoors: indoorsFor(pos),              // see (2)
+      speed: useGameStore.getState().speed,
+    })
+    audio.setListener(pos.x, pos.z)
+    audio.setMachines(builtObjects)          // already built, ~70 lines above
+
+`roomToneFor`, `RoomTone` and `Season` are exported from `@simper/audio`.
+`builtObjects` already carries `{ defId, x, z, inUse }`; nothing new is built.
+
+**2. Which building the listener is in.** The honest source is the venue whose
+footprint contains the point — `TOWN.venues` has `x`, `z`, `w`, `d`, `kind` —
+and `simWorld.isIndoors(pos)` already answers the player's own house.
+
+    const venue = TOWN.venues.find(
+      (v) => Math.abs(pos.x - v.x) < v.w / 2 && Math.abs(pos.z - v.z) < v.d / 2,
+    )
+    const indoors = venue
+      ? roomToneFor(venue.kind)
+      : simWorld.isIndoors(pos) ? 'home' : null
+
+Cache it against the last position — it only changes when the player crosses a
+wall, and `setScene` ignores a scene that has not moved anyway.
+
+**3. `apps/game/src/store.ts` and `SimDriver.tsx`, four call sites.** All four
+cues exist and are rate-limited inside the engine; no guard is needed at the
+call site.
+
+| where | today | add |
+| --- | --- | --- |
+| `placeObject` / `moveObject`, on `result.ok` | `cash()` / `uiClick()` | `audio.play('place')` |
+| any of those returning `!result.ok`, and an unreachable go-here | nothing | `audio.play('deny')` |
+| `SimDriver` sync, a need crossing below ~15 | nothing | `audio.play('critical')` |
+| `SimDriver` sync, `simWorld.clock.day` increasing | nothing | `audio.play('newDay')` |
+
+**4. Optional, and the reason `setListener` is a separate call.** The listener
+would be better placed at the *camera's ground focus* than at the player's sim:
+a player looks at the sawmill from across the village far more often than they
+walk into it. `cameraHolder.controls.target` is that point.
+
+### What is still open
+
+- **The wiring above.** Until it lands the bed runs at a fixed hour of 08:00,
+  with no room tone, no spatial machine and no interface cue.
+- **Nobody has listened to it.** The offline render proves it does not clip, is
+  not silent, does not run for ever and holds no NaN; it cannot prove the
+  sawmill sounds like a sawmill. `audition.mjs --page` writes a page with a
+  button per sound — that is the audit, and it needs a human with speakers.
+- **There is no volume slider for the interface.** The settings panel carries
+  master/sfx/ambience and `packages/ui` belonged to another agent this session;
+  the new interface cues ride the sfx bus.
+- **The scatter only advances while the sim runs**, because it is driven from
+  the store sync. Paused, the bed ducks to 30% and stops scheduling — which is
+  the behaviour I would choose anyway, but it is a consequence, not a decision.
+
+### G7's other half — the object meshes the furniture rebuild could not reach
+
+- **Five wall fittings had no back.** The notice board, the case board, the
+  blackboard, the hose rack and the kit locker were modelled from the front
+  only, so from behind — or from above with the walls cut down, **which is the
+  view the game boots into** — each was a flat coloured rectangle floating in
+  the room. `wallBack()` in `ObjectMesh.tsx` gives a board a darker back panel,
+  two battens, a hanging rail and four screw heads; the locker gets a pressed
+  back with stiffening ribs and a vent.
+- **The pallet stack merged into one lump, for a reason worth writing down.**
+  The crates sat at ±0.24 and ±0.20 while measuring 0.44 × 0.42, so they
+  *touched* on one axis and **overlapped by two centimetres** on the other —
+  and flat shading gives two coplanar faces the same normal and therefore the
+  same light, so eight crates were one brown block. They have real gaps now,
+  plus corner posts, a lid rim and a shadow line each; the deck has slots in it
+  instead of a solid slab; the top course is one crate short and one is off
+  square. Still one draw call.
