@@ -152,6 +152,16 @@ fourteen seconds `m8-perf` does now, and passes.
    commit landing in `packages/core` cannot full-reload the page under a spec.
    It serves a frozen tree **by design** — never use it to check your own edits.
    Both runs quoted above used it, which is also why they are comparable.
+
+   The cost of not using it was measured on the spot. A confirmation run on the
+   ordinary dev server came back **40 of 45**, with four extra reds scattered
+   across `g1-ui` (both Spanish widths), `m10-death` and `m4-buy`. Nothing was
+   broken: the agent working beside this one saved `bases.ts`, `simWorld.ts` and
+   `types.ts` during those twelve minutes and Vite swapped the bundle underneath
+   the pages. The same four specs, re-run against a frozen snapshot of the same
+   tree minutes later: **16 of 17 green**, the one red being `delete tool`.
+   **A scattered set of unrelated failures is the signature of a reloaded page,
+   not of a bug.**
 2. **The numbers here were taken with another agent working in the same
    worktree** — stage K's `App.tsx` and `Effects.tsx` were uncommitted for most
    of it. The frozen server is what makes that safe: the 32.2 and the 9.7 served

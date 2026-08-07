@@ -606,11 +606,15 @@ lastAutosaveDay(ref, starts 0)` — after loading a day-N save it autosaves
   the `:5199` dev server, so Vite HMR full-reloads the page mid-test and you get
   a failure that looks like a layout bug — a spec reported a missing toolbar
   button and the page snapshot showed the character-creation screen, because the
-  bundle had been swapped underneath it. When another agent is committing beside
-  you, start `apps/game/vite.e2e.config.ts` on 5199 first (`hmr: false`, blind
-  watcher) and Playwright will reuse it — the page under test cannot then be
-  swapped mid-run. It serves a **frozen** tree by design, so never judge your own
-  edits against it.
+  bundle had been swapped underneath it. Measured again on 2026-08-07: a run on
+  the ordinary server came back 40 of 45, with four extra reds scattered across
+  `g1-ui` (both Spanish widths), `m10-death` and `m4-buy`, purely because another
+  agent saved `bases.ts`, `simWorld.ts` and `types.ts` during those twelve
+  minutes; the same specs on a frozen snapshot of the same tree were 16 of 17.
+  **Unrelated specs failing together is the signature of a reloaded page.** When
+  another agent is committing beside you, start `apps/game/vite.e2e.config.ts` on
+  5199 first (`hmr: false`, blind watcher) and Playwright will reuse it. It
+  serves a **frozen** tree by design, so never judge your own edits against it.
 - **A test budget is part of the scene, and a budget failure impersonates a
   wedged main thread.** `m3-build > 2-floor annex` was twice reported as
   "hanging inside `floor-up.click()`, the main thread is wedged" and twice it was
