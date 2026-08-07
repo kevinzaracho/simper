@@ -714,6 +714,16 @@ Boot has a table now: `tools/perf/startup.mjs`. Full account in HANDOFF stage Q.
 
 **Still open, in the order I would take them:**
 
+- [x] **Instancing the placed objects — asked for, measured, and not worth
+  doing.** The object-mesh work left all 677 pieces sharing ~70 geometries and
+  one material, which is the shape `InstancedMesh` wants, and the step lives in
+  `views.tsx`. Measured town-wide on the owner's card at `medium`, 616 draw
+  calls and the `objects` group at 144 meshes: hiding **every object mesh**
+  moves nothing (60.03 fps / p90 18.9 ms / 10 late, against 60.05 / 18.9 / 12),
+  and hiding **every named group in the scene** moves nothing either (59.78 /
+  18.4 / 12). The frame is on the vsync ceiling with the whole village in shot.
+  There is no draw-call cost left to win. Revisit only if a measurement shows
+  the picture costing something again.
 - **Nobody has measured the production boot.** `goto('/')` is 2.2 s and 115
   requests, which is Vite serving an unbundled module graph in dev and is not
   what a player of the built game pays. `docker compose up` serves the real

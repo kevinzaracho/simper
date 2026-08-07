@@ -979,6 +979,18 @@ lastAutosaveDay(ref, starts 0)` — after loading a day-N save it autosaves
   sat on `high` for a full thirty-two seconds with a third of their frames over
   25 ms. A dishonest instrument does not merely mislead the reader; it disables
   whatever acts on it.
+- **Instancing the placed objects would buy nothing, and this is measured.**
+  The obvious next step after merging each catalogue piece into one shared
+  geometry is `InstancedMesh` in `views.tsx`. It is not worth taking. Measured
+  town-wide on the owner's card, camera asserted at (117.6, 92.4, 117.6),
+  `medium`, 616 draw calls with the `objects` group down to 144 meshes:
+  **hiding every object mesh changes nothing** (60.03 fps / p90 18.9 ms / 10
+  late frames, against 60.05 / 18.9 / 12 with them drawn), and **hiding every
+  named group in the scene changes nothing either** (59.78 / 18.4 / 12). The
+  frame sits on the vsync ceiling with the whole village in shot; the entire
+  picture is free and there is nothing for a draw-call optimisation to win.
+  Take this up again only if a measurement shows the picture costing something
+  — on a weaker card, or at a preset with the occlusion pass on.
 - **A mean cannot see a hitch, and a hitch is what a player feels.** The owner's
   complaint was *"anda bien pero no es completamente estable"* against a mean of
   55–58 fps. Report **p90 and the count of frames over 20 ms**, and pair every
