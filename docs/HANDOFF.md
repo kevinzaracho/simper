@@ -119,6 +119,36 @@ It is off by default (a second recast build, and every older test in the suite
 was tuned against the bare mesh) — but **any test about *reaching* something
 should ask for it**.
 
+### Played, not just tested
+
+A real headed Chromium on a dev server of its own, a sim created through the
+creation screen, then ten sim-hours at speed 3 with nobody steering — the same
+thing the playtest did, in the app, with the furniture on the real navmesh.
+
+| clock | asleep of 52 | at work | stalled | `no-path` in the 200-event buffer |
+| --- | --- | --- | --- | --- |
+| 09:00 | 0 | 10 | none | 0 |
+| 12:00 | 0 | 11 | none | 0 |
+| 14:00 | 0 | 11 | none | 0 |
+| 15:00 | 1 | 10 | none | 0 |
+| 16:00 | 43 | 5 | none | 0 |
+| 18:00 | 50 | 2 | none | 1 |
+
+**Nobody ever stopped.** "Never moved across the whole run: nobody"; the
+`doing`/`walking` pair that the debug API carries for exactly this reported an
+empty list at every one of the eleven samples. `no-path` was **1 event in a day**
+against 192–198 of the 200-entry buffer before.
+
+`docs/shots/i1-pueblo-1200.png` — 12:20 Monday, the whole village in frame:
+children at desks in the school, workers in the sawmill and the brickworks,
+figures in half the houses, cars at the kerbs, and the player awake with *Cook a
+Meal* in the queue. `docs/shots/i1-pueblo-1500.png` — 15:33, the school emptying
+after the bell, the workshops still working, the player walking, mood 68 with
+*Full Belly* and *Squeaky Clean*. Neither picture is a village asleep, which is
+what the same two moments looked like before.
+
+The 16:00 column is the day-one cold start below, not the lunchtime bug.
+
 ### Two things left open, both written up in BACKLOG
 
 1. **Day one has a synchronised evening nap.** Every sim spawns at exactly 80
