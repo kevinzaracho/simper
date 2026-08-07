@@ -573,18 +573,44 @@ unmodified `main` with the reported symptom in the message.
 - **`m8-town.png` in the montage is a picture of the starter lot.** It still
   zooms with `mouse.wheel(0, 2600)`, which F4 measured at eighty centimetres of
   camera travel. Same landmine as the perf spec, different file.
-- **The Playwright suite does not pass at `workers: 2` on this host.** It passes
-  serially. Two headed GPU contexts starve each other and the scene is heavier
-  now. Cheap fix: move `m1-perf`/`m8-perf` into a dedicated Playwright project
-  with `workers: 1` / `fullyParallel: false`.
+- [x] **The Playwright suite does not pass at `workers: 2` on this host —
+  closed 2026-08-07, and the cheap fix in this entry was the right one.** The
+  premise ("two headed GPU contexts starve each other") was true of exactly two
+  specs and had been generalised to forty-five. Measured at `workers: 2`: the
+  whole suite green **except** `m8-perf`, which was scheduled alongside
+  `m1-perf` — the only other test holding a headed context — stepped its preset
+  down to `low` and still reported 42 fps. `playwright.config.ts` now has a
+  `perf` project with `testProject.workers: 1` (Playwright 1.61 caps workers per
+  project; no `dependencies`, because a dependency failing *skips* its
+  dependents). Suite **32.2 min → 9.7 min**, 43 → 44 passing. Full account in
+  HANDOFF stage L.
+- [x] **Under load the build specs can time out clicking a button — closed.**
+  Not load: the headless renderer was SwiftShader, so a `page.evaluate` round
+  trip cost ~700 ms and a spec making forty of them spent half its budget
+  waiting on frames. `channel: 'chromium'` gives headless the real card
+  (17 ms frame, ~15 ms round trip) and every raised budget has been brought
+  back to 2.5× its measured cost.
+- **`m3-build > delete tool` deletes nothing, and has since stage H.** The
+  `clickWorld(8.5, 0.6, 8)` that should remove one wall segment leaves all
+  four: `walls` comes back 32 where 31 is expected, byte-identical across six
+  runs on three different browser configurations, so it is deterministic and
+  not a flake. It is the 1% projection margin GOTCHAS describes — the camera
+  moved 26 cm when the rig started reading `initialZoom` and this click has
+  missed ever since. **Do not "fix" it with a retry loop**: it is the canary for
+  camera regressions in the build specs, and a retry is precisely what would
+  stop it chirping. Find where the ray lands.
+- **`m8-town.png` in the montage is a picture of the starter lot.** It still
+  zooms with `mouse.wheel(0, 2600)`, which F4 measured at eighty centimetres of
+  camera travel. Same landmine as the perf spec, different file.
 - **Lighthouse mobile score is 0.34** (desktop 0.97): the synchronous recast
   WASM navmesh boot dominates TBT under 4× CPU throttle. Real fix is the
   worker navmesh below; acceptable for a desktop-first game meanwhile.
-- **Under load the build specs can time out clicking a button** that is
-  demonstrably clickable when the machine is idle. Same cause as above.
 - **Do not edit source files while a Playwright run is going.** Vite HMR
   full-reloads the page mid-test and the failure looks like a layout bug. Cost
-  one five-minute run this session.
+  one five-minute run this session. `apps/game/vite.e2e.config.ts` is the
+  answer when another agent is committing beside you: same server, `hmr: false`
+  and a blind watcher, so the page under test cannot be swapped mid-run. It
+  serves a **frozen** tree by design — never use it to check your own edits.
 
 ## P2 — improvements, framework-ready
 

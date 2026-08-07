@@ -3,7 +3,12 @@
 Updated: 2026-08-07. Branch `feat/camera-world-ux`, ~58 commits on top of
 `adcf944`, thirteen agents.
 
-**Latest first:** stage **K** (immediately below) settles where the frame time
+**Latest first:** stage **L** (immediately below) makes the Playwright suite
+**32.2 minutes → 9.7**, and the whole of it is one word in a config file: the
+suite had been rendering on SwiftShader for its entire life because Playwright's
+default headless browser has no GPU process. Read it before you ever again
+explain an E2E failure as "the machine was under load". Then stage **K** settles
+where the frame time
 goes between the graphics presets, and corrects two beliefs at once — the
 "ambient occlusion costs six times" this file has carried since F4, and the
 `dpr` explanation that was about to replace it. Read its four-way table before
@@ -22,6 +27,150 @@ answer is that **the frame is paid per pixel and barely at all per object**.
 Two of this file's own performance claims were wrong and are corrected in
 place. Stage **H** (the camera snapping back, and what `m3-build > 2-floor
 annex` was really doing) is further down under "What was verified".
+
+---
+
+## Stage L — the E2E suite was never using the graphics card (2026-08-07)
+
+**32.2 minutes → 9.7, 43 of 45 passing → 44 of 45.** Both figures are whole
+serial-comparable runs on this host with nothing else holding a browser; the
+"before" is *after* the renderer session's half-resolution buffer landed, so
+none of it is that work being counted twice.
+
+### The measurement that reframed everything
+
+The plan for this session was the obvious one: boot is 20–30 s and it is paid
+forty-five times, so attack boot. The first probe killed that plan. Boot,
+broken into phases:
+
+| phase | ms |
+| --- | --- |
+| `goto('/')` | 1,861 |
+| → creation screen (whole module graph **and** `buildRuntime`: 51 sims, 649 objects, two recast meshes) | 662 |
+| filling two text inputs | **6,129** |
+| create → needs panel | 5,373 |
+| **total** | **14,025** |
+
+**Building the entire village takes 0.7 s. Typing two names into two inputs
+takes 6.1.** The module graph is 113 requests and none of it is the story
+either. Every Playwright action was waiting on a frame, and a frame was
+**183 ms** — so a single `page.evaluate` round trip cost **~700 ms**, and a spec
+making forty of them spent its budget on nothing.
+
+And the frame was entirely the picture. Measured rAF-to-rAF (never an off-loop
+`gl.render()` — GOTCHAS explains why): 183 ms as booted, 183 ms with the sim
+paused, 183 ms at speed ×3, and **17 ms with every named group in the scene
+hidden**. The sim is worth zero. It is all rasterisation.
+
+### The cause, and it is not the scene
+
+`chromium-headless-shell` — the browser Playwright uses for headless runs by
+default — **has no GPU process at all**. WebGL falls back to SwiftShader, which
+rasterises on the same four cores that run the sim; sampled during a serial
+run, this machine sat at 83–100% CPU with one worker. Every frame-rate number
+this repo has ever recorded headless, and every "under load the build specs time
+out" diagnosis, comes from that.
+
+`channel: 'chromium'` runs the *full* browser in `--headless=new`, which keeps
+its GPU process. One line in `use`:
+
+| | headless shell | `channel: 'chromium'` |
+| --- | --- | --- |
+| renderer | SwiftShader | `ANGLE (AMD, Radeon RX550/550, D3D11)` |
+| median frame | 183 ms | **17 ms** |
+| one `page.evaluate` | ~700 ms | **~15 ms** |
+| boot, `goto` → needs panel | 14.0 s | **5.5 s** |
+| drawing buffer | 720 × 450 (halved by `SOFTWARE_BUFFER_SCALE`) | 1440 × 900 |
+
+No flags are needed for this — `--enable-unsafe-swiftshader` is carried only so
+that a machine *without* a card degrades to the old behaviour instead of failing
+outright.
+
+### What it cost, and the three specs that told us
+
+The first full run on the card was 17.8 min but **four** red instead of two, and
+the three new ones were all specs that click at world coordinates: the coral
+wall drag placed **0** segments, the delete click missed its wall, the
+computer's menu opened as the desk's.
+
+That is `adaptQuality`. It steps the preset down after five sustained seconds
+under 45 fps, the preset is the `<Canvas key>`, and a Canvas remount recreates
+the camera — so a world point projected before the remount is aimed at a camera
+that no longer exists. It had been **switched off for the suite's whole life**
+by `isSoftwareRenderer`, and giving the suite a real GPU switched it back on,
+five seconds into every spec.
+
+`bootGame` now writes `simper-graphics = medium` before the first navigation,
+which sets `graphicsChosen` and makes `downgradeGraphics` refuse — the app never
+learns it is being tested. **`medium` is not a downgrade**: software GL forced
+postprocessing off and left shadows on, which is `medium` exactly, so the suite
+renders what it has always rendered. The two perf specs opt out with
+`bootGame(..., { adaptiveGraphics: true })`, because *whether the game turns
+itself down to hold the frame rate* is the assertion they exist to make.
+
+### `workers: 2`, closed with evidence
+
+The P1 has said since F4 that the suite cannot run in parallel here. Measured:
+at `workers: 2` the whole suite is green **except `m8-perf`**, which was
+scheduled beside `m1-perf` — the only other test holding a headed GPU context —
+stepped its preset all the way to `low` and still read 42 fps against a floor of
+50. The folklore was true of one pair of specs and had been generalised to all
+forty-five. Playwright 1.61 caps workers *per project*, so there is a `perf`
+project with `workers: 1` while the global limit stays 2. Deliberately **no
+`dependencies`**: a dependency failing *skips* its dependents, and a perf spec
+silently skipped because something unrelated went red is a hole in the suite.
+
+### Where the time went
+
+| | before | after |
+| --- | --- | --- |
+| wall clock | **32.2 min** | **9.7 min** |
+| sum of test durations | 1,928 s | 1,112 s |
+| `m3-build > 2-floor annex` | 121 s | 65 |
+| `m13-animation` | 85 s | 35 |
+| `g1-ui` (eight tests) | 409 s | ~190 |
+| passing | 43 / 45 | **44 / 45** |
+
+`m8-perf` was red before and is green now. The one red is
+`m3-build > delete tool`, which was red before, is red at `workers: 1` and at
+`workers: 2`, and is red on the *old* browser config too — see BACKLOG, it is
+the 1% projection margin and it is deterministic.
+
+Budgets came back with the costs: the annex 420 s → 180, `m9-police` and
+`m8-town` 300 → 180, `m13-animation` 240 → 120, and eight specs that carried
+120–150 s overrides now use the default, which is 90 s (the slowest test without
+an override measures 35 s at `workers: 2`). `m1-perf` got the opposite
+treatment: its four-second warm-up straddled the adaptive step-down, so it was
+reading whichever side of it the machine landed on — measured on unmodified
+`main`, **38, 45, 46 and 53 fps against an assertion of 55**. It waits the same
+fourteen seconds `m8-perf` does now, and passes.
+
+### Two traps this stage set down
+
+1. **A frozen dev server is how you measure while somebody else is committing.**
+   `apps/game/vite.e2e.config.ts`: `hmr: false` and a blind watcher, so a
+   commit landing in `packages/core` cannot full-reload the page under a spec.
+   It serves a frozen tree **by design** — never use it to check your own edits.
+   Both runs quoted above used it, which is also why they are comparable.
+2. **The numbers here were taken with another agent working in the same
+   worktree** — stage K's `App.tsx` and `Effects.tsx` were uncommitted for most
+   of it. The frozen server is what makes that safe: the 32.2 and the 9.7 served
+   the same tree, so the difference is this stage's and nothing else's. Frame
+   rate on this host is still worth a factor of two — `m1-perf` measured 38 and
+   53 fps on identical code twenty minutes apart — so conclude from the wall
+   clock and the pass count, not from one fps reading.
+
+### Still open
+
+- `m3-build > delete tool`, above. It is a real miss, not a budget.
+- The suite now depends on a graphics card to be *fast*, not to be *correct*: on
+  a machine without one, Chromium falls back to SwiftShader and everything still
+  passes, at the old speed. Nothing in CI needs changing, and nothing in CI will
+  get faster either.
+- Boot is 5.5 s and about 4.5 of that is Playwright actions, not the game.
+  Sharing one booted page across the tests in a file would save perhaps another
+  minute across the suite and cost every one of them its isolation. Measured and
+  deliberately not done.
 
 ---
 

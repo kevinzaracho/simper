@@ -356,8 +356,10 @@ lastAutosaveDay(ref, starts 0)` — after loading a day-N save it autosaves
   the bug because the offsets were tuned to English label widths and every spec
   ran in English; the Spanish labels overlapped their neighbours too.
 - **Postprocessing**: auto-disabled on software GL (`isSoftwareRenderer`) AND
-  gated to the 'high' preset. Headless CI is SwiftShader — never gate a test
-  on effects being on.
+  gated to the 'high' preset. **Never gate a test on effects being on** — the
+  E2E suite pins `medium`, and on a machine without a card `isSoftwareRenderer`
+  is true and switches them off regardless. (The suite is no longer SwiftShader
+  itself; see "Tests".)
 
 ## Ownership & navigation reachability
 
@@ -557,30 +559,77 @@ lastAutosaveDay(ref, starts 0)` — after loading a day-N save it autosaves
 - **Playwright viewport must be set AFTER `...devices['Desktop Chrome']`**
   in `apps/game/playwright.config.ts` — the spread resets it to 1280×720 and
   all viewport-relative clicks land wrong.
-- **Perf specs (`m1-perf`, `m8-perf`) must run headed** (SwiftShader fps is
-  meaningless) and are flaky when run in parallel with each other (two headed
-  GPU contexts starve each other). Full-suite runs usually pass with
-  workers:2 by scheduling luck; when verifying perf specifically, run them
-  with `--workers=1`.
+- **Playwright's default headless browser has no GPU process at all.**
+  `chromium-headless-shell` rasterises WebGL on SwiftShader, on the same four
+  cores that run the sim — measured, 83–100% CPU with a single worker. That is
+  where every headless frame-rate number this repo ever recorded came from, and
+  every "the machine was under load" diagnosis of an E2E timeout. `channel:
+  'chromium'` runs the full browser in `--headless=new`, which keeps its GPU
+  process: **median frame 183 ms → 17, a `page.evaluate` round trip ~700 ms →
+  ~15, boot 14.0 s → 5.5, whole suite 32.2 min → 9.7.** Two things fall out of
+  it and both have bitten already: `isSoftwareRenderer` is now **false** in the
+  suite, so anything gated on it (postprocessing, `SOFTWARE_BUFFER_SCALE`, the
+  adaptive step-down) behaves the way it does for a player; and on a machine
+  with no card Chromium falls back to SwiftShader, so this degrades to the old
+  behaviour at the old speed rather than failing.
+- **A spec that clicks at a world coordinate must pin the graphics preset.**
+  `adaptQuality` steps the preset down after five sustained seconds under the
+  floor, the preset is the `<Canvas key>`, and a Canvas remount recreates the
+  camera — so a point projected with `screenPosAt` before the remount aims at a
+  camera that no longer exists. It was invisible for the suite's whole life
+  because software GL disabled adaptation; the day the suite got a real card it
+  turned three specs red at once (a wall drag placing **0** segments, a delete
+  click missing its wall, a computer's menu opening as the desk's). `bootGame`
+  writes `simper-graphics = medium` before the first navigation, which sets
+  `graphicsChosen` and makes `downgradeGraphics` refuse. **`medium` is what the
+  suite has always rendered** — software GL forced postprocessing off and left
+  shadows on, which is `medium` exactly — so this is determinism, not a
+  downgrade. The perf specs opt out (`bootGame(..., { adaptiveGraphics: true })`)
+  because adaptation is the thing they assert.
+- **Perf specs (`m1-perf`, `m8-perf`) run headed and must never run beside each
+  other.** Two headed GPU contexts really do starve each other — measured, at
+  `workers: 2` `m8-perf` was scheduled beside `m1-perf`, stepped its preset to
+  `low` and still read 42 fps against a floor of 50. That is the *whole* of the
+  old "the suite cannot run in parallel" folklore: every other spec tolerates a
+  neighbour. They live in a `perf` project with `testProject.workers: 1` (a per
+  project cap, global limit still 2). No `dependencies` on that project — a
+  failed dependency **skips** its dependents, and a perf spec quietly skipped
+  because something unrelated went red is a hole in the suite.
+- **A perf spec must outwait the step-down it is measuring.** `m1-perf` warmed
+  up for four seconds and then polled for ten, and `adaptQuality` needs five
+  sustained seconds before it acts — so the poll straddled the remount and the
+  spec read whichever side of it the machine landed on: **38, 45, 46 and 53 fps
+  on unmodified `main`, against an assertion of 55.** Fourteen seconds, the same
+  as `m8-perf`, and for the same stated reason: the claim is that the game holds
+  the frame rate, not that one preset does.
 - **Do not edit source files while a Playwright run is going.** The suite reuses
   the `:5199` dev server, so Vite HMR full-reloads the page mid-test and you get
   a failure that looks like a layout bug — a spec reported a missing toolbar
   button and the page snapshot showed the character-creation screen, because the
-  bundle had been swapped underneath it.
+  bundle had been swapped underneath it. When another agent is committing beside
+  you, start `apps/game/vite.e2e.config.ts` on 5199 first (`hmr: false`, blind
+  watcher) and Playwright will reuse it — the page under test cannot then be
+  swapped mid-run. It serves a **frozen** tree by design, so never judge your own
+  edits against it.
 - **A test budget is part of the scene, and a budget failure impersonates a
-  wedged main thread.** Measured headless on SwiftShader: **a frame costs
-  450–500 ms** — median, whatever is on screen (474 draw calls zoomed out,
-  446 ms; 1,065 in the close-up the build specs run in, 502 ms; 417 ms with
-  shadows off), so the software renderer is fill-bound and geometry is beside
-  the point. A single `page.evaluate` round trip therefore costs **1.2–1.7 s**,
-  and `m3-build > 2-floor annex` makes about forty of them: it passes in
-  **4.1 minutes**. Twice that spec was reported as "hanging inside
-  `floor-up.click()`, the main thread is wedged" and twice it was the budget
-  running out against whatever call was in flight — run it again and it "hangs"
-  somewhere else, which is the tell. A liveness probe after every step found the
-  page answering at all of them, and the deferred WASM navmesh rebuild worth one
-  717 ms frame. **A timeout failure is not a behaviour failure; prove a wedge
-  with a probe before naming a culprit.**
+  wedged main thread.** `m3-build > 2-floor annex` was twice reported as
+  "hanging inside `floor-up.click()`, the main thread is wedged" and twice it was
+  the budget running out against whatever call happened to be in flight — run it
+  again and it "hangs" somewhere else, which is the tell. A liveness probe found
+  the page answering at every step. The arithmetic behind it: on the software
+  renderer a frame cost 450–500 ms whatever was on screen, so a `page.evaluate`
+  round trip cost 1.2–1.7 s and that spec makes about forty of them. On the real
+  card the same spec is **65 s** and its budget is 180. **A timeout failure is
+  not a behaviour failure; prove a wedge with a probe before naming a culprit —
+  and size the budget on a measured run, because a budget seven times the cost
+  cannot fail before the whole suite does.**
+- **The village is not what boot costs.** Measured: `goto` 1.9 s, then the
+  entire module graph *plus* `buildRuntime` — 51 sims, 649 objects, two recast
+  navmeshes — **0.7 s**, and then **6.1 s to type two names into two text
+  inputs**. Boot is Playwright actions waiting on frames, not the sim starting.
+  Anyone about to optimise the interior generator or the navmesh build "because
+  boot is slow" should measure the phases first; the 113-request module graph is
+  not the story either.
 - **`--workers=1` is not serial if you start a second browser.** The suite
   reuses the `:5199` dev server (`reuseExistingServer`), so a second
   `npx playwright test` — or a "quick" one-off spec run — while a suite is going
