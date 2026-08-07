@@ -15,6 +15,19 @@ import type { SimActivity, SimPosture } from '@simper/core'
 export interface PostureClip {
   /** Root offset, for sitting down and lying on a bed. */
   rootY: number
+  /**
+   * Root offset along the sim's own facing — only `lying` uses it.
+   *
+   * `rootPitch` tips the body about its feet, so the head swings out to the
+   * rig's local −z and ends up 1.24 m *behind* the position the sim is standing
+   * at. Core now lays a sleeper along the bed's own axis with the pillow at the
+   * object's −z, and the sim's position is the middle of the mattress — so
+   * without this the body is on the right line and slid a whole head-length
+   * down it, with the head hanging off the end of the bed and the feet in the
+   * middle. Half a metre forward puts the head on the pillow and the feet just
+   * inside the footboard.
+   */
+  rootZ: number
   /** Root pitch — only `lying` uses it. */
   rootPitch: number
   /** Hip angle held all the time (sitting folds the thighs forward). */
@@ -30,13 +43,36 @@ export interface PostureClip {
 }
 
 export const POSTURES: Record<SimPosture, PostureClip> = {
-  standing: { rootY: 0, rootPitch: 0, hip: 0, knee: 0, stride: 0, bob: 0.008, lean: 0 },
-  walking: { rootY: 0, rootPitch: 0, hip: 0, knee: 0, stride: 0.62, bob: 0.04, lean: 0.06 },
+  standing: { rootY: 0, rootZ: 0, rootPitch: 0, hip: 0, knee: 0, stride: 0, bob: 0.008, lean: 0 },
+  walking: {
+    rootY: 0,
+    rootZ: 0,
+    rootPitch: 0,
+    hip: 0,
+    knee: 0,
+    stride: 0.62,
+    bob: 0.04,
+    lean: 0.06,
+  },
   // Thighs forward, shins back down: without the knee the sim sat with their
   // legs sticking out through the table like a plank.
-  sitting: { rootY: -0.2, rootPitch: 0, hip: -1.5, knee: 1.42, stride: 0, bob: 0.006, lean: 0.05 },
+  sitting: {
+    rootY: -0.2,
+    // Zero on purpose. A seat's cushion is the middle of the piece for a chair
+    // and a toilet, a little forward of it for a sofa, and a little back for an
+    // armchair — one number cannot be right for all three, and the sim's own
+    // position is already the middle of whatever they are on.
+    rootZ: 0,
+    rootPitch: 0,
+    hip: -1.5,
+    knee: 1.42,
+    stride: 0,
+    bob: 0.006,
+    lean: 0.05,
+  },
   lying: {
     rootY: 0.62,
+    rootZ: 0.52,
     rootPitch: -Math.PI / 2,
     hip: 0,
     knee: 0,

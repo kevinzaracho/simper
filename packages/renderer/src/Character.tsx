@@ -184,6 +184,7 @@ export function Character({
         // the body still has to stand up, sit down and lie on a bed
         g.rotation.x = damp(g.rotation.x, POSTURES[activePosture].rootPitch, dt)
         g.position.y = damp(g.position.y, POSTURES[activePosture].rootY, dt)
+        g.position.z = damp(g.position.z, POSTURES[activePosture].rootZ, dt)
         return
       }
     }
@@ -195,6 +196,9 @@ export function Character({
 
     g.rotation.x = damp(g.rotation.x, legs.rootPitch, dt)
     g.position.y = damp(g.position.y, legs.rootY, dt)
+    // Along the sim's own facing, which is the bed's own axis once core has
+    // turned them onto it — see `rootZ`.
+    g.position.z = damp(g.position.z, legs.rootZ, dt)
 
     // ── legs ──────────────────────────────────────────────────────────────
     const stride = Math.sin(t * 9) * legs.stride * scale

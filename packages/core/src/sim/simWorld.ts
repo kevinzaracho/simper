@@ -6,7 +6,7 @@ import type { BuildSnapshot } from './build'
 import { EventBus } from '../events'
 import { Rng } from '../rng'
 import { BuildState } from './build'
-import { applyWear, resaleValue, validatePlacement } from './economy'
+import { applyWear, footprintRect, resaleValue, validatePlacement } from './economy'
 import type { PlacementCheck } from './economy'
 import {
   ActionQueue,
@@ -101,6 +101,58 @@ export function rotateOffset(offset: Vec2, quarterTurns: number): Vec2 {
     z = nz
   }
   return { x, z }
+}
+
+/**
+ * The world heading of an object's own front.
+ *
+ * Every piece in the catalogue is modelled facing **local +z** — a chair's
+ * backrest is at −z, a bed's pillow is at −z, a toilet's cistern is at −z, a
+ * fridge's door is at +z — and `rotation` is quarter-turns from there. So the
+ * front of any object is derivable from the two facts the object already
+ * carries, which is the whole reason there is no table of hand-typed angles
+ * here: a table of a hundred angles is a table that rots the first time
+ * somebody rotates a bed.
+ */
+export function objectHeading(quarterTurns: number): number {
+  return ((((quarterTurns % 4) + 4) % 4) * Math.PI) / 2
+}
+
+/**
+ * Which way a sim is turned while they use something.
+ *
+ * Nothing used to answer this at all: arrival wrote a position and left
+ * `facing` at whatever the last leg of the walk happened to be, so a sim sat
+ * down facing the corridor they came along, lay across their own bed at the
+ * angle they had approached it, and sat on the lavatory looking at the
+ * cistern. Two rules, both derived, cover the whole catalogue:
+ *
+ * - **On the object, you take the object's own heading.** Sitting on a chair,
+ *   lying on a bed, sitting on a toilet: the body adopts the piece's frame, so
+ *   a chair's occupant faces the table the chair is turned to, and a sleeper
+ *   lies *along* the bed with their head on the pillow (the rig's head points
+ *   down its own −z, which is where the pillow is).
+ * - **Standing at it, you face it.** A fridge, a bookcase, a counter, a
+ *   wardrobe, a work station: turn square to the thing you are reaching into,
+ *   measured from where the sim actually ended up rather than from where they
+ *   were aimed, because personal space and `stopShort` both move that.
+ *
+ * The authored `standOffset` is the fallback for the degenerate case only (a
+ * sim standing exactly on the object's centre), and it is used backwards —
+ * an approach vector points away from the piece, and facing points into it.
+ */
+export function facingForUse(
+  object: { position: Vec2; rotation: number },
+  interaction: Pick<InteractionDefinition, 'performSpot' | 'standOffset'>,
+  from: Vec2,
+): number {
+  if (interaction.performSpot === 'on-object') return objectHeading(object.rotation)
+  const dx = object.position.x - from.x
+  const dz = object.position.z - from.z
+  if (Math.hypot(dx, dz) > 0.05) return Math.atan2(dx, dz)
+  const offset = rotateOffset(interaction.standOffset, object.rotation)
+  if (offset.x !== 0 || offset.z !== 0) return Math.atan2(-offset.x, -offset.z)
+  return objectHeading(object.rotation)
 }
 
 const clamp01to100 = (v: number) => Math.max(0, Math.min(100, v))
@@ -823,6 +875,40 @@ export class SimWorld {
       if (def) out.push({ entity, def, data })
     }
     return out
+  }
+
+  /**
+   * Is this spot inside a piece of furniture?
+   *
+   * **Proximity is not reachability, and reachability is not standing room.**
+   * A nav obstacle is a solid box, so recast builds walkable polygons on *top*
+   * of every bed, table and saw bench in the village exactly as it does on the
+   * surface of the lake — `closestPoint` snaps onto those roofs with ~0 lateral
+   * error, and `findPath` cheerfully routes to them. That is how an idle wander
+   * came to park a sim standing in the middle of their own bed: nothing in the
+   * navmesh's answer was wrong, the question was.
+   *
+   * The rule is `liveNavObstacles`' rule, because those are the boxes recast is
+   * given: floor-slot, not walkable, not a vehicle. `performSpot: 'on-object'`
+   * puts a sim inside furniture *on purpose* and is not routed through here.
+   */
+  insideFurniture(point: Vec2, pad = 0): boolean {
+    for (const [, data] of this.world.query(WorldObject)) {
+      const def = this.catalog.get(data.defId)
+      if (!def) continue
+      if ((def.slot ?? 'floor') !== 'floor' || def.walkable) continue
+      if (def.category === 'vehicles') continue
+      const rect = footprintRect(def, data.position, data.rotation)
+      if (
+        point.x > rect.minX - pad &&
+        point.x < rect.maxX + pad &&
+        point.z > rect.minZ - pad &&
+        point.z < rect.maxZ + pad
+      ) {
+        return true
+      }
+    }
+    return false
   }
 
   // ── Buy mode ─────────────────────────────────────────────────────────────
@@ -2151,9 +2237,22 @@ export class SimWorld {
     action.phase = 'performing'
     action.totalTicks = Math.max(1, Math.round(interaction.durationMinutes / this.minutesPerTick))
     action.remainingTicks = action.totalTicks
-    if (interaction.performSpot === 'on-object') {
-      const pos = this.world.getComponent(sim, Position)
-      if (pos) {
+    // Arriving is a place *and* a direction.
+    //
+    // This wrote the position and nothing else, so `facing` kept whatever
+    // `tickMovement` had last left it at — and `tickMovement` only writes it on
+    // a partial step, so it is not even the final approach but the direction of
+    // whichever corridor the path came down. Played: a sim sat on a dining
+    // chair facing the way they had been walking, lay across their own bed at
+    // the angle they reached it from, sat on the lavatory facing the cistern,
+    // and stood at the fridge with their back to it. Nothing else touches
+    // `facing` while an action performs, so setting it once here holds it for
+    // the whole interaction. Read it *before* the body moves onto the object —
+    // "stand" facing is measured from where the sim actually stopped.
+    const pos = this.world.getComponent(sim, Position)
+    if (pos) {
+      pos.facing = facingForUse(object, interaction, pos)
+      if (interaction.performSpot === 'on-object') {
         action.returnSpot = { x: pos.x, z: pos.z }
         pos.x = object.position.x
         pos.z = object.position.z
@@ -4451,6 +4550,16 @@ export class SimWorld {
   /** …and a step shorter than this is not a step anybody can see. */
   private static readonly WANDER_MIN = 1
 
+  /**
+   * …and how far clear of the furniture a wander has to stop.
+   *
+   * A hand's breadth more than the body radius (0.62/2), so a sim who pauses
+   * beside a bed is beside it and not leaning on it. It is deliberately small:
+   * every metre of it is a metre of a furnished room the village may not
+   * potter about in, and four candidate tiles is not many.
+   */
+  private static readonly WANDER_CLEARANCE = 0.35
+
   /** How close somebody has to be to be worth walking over to for a chat. */
   private static readonly IDLE_SOCIAL_REACH = 14
 
@@ -4597,6 +4706,12 @@ export class SimWorld {
       if (!spot) continue
       if (Math.hypot(spot.x - pos.x, spot.z - pos.z) < SimWorld.WANDER_MIN) continue
       if (confine && !SimWorld.inWorkplace(confine, spot)) continue
+      // Not into the furniture. `closestPoint` will happily hand back the top
+      // of a bed — recast builds walkable polygons on top of every solid box
+      // it is given — and the owner found a neighbour standing in one. This is
+      // the only rung of the ladder that invents a coordinate rather than
+      // being handed one, so it is the only rung that can do it.
+      if (this.insideFurniture(spot, SimWorld.WANDER_CLEARANCE)) continue
       // `checked`: this loop has to ask the pathfinder anyway to choose between
       // its four candidates, and a wander is a direction rather than a goal —
       // there is nothing worth remembering about a random tile it could not
