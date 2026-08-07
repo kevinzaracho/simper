@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { WALL_THICKNESS, buildingShell, doorwayOf } from '@simper/core'
 import { MeshBuilder, shade } from './geometry'
+import { lampStrength } from './InteriorLights'
 import { PALETTE } from './palette'
 import { lawnColor, useWorldSurface } from './season'
 
@@ -51,7 +52,16 @@ export interface TownLike {
   lake: { x: number; z: number; radius: number }
   bridges: Array<{ x: number; z: number; w: number; d: number }>
   streetlights: Array<{ x: number; z: number }>
+  /**
+   * Property boundaries, with a gap where each gate is. Optional for the same
+   * reason `partitions` is: a village with no boundaries draws as it always did.
+   */
+  fences?: Array<{ x: number; z: number; w: number; d: number; h: number }>
+  /** Front paths: flat dirt, drawn with the roads because that is what it is. */
+  paths?: Array<{ x: number; z: number; w: number; d: number }>
   npcHomes: Array<{
+    /** Household id — what `occupancy` names when it says a light is on. */
+    id?: string
     x: number
     z: number
     color: string
@@ -179,6 +189,71 @@ const GLASS_COLOR = '#a9cddf'
 const EAVE = 0.5
 const ROOF_THICKNESS = 0.18
 
+// ── After dark ─────────────────────────────────────────────────────────────
+//
+// The owner, having played a night: *"de noche, veo solamente que hay luz en mi
+// casa… las luces de la calle, no tienen/emiten luces!"* He was right twice.
+// The street lamps were an emissive bead on a pole and threw nothing, and the
+// only building in the village with any light in it was his own, because
+// `InteriorLights` is mounted for the player's house alone — forty people lived
+// in the dark ones.
+//
+// **None of this is a light.** A real point light per lamp is fifty lights in a
+// scene three.js compiles a shader for; a real light per house is fifty more.
+// Everything below is geometry: a pool of light is a disc with a black rim
+// drawn additively, a lit window is a box a shade bigger than its own glass,
+// and a room with the lamp on is a warm sheet just above its floorboards.
+// **All of it merges into one geometry and one draw call**, the same trick the
+// village's walls have used since F4, and the only per-frame cost is the
+// material's colour — which is where the dusk ramp lives, so nothing is rebuilt
+// as the sun goes down.
+//
+// The three real lights this file does mount are in `LampLights`, and they
+// follow the camera. See its comment for why three.
+
+/** The colour of the pool a street lamp throws, and how far it reaches. */
+const LAMP_POOL = '#ffd08a'
+const POOL_RADIUS = 7.5
+/** A lit window seen from the street, and a lit room seen from above. */
+const WINDOW_GLOW = '#ffcf8a'
+const ROOM_GLOW = '#ffbe72'
+
+/**
+ * How much of the village still has a light on at this hour.
+ *
+ * This is the **fallback**, used until the app can tell the renderer who is
+ * actually at home (`TownViewProps.occupancy`). It is deliberately not "every
+ * window in the village is lit all night": a village where nothing ever goes
+ * dark reads as a texture, and the thing that makes a night look inhabited is
+ * that the pattern changes — the place is nearly all lit at nine, half lit at
+ * midnight, and down to a couple of windows before dawn.
+ */
+function awakeFraction(hour: number): number {
+  const h = ((hour % 24) + 24) % 24
+  if (h >= 18) return h < 22.5 ? 0.85 : 0.5
+  if (h < 1.5) return 0.5
+  if (h < 5) return 0.15
+  if (h < 7.5) return 0.45
+  return 0
+}
+
+/** A stable 0..1 from a string — the same building answers the same way. */
+function hash01(id: string): number {
+  let h = 0x811c9dc5
+  for (let i = 0; i < id.length; i++) {
+    h = Math.imul(h ^ id.charCodeAt(i), 0x01000193)
+  }
+  return ((h >>> 0) % 100000) / 100000
+}
+
+/** A grey, so a material's `color` can scale a whole merged geometry. */
+function greyOf(value: number): string {
+  const v = Math.round(Math.max(0, Math.min(1, value)) * 255)
+    .toString(16)
+    .padStart(2, '0')
+  return `#${v}${v}${v}`
+}
+
 interface BuildingSpec {
   x: number
   z: number
@@ -201,17 +276,20 @@ interface BuildingSpec {
  * that blocked a sim would be a wall.
  */
 function addWall(
-  out: MeshBuilder,
+  /** Null when only the lit panes are wanted: the walls are already drawn. */
+  out: MeshBuilder | null,
   slab: { x: number; z: number; w: number; d: number },
   top: number,
   color: string,
   windows: boolean,
+  /** Where a lit pane goes, when somebody is home. Never the same box twice. */
+  glow?: MeshBuilder,
 ): void {
   const alongX = slab.w >= slab.d
   const length = alongX ? slab.w : slab.d
   const thickness = alongX ? slab.d : slab.w
   const put = (offset: number, span: number, y: number, h: number, c: string, t = thickness) => {
-    if (span <= 0.02 || h <= 0.02) return
+    if (!out || span <= 0.02 || h <= 0.02) return
     out.box(
       { x: slab.x + (alongX ? offset : 0), y, z: slab.z + (alongX ? 0 : offset) },
       alongX ? span : t,
@@ -244,6 +322,24 @@ function addWall(
     const to = centre + WINDOW_WIDTH / 2
     put((cursor + from) / 2, from - cursor, bandY, bandH, color)
     put(centre, WINDOW_WIDTH, bandY, bandH, GLASS_COLOR, thickness / 3)
+    if (glow) {
+      // A shade bigger than the pane on every axis, so it contains the glass
+      // rather than sharing a face with it — two coplanar faces is the flicker
+      // this file has already been fixed for four times. It pokes out of both
+      // reveals, which is what makes a lit window read from inside as well.
+      const target = { x: slab.x, z: slab.z, w: slab.w, d: slab.d }
+      glow.box(
+        {
+          x: target.x + (alongX ? centre : 0),
+          y: bandY,
+          z: target.z + (alongX ? 0 : centre),
+        },
+        alongX ? WINDOW_WIDTH + 0.06 : thickness / 3 + 0.12,
+        bandH + 0.06,
+        alongX ? thickness / 3 + 0.12 : WINDOW_WIDTH + 0.06,
+        WINDOW_GLOW,
+      )
+    }
     // a sill, sticking out both sides: the ledge is what tells you at a glance
     // that the pale rectangle is a window and not a painted panel
     put(centre, WINDOW_WIDTH + 0.34, SILL_HEIGHT, 0.1, shade(color, 0.88), thickness + 0.22)
@@ -377,26 +473,51 @@ function addRoof(out: MeshBuilder, b: BuildingSpec, wallColor: string): void {
  * about roofs and about doors. One generator is the only way they cannot.
  */
 function addBuilding(
-  out: MeshBuilder,
+  out: MeshBuilder | null,
   b: BuildingSpec,
   mode: ShellMode,
   occupied: boolean,
   partitions: Array<{ x: number; z: number; w: number; d: number; h: number }>,
+  /** Set when somebody is home: the lit panes and the glow off the floor. */
+  glow?: MeshBuilder,
 ): void {
   const top = wallHeightFor(mode, b.height, occupied)
   const roofed = roofedIn(mode, occupied)
   const doorLocal = { x: b.door.x - b.x, z: b.door.z - b.z }
 
-  out.box(
-    { x: b.x, y: FLOOR_TOP / 2, z: b.z },
-    b.w - WALL_THICKNESS,
-    FLOOR_TOP,
-    b.d - WALL_THICKNESS,
-    FLOOR_COLOR,
-  )
-  for (const slab of buildingShell(0, 0, b.w, b.d, doorLocal, top)) {
-    addWall(out, { x: b.x + slab.x, z: b.z + slab.z, w: slab.w, d: slab.d }, top, b.color, mode === 'full')
+  if (glow) {
+    // The room seen from above, which is what *cutaway* — the mode the game
+    // boots into — actually shows you. Windows are no use there: cut to 1.2 m
+    // a wall has no window in it, so the only way to say "the lamp is on in
+    // here" is the light lying on the floorboards.
+    glow.box(
+      { x: b.x, y: FLOOR_TOP + 0.03, z: b.z },
+      b.w - WALL_THICKNESS - 0.5,
+      0.02,
+      b.d - WALL_THICKNESS - 0.5,
+      ROOM_GLOW,
+    )
   }
+  if (out) {
+    out.box(
+      { x: b.x, y: FLOOR_TOP / 2, z: b.z },
+      b.w - WALL_THICKNESS,
+      FLOOR_TOP,
+      b.d - WALL_THICKNESS,
+      FLOOR_COLOR,
+    )
+  }
+  for (const slab of buildingShell(0, 0, b.w, b.d, doorLocal, top)) {
+    addWall(
+      out,
+      { x: b.x + slab.x, z: b.z + slab.z, w: slab.w, d: slab.d },
+      top,
+      b.color,
+      mode === 'full',
+      glow,
+    )
+  }
+  if (!out) return
   const gap = doorwayOf(b.x, b.z, b.w, b.d, b.door)
   addDoor(out, gap, top, b.color)
   for (const wall of partitions) {
@@ -577,6 +698,106 @@ function OpenBuilding({
   )
 }
 
+/** The id a building answers to in `occupancy`. */
+const homeId = (home: TownLike['npcHomes'][number], i: number): string => home.id ?? `home:${i}`
+
+/**
+ * Every glowing thing in the village, in one geometry and one draw call.
+ *
+ * Pools under the lamps, lit panes in the windows, light lying on the floor of
+ * every room somebody is in. Additive, so the black rim of a pool adds nothing
+ * and there is no edge to see; unfogged, because fog *adds* its own colour
+ * through an additive blend and distant lamps would brighten the haze rather
+ * than the ground.
+ *
+ * The dusk ramp is the material's `color`, not the geometry: a merge rebuilt
+ * once a sim-minute is a merge rebuilt four hundred times a night. This one is
+ * rebuilt when the set of lit buildings changes, which the fallback does about
+ * four times between dusk and dawn.
+ */
+function MergedGlow({
+  town,
+  mode,
+  occupiedId,
+  lit,
+  strength,
+}: {
+  town: TownLike
+  mode: ShellMode
+  occupiedId: string | null
+  /** Which buildings have a light on, by id. */
+  lit: ReadonlySet<string>
+  strength: number
+}) {
+  const geometry = useMemo(() => {
+    const out = new MeshBuilder()
+    for (const light of town.streetlights) {
+      // clear of the kerb stone (0.14) so a kerb never slices a pool in half
+      out.disc({ x: light.x, y: 0.18, z: light.z }, POOL_RADIUS, LAMP_POOL)
+    }
+    for (const venue of town.venues) {
+      if (isGround(venue) || !lit.has(venue.id)) continue
+      addBuilding(null, venueSpec(venue), mode, venue.id === occupiedId, [], out)
+    }
+    for (const [i, home] of town.npcHomes.entries()) {
+      const id = homeId(home, i)
+      if (!lit.has(id)) continue
+      addBuilding(null, homeOf(home), mode, `home:${i}` === occupiedId, [], out)
+    }
+    return out.build()
+  }, [town, mode, occupiedId, lit])
+
+  useEffect(() => () => geometry?.dispose(), [geometry])
+
+  if (!geometry || strength <= 0.01) return null
+  return (
+    <mesh name="glow" geometry={geometry}>
+      <meshBasicMaterial
+        vertexColors
+        color={greyOf(strength)}
+        blending={THREE.AdditiveBlending}
+        transparent
+        depthWrite={false}
+        fog={false}
+        toneMapped={false}
+      />
+    </mesh>
+  )
+}
+
+/**
+ * Boundaries: a hedge round the property with a gap where the gate is.
+ *
+ * Its own mesh rather than part of the shells, because a hedge never changes —
+ * the shells are rebuilt every time the player walks through a doorway, and
+ * there is no reason to re-upload the garden fence when they do.
+ */
+function MergedFences({ fences }: { fences: NonNullable<TownLike['fences']> }) {
+  const geometry = useMemo(() => {
+    const out = new MeshBuilder()
+    for (const run of fences) {
+      // a trimmed hedge: a dark base and a lighter crown, so it reads as a
+      // planted boundary from above rather than as a low wall
+      out.box({ x: run.x, y: run.h * 0.35, z: run.z }, run.w, run.h * 0.7, run.d, '#4f7a4a')
+      out.box(
+        { x: run.x, y: run.h * 0.82, z: run.z },
+        run.w + 0.12,
+        run.h * 0.34,
+        run.d + 0.12,
+        '#639a56',
+      )
+    }
+    return out.build()
+  }, [fences])
+  useEffect(() => () => geometry?.dispose(), [geometry])
+  if (!geometry) return null
+  return (
+    <mesh name="fences" geometry={geometry} castShadow receiveShadow>
+      <meshLambertMaterial vertexColors flatShading />
+    </mesh>
+  )
+}
+
 // ── The streets ────────────────────────────────────────────────────────────
 //
 // Every road, kerb and centre-line dash used to be one geometry with every
@@ -594,7 +815,8 @@ function OpenBuilding({
 // heights: 6 cm of paint and an 11 cm kerb, both of which a kerb and a painted
 // line genuinely are.
 
-/** Top of the tarmac, of the paint, and of the kerb. */
+/** Top of the dirt path, of the tarmac, of the paint, and of the kerb. */
+const PATH_TOP = 0.025
 const ROAD_TOP = 0.03
 const DASH_TOP = 0.09
 const KERB_TOP = 0.14
@@ -636,9 +858,14 @@ function subtract(from: number, to: number, cuts: Array<[number, number]>): Arra
   return spans.filter(([a, b]) => b - a > 0.2)
 }
 
-function MergedRoads({ roads }: { roads: TownRoad[] }) {
+function MergedRoads({ roads, paths = [] }: { roads: TownRoad[]; paths?: TownLike['paths'] }) {
   const geometry = useMemo(() => {
     const out = new MeshBuilder()
+    // Front paths first, so the tarmac is drawn over the end of one rather than
+    // the other way round: the path runs to the kerb on purpose.
+    for (const path of paths ?? []) {
+      out.box({ x: path.x, y: PATH_TOP / 2, z: path.z }, path.w, PATH_TOP, path.d, PALETTE.dirt)
+    }
     const lanes = roads.map(laneOf)
     const put = (lane: Lane, along: number, across: number, l: number, a: number, y: number, h: number, color: string) => {
       const x = lane.horizontal ? along : lane.centre - across
@@ -714,7 +941,7 @@ function MergedRoads({ roads }: { roads: TownRoad[] }) {
       }
     }
     return out.build()
-  }, [roads])
+  }, [roads, paths])
 
   useEffect(() => () => geometry?.dispose(), [geometry])
 
@@ -806,7 +1033,16 @@ function Grounds({
  * would save fifteen draw calls and cost the town its identity, which was the
  * whole point of stage E2.
  */
-function VenueTrim({ venue, mode }: { venue: TownVenue; mode: ShellMode }) {
+function VenueTrim({
+  venue,
+  mode,
+  strength,
+}: {
+  venue: TownVenue
+  mode: ShellMode
+  /** After dark the board is lit, and a lit board is worth showing. */
+  strength: number
+}) {
   // A sign belongs over the door, not under the gutter. It used to hang at
   // `height - 0.8`, which on a 7 m chapel is 6.25 m — and now that the roof
   // overhangs half a metre it sat in the eaves' own shadow and could not be
@@ -830,15 +1066,25 @@ function VenueTrim({ venue, mode }: { venue: TownVenue; mode: ShellMode }) {
   // wall — measured off `w` either way, a sign on a deep narrow shed was cut
   // to the width of its gable
   const across = offX !== 0 ? venue.d : venue.w
+  /**
+   * A sign stays a `full`-walls thing, and that was worth measuring rather than
+   * assuming. Shown in *cutaway* — the mode the game boots into — the board
+   * hangs at 3.2 m over a wall cut to 1.2, i.e. a white slab floating in the
+   * air above a roofless building; photographed, thirteen of them across the
+   * village and every one of them read as a bug. What tells the chapel from the
+   * dairy after dark is the light in its own windows.
+   */
   if (mode !== 'full') return null
   return (
     <group name="venue-trim" position={[venue.x, 0, venue.z]}>
       <mesh position={[faceX, height, faceZ]} rotation-y={turn}>
         <planeGeometry args={[Math.min(across * 0.7, 8), 1.1]} />
+        {/* lit board after dark, but a *board*: at 1.75 the pale venues went
+            pure white and stopped reading as a sign at all */}
         <meshStandardMaterial
           color="#2b3140"
           emissive={venue.color}
-          emissiveIntensity={0.35}
+          emissiveIntensity={0.35 + strength * 0.45}
           side={THREE.DoubleSide}
         />
       </mesh>
@@ -846,7 +1092,13 @@ function VenueTrim({ venue, mode }: { venue: TownVenue; mode: ShellMode }) {
   )
 }
 
-function Streetlights({ lights, lit }: { lights: Array<{ x: number; z: number }>; lit: boolean }) {
+function Streetlights({
+  lights,
+  strength,
+}: {
+  lights: Array<{ x: number; z: number }>
+  strength: number
+}) {
   const poleRef = useRef<THREE.InstancedMesh>(null)
   const lampRef = useRef<THREE.InstancedMesh>(null)
   useLayoutEffect(() => {
@@ -872,14 +1124,109 @@ function Streetlights({ lights, lit }: { lights: Array<{ x: number; z: number }>
         <Mat color={PALETTE.roofSlate} />
       </instancedMesh>
       <instancedMesh ref={lampRef} args={[undefined, undefined, lights.length]}>
-        <sphereGeometry args={[0.28, 8, 8]} />
+        <sphereGeometry args={[0.34, 8, 8]} />
+        {/*
+          `toneMapped={false}` is what turns a pale yellow ball into a lamp: the
+          renderer's tone mapping pulls anything at or near white back down
+          towards the rest of the picture, which is right for a wall and wrong
+          for the one thing in frame that is supposed to be a light source.
+        */}
         <meshStandardMaterial
           color="#fff2c8"
           emissive="#ffe8a0"
-          emissiveIntensity={lit ? 1.6 : 0.05}
+          emissiveIntensity={0.05 + strength * 3.2}
+          toneMapped={false}
         />
       </instancedMesh>
     </group>
+  )
+}
+
+/**
+ * Three real lights, on the three lamps nearest to what the camera is looking
+ * at.
+ *
+ * Everything else about the night in this file is geometry, and geometry does
+ * not light a person: a sim walking home under a lamp was a flat silhouette
+ * standing in a bright patch. These are the exception, and there are three of
+ * them for a measured reason — every light in the scene is a term in every
+ * material's fragment shader, and the two ground planes cover the whole screen
+ * at every zoom, so the cost is paid per pixel whether or not anything is near
+ * them. Three is enough that the lamp you are looking at is a lamp.
+ *
+ * They follow the camera's *ground focus* rather than its position, the same
+ * point `WeatherParticles` rains on, and they are mounted only while the lamps
+ * are on — a light with `intensity: 0` still costs its shader term.
+ */
+const LAMP_LIGHT_COUNT = 3
+/** Past this the pool of light is smaller than the lamp, so don't pay for it. */
+const LAMP_LIGHT_RANGE = 55
+
+function LampLights({
+  lights,
+  strength,
+}: {
+  lights: Array<{ x: number; z: number }>
+  strength: number
+}) {
+  const refs = useRef<Array<THREE.PointLight | null>>([])
+  const forward = useRef(new THREE.Vector3())
+  const nearest = useRef<Array<{ x: number; z: number; d: number }>>([])
+
+  useFrame((state) => {
+    const camera = state.camera
+    camera.getWorldDirection(forward.current)
+    const dy = forward.current.y
+    let cx = camera.position.x
+    let cz = camera.position.z
+    if (dy < -1e-3) {
+      const t = -camera.position.y / dy
+      cx += forward.current.x * t
+      cz += forward.current.z * t
+    }
+    const best = nearest.current
+    best.length = 0
+    for (const light of lights) {
+      const d = Math.hypot(light.x - cx, light.z - cz)
+      if (d > LAMP_LIGHT_RANGE) continue
+      if (best.length < LAMP_LIGHT_COUNT) {
+        best.push({ x: light.x, z: light.z, d })
+        best.sort((a, b) => a.d - b.d)
+      } else if (d < best[best.length - 1]!.d) {
+        best[best.length - 1] = { x: light.x, z: light.z, d }
+        best.sort((a, b) => a.d - b.d)
+      }
+    }
+    for (let i = 0; i < LAMP_LIGHT_COUNT; i++) {
+      const light = refs.current[i]
+      if (!light) continue
+      const pick = best[i]
+      if (!pick) {
+        light.intensity = 0
+        continue
+      }
+      light.position.set(pick.x, 4.1, pick.z)
+      // fade the last few metres of the range out rather than popping a lamp on
+      light.intensity = strength * 26 * Math.min(1, (LAMP_LIGHT_RANGE - pick.d) / 12)
+    }
+  })
+
+  if (strength <= 0.02) return null
+  return (
+    <>
+      {Array.from({ length: LAMP_LIGHT_COUNT }, (_, i) => (
+        <pointLight
+          key={i}
+          ref={(node) => {
+            refs.current[i] = node
+          }}
+          color={LAMP_POOL}
+          intensity={0}
+          distance={22}
+          decay={1.6}
+        />
+      ))}
+    </>
   )
 }
 
@@ -950,6 +1297,18 @@ export interface TownViewProps {
    * inside the shop as well as inside your kitchen.
    */
   mode?: ShellMode
+  /**
+   * Which buildings have somebody in them, by id — `venue-*` for a venue,
+   * the household id (or `home:<index>`) for a house. Their windows are lit
+   * after dark and the rest of the village's are not.
+   *
+   * Optional, and until the app can answer it the renderer falls back to a
+   * stable per-building habit that thins out through the small hours
+   * (`awakeFraction`). It is a **prop and not a filter**: nothing here is drawn
+   * or not drawn because of a game-state flag — a building nobody is in is
+   * still a building, it just has its lights off.
+   */
+  occupancy?: readonly string[]
 }
 
 /** Simperton: roads, water, venues, homes, lights and ambient traffic. */
@@ -960,8 +1319,17 @@ export function TownView({
   onVenuePointerOver,
   occupant = null,
   mode = 'full',
+  occupancy,
 }: TownViewProps) {
-  const lit = hourOfDay < 6.5 || hourOfDay > 18.5
+  /**
+   * How far into the night we are, 0..1 — the same ramp the player's own house
+   * lights use, so the village and the lot never disagree about dusk.
+   *
+   * `hourOfDay` is quantised to the sim-minute by the bridge, so this changes
+   * about four hundred times a night. It drives *materials*; the geometry is
+   * keyed on `litKey` below, which changes four times.
+   */
+  const strength = lampStrength(hourOfDay)
   /**
    * Which single building the player is standing in, if any.
    *
@@ -995,9 +1363,33 @@ export function TownView({
     return home ? homeOf(home) : null
   }, [occupiedVenue, occupiedHomeIndex, town.npcHomes])
 
+  /**
+   * The set of buildings with a light on, and a key that only moves when the
+   * *answer* does — the merged glow geometry is memoised on it, and a set
+   * rebuilt every sim-minute would rebuild the geometry every sim-minute.
+   */
+  const litKey = occupancy ? occupancy.join('|') : awakeFraction(hourOfDay).toFixed(2)
+  const lit = useMemo(() => {
+    if (occupancy) return new Set(occupancy)
+    const fraction = awakeFraction(hourOfDay)
+    const out = new Set<string>()
+    if (fraction <= 0) return out
+    for (const venue of town.venues) {
+      if (!isGround(venue) && hash01(venue.id) < fraction) out.add(venue.id)
+    }
+    for (const [i, home] of town.npcHomes.entries()) {
+      const id = homeId(home, i)
+      if (hash01(id) < fraction) out.add(id)
+    }
+    return out
+    // `litKey` is the whole of the answer; `hourOfDay` moves under it every
+    // sim-minute and must not be a dependency or nothing is ever memoised.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [town.venues, town.npcHomes, litKey])
+
   return (
     <group name="town">
-      <MergedRoads roads={town.roads} />
+      <MergedRoads roads={town.roads} paths={town.paths} />
       {/* river */}
       <mesh
         name="water"
@@ -1064,10 +1456,19 @@ export function TownView({
             onPointerOver={onVenuePointerOver}
           />
         ) : (
-          <VenueTrim key={venue.id} venue={venue} mode={mode} />
+          <VenueTrim key={venue.id} venue={venue} mode={mode} strength={strength} />
         ),
       )}
-      <Streetlights lights={town.streetlights} lit={lit} />
+      {town.fences && town.fences.length > 0 && <MergedFences fences={town.fences} />}
+      <Streetlights lights={town.streetlights} strength={strength} />
+      <MergedGlow
+        town={town}
+        mode={mode}
+        occupiedId={occupiedId}
+        lit={lit}
+        strength={strength}
+      />
+      <LampLights lights={town.streetlights} strength={strength} />
     </group>
   )
 }

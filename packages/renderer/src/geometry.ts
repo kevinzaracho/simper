@@ -127,6 +127,64 @@ export class MeshBuilder {
     }
   }
 
+  /**
+   * A flat disc lying in the xz plane, bright at the middle and black at the
+   * rim — the pool a lamp throws on the ground.
+   *
+   * The falloff is carried in the vertex colours rather than in a texture or a
+   * shader, because the whole point is that it merges: fifty pools of light in
+   * the village cost one draw call and no material of their own. Drawn with
+   * additive blending, a black rim adds nothing, so the disc has no visible
+   * edge at any radius.
+   */
+  disc(at: Placement, radius: number, color: string, segments = 18, rings = 3): void {
+    scratchEuler.set(at.tiltX ?? 0, at.turnY ?? 0, at.tiltZ ?? 0)
+    scratchQuat.setFromEuler(scratchEuler)
+    scratchColour.set(color)
+    const centre = this.position.length / 3
+    const push = (x: number, z: number, w: number) => {
+      scratchVec.set(x, 0, z).applyQuaternion(scratchQuat)
+      this.position.push(scratchVec.x + at.x, scratchVec.y + at.y, scratchVec.z + at.z)
+      scratchVec.set(0, 1, 0).applyQuaternion(scratchQuat)
+      this.normal.push(scratchVec.x, scratchVec.y, scratchVec.z)
+      this.color.push(scratchColour.r * w, scratchColour.g * w, scratchColour.b * w)
+      this.uv.push(0, 0)
+    }
+
+    // Rings rather than one fan, because a fan interpolates *linearly* from the
+    // middle to the rim: at half the radius it is still at half brightness, so
+    // fifty lamps read as fifty flat cream blobs the size of a house. Squared
+    // falloff over three rings gives a small bright core and a wide soft edge,
+    // which is what a lamp on a pole actually throws.
+    push(0, 0, 1)
+    for (let k = 1; k <= rings; k++) {
+      const t = k / rings
+      const weight = (1 - t) ** 2.2
+      for (let i = 0; i < segments; i++) {
+        const angle = (i / segments) * Math.PI * 2
+        push(Math.cos(angle) * radius * t, Math.sin(angle) * radius * t, weight)
+      }
+    }
+
+    // Wound anticlockwise seen from *above*. The first version of this was the
+    // other way round, so every pool of light in the village was a back face
+    // and the only lamps that lit anything were the three that have a real
+    // light on them — which reads exactly like "the pools are too faint", and
+    // is not.
+    for (let i = 0; i < segments; i++) {
+      this.index.push(centre, centre + 1 + ((i + 1) % segments), centre + 1 + i)
+    }
+    for (let k = 1; k < rings; k++) {
+      const inner = centre + 1 + (k - 1) * segments
+      const outer = inner + segments
+      for (let i = 0; i < segments; i++) {
+        const j = (i + 1) % segments
+        this.index.push(inner + i, inner + j, outer + j)
+        this.index.push(inner + i, outer + j, outer + i)
+      }
+    }
+  }
+
   build(): THREE.BufferGeometry | null {
     if (this.index.length === 0) return null
     const geometry = new THREE.BufferGeometry()
