@@ -3,7 +3,12 @@
 Updated: 2026-08-07. Branch `feat/camera-world-ux`, ~58 commits on top of
 `adcf944`, thirteen agents.
 
-**Latest first:** stage **J** (immediately below) closes the two loose ends
+**Latest first:** stage **K** (immediately below) settles where the frame time
+goes between the graphics presets, and corrects two beliefs at once — the
+"ambient occlusion costs six times" this file has carried since F4, and the
+`dpr` explanation that was about to replace it. Read its four-way table before
+touching a preset, an effect or the shadow camera. Then stage **J** closes the
+two loose ends
 stage I left — day one's synchronised evening nap, and `callOut` never
 switching autonomy off. Read J's first section before touching anything about
 sleep: **the received explanation of the day-one nap was half right, and the
@@ -19,6 +24,150 @@ place. Stage **H** (the camera snapping back, and what `m3-build > 2-floor
 annex` was really doing) is further down under "What was verified".
 
 ---
+
+## Stage K — the graphics presets, and a belief that was two variables (2026-08-07)
+
+**The "six times" ambient-occlusion claim this file has carried since F4 is
+wrong, and so is the explanation that was about to replace it.** Both are
+corrected here with the measurement that settles them, and the shadow camera —
+carried in BACKLOG as a live fill suspect — is closed as a non-issue for cost
+and reopened as something else entirely.
+
+### The claim, and the counter-claim
+
+F4 recorded, as established fact, that on the owner's RX 550 the `high` preset
+costs *six times* the frame time of `medium` and that the cause is the `N8AO`
+pass. That number drove the AO settings, the adaptive step-down and the default
+preset. A later renderer session proposed that it was never AO at all: `high`
+passes no `dpr`, so it inherits `window.devicePixelRatio`, and on a scaled
+display that is a lot more pixels on a scene proved fill-bound.
+
+Both needed separating, so the two variables were separated: the pixel ratio was
+pinned by URL parameter and the postprocessing chain switched independently, in
+**one page**, alternating the two arms so a background job arriving mid-run
+hurts both halves of a pair equally. Camera asserted at (117.6, 92.4, 117.6)
+before every single sample — this project has twice recorded a close-up under a
+town-wide label.
+
+### The four-way table
+
+Frame period, rAF to rAF, p25 (the machine was not idle — see the warning at the
+end). 1,150-1,170 draw calls, whole village in frame.
+
+| | 1.30 Mpx (dpr 1) | 2.92 Mpx (dpr 1.5) |
+| --- | --- | --- |
+| **`high`** — shadows + AO + grade | 25-43 ms | 50-133 ms |
+| **`medium`** — shadows only | 11-12 ms | 12-15 ms |
+
+And, at a pinned dpr 1, the chain taken apart with the shadow pass on in all
+three arms:
+
+| what runs | ms/frame |
+| --- | --- |
+| composer with `<N8AO>` | 25-43 |
+| composer without `<N8AO>` | 11-17 |
+| no composer at all | 9-13 |
+
+### What that says, plainly
+
+- **The AO attribution is right.** At identical pixel counts the whole
+  high↔medium gap is the occlusion pass: ~14-20 ms on top of a ~11 ms scene.
+- **The magnitude is wrong.** It is **2.4-2.7×, not six.** The 2/12/19 fps this
+  file carried was measured on a machine that later turned out to have a game
+  running on the other half of the GPU — and this file's *own* later idle table
+  (38/70/65, i.e. 1.84×) already contradicted it, for two weeks, without anyone
+  crossing the two.
+- **The `dpr` hypothesis is wrong here, and arithmetically so.** R3F's default
+  is `[1, 2]` — a *clamp*, not "whatever the display says" — and the owner's
+  Windows runs at 96 DPI. Measured with all three presets side by side,
+  `gl.getPixelRatio()` reads **1 for every one of them**. There has never been a
+  resolution difference between the presets on this machine, so it cannot be
+  what made `high` unusable.
+- **But it was a real bug in waiting, and the right one to fix.** Resolution is
+  nearly free for the *scene* (2.25× the pixels cost `medium` 1-3 ms) and
+  expensive for the *AO pass* (the same 2.25× took `high` from ~28 ms to
+  50-133). So the one preset whose pixel count nobody had pinned was the only
+  one that scales with it, and a player on a 150% laptop got a slideshow for a
+  reason nothing on this machine could reproduce. `GRAPHICS_DPR` in `App.tsx`
+  pins all three at `[1, 1.5]` / `1`.
+
+**The general lesson, and it is the third time this project has learned it:
+when you compare two configurations, print the thing you are holding constant.**
+One `gl.getPixelRatio()` per arm would have settled a day of argument.
+
+### `medium` now carries the look, and that is the coherence fix
+
+The chain minus AO — SMAA, saturation, contrast, vignette — is 2-5 ms and is
+where essentially all of the game's *look* lives. AO is 14-20 and, town-wide, is
+very nearly invisible: `docs/shots/g6-town-high.png` against
+`g6-town-medium.png` differ by a vignette, at four times the frame time. So
+`medium` gets the composer without `<N8AO>` and `high` is `medium` plus the
+occlusion. Two things fall out of it: each step of the ladder changes exactly
+one thing, and `adaptQuality` stepping the preset down no longer desaturates the
+game underneath the player mid-session.
+
+Looked at, headed, on the owner's card: `g6-lot-medium.png` at **66 fps** is
+now hard to tell from `g6-lot-high.png` at **17**. `high` earns its price at an
+indoor zoom, where the occlusion grounds the furniture against the floor — and
+nowhere else.
+
+### The shadow camera: measured, and it is the wrong suspect
+
+BACKLOG carried "160 × 160 m at 2048² — 4.2 Mpx, about three times the screen"
+as a live fill question. Measured by cycling the *live* light through
+configurations inside one page, so nothing else changed at all, town-wide:
+
+| shadow pass | median frame |
+| --- | --- |
+| off entirely | 9.6-14.7 ms |
+| 2048², ±80 m | 13.3-14.1 ms |
+| 1024², ±80 m | 12.3-12.9 ms |
+| 512², ±45 m | 11.7-13.0 ms |
+
+The whole pass is worth **1-2 ms of a ~13 ms frame** and the map size about one.
+On a GPU, a depth-only 4.2 Mpx pass is not three screens' worth of cost. There
+is nothing to win by shrinking it, and the fill law that predicted otherwise was
+measured on SwiftShader, where every pixel is a CPU cycle. **A rule that holds
+for the software renderer does not automatically hold for the card.**
+
+### …but it is 160 m centred on the origin, and the town is ±130
+
+Photographing what it looks like turned up something nobody was looking for. At
+09:00, with the shadows at their longest, at the origin every tree and every
+wall lays one across the grass. At (-90, -70) the trees still do and **the
+building beside them does not**. At (95, 60) a whole quarter of the village —
+houses, trees, parked cars — sits flat on the lawn with nothing underneath it:
+`docs/shots/g6-shadow-gap.png`. It reads as cardboard.
+
+Nobody had seen it because **every screenshot in `docs/shots` and every camera
+in the E2E suite starts at the origin and most never leave it.**
+
+The obvious fix — move the light and its target with the camera's ground focus,
+exactly as `WeatherParticles` already does — was written, and **reverted,
+because it removed every shadow in the game**, at the origin included. What
+makes it worth writing down is that every piece of introspection said it was
+correct: light position `focus + sunOffset`, target at the focus and in the
+scene graph, ortho box and projection matrix consistent with each other,
+`shadowMap.enabled` and `autoUpdate` both `true`, 3,076 visible casters. And
+writing the *same* ortho box from outside the frame loop brought the shadows
+straight back on the next frame. So the state is right and something about
+applying it per frame is not. It is carried in BACKLOG with that contradiction
+as the starting point. **Screenshot the origin before believing any attempt at
+this works** — the fps counter will not tell you.
+
+### How these numbers were taken, stated plainly
+
+**Every timing in this section was taken with the other two agents working** —
+a Playwright suite and a testkit run were going for most of the session, and the
+first attempt at a straight A/B measured 5.6 fps for a configuration that had
+measured 75.8 twenty minutes earlier. That is why nothing here is a single
+absolute number: the design is **paired and interleaved inside one page**, the
+estimator is p10/p25 rather than the mean, and the conclusions are ratios. The
+deterministic quantities — `gl.getPixelRatio()`, the megapixel count, the draw
+calls, the visible-mesh census — are exact and are what the argument actually
+rests on. `pnpm check` is 19/20; the red is `testkit > survival.test.ts` timing
+out at 60 s on wall clock, in another agent's live workspace, and nothing in
+this stage can reach a headless sim test.
 
 ## Stage J — day one, and the ceiling that was never there (2026-08-07)
 

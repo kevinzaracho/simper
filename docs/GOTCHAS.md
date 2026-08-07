@@ -708,10 +708,45 @@ lastAutosaveDay(ref, starts 0)` — after loading a day-N save it autosaves
   reports the last pass: one fullscreen triangle. `SimDriver` sets
   `autoReset = false` and resets once a frame so `getRenderStats` is the
   frame's total.
-- **Ambient occlusion is the most expensive thing the renderer does.** On the
-  owner's RX 550, town-wide: `high` 2 fps, `medium` 12, `low` 19 — six times
-  the frame time for one screen-space pass, on a scene of 432 draw calls. Do
-  not optimise geometry before checking whether the pass is the cost.
+- **Ambient occlusion is the most expensive thing the renderer does — but it
+  is not six times, and it was never resolution.** The "high 2 fps, medium 12,
+  low 19" this entry used to carry was measured with a game running on the
+  other half of the GPU, and HANDOFF's own later idle table (38/70/65) already
+  disagreed with it. Re-measured town-wide on the RX 550 with the **pixel ratio
+  pinned**, so every arm draws the same 1.30 Mpx: the whole postprocessing chain
+  25-43 ms, the same chain without `<N8AO>` 11-17, no composer at all 9-13. The
+  occlusion is 14-20 ms; everything else in the chain — SMAA, the grade, the
+  vignette, i.e. the entire *look* — is 2-5. Do not optimise geometry before
+  checking whether the pass is the cost.
+- **A missing `dpr` is not `dpr={1}`.** R3F's default is `[1, 2]`, i.e. the
+  display's own `devicePixelRatio` clamped — so `high`, the one preset that is
+  fill-bound, was the one preset whose pixel count nobody had written down. On
+  this machine (96 DPI) it resolves to 1 and always has, which is why it could
+  never have explained the preset gap here; on a 150% laptop it resolves to 2
+  and the AO pass goes from ~28 ms to 50-130. `GRAPHICS_DPR` in `App.tsx` pins
+  all three. **When you compare two graphics presets, print
+  `gl.getPixelRatio()` for both first** — otherwise you are comparing two
+  variables and attributing the result to one.
+- **The sun's shadow volume is 160 × 160 m centred on the world origin, and the
+  town is ±130 m.** Everything past ~80 m from the origin casts nothing:
+  photographed at 09:00 with the shadows at their longest, the far quarter of
+  the village — houses, trees, parked cars — sits flat on the lawn
+  (`docs/shots/g6-shadow-gap.png`). It is a **coverage** bug, not a cost one:
+  measured by cycling the live light, the whole shadow pass is 1-2 ms of a
+  ~13 ms frame and the map size about one, so there is no frame time to win by
+  shrinking it. Nobody had seen it because every screenshot in `docs/shots` and
+  every camera in the E2E suite starts at the origin.
+- **Making the sun follow the camera is not the two-line change it looks like.**
+  Tried and reverted: moving `light.position`/`light.target` with the camera's
+  ground focus (the way `WeatherParticles` already does) removed **every shadow
+  in the game**, at the origin included — while `getRenderStats`-style
+  introspection reported a perfectly correct shadow camera (right position,
+  right target, ortho box and projection matrix consistent, `shadowMap.enabled`
+  and `autoUpdate` both true, 3,076 visible casters). Writing the same ortho box
+  from *outside* the frame loop brought the shadows straight back, so the state
+  is right and something about applying it per-frame is not. Whoever picks this
+  up: start from that contradiction, and screenshot the origin before believing
+  any of it works.
 - **Frame rate on this host is worth a factor of two.** Identical builds
   measured 19 and 11 fps in consecutive runs, and unmodified `main` measured 3
   where the notes claimed 33. Draw calls and the visible-mesh census are

@@ -164,8 +164,13 @@ disappear on the doorstep.
 2. [x] **The 119 `unlabelled` meshes were the player's own house** (113), plus
       the click-catcher, the terrain and the trees. There is no `unlabelled`
       bucket now, and the `town` group is split into eight named ones.
-3. [ ] **Shadow camera** is still 160×160 m at 2048² — now known to be a *fill*
-      question (the map is 4.2 Mpx, three times the screen), not a geometry one.
+3. [x] **Shadow camera — measured, and it is not a fill question either.**
+      Cycling the live light town-wide on the owner's card: the whole shadow
+      pass is worth **1-2 ms of a ~13 ms frame** and the map size about one
+      (off 9.6-14.7 ms · 2048²/±80 13.3-14.1 · 1024²/±80 12.3-12.9 · 512²/±45
+      11.7-13.0). There is no frame time to win here; the 4.2 Mpx map is not
+      three screens' worth of cost on a GPU. What the measurement *did* find is
+      a coverage bug, now carried as its own item below.
 4. [~] **Instancing the sims is not worth doing.** Measured: all 144 sim meshes
       town-wide are worth **9 ms of a 456 ms frame**, and the player's entire
       113-mesh house is worth 3. Closed as a non-issue; reopen only with a
@@ -520,6 +525,43 @@ unmodified `main` with the reported symptom in the message.
 - **The interior generator is ~4.5 s cold at import** (was ~1 s): F3 roughly
   doubled the pieces and placement is a scan per piece. Two content tests carry
   a 60 s timeout with a comment because of it. A cheaper scan beats the timeout.
+
+## Stage J — the graphics presets, measured properly (2026-08-07)
+
+- [x] **The "six times" AO claim was two variables reported as one.** HANDOFF,
+      GOTCHAS and `Effects.tsx` all carried "high 2 fps, medium 12, low 19 —
+      six times the frame time", and a later note suspected the real cause was
+      `dpr`: `high` passed no `dpr` at all, and R3F's default is `[1, 2]`, i.e.
+      the display's `devicePixelRatio` clamped. Both are wrong, and the second
+      is wrong arithmetically on this machine: Windows is at 96 DPI, so
+      `gl.getPixelRatio()` reads **1 for all three presets** — measured, not
+      inferred. With the ratio pinned so every arm draws the same 1.30 Mpx, the
+      whole high↔medium gap is the ambient-occlusion pass and nothing else
+      (chain with AO 25-43 ms, chain without `<N8AO>` 11-17, no composer 9-13).
+      The honest ratio is **2.4-2.7×, not six**. `3b20502`.
+- [x] **`dpr` is pinned per preset.** It changes nothing on the owner's display
+      and stops `high` from silently taking 2× — four times the pixels of `low`
+      — on any scaled laptop, on the one preset that is fill-bound (1.30 →
+      2.92 Mpx took `high` from ~28 ms to 50-130 while `medium` went 11 → 13).
+- [x] **`medium` gets the colour grade.** The look costs 2-5 ms and the
+      occlusion 14-20, so the ladder is now one change per step and the
+      automatic step-down no longer desaturates the game mid-play. Verified in a
+      browser: `docs/shots/g6-lot-medium.png` at 66 fps against
+      `g6-lot-high.png` at 17.
+- [ ] **Half the village casts no shadows.** The sun's shadow volume is
+      160 × 160 m centred on the world **origin** and the town runs to ±130 m,
+      so past ~80 m nothing casts: `docs/shots/g6-shadow-gap.png` (09:00, the
+      longest shadows of the day) is a quarter of the village lying flat on the
+      lawn. Not a cost problem — the whole pass is 1-2 ms. **A first attempt at
+      the obvious fix is reverted and worth reading about in GOTCHAS before
+      trying again**: moving the light with the camera's ground focus removed
+      every shadow in the game while every piece of introspection said the
+      shadow camera was correct.
+- [ ] **Is `high` worth its price?** Now that `medium` carries the look, the
+      only thing `high` adds is contact occlusion — invisible town-wide (the
+      two town shots differ by a vignette) and worth roughly four times the
+      frame time there. Either make the AO zoom-aware, or make `high` mean
+      something a player can see at the zoom they play at.
 
 ## P1 — known bugs / risks
 
