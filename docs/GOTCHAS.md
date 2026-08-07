@@ -639,11 +639,65 @@ lastAutosaveDay(ref, starts 0)` — after loading a day-N save it autosaves
 
 ## Rendering
 
+- **A wall slab is centred on the footprint line, so `w / 2` is not the wall's
+  face.** `buildingShell` straddles the line with `WALL_THICKNESS` (0.9), so
+  the outer face is at `w / 2 + 0.45`. Every venue door leaf (`w / 2 + 0.02`)
+  and every venue sign (`+ 0.05`) in this game was therefore **inside the
+  plaster** for its whole life — not missing, buried, which is why the owner
+  reported *"no hay puertas"* about buildings that had door meshes. Anything
+  hung on a wall must clear `WALL_THICKNESS / 2`.
+- **A pitched roof needs a gable end, and nothing in this game had one.** Two
+  tilted slabs meeting at a ridge leave a triangle of open air at each end of
+  it: 1.4 m over every neighbour's bed and 2.2 m over the player's own, and you
+  see straight through the roof into the room. `MeshBuilder.gable` /
+  `gableGeometry` (`renderer/src/geometry.ts`) is the prism; the gable base
+  must be the **full span the roof plane reaches**, or a wedge of daylight
+  opens along the slope instead.
+- **A roof's base must be derived from the wall's top, never written down.**
+  `AutoRoof` sat at `(topFloor + 1) * LEVEL_HEIGHT + 0.05` = 3.05 while the
+  walls ran 0.1 → 2.95: ten centimetres of daylight round the whole house, from
+  a constant nobody had checked against the thing it sits on.
+- **The three wall modes are metres, and `TownView` and `BuildView` share
+  them.** They were fractions of each building's own height in the town
+  (`cutaway` was ×1) and metres in the player's house, so the default view cut
+  the player's house to a metre and left every other building at full height
+  with the roof off — reported as *"buildings with no roof"* and *"his own house
+  looks right and the others look like a different, taller storey"*, which are
+  one line. `CUT_WALL_HEIGHT` / `DOWN_WALL_HEIGHT` / `FULL_WALL_HEIGHT` are
+  exported from `TownView`; change them together.
+- **Two roads crossing at the same height are coplanar, and separating them
+  is the wrong fix.** Every carriageway was at one `y`, so each junction had two
+  identical top faces, with a kerb 2 mm above. The depth buffer resolves about
+  **1.3 cm** at the town-wide camera (`d² / (near · 2²⁴)`, near 0.1, d 150), so
+  no plausible offset saves you. `MergedRoads` **clips** a street where another
+  crosses it, draws the junction once as a pad, stops the kerbs short and fills
+  the four corners with squares neither street owns, and omits centre-line
+  dashes inside a junction. Anything new on the tarmac must clip the same way.
+- **A pane of glass exactly as thick as its wall is coplanar with it** on both
+  faces — the "fighting vertically" at every window. Glass is a third of the
+  wall and centred in it.
+- **Four faces each running their full length share a `t × t` square at every
+  building corner**, and two boxes sharing a square share their top face —
+  which is what you are looking at the moment the walls are cut down.
+  `faceLength` in `core/sim/buildings.ts` trims the east and west faces by a
+  thickness so they butt into the corners the north and south faces already
+  cover. Navmesh coverage is unchanged; do not "restore" the symmetry.
+- **A lintel must never reach `buildingShell`'s return.** Those slabs go
+  straight to the town navmesh as solid boxes, so a wall above a door among
+  them is a building nobody can enter. The renderer builds the doorway from
+  `doorwayOf`, which describes the opening without adding to it.
 - **Wall segments are exactly 1.0 long and butt-jointed.** They were 1.1 on a
   1.0 grid, so every neighbouring pair overlapped by 10 cm — two coplanar boxes
   fighting for the same pixels, visible as flicker along every wall and around
   every door and window. Corners are closed by de-duplicated `WallPosts`, never
   by overlapping geometry. Stacking two posts in one spot re-creates the bug.
+- **…and a post belongs on a corner, not on every node.** The de-duplication
+  above stopped two posts stacking and not a post burying the wall it stands
+  in: a post is centred on the node, so on a straight run it sank 7 cm into
+  each of the two collinear segments with its long faces exactly coplanar with
+  theirs — a fighting strip every metre, along every wall of the player's
+  house, for as long as the posts have existed. `WallPosts` emits only where
+  the directions meeting at a node differ, and the post stands 1 cm proud.
 - **Weather particles follow the camera's ground focus.** A volume parked at the
   world origin only ever rains over the player's lot; anywhere else in the
   ±130 m town it rains audibly and invisibly. Frustum culling is off there
@@ -842,17 +896,88 @@ lastAutosaveDay(ref, starts 0)` — after loading a day-N save it autosaves
     closure or an object literal per item is a new reference per render.
     `PlacedObject` and `SimView` take primitives and module constants only, and
     their handlers call `useGameStore.getState()` at the moment of the click.
-  - **Anything heavy under the Canvas must be memoised**, because its parent
-    re-renders on the clock and always will. `ObjectsView`, `SimsView` and
-    `MemoBuildView` are; `TownView` and `LotScene` cannot be, because they
-    genuinely take `hourOfDay`.
-- **The fps counter is 2.5× optimistic about a stuttering frame rate.** `fpsEma`
-  averages `1/delta` **per frame**, so a bimodal frame — 60% at 16 ms, 40% at
-  110 — is dominated by the cheap ones. Measured town-wide at `low`: R3F's own
-  mean `delta` was 48–57 ms (17–20 fps) while the counter read 52–74, and
-  `m1-perf`/`m8-perf` assert on the counter. Use
-  `getRenderStats().cost.deltaMs / cost.frames`, or the rAF period, when the
-  question is whether the game is actually smooth.
+  - **Anything heavy under the Canvas must be memoised.** `ObjectsView`,
+    `SimsView`, `HouseLayer`, `TownLayer` and `GroundClickCatcher` all are.
+  - **One subscriber to ninety keys re-renders on all ninety, and no amount of
+    memoising downstream fixes that.** The measurement that names it: freezing
+    all the HUD's store keys, or all the scene's, changed **nothing** (46–50
+    late frames per four seconds either way) while not calling `setState` left
+    three. `App.tsx` is a tree of small bridges now — `GameCanvas` and `Hud` are
+    `memo`ised **with no props**, so the clock cannot reach the village and a
+    wall being dragged cannot reach the needs bars. The file opens with the map;
+    read it before adding a `useGameStore` call to anything that renders more
+    than one widget.
+  - **A selector should return an answer, not a subject.** `s.rightPanel ===
+    'settings'`, `s.playerPos === null`, `s.duty?.target ?? null`. Subscribing
+    to `s.playerPos` in the camera *bar* re-renders it every sync for as long as
+    the player is walking, to decide whether one button is greyed out.
+- **Every value the bridge rebuilds each sync must go through `stable()`, and
+  some of them need a quantum as well.** Zustand notifies on reference change,
+  so a freshly built array of the same 677 objects is a change. Stage O gave two
+  keys hand-written comparators; it turned out to be fourteen — `needs`,
+  `queue`, `moodlets`, `weather`, `relationships`, `memories`, `schedule`,
+  `emergencies`, `duty`, `gameOver` and `playerPos` were all rebuilt every sync.
+  One `stable(key, value)` in `SimDriver` does the lot against a structural
+  comparison (~8,000 primitive tests a sync, against a render measured in
+  milliseconds). **A comparison cannot hold a float still**, so two values carry
+  a quantum: `needs` are rounded to whole points, which is what `NeedsPanel`
+  draws, and **`hourOfDay` is quantised to the sim-minute** — it is a prop of
+  `LotScene`, `TownView` and every interior light, so unquantised the clock
+  alone redrew the village 6.7 times a second, for a sun that turns 0.25° in a
+  sim-minute. That is not the bridge lying about the simulation; it is the
+  bridge refusing to report a difference nothing downstream can draw.
+- **The default graphics preset is `medium`, and that is a startup decision.**
+  It was `high` — the most expensive pass the renderer has, handed unasked to a
+  card nobody had measured (17 fps on the starter lot, 32–39 town-wide on an
+  RX 550) — and the remedy, an `adaptQuality` step-down, is a `<Canvas key>`
+  change, i.e. rebuilding every geometry and shader in the village several
+  seconds into the first thing a player ever sees. `QUALITY_WARMUP` (8 s) exists
+  for the same reason: boot compiles shaders, uploads the village and runs two
+  synchronous WASM navmesh builds, so judged over that window every machine
+  looks like one that cannot hold the frame rate, and turning the picture down
+  is not a remedy for a boot.
+- **Average the periods, never the rate — and never let an instrument grade its
+  own homework.** `fpsEma` used to average `1/delta` **per frame**, which in a
+  bimodal frame distribution is dominated by the cheap frames: measured
+  town-wide with **every mesh in the scene hidden**, on a 60 Hz display, the rAF
+  period said 60.0 fps and the HUD said **70**. A counter that reports seventy
+  frames a second on a screen that presents sixty is not approximately right. It
+  is the mean frame *period* inverted now, with a **one-second time constant**
+  rather than a per-frame weight — a per-frame weight remembers a different
+  amount of *time* on a fast machine than on a slow one, which is backwards for
+  the number you use to judge a machine.
+  **The consequence nobody had thought through: `adaptQuality` read that
+  counter.** So on exactly the machines that needed rescuing, the game was told
+  it was fine and never stepped the preset down — measured, two boots in three
+  sat on `high` for a full thirty-two seconds with a third of their frames over
+  25 ms. A dishonest instrument does not merely mislead the reader; it disables
+  whatever acts on it.
+- **A mean cannot see a hitch, and a hitch is what a player feels.** The owner's
+  complaint was *"anda bien pero no es completamente estable"* against a mean of
+  55–58 fps. Report **p90 and the count of frames over 20 ms**, and pair every
+  measurement against a control in the same page — `tools/perf/frame-budget.mjs`
+  runs `setState`-stubbed as its ceiling. Town-wide at `medium` the mean was
+  59.85 before and 60.0 after, i.e. it could not tell the two apart, while the
+  late-frame count was 26 and 2.
+- **Do not assert a frame-time distribution in the Playwright suite.** Measured
+  rather than assumed: three runs each, the *fixed* game logged 12, 14, 26
+  frames over 20 ms and the *broken* one 3, 1, 20. The trace recorder and a
+  second browser context are worth more variance than the bug. `m8-perf` logs
+  the distribution and asserts only the mean and that the HUD counter agrees
+  with an independent rAF measurement within six.
+- **"Slow to start" is not the world build, and there is a table now.**
+  `tools/perf/startup.mjs` walks a boot like a player and reads back the
+  `performance.measure` entries `game.ts` lays down. On the owner's card:
+  `goto` 2.2 s (Vite serving 115 unbundled modules — **not** what the built game
+  costs, and nobody has measured that yet), first paint 95 ms, the whole village
+  610–660 ms, `create` → needs panel 720–1,020. Inside the village build: 52
+  sims and 677 objects are **3–6 ms**; the two synchronous WASM navmeshes are
+  **600**. So recast is 96% of the world build and 27% of the boot — real, but
+  the loading screen is already on the glass 95 ms in and it is not what the
+  complaint was about. **What "cuesta arrancar" meant was the row that was not
+  in any table: how long until the game stops hitching.** The probe measures it
+  as the first one-second window with no frame over 25 ms, and it went from
+  **never** (3 of 3 runs, inside 32 s) to about 5 s.
 - **Nothing else may hold a browser, and "nothing else" includes last night's
   agent.** A previous session had backgrounded a playtest harness (`node
   launch.mjs` under `%TEMP%\simper-pt`) and never killed it; it was still

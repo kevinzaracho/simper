@@ -3,7 +3,16 @@
 Updated: 2026-08-07. Branch `feat/camera-world-ux`, ~58 commits on top of
 `adcf944`, thirteen agents.
 
-**Latest first:** stage **Q** (immediately below) answers the owner's *"lo de
+**Latest first:** stage **R** (immediately below) is the one the owner can see
+from the postcard view: **the village had no gable ends, so every pitched roof
+in it was a lid held over a triangle of open air** — 1.4 m over each
+neighbour's bedroom and 2.2 m over the player's own — and *"walls: cutaway"*,
+which is the mode the game boots into, cut the player's house to a metre and
+left every other building at full height with the roof taken off. Read its
+third section before you hang anything on a wall: a wall slab is **centred on
+the footprint line**, so every venue door and every venue sign in this game has
+been forty centimetres inside the plaster since it was written. Then stage
+**Q** answers the owner's *"lo de
 los fps anda bien pero no es completamente estable, como que le cuesta a
 arrancar igual"*. Two things in it are worth knowing before you touch anything
 that measures or that renders: **the fps counter this game has shown players
@@ -60,6 +69,346 @@ answer is that **the frame is paid per pixel and barely at all per object**.
 Two of this file's own performance claims were wrong and are corrected in
 place. Stage **H** (the camera snapping back, and what `m3-build > 2-floor
 annex` was really doing) is further down under "What was verified".
+
+---
+
+## Stage R — the architecture of the world (2026-08-07)
+
+The owner looked at the village rather than at the simulation and reported five
+things, and was careful to say that all five happen **in his own house and in
+every other building** — *"debe ser un problema del mundo directamente."* He
+was right five times out of five, and every one of them was one line of
+arithmetic rather than five separate bugs.
+
+### The village had no gable ends, so every roof was a lid held over a hole
+
+`NpcHome` and `ClusterRoof` both drew a pitched roof as two tilted slabs and
+nothing else. A pitched roof over a rectangular box needs a **triangle at each
+end of the ridge**, and no such triangle existed anywhere in this game: every
+house in the village had a **1.4 m** hole above its walls and the player's own
+had **2.2 m**, and you could look straight through the roof into the bedroom.
+That is the silhouette the owner drew — a roof sitting above a wall that ends
+too low.
+
+There was a second, smaller version of it in the same place. `AutoRoof` put its
+base at `(topFloor + 1) * LEVEL_HEIGHT + 0.05` — **3.05** — while the walls
+stood from 0.1 to 2.95. Ten centimetres of daylight round the whole house, from
+a constant that had never been checked against the wall it was sitting on. The
+roof is placed at `topFloor * LEVEL_HEIGHT + WALL_BASE + FULL_WALL_HEIGHT` now,
+which is the top of the wall by construction and cannot drift from it.
+
+`MeshBuilder.gable` in `packages/renderer/src/geometry.ts` is the triangular
+prism this needed; `gableGeometry` is the same shape as a standalone geometry
+for the player's house, which is not merged.
+
+### "Some buildings have no roof at all" was the default view
+
+`SHELL_HEIGHT` was a **fraction** of each building's own height — `full` 1,
+`cutaway` **1**, `down` 0.28 — while `BuildView` used **metres**: 2.85, 1.05,
+0.14. So `cutaway`, which is what the game boots into, left every building in
+the village standing at its full height with its roof taken off, and cut the
+player's house to a metre. That is both complaint 2 and complaint 3, and they
+are the same line. A fraction cannot mean the same thing to a 2.8 m cottage and
+a 7 m school.
+
+`CUT_WALL_HEIGHT` (1.2) and `DOWN_WALL_HEIGHT` (0.25) are exported from
+`TownView` and imported by `BuildView`. **Change them together or the complaint
+comes straight back.** A building the player is standing in opens to the same
+1.2 m rather than to a fourth height of its own.
+
+### There were no doors, and the reason is worth writing down
+
+`buildingShell` leaves a 2.6 m gap so two sims never jam in a doorway, and
+**above that gap the wall simply stopped** — no lintel, so the hole ran the
+full height of the wall. The one thing that was drawn in it, the venues' door
+leaf, was at `venue.w / 2 + 0.02`. A wall slab is **centred on the footprint
+line**, so a 0.9 m wall's outer face is at `w / 2 + 0.45`: every venue door in
+this game has been **43 cm inside the plaster** since it was written, and so
+has every venue sign, which used the same arithmetic with 0.05. They were not
+missing, they were buried.
+
+A doorway is now a lintel, two jambs, two leaves and a mullion, and a step. The
+jambs take 0.3 m off each side of the opening — which is exactly the band
+recast erodes around a wall, so nothing a sim can walk on is drawn over — and
+the leaves sit in the middle of the wall's own thickness, which is both a
+reveal to look at and 30 cm of separation from the plaster. `doorwayOf` in
+`packages/core/src/sim/buildings.ts` is where the opening is described;
+it deliberately does **not** go into `buildingShell`'s return, because those
+slabs go straight to the town navmesh as solid boxes and a lintel among them is
+a building nobody can enter.
+
+Windows are the same construction: sill band, head band, piers, glass a third
+of the wall's thickness and centred in it, and a projecting ledge under each
+one.
+
+### The z-fighting was four separate coplanar surfaces
+
+The owner described the symptom exactly — *"cuando se superponen como que
+luchan por verse"* — and named three places. All four causes are geometry, not
+depth precision, and the fix in every case was to stop making them coplanar.
+
+1. **Two roads crossing.** Every carriageway slab was at `y 0.015, h 0.02`, so
+   at every junction in the village two slabs had **identical top faces**. The
+   kerbs were 2 mm above that, and the depth buffer resolves about **1.3 cm at
+   the town-wide camera** (`d² / (near · 2²⁴)`, near 0.1, d 150). Streets are
+   now *clipped* where another street crosses, the junction is one pad, the
+   kerbs stop short of it and pick up again in four corner squares that neither
+   street may draw, and the centre line has no dashes inside a junction. What
+   is left is layered at heights a road actually has: 6 cm of paint, an 11 cm
+   kerb.
+2. **A wall post every metre.** `WallPosts` put a `WALL_T × WALL_T` post on
+   **every** wall endpoint, including the twenty-odd where two collinear
+   segments simply carry on. A post is centred on the node, so it buried 7 cm
+   of the segment either side and its two long faces were exactly coplanar with
+   the wall's — a fighting strip every metre along every wall in the player's
+   house. Posts go on corners only, and stand 1 cm proud.
+3. **Window glass exactly as thick as its wall**, so the pane's two big faces
+   were coplanar with the plaster's. That is the "fighting vertically" he saw.
+4. **Building corners.** Four faces each running their full length share a
+   `t × t` square at every corner, and two boxes sharing a square share their
+   top face — visible the moment the walls are cut down and their tops are what
+   you are looking at. `faceLength` trims the east and west faces by a
+   thickness so they butt into the corners the north and south faces already
+   cover. **Coverage on the navmesh is identical**; `furnishedReach`,
+   `interiors`, `lavatories` and `reachability` are all green.
+
+### What it cost, measured on the same tree twice
+
+Totals are useless this session — another agent is remodelling the furniture in
+`ObjectMesh.tsx` and a third changed the object cull, so scene-wide draw calls
+and triangles moved for reasons that are not this work. These are the groups
+this stage owns, town-wide, `getRenderStats` plus a per-node triangle count:
+
+| town group (roads, shells, grounds, signs, water, bridges) | before | after |
+| --- | --- | --- |
+| meshes, `cutaway` (the default view) | 56 | **31** |
+| meshes, `full` | 70 | **44** |
+| triangles, `cutaway` | 6,678 | 7,336 |
+| triangles, `full` | 7,292 | **21,994** |
+| the player's house (`build`), meshes, `cutaway` | 113 | **89** |
+
+So the whole of the doors, windows, sills, gables, pitched roofs on the venues
+and the kerbed junctions is **+14,700 triangles town-wide** and **26 fewer
+meshes**, because it all lives inside the two merged geometries — the merge is
+not just intact, it is tighter than F4 left it. `shells` is one mesh now rather
+than two: the roofs merged into it.
+
+`m8-perf --workers=1` is **6/6** at **60 fps** town-wide (616 calls, 95,050
+triangles, p90 19 ms) against the owner's 50 fps floor.
+
+### One thing that is not a bug and looks like one
+
+`m3-build > delete tool` is still red, expected 31 received 32, byte-identical
+to every run since stage H. It is the camera canary BACKLOG describes. It was
+red before this stage and is red after it, with the same number.
+
+---
+
+## Stage Q — the instrument was lying, and boot was never measured (2026-08-07)
+
+Stage O found that the town-wide frame was paid per React re-render and took it
+from 17.5 to 55 fps. The owner played the result and said the honest thing:
+**"lo de los fps anda bien pero no es completamente estable, como que le cuesta
+a arrancar igual."** Better, not steady, still slow to get going. Both halves
+of that sentence turned out to be one cause and one instrument.
+
+### Every fps number this project has ever shown a player was inflated
+
+`fpsEma` was an exponential average of `1/delta` **per frame**. That is the mean
+*rate*, and in a bimodal distribution — most frames at 16 ms, one in seven at
+110 — it is dominated by the cheap ones. Stage O already recorded the size of
+it (the HUD read 52-74 while R3F's own mean delta said 17-20 fps) and left it
+open because fixing it would turn assertions red.
+
+Here is the reading that settles it. Town-wide at `medium`, with **every mesh in
+the scene hidden**, on a 60 Hz display: the rAF period said 60.0 fps and the HUD
+said **70**. A counter that reports seventy frames per second on a screen that
+presents sixty is not approximately right; it is measuring something that is not
+frames per second.
+
+It is now the mean frame *period*, inverted once at the end, with a **one-second
+time constant** rather than a per-frame weight — a per-frame weight remembers a
+different amount of time on a fast machine than on a slow one, which is exactly
+backwards for the number you use to decide whether a machine is fast.
+
+**Nothing had to be relaxed.** `m8-perf` (floor 50) reads 59, 60, 59, 57, 60, 60
+over six runs; `m1-perf` (floor 55) reads 60, 58, 59. The assertions did not
+move because the underlying frame rate is genuinely at vsync now — the old
+counter was flattering a game that no longer needs flattering.
+
+### …and the lie was switching off the thing that would have rescued a slow card
+
+This is the part worth carrying forward. `adaptQuality` steps the preset down
+after five sustained seconds under 45 fps. It read `fpsEma`. So on the machine
+that most needed it, the counter said 52-74 and **the step-down never fired**.
+
+Measured, three boots on unmodified code with nothing in `localStorage`, i.e.
+what a new player gets: two of the three were still on `high` thirty-two seconds
+in, with **330-481 of 1,218-1,444 frames over 25 ms** — a third of every frame
+late, for half a minute, while the game's own instrument reported it was fine.
+
+### "Le cuesta arrancar" is not the world build. The world build is 0.6 s.
+
+`tools/perf/startup.mjs` walks a boot the way a player does and reads back the
+`performance.measure` entries `game.ts` now lays down. On the owner's card:
+
+| phase | ms |
+| --- | --- |
+| `goto('/')` | 2,200 |
+| → first paint (the loading screen) | 95 |
+| → creation screen | 610-740 |
+| &nbsp;&nbsp;of which the whole village: | **610-660** |
+| &nbsp;&nbsp;&nbsp;&nbsp;52 sims, 18 households, 677 objects | **3-6** |
+| &nbsp;&nbsp;&nbsp;&nbsp;home navmesh (synchronous WASM) | 219-258 |
+| &nbsp;&nbsp;&nbsp;&nbsp;town navmesh (synchronous WASM) | 382-394 |
+| &nbsp;&nbsp;&nbsp;&nbsp;tree scatter | 2-4 |
+| create → needs panel | 720-1,020 |
+
+**The two recast builds are 96% of the world build and the world build is 27% of
+the boot.** Moving them off the main thread would buy about 0.6 s of a 3.5 s
+boot, and the loading screen is already on the glass 95 ms in, so nobody is
+looking at a white page while it happens. It is not where the time goes and it
+is not what "cuesta arrancar" means. **Do not spend a session on a nav worker
+until something measures it as the problem.**
+
+What "cuesta arrancar" means is the row that is not in that table: **how long
+until the game stops hitching.** The probe defines it as the first one-second
+window in which no frame exceeds 25 ms, measured from the click that creates the
+sim. Three runs each, same tree, only the five files of this stage differing:
+
+| | before | after |
+| --- | --- | --- |
+| click → settled | **never**, 3 of 3, inside 32 s | **5.1 s, 17.4 s, 5.6 s** |
+| frames over 25 ms | 330-481 of 1,218-1,444 | 27-32 of ~260 |
+| preset it landed on | high, medium, high | medium, medium, medium |
+
+### The three changes, and each is the same idea as stage O
+
+**1. `Game` is no longer one component.** It held the HUD *and* the `<Canvas>`
+and selected about ninety keys. The diagnostic that proves this is the shape of
+the problem is in `frame-budget.mjs`: freezing all the HUD's keys, or all the
+scene's keys, made **no difference at all** — 46-50 late frames per four seconds
+either way — while not calling `setState` left three. *One subscriber to ninety
+keys re-renders on all ninety.* `App.tsx` is now a tree of small components each
+subscribed to the least it can be, `GameCanvas` and `Hud` are `memo`ised with no
+props, and the two halves cannot reach each other. The file opens with the map.
+
+**2. The sync pushes only what changed.** Stage O gave `placedObjects` and
+`sims` reference stability by hand. They were two of fourteen: `needs`, `queue`,
+`moodlets`, `weather`, `relationships`, `memories`, `schedule`, `emergencies`,
+`duty`, `gameOver` and `playerPos` were all rebuilt every sync, and every one of
+them re-rendered whatever selected it. One `stable(key, value)` does the lot,
+against a structural comparison — about eight thousand primitive tests a sync,
+against a render measured in milliseconds.
+
+Two of them needed a **quantum** as well as a comparison, because a float that
+changes in its seventh decimal place can never be held still:
+
+- **`needs` are rounded to whole points**, which is what `NeedsPanel` draws
+  (`Math.round(need.value)`, and a bar sized in whole per cent).
+- **`hourOfDay` is quantised to the sim-minute**, which is the clock's own
+  resolution. It is a prop of `LotScene`, `TownView` and every interior light,
+  so unquantised *the clock alone redrew the village 6.7 times a second*. The
+  sun turns 0.25° in a sim-minute.
+
+This is not the bridge lying about the simulation. It is the bridge refusing to
+report a difference that nothing downstream can draw.
+
+**3. The default preset is `medium`, not `high`.** A new player was handed the
+most expensive pass the renderer has, unasked, on a card nobody had measured —
+`high` is 17 fps on the starter lot and 32-39 town-wide on an RX 550 — and then
+the remedy was a `<Canvas key>` change, i.e. tearing down and rebuilding every
+geometry and shader in the village several seconds into the first thing they
+ever see. Stage K already measured that `medium` and `high` differ town-wide by
+a vignette at four times the frame time. `high` is one click away in the
+settings panel and stops being the thing everybody gets by default.
+
+There is also a **`QUALITY_WARMUP` of 8 s**: boot compiles shaders, uploads
+every geometry in the village and runs two synchronous WASM navmesh builds, and
+judged over that window every machine looks like a machine that cannot hold the
+frame rate. Turning the picture down is not a remedy for a boot.
+
+### The frame, before and after, paired in one page
+
+Town-wide at `medium`, camera asserted at (117.6, 92.4, 117.6), RX 550, dpr 1,
+four-second windows. **Only the five app files of this stage differ between the
+arms** — the renderer tree was byte-identical, which matters because another
+agent's geometry work landed the same afternoon and had already taken the mean
+to vsync on its own. Each run carries its own control (`setState` stubbed):
+
+| | before | after |
+| --- | --- | --- |
+| running, everything — mean fps | 59.85 | 60.0 |
+| **p90 frame** | **20.4 ms** | **18.5 ms** |
+| **frames over 20 ms, of 241** | **26** | **2** |
+| `setState` stubbed — p90 / late | 18.5 ms / 1 | 18.5 ms / 0 |
+
+Across all fifteen arms of the probe: before, 21-41 late frames in every arm
+except the control; after, 0-10. Read the control rows together with the first
+row — **the fixed game is at the ceiling, and the broken one was not**, on a
+tree where the mean fps could not tell them apart. This is why the *mean* was
+never going to find this and why the owner could feel something no number in
+this file could show.
+
+On the older, heavier tree (before that geometry work), the same probe read
+53.9-57.9 fps with p90 23.7-25.3 ms and 49-62 late frames of ~230.
+
+### `SYNC_INTERVAL` was the wrong knob, and now there is a measurement saying so
+
+It was an untuned 0.15 s and the backlog carried it as an open question. It is
+only a performance question if a sync costs something. Turning the dial, same
+page, same view:
+
+| cadence | mean fps | p90 | sync cost per frame |
+| --- | --- | --- | --- |
+| 0.05 s (3× as often as shipped) | 60.01 | 18.3 ms | 0.22 ms |
+| **0.15 s (shipped)** | **60.01** | **18.4 ms** | **0.09 ms** |
+| 0.40 s | 60.01 | 17.4 ms | 0.03 ms |
+
+Tripling the rate is free. It stays at 0.15 because that is 6.7 HUD updates a
+second — fast enough that a needs bar never looks stuck, slow enough that the
+clock does not read as a stopwatch. **Changing it is a feel decision now, not a
+performance one.** `window.__simperSync(seconds)` is the dev-only dial the probe
+turns.
+
+### What moved in the suite, and one thing that deliberately did not
+
+`m8-perf` has a second test: **the frame rate measured by something other than
+the game's own counter**, plus an assertion that the counter agrees with it
+within six. Every performance assertion this suite has ever made read the HUD,
+which means the game has been grading its own homework with a marker that
+flattered it.
+
+**Steadiness is logged there and not asserted, and that was a decision made
+against a measurement rather than a hunch.** It is the property the owner
+complained about, and the fix is real: 26 → 2 late frames per four seconds,
+paired in one page. But the Playwright environment cannot see it — measured
+three runs each, the *fixed* game logged 12, 14, 26 late frames and the *broken*
+one 3, 1, 20. Playwright's trace recorder and a second browser context are worth
+more variance than the bug was, and a threshold calibrated on that would be a
+coin toss dressed as a regression test. The instrument for steadiness is
+`tools/perf/frame-budget.mjs`, which measures both arms in one page seconds
+apart. **If you are ever tempted to assert a frame-time distribution in the E2E
+suite, this is the measurement that says don't.**
+
+Both perf tools now start the **frozen** dev server (`vite.e2e.config.ts`), for
+the reason stage L gives: three agents share this worktree and a full reload
+halfway through a fifteen-arm measurement looks exactly like a frame-rate cliff.
+
+### Still open
+
+1. **`goto('/')` is 2.2 s and 115 requests** in dev. That is Vite serving an
+   unbundled module graph and it is not what a player of the built game pays;
+   nobody has measured the production boot, and `docker compose up` is right
+   there. Measure it before optimising it.
+2. **The counter is honest and therefore jumpy.** A one-second time constant
+   means one bad instant visibly drops the reading — measured once at 33 while
+   the surrounding four seconds averaged 56. That is a fair report of a bad
+   second, but if it ever reads as noise to a player, the fix is a longer window
+   on the *display* only, never on the number `adaptQuality` reads.
+3. **`create → needs panel` is still 0.7-1.0 s**, and it is the one boot phase
+   nothing has attributed. It is the first Canvas mount: shader compilation and
+   geometry upload for the whole village.
 
 ---
 

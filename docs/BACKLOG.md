@@ -679,21 +679,59 @@ red on the old code with the symptom in the message).
 
 - [x] **The town-wide frame rate, and the third wrong diagnosis in a row.**
       See the closed entry above and HANDOFF stage O.
-- [ ] **The last five frames per second are still React.** `Game` in `App.tsx`
-      is one component holding both the HUD and the whole scene, so it re-renders
-      on the clock and always will. Town-wide at `medium` that is 55–58 fps
-      against a 60 fps ceiling. The lever is splitting the HUD out, or moving
-      `hourOfDay`/`playerPos` out of `LotScene`/`TownView` props and into the
-      frame loop the way `Atmosphere` already eases them.
-- [ ] **The fps counter over-reads a stuttering frame rate by about 2.5×.**
-      `fpsEma` averages `1/delta` per frame. Measured: R3F's mean delta said
-      17–20 fps while the HUD said 52–74. Both perf specs assert on the HUD, so
-      making the counter honest will turn assertions red — which is the point,
-      but do it deliberately. `getRenderStats().cost` carries the raw totals.
+- [x] **The last five frames per second are still React — closed in stage Q.**
+      `Game` held the HUD *and* the `<Canvas>` and selected ~90 keys. The
+      diagnostic that named the shape: freezing all the HUD's keys, or all the
+      scene's keys, changed nothing (46–50 late frames per four seconds either
+      way) while not calling `setState` left three — one subscriber to ninety
+      keys re-renders on all ninety. `App.tsx` is a tree of small bridges now,
+      `GameCanvas` and `Hud` are `memo`ised with no props. Paired in one page,
+      town-wide at `medium`: **p90 20.4 → 18.5 ms, frames over 20 ms 26 → 2 of
+      241**, which is the `setState`-stubbed ceiling exactly.
+- [x] **The fps counter over-reads a stuttering frame rate — closed in stage Q,
+      and it was worse than "optimistic".** Measured town-wide with every mesh
+      hidden on a 60 Hz display: the rAF period said 60.0 fps and the HUD said
+      **70**. And `adaptQuality` read that counter, so on the machines that most
+      needed it the step-down never fired — two boots in three sat on `high` for
+      32 s with a third of the frames over 25 ms. It is the mean frame *period*
+      inverted, with a one-second time constant, and **no assertion had to be
+      relaxed**: `m8-perf` 59/60/59/57/60/60 against a floor of 50, `m1-perf`
+      60/58/59 against 55.
+- [x] **`SYNC_INTERVAL` was the wrong knob — closed in stage Q with a
+      measurement.** Every rebuilt value goes through `stable()` now, so a sync
+      in which nothing visible changed writes no new references. Turning the
+      dial in one page: 0.05 s / 0.15 s / 0.40 s all read 60.01 fps with p90
+      18.3 / 18.4 / 17.4 ms. Tripling the rate is free; it stays at 0.15 as a
+      *feel* decision. Dial: `window.__simperSync(seconds)`, dev only.
 - [ ] **Kill your browsers.** A previous session's playtest harness was still
       driving a headed game eleven hours later and would have made a fine false
       culprit. `server.kill()` with `shell: true` on Windows kills the shell,
       not `vite`.
+
+## Stage Q — the instrument was lying, and boot was never measured (2026-08-07)
+
+Boot has a table now: `tools/perf/startup.mjs`. Full account in HANDOFF stage Q.
+
+**Still open, in the order I would take them:**
+
+- **Nobody has measured the production boot.** `goto('/')` is 2.2 s and 115
+  requests, which is Vite serving an unbundled module graph in dev and is not
+  what a player of the built game pays. `docker compose up` serves the real
+  thing on :8930. Measure that before optimising a single import.
+- **The two recast navmesh builds are 0.6 s of synchronous WASM on the main
+  thread** (home 220–260 ms, town 380–395) and they are **96% of the world
+  build and 27% of the whole boot**. The loading screen is already painted 95 ms
+  in, so nobody is looking at a white page while it happens. Moving them to a
+  worker is a real 0.6 s and a real week; it is *not* what "cuesta arrancar"
+  meant and it is not the next thing to do.
+- **`create → needs panel` is 0.7–1.0 s and unattributed.** It is the first
+  Canvas mount — shader compilation and geometry upload for the whole village.
+  It is the largest single unexplained phase left in boot.
+- **The E2E suite cannot measure a frame-time distribution on this host, and
+  that is now measured rather than suspected.** Three runs each: the fixed game
+  logged 12, 14, 26 frames over 20 ms and the broken one 3, 1, 20. Playwright's
+  trace recorder is worth more variance than the bug was. Steadiness belongs in
+  `tools/perf/frame-budget.mjs`, which pairs both arms inside one page.
 
 ## Stage P — a sim never turned to face the thing they were using (2026-08-07)
 
