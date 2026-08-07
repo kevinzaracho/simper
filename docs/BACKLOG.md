@@ -151,16 +151,34 @@ disappear on the doorstep.
       idle, whole village in frame: high 38, medium 70, low 65 — so quality
       steps itself down to hold the target. Full account in HANDOFF.
 
-### Next, for whoever picks up F4 — still open
+### Next, for whoever picks up F4 — closed 2026-08-07, with the numbers
 
-1. **Fill rate.** 302 draw calls and 18k triangles with shadows *and*
-   postprocessing off should not be 9–19 fps on a discrete card. Suspect
-   overdraw — the river and lake are large transparent planes and
-   `WeatherParticles` runs with frustum culling deliberately off.
-2. **Name the remaining 119 `unlabelled` meshes** so `getRenderStats` can
-   attribute them. Unattributed is unmeasured.
-3. **Shadow camera** is still 160×160 m at 2048².
-4. **Instance the sims** — 147 meshes for 51 identical three-box stand-ins.
+1. [x] **Fill rate — confirmed, and it is not overdraw from the water.**
+      Measured: hiding every mesh takes the town-wide frame from 456 ms to
+      16 ms, and it then tracks pixels (1.30 Mpx 456 ms → 0.32 Mpx 194 ms).
+      The two ground planes are half of it. The water is worth 10–18 ms and
+      **the weather draws nothing at boot** — `weather.kind` is `clear` in every
+      probe run, so `WeatherParticles` returns `null`. Fixed by Lambert on the
+      big matte surfaces (14%), a click-catcher that writes no colour (23–32 ms)
+      and a half-resolution buffer on software GL (456 → 166 ms).
+2. [x] **The 119 `unlabelled` meshes were the player's own house** (113), plus
+      the click-catcher, the terrain and the trees. There is no `unlabelled`
+      bucket now, and the `town` group is split into eight named ones.
+3. [ ] **Shadow camera** is still 160×160 m at 2048² — now known to be a *fill*
+      question (the map is 4.2 Mpx, three times the screen), not a geometry one.
+4. [~] **Instancing the sims is not worth doing.** Measured: all 144 sim meshes
+      town-wide are worth **9 ms of a 456 ms frame**, and the player's entire
+      113-mesh house is worth 3. Closed as a non-issue; reopen only with a
+      measurement that contradicts this one.
+
+### And one F4 claim that was a bug, not a win
+
+**"objects 733 → 0 town-wide"** was recorded as a draw-call victory. It was the
+object cull removing the contents of the world from the only view the owner uses
+to look at his town — the play-test found the village with no cars and no
+furniture in it, reading as abandoned. `MIN_OBJECT_PIXELS` (10) culls by
+apparent size instead: 590 object meshes town-wide, 1,150 calls, +13% of a
+software frame, and nothing lost indoors. Full table in HANDOFF.
 
 ## Stage G — the interface, behaviour and the world (2026-08-06)
 
@@ -366,13 +384,11 @@ measured numbers is in `docs/HANDOFF.md`; this is the index.
 
 ## P1 — known bugs / risks
 
-- **Fill rate, now with evidence.** Headless on SwiftShader the median frame
-  time barely moves between 474 draw calls and 1,065 (446 ms against 502 ms) and
-  only reaches 417 ms with shadows off — the cost is not geometry. Suspect
-  overdraw: the river and lake are large transparent planes and
-  `WeatherParticles` runs with frustum culling deliberately off. Fixing it also
-  makes the whole E2E suite several times faster, since every Playwright round
-  trip waits on a 500 ms frame.
+- [x] **Fill rate — settled 2026-08-07.** The suspicion in this entry (overdraw
+  from the water and the weather) was wrong; the cost is the two full-screen
+  ground planes and, generally, pixels. Headless town-wide frame **456 → 166 ms**
+  and `m3-build > 2-floor annex` **4.1 min → 2.1**. Evidence and method in
+  HANDOFF, rules in GOTCHAS "Performance".
 - **`m8-town.png` in the montage is a picture of the starter lot.** It still
   zooms with `mouse.wheel(0, 2600)`, which F4 measured at eighty centimetres of
   camera travel. Same landmine as the perf spec, different file.

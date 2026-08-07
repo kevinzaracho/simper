@@ -1,12 +1,211 @@
 # HANDOFF — to the next session
 
-Updated: 2026-08-06. Branch `feat/camera-world-ux`, ~55 commits on top of
-`adcf944`, twelve agents.
+Updated: 2026-08-07. Branch `feat/camera-world-ux`, ~58 commits on top of
+`adcf944`, thirteen agents.
 
-**Latest first:** stage **H** fixed the camera snapping back to the player's lot
-and settled what `m3-build > 2-floor annex` was really doing. Both are written
-up below, under "What was verified"; both were previously listed here as open
-and neither was what the note said it was.
+**Latest first:** the renderer session below answers the question this file has
+carried unanswered since F4 — *where does the frame time actually go* — and the
+answer is that **the frame is paid per pixel and barely at all per object**.
+Two of this file's own performance claims were wrong and are corrected in
+place. Stage **H** (the camera snapping back, and what `m3-build > 2-floor
+annex` was really doing) is further down under "What was verified".
+
+---
+
+## The frame is paid per pixel (2026-08-07)
+
+### The measurement, first, because the last three were wrong
+
+Every number below is the **rAF-to-rAF frame period** with things hidden or
+resized, taken headless at 1440 × 900 with the sim paused, autonomy off and the
+camera asserted at (117.6, 92.4, 117.6) — 190 m out, the whole village in
+frame.
+
+**A trap worth knowing before you repeat this.** The obvious instrument —
+time `gl.render(scene, camera)` directly, `finish()` it, take a median — reads
+**7 ms** for a scene whose frames are 456 ms apart. Through Chromium's command
+buffer the rasterising happens in the GPU process and `finish()` does not wait
+for SwiftShader, so the number is how fast JavaScript can ask, not how long the
+picture takes. `window.__simperPerf.render()` still exists and is still useful
+for draw-call bookkeeping, but **conclusions come from the frame period.**
+
+### The scene is fill-bound, and it is not close
+
+| what | frame |
+| --- | --- |
+| baseline, town-wide, 408 draw calls | **456 ms** |
+| every mesh in the scene hidden | **16 ms** |
+| both ground planes hidden | 218 ms |
+| all 144 sim meshes hidden | 447 ms (**saves 9**) |
+| the player's entire 113-mesh house hidden | 454 ms (**saves 3**) |
+
+And the frame then tracks the number of pixels almost exactly:
+
+| drawing buffer | pixels | frame |
+| --- | --- | --- |
+| ×1 | 1.30 Mpx | 456 ms |
+| ×0.75 | 0.73 Mpx | 267 ms |
+| ×0.5 | 0.32 Mpx | 194 ms |
+| ×0.25 | 0.08 Mpx | 143 ms |
+
+Fitted, that is about **125 ms of per-object cost plus 255 ms per megapixel**.
+The same shape holds in the close-up the build specs run in (1,052 calls):
+terrain 157 ms of 480, everything else small, buffer ×0.5 → 194 ms.
+
+**So: draw calls and triangles are not the metric, and have not been for two
+sessions.** BACKLOG's P1 guessed "overdraw — the river and lake are large
+transparent planes, and `WeatherParticles` runs with frustum culling off". Both
+guesses were wrong: the water is worth 10–18 ms, and **the weather does nothing
+at boot** — measured in every probe run, `weather.kind` is `clear` with
+intensity 0, so `WeatherParticles` returns `null` and draws nothing at all.
+The cost is the two ground planes, which between them cover the whole screen at
+every zoom.
+
+### What was changed, and what each thing bought
+
+1. **The big matte surfaces are Lambert, not standard** — the two terrain
+   planes, the merged roads, the merged village shells, the lawns. 436 → 373 ms
+   (**14%**), and swapping *every* material in the scene bought exactly the
+   same 63 ms, so all of it is in the few surfaces that cover most of the
+   screen. Nothing in this game is glossy, metallic or lit by an environment
+   map, so the GGX lobe was computed per pixel for a highlight that cannot
+   appear. Lambert in three r150+ is per-fragment and honours `flatShading`, so
+   the faceted look is unchanged — verified in headed screenshots
+   (`docs/shots/g5-lot-noon.png`, `g5-townwide.png`).
+2. **The ground click-catcher writes nothing.** It is a 400 m plane covering
+   the whole screen that existed only to be raycast, and it was being blended
+   into the framebuffer every frame to change nothing. `colorWrite={false}`;
+   raycasting is unaffected, which is its only job. Worth 23–32 ms.
+3. **On software GL the drawing buffer is half resolution** (`softwareGl.ts`).
+   There is no graphics card, nobody is looking at the pixels, and the frame is
+   paid per pixel: headless **456 → 166 ms**. The canvas keeps its CSS size, so
+   every viewport-relative click in the suite lands exactly where it did. This
+   is the single biggest thing available for the fifty-minute suite —
+   `m3-build > 2-floor annex` went from **4.1 minutes to 2.1**.
+
+### Negative results — do not spend a session on these
+
+- **Instancing the sims is not worth doing.** BACKLOG listed it as P1 F4 item 4.
+  Measured: all 144 sim meshes town-wide are worth **9 ms of a 456 ms frame**.
+- **Nor is culling the player's house.** 113 meshes, **3 ms**.
+- **Reordering the horizon plane so early-Z rejects it under the grass** saved
+  nothing (443 → 437, inside the drift). The two planes cover different parts
+  of the screen; there is no free overlap to win.
+- **`gl.shadowMap.enabled = false` at runtime proves nothing** — the materials
+  are not recompiled, so the fragment shaders still do their shadow lookups.
+  If you want to know what shadows cost, change the preset.
+
+### The 119 `unlabelled` meshes were the player's house
+
+`getRenderStats().drawn` now has no `unlabelled` bucket at all. The 119 were:
+the player's own house (**113**, drawn from 190 m with no cull of any kind),
+the ground click-catcher (1), the terrain (3) and the trees (2). The `town`
+bucket of 56 is split too — `roads`, `shells`, `water`, `grounds`,
+`venue-trim`, `streetlights`, `bridges`, `props` — because "56 meshes called
+town" was not enough to act on. Unattributed is unmeasured.
+
+### The object cull was emptying the village
+
+HANDOFF's F4 table celebrated "objects 733 → 0" town-wide as a draw-call
+victory. It was not one. The play-test put it plainly: the postcard view of the
+village had **no cars and no furniture in it** and read as abandoned. A flat
+radius from the camera is not a level of detail — it is a delete.
+
+`MIN_OBJECT_PIXELS` (10) replaces it: an object is drawn while it covers ten
+pixels, which depends on its own footprint, the distance, the field of view and
+the window — the same idiom `Character.tsx` already uses for sim stand-ins.
+The bridge now carries each piece's radius for it.
+
+| threshold | object meshes | draw calls | frame | inside a big building at 40 m |
+| --- | --- | --- | --- | --- |
+| the old radius | 0 | 490 | 166 ms | everything |
+| 16 px | 257 | 750 | 177 ms | **28/51, 36/48** |
+| **10 px** | **590** | **1,150** | **188 ms** | 47/51, 46/48, 30/32, 27/28 |
+| 6 px | 1,813 | 2,967 | 221 ms | everything |
+
+Sixteen was the first answer and it was wrong in the old direction — it emptied
+half a big room at an ordinary indoor zoom, which is the complaint that started
+this. Ten costs 13% of the headless frame and drops only plates and books under
+40 cm at 40 m. `docs/shots/g5-town-with-cars.png` is the village at ten pixels:
+cars parked along every street, beds and tables visible through the cutaway
+walls. `g5-townwide.png` is the same view before, for comparison.
+
+**A related report was investigated and is a proven negative.** The content
+agent reported that `CulledObject` blanked the far half of a 22 m building at
+`focusCamera(x, z, 26)`. Measured on the three biggest furnished buildings, at
+26 m and at 40 m, before any of this session's changes: **51/51, 48/48, 32/32
+drawn, nothing culled**. The 95 m radius plus the NDC test was already
+sufficient; whatever was seen was not the cull.
+
+### `driving` was the third game-state flag in the sim filter
+
+`SimsView` filtered `!driving`, and it was defended in a comment as "not a
+game-state flag at all: the sim is drawn as the car they are inside". It is a
+game-state flag, and it did what the other two did. The play-test measured five
+named neighbours frozen at byte-identical coordinates from 14:00 on **day one**,
+invisible, still there five sim-hours later, in a game with no debug calls in
+it — because a wedged drive leaves the flag set for ever and the renderer
+honoured it.
+
+**There is no filter in `SimsView` any more and there is not going to be one.**
+Riding is a *pose*: `tickCars` glides the rider's Position with the car, so the
+sim is drawn sitting, lifted `SEAT_HEIGHT` (0.42 m) into the cabin. The sim
+half of that bug — a queue that re-requests an impossible path every tick — is
+somebody else's.
+
+### Dusk was not dusk, and winter trees were green
+
+Both were real and both are fixed; see `docs/shots/g5-clock-dusk.png` and
+`g5-winter-deep.png`.
+
+- **The atmosphere ease was frame-rate dependent.** `Math.min(dt, 0.1)` meant
+  that at 2 fps it advanced a tenth of a second of easing per half-second of
+  wall clock, so the montage's dusk shot — taken 600 ms after
+  `setTimeOfDay(18.8)` — was still full daylight. Exponential smoothing cannot
+  overshoot, so the clamp was never protecting anything. And a clock **jump**
+  now snaps rather than easing: six hours of sunlight eased over half a second
+  is not a transition, it is a wrong picture that slowly becomes right.
+  `CLOCK_JUMP_HOURS` is 0.35 — at x3, the fastest the game runs, even a 3 fps
+  machine advances about a hundredth of an hour per frame.
+- **Foliage now follows the season and the snow.** Winter canopies were
+  `#8a9584` — a sage green, i.e. a summer tree in poor light — and the village
+  lawns were hard-coded `#7cc47a`, so the winter shot was a bright green park
+  lying in the middle of a snowfield. Winter canopies are bare-twig brown-grey,
+  0.82 of the summer size, and blend up to 70% toward snow-white as
+  `snowCover` rises. The lawns needed a way to hear about the weather at all:
+  `TownView` is composed in as a *child* of `LotScene` by the app, so the
+  season stopped at the lot. `WorldSurfaceProvider` in `season.tsx` carries
+  season, snow and wetness down the scene as context — deliberately not another
+  prop on `TownViewProps`, because a prop is something the next caller can
+  forget, which is how the lawns were missed in the first place.
+
+### Verified
+
+`pnpm check` 20/20. `m8-perf --workers=1` green with the camera asserted out at
+(117.6, 92.4, 117.6). `m1-engine`, `m3-build` and `m4-buy` — the click-sensitive
+specs, including the world-point click with a 1% margin — **11/11 green**, in
+8.4 minutes for the three files.
+
+Headed on the owner's card, whole village in frame, preset `medium`: **69–70
+fps**, taken with another agent's browser holding the GPU, so the true idle
+number is at least that.
+
+### Still open
+
+1. **The directional light's shadow camera is still 160 × 160 m at 2048².**
+   Untouched, and after this session's evidence it is a *fill* question, not a
+   geometry one: the shadow map is 4.2 Mpx, three times the screen.
+2. **`high` versus `medium` is not only the AO pass.** `dpr` is
+   `graphics === 'low' ? 1 : graphics === 'medium' ? [1, 1.5] : undefined`, and
+   `undefined` means "whatever `devicePixelRatio` says". On a display scaled at
+   1.5 that is 2.25× the pixels of `medium` — on a fill-bound scene, most of
+   the six-fold difference F4 attributed to ambient occlusion could be
+   resolution. Clamping `high` to `[1, 2]` is one line in `App.tsx` and nobody
+   has measured it. **Do not repeat F4's mistake and assume.**
+3. **The `objects` group is 1,150 draw calls town-wide now.** That is the price
+   of a village that is not abandoned, and it is 13% of a software frame; on
+   the owner's card it is untested at 10 px specifically (the 69–70 fps above
+   was taken at the old cull). Re-run `m8-perf` on an idle machine.
 
 ## Where things stand
 

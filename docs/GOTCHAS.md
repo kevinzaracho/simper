@@ -200,8 +200,8 @@ Prefer throwing over `??` when the fallback is not a real answer.
   (0.15 s) in `SimDriver`. Never put per-frame data (positions) in the store —
   views read the ECS directly inside `useFrame`. Putting positions in React
   state was the difference between 60 fps and slideshow.
-- **`SimsView` filters on `!driving` and nothing else, and it must stay that
-  way.** Two game-state flags have been in that list and both were the same
+- **`SimsView` has no filter at all, and that is the fix, not an oversight.**
+  *Three* game-state flags have taken a turn at it and all three were the same
   bug. `atWork` deleted the player's own sim for eight hours a day while their
   needs drained and their menu still worked. `dormant` was worse because it was
   everybody: `tickNpcs` set it within 1.5 m of `homeSpot`, and `homeSpot` *is*
@@ -213,9 +213,17 @@ Prefer throwing over `??` when the fallback is not a real answer.
   to fire — a person standing invisibly on their own step for two hours.
   Neighbours walk indoors to their own bed now (`tickNpcs`), and `restore()`
   clears the flag so old saves do not load with twelve invisible residents.
-  **Never put a game-state flag back in this filter** — if a sim should not be
-  seen, it is because they are somewhere else, not because they are invisible
-  where they stand.
+  `driving` was the third, and this very entry used to defend it — "not a
+  game-state flag at all: the sim is drawn as the car they are inside". It is
+  one. A play-test measured five named neighbours frozen at byte-identical
+  coordinates from 14:00 on **day one**, invisible, still there five sim-hours
+  later, in a game with no debug calls in it, because a wedged drive leaves the
+  flag set for ever. Riding is a **pose**: `tickCars` glides the rider's
+  Position with the car, so the sim is drawn sitting in it (`SEAT_HEIGHT` in
+  `views.tsx`). **Never put a game-state flag back in this filter** — if a sim
+  should not be seen, it is because they are somewhere else, not because they
+  are invisible where they stand. A sim wedged in a car is a bug you can see; a
+  sim wedged in a car and invisible costs a session to find.
 - **`game.ts` runs at import in Node (vitest)** — anything touching `window`
   must stay behind `typeof window !== 'undefined'` / `import.meta.env.DEV`.
 - **The debug API (`window.__simper`) is dev-only.** Prod smoke tests must
@@ -524,6 +532,45 @@ lastAutosaveDay(ref, starts 0)` — after loading a day-N save it autosaves
 
 ## Performance
 
+- **The frame is paid per pixel, not per object.** Measured town-wide, 408 draw
+  calls, headless at 1440 × 900: hiding **every mesh in the scene** takes the
+  frame from 456 ms to 16 ms, and from there it tracks the pixel count almost
+  exactly (1.30 Mpx 456 ms · 0.73 Mpx 267 · 0.32 Mpx 194 · 0.08 Mpx 143) —
+  about 125 ms of per-object cost plus 255 ms per megapixel. Hiding all 144 sim
+  meshes saves **9 ms**; hiding the player's entire 113-mesh house saves **3**.
+  Two sessions were spent merging geometry and one backlog entry blamed the
+  weather; the answer was the two ground planes, which cover the whole screen at
+  every zoom. **Before optimising anything here, hide it and time the frame.**
+- **An off-loop `gl.render()` does not measure the frame.** Timing
+  `gl.render(scene, camera)` with a `finish()` after it reads 7 ms for a scene
+  whose frames are 456 ms apart: through Chromium's command buffer the raster
+  happens in the GPU process and `finish()` does not wait for SwiftShader. The
+  instrument that works is the **rAF-to-rAF period** with things hidden.
+  `window.__simperPerf` (`renderProfile.ts`) has `nodes()`, `setScale()`,
+  `toLambert()` and `groups()` for exactly this; `render()` is for draw-call
+  bookkeeping only.
+- **A cull is a level of detail, not a delete.** `CulledObject` used a flat
+  radius from the camera and HANDOFF recorded "object meshes town-wide 733 → 0"
+  as a victory. It was the village being emptied: the postcard view of the town
+  had no cars and no furniture in it. Cull by **apparent size in pixels**
+  (`MIN_OBJECT_PIXELS`, and `MIN_PIXELS` in `Character.tsx` before it) — a metre
+  is not a size, and the same object at the same distance covers twice as many
+  pixels in a maximised window. Aiming too high brings the old bug back wearing
+  new clothes: at 16 px a big room lost half its furniture at an ordinary indoor
+  zoom.
+- **Materials: nothing in this game needs to be physically based.** Every
+  surface is matte, flat-shaded and roughness ~1, and there is no environment
+  map, so `meshStandardMaterial` computed a GGX specular lobe per pixel for a
+  highlight that cannot appear. Lambert on the big matte surfaces alone
+  (terrain, roads, shells, lawns) is worth 14% of the frame and swapping *every*
+  material buys exactly the same 63 ms. Keep standard where the sheen is the
+  point — the water is the only such case.
+- **Headless screenshots are half resolution on purpose.** `SOFTWARE_BUFFER_SCALE`
+  halves the drawing buffer when the renderer is SwiftShader/llvmpipe (`softwareGl.ts`),
+  because there is no card, nobody is looking, and the frame is paid per pixel:
+  456 → 166 ms, and `m3-build > 2-floor annex` 4.1 min → 2.1. The canvas keeps
+  its CSS size so every viewport-relative click is unaffected. **Judge the
+  picture with `pnpm screenshot`, which runs headed.**
 - **Check that the measurement measures what it says.** `m8-perf.spec.ts`
   zoomed out with `page.mouse.wheel(0, 3000)` and asserted on "the whole town
   view". Measured, that moved the camera eighty centimetres — from
