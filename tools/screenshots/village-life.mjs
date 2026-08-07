@@ -45,9 +45,11 @@ async function main() {
   page.on('console', (m) => {
     if (m.type() === 'error') console.log('PAGE ERROR', m.text())
   })
+  // `globalThis.` because this closure is serialised into the page: eslint
+  // typechecks it as node, where `localStorage` is not a global.
   await page.addInitScript(() => {
-    localStorage.setItem('simper-graphics', 'medium')
-    localStorage.setItem('simper-locale', 'es')
+    globalThis.localStorage.setItem('simper-graphics', 'medium')
+    globalThis.localStorage.setItem('simper-locale', 'es')
   })
   await page.goto(BASE)
 
