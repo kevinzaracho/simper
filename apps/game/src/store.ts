@@ -75,10 +75,32 @@ function hasStoredGraphics(): boolean {
   return raw === 'low' || raw === 'medium' || raw === 'high'
 }
 
+/**
+ * What a player who has never opened the settings panel gets.
+ *
+ * **`medium`, and the reason is startup.** The default was `high`, which meant
+ * every new game began with the most expensive pass the renderer has switched
+ * on for a card nobody had asked about — measured on the owner's RX 550,
+ * `high` is 17 fps on the starter lot and 32-39 town-wide — and then
+ * `adaptQuality` spent five seconds deciding, and stepped it down. The step is
+ * a `<Canvas key>` change, so the *remedy* is tearing down and rebuilding every
+ * geometry, material and shader in the village, several seconds into the first
+ * thing the player ever sees. That is the whole of *"le cuesta arrancar"*: not
+ * a slow build (the village assembles in 0.5 s) but a first quarter-minute
+ * spent at a preset the machine could not hold, interrupted by a remount.
+ *
+ * It costs the player nothing to start here. Stage K measured the two presets
+ * side by side at a pinned pixel ratio: the difference is the ambient-occlusion
+ * pass, it is 14-20 ms of a ~13 ms frame, and town-wide it is very nearly
+ * invisible — `docs/shots/g6-town-high.png` against `g6-town-medium.png` differ
+ * by a vignette. `high` earns its price at an indoor zoom and nowhere else, so
+ * it stays one click away in the settings panel and stops being the thing
+ * everyone is handed unasked.
+ */
 function loadGraphics(): GraphicsPreset {
-  if (typeof localStorage === 'undefined') return 'high'
+  if (typeof localStorage === 'undefined') return 'medium'
   const raw = localStorage.getItem(GRAPHICS_KEY)
-  return raw === 'low' || raw === 'medium' || raw === 'high' ? raw : 'high'
+  return raw === 'low' || raw === 'medium' || raw === 'high' ? raw : 'medium'
 }
 
 /**

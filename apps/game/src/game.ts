@@ -81,11 +81,34 @@ export const NEED_LABELS: Record<NeedId, string> = {
   social: 'Social',
 }
 
+/**
+ * Time one phase of the world build, under a name a probe can read back.
+ *
+ * Boot has been "about twenty seconds" for this project's whole life and every
+ * account of where those seconds go has been a guess. `performance.measure`
+ * costs nothing, survives into production, and turns "it is slow to start" into
+ * a table — `tools/perf/startup.mjs` reads these entries by name. Not
+ * `console.time`, because a number in a log nobody captured is not a
+ * measurement.
+ */
+async function phase<T>(name: string, run: () => Promise<T> | T): Promise<T> {
+  if (typeof performance === 'undefined') return run()
+  const start = `simper:${name}:start`
+  performance.mark(start)
+  const out = await run()
+  try {
+    performance.measure(`simper:${name}`, start)
+  } catch {
+    /* a browser that lost the mark is not worth failing a boot over */
+  }
+  return out
+}
+
 let loaded: AppRuntime | null = null
 let loading: Promise<AppRuntime> | null = null
 
 export function loadRuntime(): Promise<AppRuntime> {
-  loading ??= buildRuntime().then((rt) => {
+  loading ??= phase('runtime', buildRuntime).then((rt) => {
     loaded = rt
     return rt
   })
@@ -158,6 +181,7 @@ function refurnishTown(simWorld: SimWorld): void {
 }
 
 async function buildRuntime(): Promise<AppRuntime> {
+  if (typeof performance !== 'undefined') performance.mark('simper:population:start')
   const build = createStarterBuild()
   const simWorld = new SimWorld({
     calendar: CALENDAR,
@@ -241,13 +265,22 @@ async function buildRuntime(): Promise<AppRuntime> {
     if (spec.volunteer) simWorld.enlistVolunteer(sim, spec.volunteer)
   }
 
-  const homeNav = await LotNavMesh.create({
-    halfExtent: STARTER_LOT.halfExtent,
-    obstacles: liveNavObstacles(simWorld).filter(
-      (o) => Math.abs(o.x) < STARTER_LOT.halfExtent && Math.abs(o.z) < STARTER_LOT.halfExtent,
-    ),
-    build: build.snapshot(),
-  })
+  if (typeof performance !== 'undefined') {
+    try {
+      performance.measure('simper:population', 'simper:population:start')
+    } catch {
+      /* the mark is a nicety, not a dependency */
+    }
+  }
+  const homeNav = await phase('nav-home', () =>
+    LotNavMesh.create({
+      halfExtent: STARTER_LOT.halfExtent,
+      obstacles: liveNavObstacles(simWorld).filter(
+        (o) => Math.abs(o.x) < STARTER_LOT.halfExtent && Math.abs(o.z) < STARTER_LOT.halfExtent,
+      ),
+      build: build.snapshot(),
+    }),
+  )
   // Furnish the town's buildings *after* the home mesh is built. The home mesh
   // takes live obstacles within ±30 m of the origin, which reaches far enough
   // to swallow the diner's stove — furniture from a building 30 m away has no
@@ -260,13 +293,15 @@ async function buildRuntime(): Promise<AppRuntime> {
   for (const item of TOWN_FURNITURE) {
     simWorld.placeObject(item.defId, { x: item.x, z: item.z }, item.rotation, item.owner)
   }
-  const townMesh = await LotNavMesh.create(
-    {
-      halfExtent: TOWN.halfExtent,
-      obstacles: [...townNavObstacles(TOWN), ...liveNavObstacles(simWorld)],
-      build: build.snapshot(),
-    },
-    { cs: 0.35 },
+  const townMesh = await phase('nav-town', () =>
+    LotNavMesh.create(
+      {
+        halfExtent: TOWN.halfExtent,
+        obstacles: [...townNavObstacles(TOWN), ...liveNavObstacles(simWorld)],
+        build: build.snapshot(),
+      },
+      { cs: 0.35 },
+    ),
   )
   const nav = new CompositeNav(homeNav, townMesh, 28, { x: 0.5, z: 12 })
   simWorld.pathFinder = nav
@@ -308,7 +343,7 @@ async function buildRuntime(): Promise<AppRuntime> {
       d: TOWN.lake.radius * 2 + 4,
     },
   ]
-  const treePoints = [
+  const treePoints = await phase('trees', () => [
     ...scatterPoints({
       seed: WORLD_SEED,
       count: 42,
@@ -323,7 +358,7 @@ async function buildRuntime(): Promise<AppRuntime> {
       minDistance: 7,
       exclusions: [...townExclusions, { x: -45, z: -45, w: 90, d: 90 }],
     }),
-  ]
+  ])
 
   let rebuildTimer: ReturnType<typeof setTimeout> | null = null
   let rebuilding = false
