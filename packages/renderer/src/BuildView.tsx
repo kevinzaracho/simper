@@ -2,8 +2,10 @@ import type { ThreeEvent } from '@react-three/fiber'
 import { useMemo } from 'react'
 import { LEVEL_HEIGHT, STAIR_RUN } from '@simper/core'
 import type { BuildSnapshot, StairData, WallData } from '@simper/core'
+import type * as THREE from 'three'
 import { gableGeometry } from './geometry'
 import { PALETTE } from './palette'
+import { surfaceMaterial } from './surface'
 import { CUT_WALL_HEIGHT, DOWN_WALL_HEIGHT, FULL_WALL_HEIGHT } from './TownView'
 
 export type CutawayMode = 'full' | 'cutaway' | 'down'
@@ -51,8 +53,28 @@ const wallHeightFor = (mode: CutawayMode): number =>
 const SEG_LEN = 1
 
 const Mat = ({ color }: { color: string }) => (
-  <meshStandardMaterial color={color} roughness={0.95} flatShading />
+  <primitive object={houseMaterial(color)} attach="material" />
 )
+
+/**
+ * The player's own house, in the same materials as everybody else's.
+ *
+ * This file used to carry four different inline materials — 0.95 roughness on a
+ * wall, 1 on a floor slab, 0.2 on a pane of glass with no gloss in it — none of
+ * which was chosen against the numbers  was using for the *same*
+ * surfaces two streets away. A player walking out of their front door should
+ * not see the material response change.
+ */
+const houseMaterials = new Map<string, THREE.Material>()
+
+function houseMaterial(color: string): THREE.Material {
+  let found = houseMaterials.get(color)
+  if (!found) {
+    found = surfaceMaterial({ color })
+    houseMaterials.set(color, found)
+  }
+  return found
+}
 
 interface WallProps {
   wall: WallData
@@ -484,7 +506,7 @@ export function BuildView({
               receiveShadow
             >
               <planeGeometry args={[1, 1]} />
-              <meshStandardMaterial color={color} roughness={1} />
+              <primitive object={houseMaterial(color)} attach="material" />
             </mesh>
           )
         }
@@ -507,7 +529,7 @@ export function BuildView({
             }
           >
             <boxGeometry args={[1, 0.12, 1]} />
-            <meshStandardMaterial color={color} roughness={1} />
+            <primitive object={houseMaterial(color)} attach="material" />
           </mesh>
         )
       })}

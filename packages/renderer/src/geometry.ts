@@ -1,5 +1,7 @@
 import * as THREE from 'three'
 
+import { ART } from './artDirection'
+
 /**
  * The village, built out of two shapes.
  *
@@ -51,6 +53,22 @@ export class MeshBuilder {
   private readonly color: number[] = []
   private readonly index: number[] = []
 
+  /**
+   * Every colour that goes into the village passes through the treatment's
+   * palette here — the merged shells, the roads, the fences, the gardens, all of
+   * it, in one line, because they all come through this one builder.
+   *
+   * `raw` is the escape hatch and it has exactly one customer: the night glow.
+   * A lit window and the pool under a street lamp are *light sources*, not
+   * painted surfaces, and grading them with a palette built to knock the
+   * village's colours back turns the whole night grey.
+   */
+  constructor(private readonly raw = false) {}
+
+  private tint(color: string): string {
+    return this.raw ? color : ART.color(color)
+  }
+
   get empty(): boolean {
     return this.index.length === 0
   }
@@ -66,7 +84,7 @@ export class MeshBuilder {
   box(at: Placement, w: number, h: number, d: number, color: string): void {
     scratchEuler.set(at.tiltX ?? 0, at.turnY ?? 0, at.tiltZ ?? 0)
     scratchQuat.setFromEuler(scratchEuler)
-    scratchColour.set(color)
+    scratchColour.set(this.tint(color))
     const base = this.position.length / 3
     for (let i = 0; i < UNIT_POS.length; i += 3) {
       scratchVec.set(UNIT_POS[i]! * w, UNIT_POS[i + 1]! * h, UNIT_POS[i + 2]! * d)
@@ -111,7 +129,7 @@ export class MeshBuilder {
     ]
     scratchEuler.set(at.tiltX ?? 0, at.turnY ?? 0, at.tiltZ ?? 0)
     scratchQuat.setFromEuler(scratchEuler)
-    scratchColour.set(color)
+    scratchColour.set(this.tint(color))
     for (const face of faces) {
       const base = this.position.length / 3
       for (const v of face.verts) {
@@ -140,7 +158,7 @@ export class MeshBuilder {
   disc(at: Placement, radius: number, color: string, segments = 18, rings = 3): void {
     scratchEuler.set(at.tiltX ?? 0, at.turnY ?? 0, at.tiltZ ?? 0)
     scratchQuat.setFromEuler(scratchEuler)
-    scratchColour.set(color)
+    scratchColour.set(this.tint(color))
     const centre = this.position.length / 3
     const push = (x: number, z: number, w: number) => {
       scratchVec.set(x, 0, z).applyQuaternion(scratchQuat)
@@ -205,12 +223,23 @@ export class MeshBuilder {
  * so it needs the same triangle as its own mesh.
  */
 export function gableGeometry(w: number, h: number, d: number): THREE.BufferGeometry {
-  const builder = new MeshBuilder()
+  // raw: the vertices are pure white so the *material's* colour is what shows
+  // through, and a palette that quantises white is a palette that tints the
+  // player's own roof by accident
+  const builder = new MeshBuilder(true)
   builder.gable({ x: 0, y: 0, z: 0 }, w, h, d, '#ffffff')
   return builder.build()!
 }
 
-/** A colour, one step towards black. Used for the shaded side of a thing. */
+/**
+ * A colour, one step towards black. Used for the shaded side of a thing.
+ *
+ * Deliberately **not** graded: this derives one colour from another, and both
+ * ends of it go through the palette later, at the moment they reach the mesh.
+ * Grading here would apply the transform twice to everything with a shaded
+ * face, which on a quantising palette is two different answers for the same
+ * wall.
+ */
 export function shade(color: string, factor: number): string {
   return `#${scratchColour.set(color).multiplyScalar(factor).getHexString()}`
 }

@@ -3,6 +3,7 @@ import * as THREE from 'three'
 import { PALETTE } from './palette'
 import { VENUE_SIGNS } from './VenueSigns'
 import { bx, cy, lcg, type Part, pick, shade, solidGeometry, sp, span, tor } from './parts'
+import { surfaceMaterial } from './surface'
 
 export interface ObjectMeshProps {
   /** Mesh key (def.meshId — variants share the base mesh). */
@@ -14,7 +15,7 @@ export interface ObjectMeshProps {
 }
 
 const M = ({ color }: { color: string }) => (
-  <meshStandardMaterial color={color} roughness={0.9} flatShading />
+  <primitive object={surfaceMaterial({ color })} attach="material" />
 )
 
 /**
@@ -25,11 +26,7 @@ const M = ({ color }: { color: string }) => (
  * settings match what `<M>` produced before the catalogue was merged, so
  * nothing about the lighting changed — only the number of calls it takes.
  */
-const SOLID = new THREE.MeshStandardMaterial({
-  vertexColors: true,
-  flatShading: true,
-  roughness: 0.9,
-})
+const SOLID = surfaceMaterial({ vertexColors: true })
 
 /**
  * A piece of furniture: many boxes, one draw call.

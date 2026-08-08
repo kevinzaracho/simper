@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
+import { ART } from './artDirection'
 
 /**
  * A piece of furniture, described as boxes, and drawn in one call.
@@ -154,7 +155,16 @@ export function mergeParts(parts: readonly Part[]): THREE.BufferGeometry {
     } else {
       geometry.translate(part.pos[0], part.pos[1], part.pos[2])
     }
-    colour.set(part.color)
+    /**
+     * The catalogue's own colour, through the treatment's palette.
+     *
+     * This is where the palette reaches the furniture — all six hundred and
+     * seventy-seven pieces of it, plus the fifteen trades' machinery and every
+     * book on every shelf — because `parts.ts` is the one place a piece's
+     * colours turn into vertices. It is baked into a cached geometry, which is
+     * exactly why a treatment is chosen at load and not toggled at runtime.
+     */
+    colour.set(ART.color(part.color))
     const count = geometry.attributes.position!.count
     const colors = new Float32Array(count * 3)
     for (let i = 0; i < count; i++) {

@@ -1,10 +1,12 @@
-import { useFrame } from '@react-three/fiber'
-import { useLayoutEffect, useMemo, useRef } from 'react'
+import { useFrame, useStore } from '@react-three/fiber'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import type { ReactNode } from 'react'
+import { ART, TONE_MAPPING } from './artDirection'
 import { lerp, lerpHex } from './color'
 import { PALETTE } from './palette'
 import { WorldSurfaceProvider } from './season'
+import { paint, surfaceMaterial } from './surface'
 import { computeSunState } from './sun'
 
 export interface WeatherView {
@@ -41,6 +43,9 @@ export function Terrain({
   if (weather && weather.snowCover > 0.02) {
     horizon = lerpHex(horizon, '#f4f7fa', Math.min(0.95, weather.snowCover))
   }
+  grass = ART.color(grass)
+  horizon = ART.color(horizon)
+  const varied = ART.atmosphere.groundVariation > 0
   return (
     <group name="terrain">
       {/*
@@ -53,13 +58,34 @@ export function Terrain({
         paying for a highlight that cannot appear. Swapping the big matte
         surfaces to Lambert is worth 14% of the whole frame and looks identical.
       */}
-      <mesh name="terrain-horizon" position={[0, -0.05, 0]} rotation-x={-Math.PI / 2}>
-        <planeGeometry args={[size * 7, size * 7]} />
-        <meshLambertMaterial color={horizon} />
+      {/*
+        Twenty times the town rather than seven. At seven the plane stops
+        315 m out, which is well inside the camera's 2,600 m far plane and
+        *inside the haze* only while the haze is thick — so a treatment that
+        thins the fog (a model kit has no haze in it) puts a visible cut edge
+        across the top of the town-wide shot. It is one quad either way and it
+        covers the same pixels, so the size costs nothing.
+      */}
+      <mesh
+        name="terrain-horizon"
+        // 30 m fields rather than 4 m patches: this plane runs 900 m out and is
+        // most of the town-wide frame, so its variation has to be at the scale
+        // of *country* — hedged fields, not lawn
+        geometry={groundGeometry(size * 20, 30)}
+        position={[0, -0.05, 0]}
+        rotation-x={-Math.PI / 2}
+      >
+        <meshLambertMaterial color={horizon} vertexColors={varied} />
       </mesh>
-      <mesh name="terrain-ground" rotation-x={-Math.PI / 2} receiveShadow>
-        <planeGeometry args={[size, size]} />
-        <meshLambertMaterial color={grass} />
+      {/* 4 m patches: big enough to read as ground rather than as noise at
+          street level, small enough that a garden is not one square */}
+      <mesh
+        name="terrain-ground"
+        geometry={groundGeometry(size, 4)}
+        rotation-x={-Math.PI / 2}
+        receiveShadow
+      >
+        <meshLambertMaterial color={grass} vertexColors={varied} />
       </mesh>
       {weather && weather.snowCover > 0.02 && (
         <mesh name="terrain-snow" position={[0, 0.008, 0]} rotation-x={-Math.PI / 2} receiveShadow>
@@ -81,6 +107,55 @@ export function Terrain({
       */}
     </group>
   )
+}
+
+/**
+ * The lawn, in patches rather than as one colour.
+ *
+ * The biggest object in every screenshot of this game is the ground, and it was
+ * a single unbroken green covering a third to a half of the frame. Nothing in
+ * the world is one colour, and a surface that is is the most reliable tell of a
+ * cheap render there is — it is what makes the furniture look pasted on rather
+ * than standing somewhere.
+ *
+ * A grey ramp in the vertices multiplies the material's own colour, so the
+ * *season*, the wetness and the palette all still come from one `color` the
+ * caller writes and this only says "a bit lighter here, a bit darker there".
+ * One draw call, as before; a thousand triangles instead of two, which on a
+ * scene measured at 616 calls and sitting on the vsync ceiling is free.
+ *
+ * A local LCG rather than the sim's `Rng`: this is renderer jitter, it is baked
+ * once at module scope, and nothing in the simulation may depend on it. The
+ * seed is fixed so two players see the same field and two screenshots of the
+ * same view are the same picture.
+ */
+const groundCache = new Map<string, THREE.BufferGeometry>()
+
+function groundGeometry(size: number, patch: number): THREE.BufferGeometry {
+  const amount = ART.atmosphere.groundVariation
+  const key = `${size}|${patch}|${amount}`
+  const found = groundCache.get(key)
+  if (found) return found
+  const segments = amount > 0 ? Math.min(64, Math.max(6, Math.round(size / patch))) : 1
+  const plane = new THREE.PlaneGeometry(size, size, segments, segments)
+  if (amount > 0) {
+    const position = plane.attributes.position as THREE.BufferAttribute
+    const shade = new Float32Array(position.count * 3)
+    let state = 0x9e3779b9
+    const roll = () => {
+      state = (Math.imul(state, 1664525) + 1013904223) >>> 0
+      return state / 4294967296
+    }
+    for (let i = 0; i < position.count; i++) {
+      const value = 1 - amount / 2 + roll() * amount
+      shade[i * 3] = value
+      shade[i * 3 + 1] = value
+      shade[i * 3 + 2] = value
+    }
+    plane.setAttribute('color', new THREE.BufferAttribute(shade, 3))
+  }
+  groundCache.set(key, plane)
+  return plane
 }
 
 /** Half-extent the particles are generated in; the group scales from here. */
@@ -241,6 +316,20 @@ const SEASON_CANOPY_SCALE: Record<string, number> = {
   winter: 0.82,
 }
 
+const TRUNK = surfaceMaterial({ color: PALETTE.woodWarm })
+/**
+ * White, and **not** `vertexColors`.
+ *
+ * An `InstancedMesh` colours itself through `instanceColor`, which three wires
+ * up on its own; `vertexColors` asks for a per-*vertex* `color` attribute the
+ * icosahedron does not have, and WebGL supplies (0, 0, 0) for a missing
+ * attribute — so every tree in the village came out pure black the first time
+ * this material was routed through the treatment. Raw for the same reason it is
+ * white: the instance colours are already graded, and grading the base as well
+ * would apply the palette twice.
+ */
+const CANOPY = surfaceMaterial({ color: '#ffffff', raw: true })
+
 /** Snow lying on branches; the canopy blends this far toward it at most. */
 const CANOPY_SNOW = '#eef3f6'
 
@@ -282,7 +371,7 @@ export function Trees({
       dummy.scale.setScalar(scale * leaf)
       dummy.updateMatrix()
       canopies.setMatrixAt(i, dummy.matrix)
-      canopyColor.set(p.jitter > 0.5 ? snowyA : snowyB)
+      canopyColor.set(paint(p.jitter > 0.5 ? snowyA : snowyB))
       canopies.setColorAt(i, canopyColor)
     })
     trunks.instanceMatrix.needsUpdate = true
@@ -299,7 +388,7 @@ export function Trees({
         receiveShadow
       >
         <cylinderGeometry args={[0.11, 0.16, 0.9, 6]} />
-        <meshStandardMaterial color={PALETTE.woodWarm} roughness={1} flatShading />
+        <primitive object={TRUNK} attach="material" />
       </instancedMesh>
       <instancedMesh
         ref={canopyRef}
@@ -308,8 +397,9 @@ export function Trees({
         receiveShadow
       >
         <icosahedronGeometry args={[0.85, 0]} />
-        {/* white base: per-instance colors multiply the material color */}
-        <meshStandardMaterial color="#ffffff" roughness={1} flatShading />
+        {/* white base: per-instance colors multiply the material color, so this
+            one stays raw — grading white is grading every canopy twice */}
+        <primitive object={CANOPY} attach="material" />
       </instancedMesh>
     </group>
   )
@@ -342,12 +432,123 @@ export function LotScene({
       snowCover={weather?.snowCover ?? 0}
       wetness={weather?.wetness ?? 0}
     >
+      <FilmCurve />
       <Atmosphere hourOfDay={hourOfDay} weather={weather} />
+      {ART.atmosphere.skyDome && <SkyDome />}
       <Terrain size={terrainSize} season={season} weather={weather} />
       <Trees points={treePoints} season={season} snowCover={weather?.snowCover ?? 0} />
       {weather && <WeatherParticles weather={weather} />}
       {children}
     </WorldSurfaceProvider>
+  )
+}
+
+/**
+ * The film curve, on the renderer itself, for the presets that have no chain.
+ *
+ * `low` and software GL mount no `EffectComposer`, so `LightingEffects`' own
+ * `<ToneMapping>` pass never runs for them and whatever the renderer is set to
+ * is what grades the picture — R3F's ACES default, which nobody chose. This
+ * lives in `LotScene` and not in `Effects.tsx` for exactly that reason: it is
+ * the arm *without* the effects that needs it.
+ *
+ * A layout effect, so it lands before `EffectComposer`'s own `useEffect`, which
+ * captures whatever it finds, sets `NoToneMapping` while mounted and restores it
+ * on unmount. Order matters or the composer would put ACES back.
+ *
+ * `toneMappingExposure` is read by the renderer *and* by `ToneMappingEffect`,
+ * so one write covers both paths and the two arms agree.
+ */
+function FilmCurve() {
+  // Through the store rather than `useThree(s => s.gl)`: the renderer is a
+  // *setting* here, not a rendered value, and the lint rule that forbids
+  // modifying what a hook returned is right about that — a component that
+  // re-renders when the renderer identity changes and then writes to it is two
+  // different ideas wearing one hook.
+  const store = useStore()
+  useLayoutEffect(() => {
+    const { gl } = store.getState()
+    // three types this as its own `ToneMapping` union of literals; the token is
+    // a number because it has to name a value in postprocessing's numbering too
+    gl.toneMapping = TONE_MAPPING[ART.post.toneMapping].three as THREE.ToneMapping
+    gl.toneMappingExposure = ART.post.exposure
+  }, [store])
+  return null
+}
+
+/** Scenery that must never answer the raycaster. */
+const NEVER = () => {}
+
+/**
+ * A sky with a top and a bottom.
+ *
+ * `scene.background` is one flat colour, which is the cheapest sky there is and
+ * reads as exactly that: photograph the village and the top half of the frame
+ * is an unbroken slab of cyan with a hard seam where the ground plane ends. A
+ * real sky is darker overhead than at the horizon, and that one gradient is
+ * what makes the seam stop reading as a cut edge.
+ *
+ * One draw call and no shader. The gradient is baked into vertex colours as a
+ * **grey ramp**, so the material's single `color` is the horizon and the ramp
+ * multiplies it down toward the zenith — which means the frame loop can drive
+ * the whole sky, dawn through dusk, by writing one colour, and nothing is ever
+ * rebuilt.
+ *
+ * `depthTest={false}` with a very negative `renderOrder`: it draws first, over
+ * the background, and everything else draws over it. That is one full-screen
+ * pass of an unlit material, which on the card this game is tuned for is the
+ * cheapest thing in the scene — but it *is* a full screen of fill in a frame
+ * that is fill-bound, so it belongs to the treatments that ask for it rather
+ * than being on for everybody.
+ */
+function SkyDome() {
+  const material = useRef<THREE.MeshBasicMaterial>(null)
+  const geometry = useMemo(() => {
+    const sphere = new THREE.SphereGeometry(400, 24, 16)
+    const position = sphere.attributes.position as THREE.BufferAttribute
+    const shade = new Float32Array(position.count * 3)
+    for (let i = 0; i < position.count; i++) {
+      // 0 at the horizon, 1 straight up; below the horizon stays at the horizon
+      // colour, because the ground covers it and a seam there is a seam
+      const up = Math.max(0, position.getY(i) / 400)
+      const value = 1 - ART.atmosphere.skyGradient * Math.pow(up, 0.75)
+      shade[i * 3] = value
+      shade[i * 3 + 1] = value
+      shade[i * 3 + 2] = value
+    }
+    sphere.setAttribute('color', new THREE.BufferAttribute(shade, 3))
+    return sphere
+  }, [])
+
+  useFrame((state) => {
+    const mat = material.current
+    if (!mat) return
+    const background = state.scene.background
+    if (background instanceof THREE.Color) mat.color.copy(background)
+  })
+
+  return (
+    <mesh
+      name="sky"
+      geometry={geometry}
+      renderOrder={-1000}
+      frustumCulled={false}
+      // Nothing in the sky is clickable, ever. A 400 m sphere wrapped round the
+      // whole world is the largest raycast target that has ever existed in this
+      // game, and every click that misses a wall would land on it — the same
+      // family as the lake and the roofs, which this repo has already had to
+      // make unclickable twice.
+      raycast={NEVER}
+    >
+      <meshBasicMaterial
+        ref={material}
+        vertexColors
+        side={THREE.BackSide}
+        depthTest={false}
+        depthWrite={false}
+        fog={false}
+      />
+    </mesh>
   )
 }
 
@@ -358,11 +559,20 @@ function atmosphereTarget(hourOfDay: number, weather?: WeatherView) {
   // Clear-weather haze is the SKY colour, not a separate fog tint: the ground
   // has to melt into the horizon, otherwise distant terrain reads as a
   // mismatched slab of "sky on the floor".
-  let fogColor = lerpHex(sun.fogColor, sky, 0.75)
-  // The town spans ~±130 m, so haze must start well beyond it or the player is
-  // permanently inside the fog.
-  let fogNear = 110
-  let fogFar = 560
+  let fogColor = lerpHex(sun.fogColor, sky, ART.atmosphere.hazeTowardSky)
+  /**
+   * The town spans ~±130 m, so haze must start well beyond it or the player is
+   * permanently inside the fog — and at 110 m they were. Measured off the
+   * town-wide shot: the camera sits 117 m out, so *every* building in frame was
+   * between 100 and 250 m away and the whole village drew through 0-35% of the
+   * haze at once. That is not depth, it is a wash, and it is most of why the
+   * town-wide picture reads as pastel mush.
+   *
+   * How much haze a look wants is a decision the look makes: a model kit has
+   * none and a landscape has some.
+   */
+  let fogNear = 110 * ART.atmosphere.fogNearScale
+  let fogFar = 560 * ART.atmosphere.fogFarScale
   let sunIntensity = sun.sunIntensity
   // Weather eases in with its own intensity, so a shower that is just starting
   // does not darken the sky as hard as one in full swing.
@@ -426,9 +636,25 @@ function Atmosphere({ hourOfDay, weather }: { hourOfDay: number; weather?: Weath
   const skyColor = useRef(new THREE.Color('#aee3f5'))
   const hazeColor = useRef(new THREE.Color('#cfe8f0'))
   const eased = useRef({ near: 110, far: 560, sunIntensity: 1.6, ambient: 0.55 })
-  const sunPos = useRef(new THREE.Vector3(20, 30, 16))
+  const sunDir = useRef(new THREE.Vector3(20, 30, 16).normalize())
+  /**
+   * What the sun points at, and it must be **in the scene**.
+   *
+   * `DirectionalLight.target` defaults to a bare `Object3D` that belongs to
+   * nothing, so nothing ever calls `updateMatrixWorld` on it and its world
+   * position is the origin whatever you write into `.position`. Moving the
+   * shadow volume means moving the target, so the target has to be a real child
+   * of the scene — which is what the `<primitive>` below is for, and why the
+   * previous attempt at this could move a light and see no effect.
+   */
+  const [sunTarget] = useState(() => new THREE.Object3D())
+  /** Where the camera's view ray meets the ground; the shadow box is built here. */
+  const focus = useRef(new THREE.Vector3())
+  const forward = useRef(new THREE.Vector3())
+  /** Last ortho half-extent written, so the projection is rebuilt only on change. */
+  const shadowSpan = useRef(0)
 
-  useFrame((_, dt) => {
+  useFrame((state, dt) => {
     const target = atmosphereTarget(hourOfDay, weather)
     /**
      * How far the clock moved since the last frame, the short way round
@@ -463,10 +689,14 @@ function Atmosphere({ hourOfDay, weather }: { hourOfDay: number; weather?: Weath
     e.far += (target.fogFar - e.far) * k
     e.sunIntensity += (target.sunIntensity - e.sunIntensity) * k
     e.ambient += (target.sun.ambientIntensity - e.ambient) * k
-    sunPos.current.lerp(
-      TMP_VEC.set(target.sun.sunPosition[0], target.sun.sunPosition[1], target.sun.sunPosition[2]),
-      k,
-    )
+    // the *direction* is eased, not the position: where the light stands is
+    // decided below, by the shadow volume, and it is a long way further out
+    TMP_VEC.set(
+      target.sun.sunPosition[0],
+      target.sun.sunPosition[1],
+      target.sun.sunPosition[2],
+    ).normalize()
+    sunDir.current.lerp(TMP_VEC, k).normalize()
 
     if (background.current) background.current.copy(skyColor.current)
     if (fog.current) {
@@ -475,13 +705,13 @@ function Atmosphere({ hourOfDay, weather }: { hourOfDay: number; weather?: Weath
       fog.current.far = e.far
     }
     if (sunLight.current) {
-      sunLight.current.position.copy(sunPos.current)
-      sunLight.current.intensity = e.sunIntensity
+      aimSun(sunLight.current, sunTarget, state.camera, sunDir.current, focus, forward, shadowSpan)
+      sunLight.current.intensity = e.sunIntensity * ART.light.sunScale
       sunLight.current.color.lerp(TMP_COLOR.set(target.sun.sunColor), k)
     }
-    if (ambient.current) ambient.current.intensity = e.ambient
+    if (ambient.current) ambient.current.intensity = e.ambient * ART.light.ambientScale
     if (hemisphere.current) {
-      hemisphere.current.intensity = e.ambient * 0.6
+      hemisphere.current.intensity = e.ambient * ART.light.hemiScale
       hemisphere.current.color.copy(skyColor.current)
     }
   })
@@ -493,23 +723,135 @@ function Atmosphere({ hourOfDay, weather }: { hourOfDay: number; weather?: Weath
       <fog ref={fog} attach="fog" args={['#cfe8f0', 110, 560]} />
       <ambientLight ref={ambient} intensity={0.55} color="#fff6e8" />
       <hemisphereLight ref={hemisphere} intensity={0.33} groundColor={PALETTE.grass} />
+      {/* the light's target, as a real child of the scene — see `sunTarget` */}
+      <primitive object={sunTarget} />
       <directionalLight
         ref={sunLight}
+        target={sunTarget}
         position={[20, 30, 16]}
         intensity={1.6}
         castShadow
-        shadow-mapSize-width={2048}
-        shadow-mapSize-height={2048}
-        shadow-camera-left={-80}
-        shadow-camera-right={80}
-        shadow-camera-top={80}
-        shadow-camera-bottom={-80}
-        shadow-camera-far={160}
-        shadow-bias={-0.0004}
+        shadow-mapSize-width={SHADOW_MAP}
+        shadow-mapSize-height={SHADOW_MAP}
+        shadow-camera-near={1}
+        /**
+         * A *normal* bias, not a depth one.
+         *
+         * A constant depth bias has to be tuned against the texel size, and the
+         * texel size is no longer constant — the volume below is fitted to the
+         * camera, so it is 4 cm across on a doorstep and 15 cm across with the
+         * whole village in frame, an almost fourfold range. `normalBias`
+         * displaces the sample along the surface normal instead, so it scales
+         * itself, which is exactly what a village made entirely of axis-aligned
+         * boxes wants.
+         */
+        shadow-bias={-0.00008}
+        shadow-normalBias={0.04}
       />
     </>
   )
 }
+
+/** Shadow map resolution. See `aimSun` for what a texel of it is worth. */
+const SHADOW_MAP = 2048
+
+/**
+ * Fit the sun's shadow volume to what the camera can see.
+ *
+ * **This is the fix for the oldest visible bug in the renderer.** The volume was
+ * 160 × 160 m centred on the world *origin*, the town runs to ±130, and every
+ * screenshot in `docs/shots` and every camera in the E2E suite starts at the
+ * origin — so for the game's whole life the far half of the village cast
+ * nothing at all and nobody had a picture of it. Photograph the town-wide view
+ * at nine in the morning, when the shadows are longest, and a quarter of
+ * Simperton lies flat on the lawn.
+ *
+ * Three things had to be true at once, and the attempt that was reverted had
+ * two of them:
+ *
+ * 1. **The target must be in the scene.** `DirectionalLight.target` is a
+ *    homeless `Object3D`; writing to its `.position` changes nothing, because
+ *    nothing updates its world matrix. See `sunTarget`.
+ * 2. **`far` must reach.** This is what removed *every* shadow in the game last
+ *    time, at the origin included, while every piece of introspection reported
+ *    a correct shadow camera: push the light out to follow the camera and the
+ *    distance from the light to the scene exceeds the 160 m far plane, so the
+ *    whole village falls behind it. `far` is derived here, never written down.
+ * 3. **The volume must cover what is on screen and no more.** A static box big
+ *    enough for the whole town (±150) at 2048² is a 15 cm texel, which is a
+ *    blurry, crawling shadow on a doorstep. Fitted to the camera it is 4.4 cm
+ *    at street range and only reaches 15 cm with the whole village in frame,
+ *    where nobody can see a shadow's edge anyway.
+ *
+ * The whole shadow pass was measured at 1-2 ms of a ~13 ms frame and the map
+ * size at about one, so none of this is a cost question — it never was.
+ */
+function aimSun(
+  light: THREE.DirectionalLight,
+  target: THREE.Object3D,
+  camera: THREE.Camera,
+  direction: THREE.Vector3,
+  focus: { current: THREE.Vector3 },
+  forward: { current: THREE.Vector3 },
+  span: { current: number },
+): void {
+  // where the camera is looking at the ground — the same point the weather
+  // rains on and the lamp lights follow
+  camera.getWorldDirection(forward.current)
+  const dy = forward.current.y
+  let cx = camera.position.x
+  let cz = camera.position.z
+  let reach = 30
+  if (dy < -1e-3) {
+    const t = -camera.position.y / dy
+    cx += forward.current.x * t
+    cz += forward.current.z * t
+    reach = Math.abs(t)
+  }
+  focus.current.set(cx, 0, cz)
+
+  /**
+   * Half-extent of the volume, quantised.
+   *
+   * Quantised because the projection matrix is only rebuilt when this number
+   * changes, and a value that follows the camera continuously would rebuild it
+   * every frame while the player zooms — and, worse, would make every shadow in
+   * the world crawl by a fraction of a texel per frame. Eight steps across the
+   * whole zoom range is close enough that no step is visible.
+   */
+  const wanted = Math.min(150, Math.max(26, reach * 0.85))
+  const quantised = Math.round(wanted / 8) * 8
+  if (quantised !== span.current) {
+    span.current = quantised
+    const shadow = light.shadow.camera
+    shadow.left = -quantised
+    shadow.right = quantised
+    shadow.top = quantised
+    shadow.bottom = -quantised
+    // the light stands outside the volume it lights, and `far` has to cross the
+    // whole of it and come out the other side
+    shadow.far = SUN_DISTANCE + quantised * 2.2
+    shadow.updateProjectionMatrix()
+  }
+
+  target.position.copy(focus.current)
+  target.updateMatrixWorld()
+  light.position.copy(focus.current).addScaledVector(direction, SUN_DISTANCE)
+  // `radius` is the PCF kernel: a model kit wants a step, painted wood wants a
+  // gradient. `intensity` is how dark the shadow goes at all.
+  light.shadow.radius = ART.light.shadowSoftness
+  light.shadow.intensity = ART.light.shadowStrength
+}
+
+/**
+ * How far out the sun stands from what it is lighting.
+ *
+ * Only the *direction* of a directional light matters to the shading; the
+ * position exists so the shadow camera has somewhere to stand. Far enough that
+ * a 150 m volume still fits in front of it, near enough that `far` stays a
+ * sane number — see the `far` derivation in `aimSun`.
+ */
+const SUN_DISTANCE = 180
 
 /** Scratch objects so the frame loop never allocates. */
 const TMP_COLOR = new THREE.Color()

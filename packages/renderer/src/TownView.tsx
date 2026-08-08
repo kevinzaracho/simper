@@ -8,6 +8,7 @@ import { MeshBuilder, shade } from './geometry'
 import { lampStrength } from './InteriorLights'
 import { PALETTE } from './palette'
 import { lawnColor, useWorldSurface } from './season'
+import { surfaceMaterial } from './surface'
 import type { WorldSurface } from './season'
 
 /** A mesh that is scenery and nothing else never answers the raycaster. */
@@ -111,15 +112,42 @@ export interface TownLike {
  * `flatShading`, so the faceted look is unchanged.
  */
 const Mat = ({ color, opacity = 1 }: { color: string; opacity?: number }) => (
-  <meshLambertMaterial
-    color={color}
-    flatShading
-    transparent={opacity < 1}
-    opacity={opacity}
-    // ghosted walls must not occlude the sim behind them
-    depthWrite={opacity >= 1}
-  />
+  <primitive object={villageMaterial(color, opacity)} attach="material" />
 )
+
+/**
+ * One material per colour in the village, built once and shared.
+ *
+ * Two things this buys beyond the treatment. Every surface in the town used to
+ * declare its own inline `<meshLambertMaterial>` — which is a *new material
+ * object per mesh*, and therefore a shader program lookup and a uniform upload
+ * three's renderer cannot batch away — and the village has about thirty
+ * distinct colours across several hundred meshes. And it means a look can
+ * change what a surface *is* (Lambert or standard, faceted or smooth) in one
+ * place rather than in seventeen inline literals that were never chosen against
+ * each other.
+ */
+const villageMaterials = new Map<string, THREE.Material>()
+
+function villageMaterial(color: string, opacity: number): THREE.Material {
+  const key = `${color}|${opacity}`
+  let found = villageMaterials.get(key)
+  if (!found) {
+    found = surfaceMaterial({ color, opacity })
+    villageMaterials.set(key, found)
+  }
+  return found
+}
+
+/**
+ * The one material every merged geometry in the village shares.
+ *
+ * The shells, the roads, the fences, the gardens and the props all carry their
+ * colour in their vertices (`MeshBuilder`), so they need nothing from the
+ * material but a lighting model — which makes them the cheapest thing in the
+ * scene and the easiest thing for a treatment to restyle.
+ */
+const MERGED = surfaceMaterial({ vertexColors: true })
 
 /**
  * How much of a building's walls to draw.
@@ -689,7 +717,7 @@ function MergedTown({
         onClick={handleClick}
         onPointerOver={onVenuePointerOver}
       >
-        <meshLambertMaterial vertexColors flatShading />
+        <primitive object={MERGED} attach="material" />
       </mesh>
     </group>
   )
@@ -719,7 +747,7 @@ function OpenBuilding({
   return (
     <group name="venue-open">
       <mesh geometry={geometry} receiveShadow onClick={onClick} onPointerOver={onPointerOver}>
-        <meshLambertMaterial vertexColors flatShading />
+        <primitive object={MERGED} attach="material" />
       </mesh>
     </group>
   )
@@ -757,7 +785,10 @@ function MergedGlow({
   strength: number
 }) {
   const geometry = useMemo(() => {
-    const out = new MeshBuilder()
+    // raw: these are light sources, not painted surfaces, so they do not go
+    // through the treatment's palette — a grade built to knock the village's
+    // colours back would knock the lamps back with them and put the night out
+    const out = new MeshBuilder(true)
     for (const light of town.streetlights) {
       // clear of the kerb stone (0.14) so a kerb never slices a pool in half
       out.disc({ x: light.x, y: 0.18, z: light.z }, POOL_RADIUS, LAMP_POOL)
@@ -920,7 +951,7 @@ function MergedFences({ fences }: { fences: NonNullable<TownLike['fences']> }) {
   if (!geometry) return null
   return (
     <mesh name="fences" geometry={geometry} castShadow receiveShadow>
-      <meshLambertMaterial vertexColors flatShading />
+      <primitive object={MERGED} attach="material" />
     </mesh>
   )
 }
@@ -1035,7 +1066,7 @@ function MergedGardens({
       // every "walk here" click inside a property in the village.
       raycast={NO_RAYCAST}
     >
-      <meshLambertMaterial vertexColors flatShading />
+      <primitive object={MERGED} attach="material" />
     </mesh>
   )
 }
@@ -1187,7 +1218,7 @@ function MergedRoads({ roads }: { roads: TownRoad[] }) {
   if (!geometry) return null
   return (
     <mesh name="roads" geometry={geometry} receiveShadow>
-      <meshLambertMaterial vertexColors flatShading />
+      <primitive object={MERGED} attach="material" />
     </mesh>
   )
 }
