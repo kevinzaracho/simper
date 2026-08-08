@@ -32,6 +32,7 @@ const VIEWS = [
   ['street', 'a street corner, 08:36'],
   ['indoor', 'a furnished room, cutaway'],
   ['night', 'after dark, 21:24'],
+  ['townnight', 'the whole village, 21:30'],
 ]
 
 const present = new Set(await readdir(outDir))
@@ -62,7 +63,9 @@ const html = `<!doctype html>
   .lede { margin: 0 0 26px; color: #a7a49c; max-width: 78ch }
   section { margin-bottom: 26px }
   h2 { font-size: 16px; margin: 0 0 10px; font-weight: 600; color: #f0ede4 }
-  .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px }
+  /* one column per view, derived — a hard 4 put the fifth on a row of its own,
+     which is the one arrangement that stops a row being comparable */
+  .grid { display: grid; grid-template-columns: repeat(${VIEWS.length}, 1fr); gap: 10px }
   figure { margin: 0 }
   img { width: 100%; display: block; border-radius: 5px; background: #000 }
   .missing div { width: 100%; aspect-ratio: 16/10; border-radius: 5px; background: #23262e }

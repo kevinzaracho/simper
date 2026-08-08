@@ -4,10 +4,11 @@ import * as THREE from 'three'
 import type { ReactNode } from 'react'
 import { ART, TONE_MAPPING } from './artDirection'
 import { lerp, lerpHex } from './color'
+import { GROUND_VARIED, nightWash, patchedPlane } from './ground'
 import { PALETTE } from './palette'
-import { WorldSurfaceProvider } from './season'
+import { WorldSurfaceProvider, useWorldSurface } from './season'
 import { paint, surfaceMaterial } from './surface'
-import { computeSunState } from './sun'
+import { computeSunState, nightAmount } from './sun'
 
 export interface WeatherView {
   kind: 'clear' | 'rain' | 'snow' | 'heatwave' | 'fog'
@@ -32,6 +33,10 @@ export function Terrain({
   season?: string
   weather?: WeatherView
 }) {
+  // The hour reaches the ground through the surface context, not as a prop:
+  // `Terrain` is drawn inside `LotScene`'s provider, and so are the village's
+  // own lawns, which is what makes the two agree about how dark it is.
+  const { night } = useWorldSurface()
   let grass = SEASON_GRASS[season] ?? PALETTE.grass
   if (weather && weather.wetness > 0.05) {
     grass = lerpHex(grass, '#5a7a58', weather.wetness * 0.6)
@@ -43,9 +48,9 @@ export function Terrain({
   if (weather && weather.snowCover > 0.02) {
     horizon = lerpHex(horizon, '#f4f7fa', Math.min(0.95, weather.snowCover))
   }
-  grass = ART.color(grass)
-  horizon = ART.color(horizon)
-  const varied = ART.atmosphere.groundVariation > 0
+  grass = ART.color(nightWash(grass, night))
+  horizon = ART.color(nightWash(horizon, night))
+  const varied = GROUND_VARIED
   return (
     <group name="terrain">
       {/*
@@ -71,7 +76,7 @@ export function Terrain({
         // 30 m fields rather than 4 m patches: this plane runs 900 m out and is
         // most of the town-wide frame, so its variation has to be at the scale
         // of *country* — hedged fields, not lawn
-        geometry={groundGeometry(size * 20, 30)}
+        geometry={patchedPlane(size * 20, size * 20, 30)}
         position={[0, -0.05, 0]}
         rotation-x={-Math.PI / 2}
       >
@@ -81,7 +86,7 @@ export function Terrain({
           street level, small enough that a garden is not one square */}
       <mesh
         name="terrain-ground"
-        geometry={groundGeometry(size, 4)}
+        geometry={patchedPlane(size, size, 4)}
         rotation-x={-Math.PI / 2}
         receiveShadow
       >
@@ -110,53 +115,12 @@ export function Terrain({
 }
 
 /**
- * The lawn, in patches rather than as one colour.
- *
- * The biggest object in every screenshot of this game is the ground, and it was
- * a single unbroken green covering a third to a half of the frame. Nothing in
- * the world is one colour, and a surface that is is the most reliable tell of a
- * cheap render there is — it is what makes the furniture look pasted on rather
- * than standing somewhere.
- *
- * A grey ramp in the vertices multiplies the material's own colour, so the
- * *season*, the wetness and the palette all still come from one `color` the
- * caller writes and this only says "a bit lighter here, a bit darker there".
- * One draw call, as before; a thousand triangles instead of two, which on a
- * scene measured at 616 calls and sitting on the vsync ceiling is free.
- *
- * A local LCG rather than the sim's `Rng`: this is renderer jitter, it is baked
- * once at module scope, and nothing in the simulation may depend on it. The
- * seed is fixed so two players see the same field and two screenshots of the
- * same view are the same picture.
+ * The two planes above used to build their own patches from a private LCG, and
+ * `patchedPlane` in `ground.ts` is that loop moved out and made to answer for a
+ * *point* rather than for a vertex index — which is what let the village's own
+ * lawns, which are not planes, be varied by the same mechanism instead of by a
+ * second one invented beside it. See the header of that file.
  */
-const groundCache = new Map<string, THREE.BufferGeometry>()
-
-function groundGeometry(size: number, patch: number): THREE.BufferGeometry {
-  const amount = ART.atmosphere.groundVariation
-  const key = `${size}|${patch}|${amount}`
-  const found = groundCache.get(key)
-  if (found) return found
-  const segments = amount > 0 ? Math.min(64, Math.max(6, Math.round(size / patch))) : 1
-  const plane = new THREE.PlaneGeometry(size, size, segments, segments)
-  if (amount > 0) {
-    const position = plane.attributes.position as THREE.BufferAttribute
-    const shade = new Float32Array(position.count * 3)
-    let state = 0x9e3779b9
-    const roll = () => {
-      state = (Math.imul(state, 1664525) + 1013904223) >>> 0
-      return state / 4294967296
-    }
-    for (let i = 0; i < position.count; i++) {
-      const value = 1 - amount / 2 + roll() * amount
-      shade[i * 3] = value
-      shade[i * 3 + 1] = value
-      shade[i * 3 + 2] = value
-    }
-    plane.setAttribute('color', new THREE.BufferAttribute(shade, 3))
-  }
-  groundCache.set(key, plane)
-  return plane
-}
 
 /** Half-extent the particles are generated in; the group scales from here. */
 const PARTICLE_SPREAD = 35
@@ -346,6 +310,13 @@ export function Trees({
 }) {
   const trunkRef = useRef<THREE.InstancedMesh>(null)
   const canopyRef = useRef<THREE.InstancedMesh>(null)
+  /**
+   * A canopy is grass with a trunk under it, so it takes the same wash — a
+   * village of dark blue-grey lawns under bright green trees is worse than
+   * either. `night` is quantised to four steps, so this loop re-runs about ten
+   * times a day rather than with the clock.
+   */
+  const { night } = useWorldSurface()
 
   useLayoutEffect(() => {
     const trunks = trunkRef.current
@@ -371,13 +342,13 @@ export function Trees({
       dummy.scale.setScalar(scale * leaf)
       dummy.updateMatrix()
       canopies.setMatrixAt(i, dummy.matrix)
-      canopyColor.set(paint(p.jitter > 0.5 ? snowyA : snowyB))
+      canopyColor.set(paint(nightWash(p.jitter > 0.5 ? snowyA : snowyB, night)))
       canopies.setColorAt(i, canopyColor)
     })
     trunks.instanceMatrix.needsUpdate = true
     canopies.instanceMatrix.needsUpdate = true
     if (canopies.instanceColor) canopies.instanceColor.needsUpdate = true
-  }, [points, season, snowCover])
+  }, [points, season, snowCover, night])
 
   return (
     <group name="trees">
@@ -431,6 +402,10 @@ export function LotScene({
       season={season}
       snowCover={weather?.snowCover ?? 0}
       wetness={weather?.wetness ?? 0}
+      // quantised inside `nightAmount`, so this prop — and therefore the two
+      // merged geometries that are memoised on it — changes about ten times a
+      // day rather than with every sim-minute the clock delivers
+      night={nightAmount(hourOfDay)}
     >
       <FilmCurve />
       <Atmosphere hourOfDay={hourOfDay} weather={weather} />

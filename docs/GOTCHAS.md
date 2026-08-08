@@ -912,6 +912,42 @@ lastAutosaveDay(ref, starts 0)` — after loading a day-N save it autosaves
   set" at 0.42 turned the blue cars green and the tarmac purple: the
   *relationships* between colours are what a palette is, and a strong pull
   destroys them. It is a tint (≤0.1), not a remap.
+- **…and that same floor will silently undo a night wash.** A colour transform
+  applied *before* the palette (`nightWash` is, so the treatment keeps the last
+  word) has to end up **under `SATURATION_GATE`**, or three of the four palettes
+  floor it straight back to 0.34–0.42. Measured: at `nightDesaturation: 0.42`
+  voxel's spring grass came out at 0.233 saturation, over the gate, and the
+  palette put it back to 0.42 — *greener at midnight than the base game*. A
+  gentler wash is worse than no wash at all. [enforced, all four treatments:
+  `renderer/ground.test.ts > lands under the gate`]
+- **A dim light darkens a colour and cannot take the colour out of it.** Ambient
+  at 0.22 of a saturated green is a saturated green, which is why the village's
+  lawns were noon-green at half past nine at night and the whole picture read as
+  "daylight colours under a dark sky". Eyes lose chroma before they lose
+  lightness; something has to say so, and it has to be on the *colour*
+  (`nightWash`), not on the lights.
+- **A ground variation baked into vertices cannot follow the clock — and the
+  value that drives it must be quantised at its source.** `nightAmount()`
+  returns four steps for exactly this: it rides on `WorldSurface`, two merged
+  geometries (`gardens`, `fences`) are `useMemo`d on that object, and
+  `hourOfDay` arrives every sim-minute — so an unquantised wash would rebuild
+  and re-upload both of them four hundred times a night. Same rule stage T
+  settled for the lit windows: **ramp on the material colour, merge key on
+  something that changes a handful of times a night.**
+- **Ground variation is a *world* hash, not a per-vertex stream.** `patchRoll(x,
+  z, patch)` answers for a point, and that is what lets a plane (the terrain),
+  a merged slab (a garden lawn strip) and six separate meshes (the plaza, the
+  paddocks, the cemetery) carry one pattern. A per-vertex roll gives every mesh
+  its own private noise: two paddocks of the same size come out as the same
+  picture, and a lawn does not know what the field on the other side of its
+  hedge is doing. It also means the cache key for a patched plane has to carry
+  **where it stands**, not just its size.
+- **A smooth mottle does not survive an 8-level posterise.** `flat`'s ground
+  variation reads as fields by day and as camouflage blotches at night, because
+  the wash moves the ground onto a quantiser boundary in two channels at once.
+  Whether it blotches is *luck* about where a colour lands, not a property of
+  the variation — do not tune it by nudging the wash. It wants dithering, or the
+  mottle quantised in the same space as the posterise pass.
 - **Anything wrapped round the whole world must refuse the raycaster.** A sky
   dome is a 400 m sphere and therefore the largest click target that has ever
   existed in this game — same family as the lake and the roofs, which this repo

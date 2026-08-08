@@ -52,6 +52,38 @@ function smoothBetween(edge0: number, edge1: number, value: number): number {
   return smoothstep(t < 0 ? 0 : t > 1 ? 1 : t)
 }
 
+/**
+ * How much of a night it is, 0..1 — derived from the light rig, not from a
+ * bedtime.
+ *
+ * Multiplying a colour by a dim light darkens it and leaves its *chroma* alone,
+ * which is why the village's grass at half past nine at night was the same
+ * green it is at noon: the ambient light is a warm white at 0.22 and 0.22 of a
+ * saturated green is a saturated green. Eyes do not work that way — colour goes
+ * first and lightness last — so something has to take the chroma out, and the
+ * only honest input to "how dark is it" this game has is the sun's own
+ * intensity, which is what the keyframes above already say.
+ *
+ * The lower edge is midnight's own 0.18 and the upper is 0.9, which lands
+ * between the 0.85 of 06:54 and the 1.25 of 07:48: the wash is gone by the time
+ * the morning is properly up and it is complete around nine at night.
+ *
+ * **Quantised to four steps, and that is load-bearing.** This value reaches the
+ * merged garden and fence geometries through `WorldSurface`, and those are
+ * `useMemo`d on it — `hourOfDay` arrives quantised to the sim-minute, so an
+ * unquantised wash would rebuild and re-upload both geometries four hundred
+ * times a night. Four steps is ten rebuilds a day, which is the same order as
+ * the lit-window set stage T settled on, and no step of a wash this soft is
+ * visible.
+ */
+export function nightAmount(hourOfDay: number): number {
+  const { sunIntensity } = computeSunState(hourOfDay)
+  const lit = smoothBetween(0.18, 0.9, sunIntensity)
+  return Math.round((1 - lit) * NIGHT_STEPS) / NIGHT_STEPS
+}
+
+const NIGHT_STEPS = 4
+
 export function computeSunState(hourOfDay: number): SunState {
   const hour = ((hourOfDay % 24) + 24) % 24
   let next = KEYFRAMES[KEYFRAMES.length - 1] as Keyframe

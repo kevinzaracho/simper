@@ -3,7 +3,16 @@
 Updated: 2026-08-08. Branch `feat/camera-world-ux`, ~59 commits on top of
 `adcf944`, fourteen agents.
 
-**Latest first:** stage **AC** (immediately below) settles a question stage Y
+**Latest first:** stage **AD** (immediately below) is the ground the game is
+played on — **the village's own lawns were one flat colour each, and every one
+of them was noon-green at half past nine at night.** Read its second section
+before you write any colour transform that runs before the palette: three of the
+four treatments floor saturation back up, so a *gentler* night wash is worse
+than none at all — at 0.42 voxel's grass came out over the gate and the palette
+put the noon green straight back on. And read its first section before you add a
+second kind of ground variation: the reason the lawns were missed by stage Z is
+that its patch loop answered for a *vertex index*, so anything that is not a
+plane could not use it. Then stage **AC** settles a question stage Y
 wrote down and could not answer: **does the far stand-in have to move?** It was
 photographed at both ends of its own band before anything was changed, and the
 answer is *yes at 46 m and no at 190*. Read its first section before you decide
@@ -145,6 +154,178 @@ answer is that **the frame is paid per pixel and barely at all per object**.
 Two of this file's own performance claims were wrong and are corrected in
 place. Stage **H** (the camera snapping back, and what `m3-build > 2-floor
 annex` was really doing) is further down under "What was verified".
+
+---
+
+## Stage AD — the ground the game is played on (2026-08-08)
+
+Two items stage Z wrote into its own "still open", both about the largest
+surface in every screenshot this game has ever taken: **the village's own lawns
+were flat**, and **all of them were fully saturated at midnight**. Everything
+here is `packages/renderer` plus the art tool; nothing in `core`, `content`,
+`nav` or `save` is touched, and **nothing is switched on** — `base` is still the
+default and every one of the three candidate treatments was photographed to
+prove it still works.
+
+The pair of pictures that is the whole of the second half:
+`docs/shots/cesped-base-townnight-antes.png` against
+`cesped-base-townnight.png`. Same camera, same 21:30, same everything else.
+
+### The patch loop answered for a vertex index, so only a plane could use it
+
+Stage Z broke the two big terrain planes into patches and stopped, and the
+reason it stopped is in the shape of the code rather than in anybody's
+attention: `groundGeometry` walked a `PlaneGeometry`'s vertices and pulled the
+next number off a private LCG. That works for a plane and for nothing else. The
+plaza, the two paddocks, the pitch and the cemetery are six separate meshes; the
+nineteen front gardens are **slabs inside one merged geometry**, so there are no
+vertices to subdivide at all. Neither could take the mechanism, so both stayed
+one flat colour each, and a village lawn beside a mottled countryside reads as
+paper laid on a field.
+
+`patchRoll(x, z, patch)` in `packages/renderer/src/ground.ts` is the same idea
+asked the other way round: it answers for a **point in the world**. Everything
+falls out of that.
+
+- `patchedPlane(w, d, patch, at)` is the old loop, now hashing the vertex's
+  world position — the terrain's two planes and the six open grounds share it.
+- A garden lawn strip is **tiled into whole boxes**, each taking the roll of the
+  ground it stands on, because a slab cannot carry a subdivided ramp.
+- And the pattern is therefore *continuous across meshes*: the plaza's grass and
+  the field it is cut out of agree, and a plot's lawn agrees with the paddock on
+  the other side of its hedge. A mesh-local roll cannot do that — it gives two
+  paddocks of the same size the identical picture, which is the tell that says
+  "rectangle" rather than "ground".
+
+The cache key had to grow **where the plane stands** for the same reason (stage
+S's rule: every variant in the key, or the wrong shape goes to every copy).
+
+### A dim light cannot take the colour out of anything
+
+The second item, and it is one line of arithmetic. At 21:30 the rig is ambient
+0.24 of a warm white against a sun of 0.20; a Lambert surface multiplies. **A
+multiply scales lightness and leaves chroma exactly where it was**, so the lawn
+at midnight was the noon green at a third of the brightness — and a frame full
+of daylight colours under a navy sky is precisely what the owner was looking at.
+Eyes are the other way round: chroma goes first and lightness last.
+
+`nightWash(hex, night)` swaps a surface's own chroma for a small cool one built
+from its **own luminance** — never a fixed night colour, which would paint a
+lawn and a brick wall the same at midnight. `nightAmount(hourOfDay)` is derived
+from the light rig's own `sunIntensity`, so the wash and the darkness cannot
+disagree about what time it is, and the treatment owns how far it goes
+(`ART.atmosphere.nightDesaturation`).
+
+Only the green things call it — lawns, the countryside, hedges, garden planting
+and the tree canopies. That is not squeamishness: it is a *saturation* removal,
+and tarmac (0.062), kerbstone (0.043) and the gardens' masonry (0.070) have
+nothing to lose. Grass and foliage are the only large, saturated, unbroken
+surfaces in a night frame.
+
+### The number is set by the palette, not by taste — and a gentler wash is worse
+
+This is the trap, and it is the thing to read before writing any colour
+transform that runs before `ART.color`. The wash is applied to the colour the
+catalogue wrote, so the treatment keeps the last word. But **three of the four
+palettes floor any colour still above `SATURATION_GATE` (0.22) back up to
+0.34–0.42.** Measured, voxel at the 0.42 I first gave it:
+
+| | spring grass, saturation |
+| --- | --- |
+| as written | 0.385 |
+| after a 0.42 wash | **0.233** — still over the gate |
+| after voxel's palette | **0.42** — greener at midnight than the base game |
+
+So a half-hearted wash is not a compromise, it is an inversion. Every treatment
+has to take the lawn *under* the gate, which is what puts three of the four
+numbers at 0.55 (diorama, which has no floor, is 0.62).
+`ground.test.ts > lands under the gate the palettes call "not a colour"` walks
+all four treatments and five greens, so a future edit to either number is caught
+by a test rather than by a screenshot.
+
+### The merge key, and stage T's rule applied a second time
+
+`night` rides on `WorldSurface` beside the season, and **two merged geometries
+in the village are `useMemo`d on that object** (`gardens`, `fences`). `hourOfDay`
+arrives quantised to the sim-minute, so a continuous wash would rebuild and
+re-upload both of them four hundred times a night. `nightAmount` is therefore
+**quantised to four steps at the source** — about ten rebuilds a day, the same
+order as the lit-window set stage T settled on. Neither `MergedTown` (the
+village's 1,700 wall slabs) nor `MergedRoads` consumes the surface, so neither
+is touched.
+
+### What it costs: no draw calls at all
+
+Paired on one tree, `base`, preset `high`, the control taken by stashing only
+the five renderer files and re-shooting the same four cameras. **Two other
+agents were working in this worktree**, so read the deterministic columns; the
+frame rate is at the vsync ceiling in both arms and cannot resolve anything.
+
+| | before | after |
+| --- | --- | --- |
+| town-wide **draw calls** | 728 | **728** |
+| town-wide triangles | 170,481 | 174,675 (+2.5%) |
+| street-level calls / triangles | 534 / 178,951 | **534** / 183,075 |
+| the whole village at 21:30, calls / triangles | 621 / 155,883 | **621** / 160,237 |
+| visible-mesh census, all views | — | **identical** |
+| fps / p90, town-wide | 60.0 / 17.6 ms | 60.1 / 17.9 ms |
+
+The +4.2k triangles are ~600 in the six open grounds and ~3,600 in the garden
+strips, which is about three hundred extra boxes inside the **one** merged
+geometry the village's planting already was. `pnpm check`: 19 of 20 green
+uncached; the red is `@simper/testkit` and it is two *"Test timed out"* with no
+assertion failed — a different pair of files each run (`survival`+`social`, then
+`weather`+one more), the suite taking 465 s and 602 s against its 194 s
+standalone. All four re-run alone: **green in 60–77 s.** `eslint .` clean.
+
+### Looked at, all four, day and night
+
+`node tools/screenshots/art.mjs base voxel diorama flat`, then
+`contact-sheet.mjs`. The tool gained a fifth view — **the whole village after
+dark** — because four of its five cameras were daylight or a street corner, and
+the one thing none of them could show is whether a third of the town-wide frame
+still reads as grass once the sun is off it. Sheet:
+`docs/shots/cesped-contact-sheet.png`; the twenty stills are
+`docs/shots/cesped-<treatment>-<view>.png`, with `-antes` on the control for
+`base` and `flat`.
+
+- **base** — night is the change anybody can see: a deep grey-green the lamps
+  and the lit windows now sit *on top of* rather than compete with. By day it is
+  honestly subtle; at `groundVariation: 0.06` a lawn is ±3%, which is a texture
+  when you are standing on it and nothing from 220 m.
+- **voxel** — the best of the four at night now; the ground is a flat committed
+  teal and the village reads at a glance. By day the plots are visibly mottled.
+- **diorama** — unchanged in the judgement stage Z made; its night was already
+  the best image on the sheet and the ground under it is now a colour rather
+  than a green.
+- **flat** — the daytime gain is the clearest of the four: the cemetery and the
+  paddocks were **solid bright slabs sitting in a mottled countryside**
+  (`cesped-flat-town-antes.png`) and are fields now. Its night is still the
+  failure stage Z recorded, differently: the colour is right and the mottle
+  posterises into camouflage blotches. See below.
+
+### Still open
+
+- **`flat`'s night, again, and now the cause is known.** A smooth mottle cannot
+  survive an 8-level posterise: the wash moves the ground onto a quantiser
+  boundary in two channels and ±5.5% straddles it. Whether it blotches is *luck*
+  about where a colour lands, so **do not tune it by nudging the wash** — it
+  wants dithering, or the mottle quantised in the same space as the pass.
+- **At street level, away from the player's lot, the ground is the horizon
+  plane**, whose patches are 30 m — country fields, by stage Z's decision — so
+  the fine variation is invisible where a player actually walks. The 4 m plane
+  is 90 m square and centred on the origin. Making the countryside finer means
+  lifting the 64-segment cap (128² is 32k triangles on one plane); nobody has
+  measured whether it is worth it.
+- **The wash stops at the ground and what grows on it.** Walls, roofs, cars and
+  the sims keep their full chroma at midnight. It is defensible — they are
+  small, broken up and lit by windows — but if the owner ever says the *village*
+  looks like day at night rather than the fields, the token is already there and
+  it is one call per surface family.
+- The **grounds are a brighter green than the countryside they are cut into**
+  (`lawnColor`'s `#7cc47a` against `SEASON_GRASS`'s `PALETTE.grass`), which is
+  most visible on the plaza in `cesped-voxel-town.png`. Pre-existing, two
+  season tables that were never reconciled.
 
 ---
 

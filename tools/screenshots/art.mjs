@@ -297,6 +297,25 @@ async function shootTreatment(browser, treatment, preset) {
   await shoot('night')
   report.night = { ...(await stats(page)), ...(await frame(page)) }
 
+  // ── …and the whole village after dark ─────────────────────────────────────
+  // The same frame as `town`, twelve hours later. Four of the five views were
+  // daylight or a street corner, so the one thing nothing here could show was
+  // whether the *ground* — a third of every town-wide frame — still reads as
+  // grass once the sun is off it.
+  await setZoom(page, 0)
+  await page.waitForFunction(
+    () => {
+      const c = window.__simper.getRenderStats()?.camera
+      return c && Math.hypot(c.x, c.y, c.z) > 80
+    },
+    null,
+    { timeout: 30_000 },
+  )
+  await setTod(page, 21.5)
+  await sleep(1600)
+  await shoot('townnight')
+  report.townnight = { ...(await stats(page)), ...(await frame(page)) }
+
   await page.close()
   return report
 }

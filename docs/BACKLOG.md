@@ -1348,6 +1348,57 @@ measured number in `docs/HANDOFF.md`, stage G7.
   master/sfx/ambience and `packages/ui` was another agent's; the new cues ride
   sfx.
 
+## Stage AD — the ground the game is played on (2026-08-08)
+
+The two items stage Z left open about the largest surface in every screenshot.
+Full account in `docs/HANDOFF.md` stage AD; the sheet is
+`docs/shots/cesped-contact-sheet.png` and the pair that matters is
+`cesped-base-townnight-antes.png` against `cesped-base-townnight.png`.
+Territory: `packages/renderer/src/{ground.ts,TestLot.tsx,TownView.tsx,
+season.tsx,sun.ts,artDirection.ts}` plus `tools/screenshots/{art,contact-sheet}
+.mjs`. **Nothing is switched on**; `base` is still the default and all four
+treatments were photographed.
+
+- [x] **The village's own lawns are patched now** — the plaza, the two paddocks,
+      the pitch, the cemetery and the nineteen front gardens. Stage Z's loop
+      answered for a *vertex index*, which only a plane can offer;
+      `patchRoll(x, z, patch)` answers for a **point in the world**, so a merged
+      garden slab and six separate meshes can use the same one, and the pattern
+      is continuous across them. A patched plane's cache key now carries **where
+      it stands** as well as its size.
+- [x] **Grass is no longer noon-green at midnight.** A dim light is a multiply
+      and a multiply cannot remove chroma. `nightWash` swaps a surface's chroma
+      for a small cool one built from its own luminance; `nightAmount(hour)` is
+      derived from the light rig's own `sunIntensity` so the two cannot disagree
+      about the time, and each treatment owns how far it goes.
+- [x] **A fifth view in `art.mjs`: the whole village after dark.** Four of its
+      cameras were daylight or a street corner, so nothing on the sheet could
+      show whether a third of the town-wide frame still reads as grass at night.
+
+**Cost: no draw calls at all.** Paired on one tree, `base`, control by stashing
+only the five renderer files: town-wide **728 → 728 calls**, 170,481 → 174,675
+triangles (+2.5%), census identical, 60.0 → 60.1 fps at the vsync ceiling; night
+town-wide 621 → 621 calls. `pnpm check` 19/20 with the red being two testkit
+*timeouts* under three agents' load — all four files green alone in 60–77 s.
+
+**Still open:**
+
+- **`flat`'s night is still a failure, and the cause is now known.** A smooth
+  mottle cannot survive an 8-level posterise: the wash moves the ground onto a
+  quantiser boundary and ±5.5% straddles it, so the countryside comes out as
+  camouflage blotches. Whether it blotches is luck about where a colour lands —
+  **do not tune it by nudging the wash.** It wants dithering, or the mottle
+  quantised in the same space as the pass.
+- **At street level away from the origin the ground is the horizon plane**, whose
+  patches are 30 m by stage Z's decision, so the fine variation is invisible
+  where a player walks. Finer means lifting the 64-segment cap (128² = 32k
+  triangles on one plane); unmeasured.
+- **The wash stops at the ground and what grows on it.** Walls, roofs, cars and
+  sims keep full chroma at midnight. Defensible; the token is there if not.
+- **The open grounds are a brighter green than the countryside they are cut
+  into** — `lawnColor`'s `#7cc47a` against `SEASON_GRASS`'s `PALETTE.grass`, two
+  season tables that were never reconciled. Most visible on the plaza.
+
 ## Stage Z — art direction: three treatments, and a shadow that covered a third of the town (2026-08-08)
 
 Raised by the owner twice: the game *"da la sensación de que es un juego muy
@@ -1402,8 +1453,8 @@ village instead of a box round the origin. `m8-perf --workers=1` green at 59.
 - **The diorama's "softened edges" do not happen.** `flatShading: false` on the
   merged town geometry changes nothing; there are no shared normals to average.
   Softening a box means bevelling it.
-- The village's **own lawns** (`grounds`, `gardens`) are still flat; only the two
-  terrain planes carry the patch variation.
+- ~~The village's **own lawns** (`grounds`, `gardens`) are still flat~~ — closed
+  by stage AD below.
 - **`m3-build > delete tool` is red and it is red on the control too** — verified
   by stashing these files and re-running. Not this stage's.
 

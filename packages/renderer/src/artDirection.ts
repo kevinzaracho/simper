@@ -109,6 +109,19 @@ export interface AtmosphereTokens {
    * single call the flat plane was.
    */
   groundVariation: number
+  /**
+   * How much colour the ground gives up after dark, 0..1 of the way to a cool
+   * grey of its own luminance.
+   *
+   * A dim light is a *multiply*, and a multiply cannot take chroma out of
+   * anything: at half past nine at night the village's lawns were the same
+   * green they are at noon, only darker, which is most of why the night shots
+   * read as daylight colours under a dark sky. Eyes lose colour before they
+   * lose lightness, so something has to say so, and it belongs here rather than
+   * in the light rig — how much of its palette a look keeps in the dark is a
+   * decision the look makes. See `nightWash` in `ground.ts`.
+   */
+  nightDesaturation: number
 }
 
 /** The film curves worth choosing between here. */
@@ -365,6 +378,9 @@ const BASE: ArtTokens = {
     // foundation rather than treatment: a lawn with no variation in it is the
     // single most reliable tell of a cheap render, and it costs nothing
     groundVariation: 0.06,
+    // foundation rather than treatment, for the same reason the line above is:
+    // a lawn that is noon-green at midnight is a bug in every look
+    nightDesaturation: 0.55,
   },
   post: {
     aoIntensity: 2.2,
@@ -419,6 +435,12 @@ const VOXEL: ArtTokens = {
     // patchwork: hard steps between patches, which is what a model kit's
     // painted baseboard looks like
     groundVariation: 0.13,
+    // Not a matter of taste: this look's `minSaturation` is 0.42 and it applies
+    // to anything still over `SATURATION_GATE`, so a *gentler* wash is worse
+    // than none — measured, 0.42 leaves spring grass at 0.233, over the gate,
+    // and the floor puts it back to 0.42, greener at midnight than the base
+    // game. Under the gate is the only place this number can be.
+    nightDesaturation: 0.55,
   },
   post: {
     aoIntensity: 1.5,
@@ -482,6 +504,9 @@ const DIORAMA: ArtTokens = {
     fogFarScale: 1.2,
     hazeTowardSky: 0.6,
     groundVariation: 0.1,
+    // the strongest wash of the four: this is the look whose night is already
+    // its best picture, and a painted model at dusk is nearly monochrome
+    nightDesaturation: 0.62,
   },
   post: {
     // the number that makes this look: occlusion you can actually see
@@ -544,6 +569,11 @@ const FLAT: ArtTokens = {
     // the posterise pass would turn a fine variation into banding, so the
     // patches have to be far enough apart to survive being quantised
     groundVariation: 0.11,
+    // stage Z's open item: this look's night spends its whole range in the
+    // bottom posterise steps, and taking the chroma out of the ground first is
+    // half of what it needed — the lawn stops being a flat saturated block.
+    // Bounded below by its own 0.34 floor, the same way voxel's is.
+    nightDesaturation: 0.55,
   },
   post: {
     // none: see `LightingEffects`. Occlusion is a soft gradient and this look

@@ -5,6 +5,7 @@ import * as THREE from 'three'
 import { WALL_THICKNESS, buildingShell, doorwayOf } from '@simper/core'
 import { lerpHex } from './color'
 import { MeshBuilder, shade } from './geometry'
+import { GROUND_VARIED, nightWash, patchTint, patchedPlane } from './ground'
 import { lampStrength } from './InteriorLights'
 import { PALETTE } from './palette'
 import { lawnColor, useWorldSurface } from './season'
@@ -111,9 +112,16 @@ export interface TownLike {
  * had nothing to reflect. Lambert in three r150+ is per-fragment and honours
  * `flatShading`, so the faceted look is unchanged.
  */
-const Mat = ({ color, opacity = 1 }: { color: string; opacity?: number }) => (
-  <primitive object={villageMaterial(color, opacity)} attach="material" />
-)
+const Mat = ({
+  color,
+  opacity = 1,
+  vertexColors = false,
+}: {
+  color: string
+  opacity?: number
+  /** For a patched ground plane, whose grey ramp multiplies this colour. */
+  vertexColors?: boolean
+}) => <primitive object={villageMaterial(color, opacity, vertexColors)} attach="material" />
 
 /**
  * One material per colour in the village, built once and shared.
@@ -129,11 +137,11 @@ const Mat = ({ color, opacity = 1 }: { color: string; opacity?: number }) => (
  */
 const villageMaterials = new Map<string, THREE.Material>()
 
-function villageMaterial(color: string, opacity: number): THREE.Material {
-  const key = `${color}|${opacity}`
+function villageMaterial(color: string, opacity: number, vertexColors = false): THREE.Material {
+  const key = `${color}|${opacity}|${vertexColors}`
   let found = villageMaterials.get(key)
   if (!found) {
-    found = surfaceMaterial({ color, opacity })
+    found = surfaceMaterial({ color, opacity, vertexColors })
     villageMaterials.set(key, found)
   }
   return found
@@ -856,7 +864,9 @@ const pick = <T,>(palette: readonly T[], tint: number): T =>
  *
  * Not `lawnColor`: that answers with the season's *grass*, and a hedge painted
  * the colour of the lawn it stands on stops being a boundary. This keeps the
- * plant's own colour and moves it the way the year moves it.
+ * plant's own colour and moves it the way the year moves it — and the way the
+ * hour moves it, because a hedge that stays vivid beside a lawn the night has
+ * washed out is the mistake this file already made once with the season.
  */
 function seasonalGreen(color: string, surface: WorldSurface): string {
   let out = color
@@ -865,7 +875,7 @@ function seasonalGreen(color: string, surface: WorldSurface): string {
   else if (surface.season === 'summer') out = lerpHex(out, '#4f9445', 0.22)
   if (surface.wetness > 0.05) out = lerpHex(out, '#3d5742', surface.wetness * 0.35)
   if (surface.snowCover > 0.02) out = lerpHex(out, '#f4f7fa', Math.min(0.75, surface.snowCover))
-  return out
+  return nightWash(out, surface.night)
 }
 
 /** …and the same for anything built rather than grown. */
@@ -960,6 +970,15 @@ function MergedFences({ fences }: { fences: NonNullable<TownLike['fences']> }) {
 const LAWN_TOP = 0.05
 const GARDEN_PATH_TOP = 0.09
 
+/**
+ * How coarsely a garden's grass is broken up.
+ *
+ * Deliberately the same 4 m the lot's terrain uses: a plot's lawn and the field
+ * beyond its hedge are the same ground, and two patch sizes meeting at a
+ * boundary is a visible change of material.
+ */
+const GARDEN_PATCH = 4
+
 /** Everything inside a boundary: grass, dirt, posts, planting. */
 function addGardenProp(
   out: MeshBuilder,
@@ -971,8 +990,39 @@ function addGardenProp(
     case 'lawn': {
       // a shade off the village's grass per plot, so a street of gardens is a
       // street of gardens and not one lawn with hedges ruled across it
-      const base = lawnColor(surface, '#7cc47a')
-      out.box({ x, y: LAWN_TOP / 2, z }, w, LAWN_TOP, d, shade(base, 0.92 + tint * 0.14))
+      const base = shade(lawnColor(surface, '#7cc47a'), 0.92 + tint * 0.14)
+      /**
+       * …and then the same patches the countryside has, cut into the strip.
+       *
+       * A strip is a slab and not a plane, so it cannot carry a subdivided
+       * vertex ramp — it is tiled into whole boxes instead, each taking the
+       * roll of the ground it stands on. That is the point of `patchTint`
+       * answering for a *point*: eighteen gardens, four paddocks and 900 m of
+       * countryside are varied by one function, and a plot's grass agrees with
+       * the field on the other side of its hedge.
+       *
+       * It costs triangles and no draw calls — the whole village's planting is
+       * still this one merged geometry — so the patch is as coarse as it can be
+       * and still break a strip up: a front garden is 3.5 m deep, and at 4 m
+       * most strips are two or three pieces rather than one.
+       */
+      const across = Math.max(1, Math.round(w / GARDEN_PATCH))
+      const along = Math.max(1, Math.round(d / GARDEN_PATCH))
+      const pw = w / across
+      const pd = d / along
+      for (let i = 0; i < across; i++) {
+        for (let j = 0; j < along; j++) {
+          const px = x - w / 2 + pw * (i + 0.5)
+          const pz = z - d / 2 + pd * (j + 0.5)
+          out.box(
+            { x: px, y: LAWN_TOP / 2, z: pz },
+            pw,
+            LAWN_TOP,
+            pd,
+            shade(base, patchTint(px, pz, GARDEN_PATCH)),
+          )
+        }
+      }
       return
     }
     case 'post': {
@@ -1251,10 +1301,20 @@ function Grounds({
       onPointerOver={onPointerOver}
     >
       {/* clear of the terrain by more than the depth buffer can resolve at the
-          town-wide camera; at 2 cm the plaza used to shimmer against the lawn */}
-      <mesh position={[0, 0.06, 0]} rotation-x={-Math.PI / 2} receiveShadow>
-        <planeGeometry args={[venue.w, venue.d]} />
-        <Mat color={lawnColor(surface, cemetery ? '#8fae86' : '#7cc47a')} />
+          town-wide camera; at 2 cm the plaza used to shimmer against the lawn.
+          Patched from the *world* position, so the plaza and the countryside it
+          is cut out of vary together rather than each carrying its own noise —
+          which is what a mesh-local roll gives, and it reads as a rectangle. */}
+      <mesh
+        position={[0, 0.06, 0]}
+        rotation-x={-Math.PI / 2}
+        geometry={patchedPlane(venue.w, venue.d, 4, venue)}
+        receiveShadow
+      >
+        <Mat
+          color={lawnColor(surface, cemetery ? '#8fae86' : '#7cc47a')}
+          vertexColors={GROUND_VARIED}
+        />
       </mesh>
       {venue.id === 'plaza' && (
         <>
