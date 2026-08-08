@@ -514,6 +514,8 @@ declare global {
         /** They are staying with it past the point the bar filled. */
         lingering: boolean
       }>
+      /** One taste and one temper, the ids the needs panel draws as chips. */
+      getTraits: () => string[]
       getPosition: () => { x: number; y: number; z: number } | null
       getBuildCounts: () => { walls: number; tiles: number; stairs: number }
       getBuildStyles: () => {
@@ -703,6 +705,7 @@ function installDebugApi(runtime: AppRuntime): void {
       }
       return chips
     },
+    getTraits: () => (runtime.player === null ? [] : simWorld.getTraits(runtime.player)),
     getPosition: () => {
       if (runtime.player === null) return null
       const pos = runtime.simWorld.world.getComponent(runtime.player, Position)

@@ -16,12 +16,15 @@
  *  2. Does the television stay on after the bar fills? (`vida-tele-*`)
  *  3. Does the rest of the day have anything in it other than "Ir acá"?
  *
- * **The companion is invisible to the debug API**, and that is worth knowing
- * before reading the log: an ambient pastime runs as `queue.companion` while
- * `queue.current` holds the posture, and `getQueue`, `getSims().doing` and the
- * HUD's own action queue all report `current` only. So a sim watching
- * television reads as "Sentarse". What the rig is *told to draw* does know —
- * `getAnimation().hands` is `watching` — so this asks both.
+ * **The companion used to be invisible to the debug API**, which is why this
+ * file asks the same question two ways: an ambient pastime runs as
+ * `queue.companion` while `queue.current` holds the posture, and for two stages
+ * `getQueue`, `getSims().doing` and the HUD's own action queue all reported
+ * `current` only, so a sim watching television read as "Sentarse". Stage X
+ * fixed it — every one of them now reports the pair, joined by `" + "`, which
+ * is what `enjoyingNow` below has always split on. The second question
+ * (`getAnimation().hands` is `watching`) is kept: it is a different witness,
+ * and a log with two of them is worth more than one with a redundant line.
  *
  * Drives a **frozen** dev server on a port that is not 5173, because the owner
  * plays on 5173 and an HMR reload halfway through replaces the village with the

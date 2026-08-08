@@ -1,0 +1,42 @@
+servidor arriba en http://localhost:5199
+página cargada
+pantalla de creación
+pueblo poblado
+rasgos: playful, restless — el panel dice: juguetón, inquieto
+      · docs/shots/hud-vida-rasgos.png
+
+── libro ─────────────────────────────────────────────────────────
+  queueByDefId('bookcase-basic', 'read-book') → true
+  +  0 min  sit-relax/moving
+  chip: ▶ Sentarse a relajar  ·  ▶ Leer un libro
+  getQueue: sit-relax/performing + read-book/performing
+      · docs/shots/hud-vida-libro.png
+
+── la tele ──────────────────────────────────────────────────────────
+  diversión 10, autonomía puesta — el mismo arranque del dueño
+  +  0 min  sit-relax/performing + read-book/performing
+  + 20 min  sit-relax/performing + read-book/performing
+  + 40 min  sit-relax/performing + read-book/performing
+  + 60 min  (nada)
+  chip: ▶ Sentarse a relajar  ·  ▶ Maratón de Streamflix
+      · docs/shots/hud-vida-tele.png
+  +  0 min  sit-relax/performing + watch-stream/performing
+  se quedó: diversión 100, chip: ▶ Sentarse a relajar  ·  ☕ Maratón de Streamflix [linger]
+      · docs/shots/hud-vida-tele-linger.png
+
+── cocinar ─────────────────────────────────────────────────────────
+  queueByDefId('stove-basic', 'cook-meal') → true
+  +  0 min  sit-relax/performing + watch-stream/performing + cook-meal/queued
+  + 20 min  sit-relax/performing + cook-meal/queued
+  + 40 min  sit-relax/performing + cook-meal/queued
+  chip: ▶ Cocinar una comida
+  getQueue: cook-meal/performing
+      · docs/shots/hud-vida-cocinar.png
+
+── el gusto, en el menú ─────────────────────────────────────────────
+  tv-basic [playful, restless]: Mirar la tele (—) | Mirar el noticiero (—) | Maratón de Streamflix♥ (like)
+      · docs/shots/hud-vida-gusto-tv-basic.png
+  bookcase-basic [playful, restless]: Leer un libro♡ (dislike) | Estudiar para el trabajo (—)
+      · docs/shots/hud-vida-gusto-bookcase-basic.png
+  sofa-basic [playful, restless]: Sentarse a relajar (—)
+      · docs/shots/hud-vida-gusto-sofa-basic.png

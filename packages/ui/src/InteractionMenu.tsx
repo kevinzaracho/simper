@@ -84,7 +84,10 @@ export function InteractionMenu({ title, options, x, y, onPick, onClose }: Inter
                   data-testid={`taste-${option.id}`}
                   title={t(option.taste === 'like' ? 'their kind of thing' : 'not their thing')}
                 >
-                  {option.taste === 'like' ? '♥' : '✗'}
+                  {/* A hollow heart and not a cross: looked at in the browser,
+                      a grey ✗ inside a row that is itself a button reads as a
+                      dismiss control, and clicking it orders the interaction. */}
+                  {option.taste === 'like' ? '♥' : '♡'}
                 </span>
               )}
             </button>

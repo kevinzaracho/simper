@@ -810,6 +810,12 @@ export const UI_CSS = `
   box-shadow: var(--e-1);
 }
 .simper-ui .ui-queue[data-phase="performing"] { border-color: var(--clay); }
+/* They finished what they came for and stayed anyway. The icon is the tell —
+   ▶ becomes ☕ — and the rim is what makes it legible at a glance: olive, which
+   is already this palette's word for free time, against the clay of an action
+   still working on something. Clay and brass are both warm and read as the
+   same rim at 1 px; that was measured on the first version of this. */
+.simper-ui .ui-queue[data-linger] { border-color: var(--olive); }
 .simper-ui .ui-queue[data-phase="abandoning"] {
   border-color: var(--vino);
   background: color-mix(in srgb, var(--vino) 55%, transparent);
