@@ -26,7 +26,16 @@ export default tseslint.config(
         setTimeout: 'readonly',
         clearTimeout: 'readonly',
         URL: 'readonly',
+        // A screenshot script is half Node and half browser: everything inside
+        // a `page.evaluate()` callback runs in the page, so these are as real
+        // there as `process` is outside it. `window` was already here for that
+        // reason; `hud.mjs` and `night.mjs` reach for four more and were
+        // failing lint on the branch for it.
         window: 'readonly',
+        document: 'readonly',
+        getComputedStyle: 'readonly',
+        performance: 'readonly',
+        requestAnimationFrame: 'readonly',
       },
     },
   },
