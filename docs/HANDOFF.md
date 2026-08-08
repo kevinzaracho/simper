@@ -3,7 +3,12 @@
 Updated: 2026-08-07. Branch `feat/camera-world-ux`, ~58 commits on top of
 `adcf944`, thirteen agents.
 
-**Latest first:** stage **W** (immediately below) finishes the inner life the
+**Latest first:** stage **X** (immediately below) is small and is the one that
+makes the previous one visible: **an action in this game is a pair**, and every
+window onto it — the debug API, the store, the HUD's own action queue — reported
+only the posture, so a sim watching television showed a chip reading *Sentarse*.
+It also gives the linger a tell and puts traits and tastes on screen for the
+first time. Then stage **W** finishes the inner life the
 owner asked for in as many words — **sims that do things because they feel like
 it, and stay with them once the bar is full**. Read its first two sections
 before you touch anything that ends an interaction early: the whole of the
@@ -105,6 +110,117 @@ answer is that **the frame is paid per pixel and barely at all per object**.
 Two of this file's own performance claims were wrong and are corrected in
 place. Stage **H** (the camera snapping back, and what `m3-build > 2-floor
 annex` was really doing) is further down under "What was verified".
+
+---
+
+## Stage X — the inner life, said out loud (2026-08-08)
+
+Stage W built sims that watch television because they feel like it, and closed
+with an admission: *"the companion is invisible everywhere a player can see
+it."* This stage is that sentence and nothing else. It is small, and it is the
+difference between a feature that exists and a feature the owner can see.
+
+### An action is a pair, and the interface only ever read one half of it
+
+`queue.current` is the **posture** that frees a sim's hands — sitting, lying —
+and `queue.companion` is what those hands are doing. `tryAutoSeat` sits you down
+*first*, so for every pastime in the game the interesting half is the companion.
+`getQueue`, `getSims().doing`, the store and the HUD's action queue all reported
+`current`. So a sim in front of the television showed one chip reading
+**"Sentarse"**, and the owner — who had spent a session complaining that his
+sims *"no hacen nada"* — was being told they were sitting down at the exact
+moments they were not.
+
+Half of it was already fixed and nobody had noticed: `8ae6c7e` put the companion
+chip into `SimDriver`'s queue. The debug API was still reporting the posture
+alone, which is why stage W's own screenshot tool carries a paragraph explaining
+that its log will read "Sentarse". Both halves now report the pair, and `doing`
+joins them with `" + "` — the format `tools/screenshots/inner-life.mjs` was
+already written to parse.
+
+Played, in Spanish, against a frozen dev server (`tools/screenshots/
+hud-inner-life.mjs`, port 5199, kills its own tree):
+
+| what the sim is doing | what the chip says |
+| --- | --- |
+| watching a streaming binge | `▶ Sentarse a relajar` · `▶ Maratón de Streamflix` |
+| …still there with `fun` at 100 | `▶ Sentarse a relajar` · **`☕ Maratón de Streamflix`** |
+| reading | `▶ Sentarse a relajar` · `▶ Leer un libro` |
+| cooking | `▶ Cocinar una comida` |
+
+Shots: `docs/shots/hud-vida-{tele,tele-linger,libro,cocinar}.png`, each with a
+`-chip.png` close-up of the queue bar, because a 12 px icon inside a 1440 px
+frame is not something anybody can judge.
+
+### The linger had no tell, which made the owner's own request invisible
+
+*"¿Si se pudiera quedar viendo igual?"* was answered in stage W and then looked
+like nothing: a sim who has decided to sit through the rest of the programme is
+drawn exactly like one still topping the bar up. `ActionInstance.linger` is
+already a boolean on the action, so the tell is free — the chip's icon becomes
+**☕** and its rim goes olive, which is this palette's word for free time,
+against the clay of an action still working on something. Hovering says *se
+queda un rato más*.
+
+Two things about it worth not re-deciding. The icon carries it and the rim is
+the second voice, because a colour-only signal is not a signal; and the first
+version used `--brass`, which against `--clay` is **the same warm rim at 1 px** —
+looked at, side by side, and changed. No remaining minutes are shown: they would
+change every sim-minute, and a chip that re-renders 6.7 times a second to count
+down is a worse thing than the one it replaces.
+
+### Traits and tastes existed and had never reached a pixel
+
+One taste and one temper per sim, dealt at spawn, multiplying decisions autonomy
+already makes — and no screen in the game said a word about them. Two places,
+both of them where the player is already looking:
+
+- **The needs panel** carries the trait ids as chips above the bars, because who
+  a sim is does not change and how they are changes every minute. Nine Spanish
+  words (`juguetón`, `inquieto`, `de sillón`, `lector`…), checked against
+  `balance.autonomy.traits` itself rather than a copied list — a tenth trait now
+  fails `i18n-content.test.ts` instead of shipping in English.
+- **The interaction menu** marks each row with what this sim makes of it:
+  `♥` for a taste, a muted `✗` for the opposite, nothing at all for the rest of
+  the catalogue, which is most of it. `SimWorld.tasteToward` reads the cache
+  `tasteOf` already keeps, so opening a menu costs nothing.
+
+Photographed with a `playful, restless` player: *Maratón de Streamflix* ♥ on the
+television and *Leer un libro* ✗ on the bookcase — the same two multipliers the
+scorer has been applying since traits landed (`docs/shots/hud-vida-gusto-*.png`).
+
+Quality tiers were already visible and are left alone: `BuyCatalog` prints
+★★☆ on every row and has a three-way tier filter.
+
+### What was verified
+
+- `pnpm check`: every package green — testkit **34 files / 137 tests**, uncached,
+  after the `SimWorld.tasteToward` addition. The one red task was
+  `@simper/renderer#typecheck`, which is two other agents' work in flight in the
+  same worktree (`Character.tsx`, `TestLot.tsx`); `eslint` over
+  `apps/game packages/ui packages/core tools/screenshots` is clean.
+- **`g1-ui.spec.ts` 32/32**, `--workers=1`, both locales at 1440 and 800. The
+  needs panel grew a chip row and the queue bar routinely carries two chips
+  instead of one, which is exactly what that file exists to police. Then the
+  three specs that touch the surfaces this stage changed: `m2-simper` **6/6**
+  (it is the only spec that consumes `getQueue()`), `m4-buy` **3/3**,
+  `m11-saves` **2/2**.
+- Played in a real browser, in Spanish, with the four shots above.
+- **The whole suite was started serially and abandoned at 14 of 70, and the
+  reason is worth writing down.** Two other agents were working in this same
+  worktree at the time; `g1-ui` alone had just run its 32 tests in 4.0 minutes,
+  and the same tests inside the full run were taking **three minutes each**. On
+  a machine three agents are sharing, a Playwright wall-clock is a measurement
+  of the other two. Re-run it on a quiet machine before reading anything into a
+  red.
+
+### One thing found on the way, and it is not this stage's
+
+A player order for `read-book` given **while a ninety-minute stream is running**
+sits in the queue and is gone by the time the sofa lets go of it — measured
+twice, 400 sim-minutes, autonomy on and off. Given to an idle sim the same order
+works first time. That is the queue dropping a player's instruction silently and
+it is worth somebody's afternoon; it is in BACKLOG.
 
 ---
 
@@ -3818,3 +3934,172 @@ walk into it. `cameraHolder.controls.target` is that point.
   plus corner posts, a lid rim and a shadow line each; the deck has slots in it
   instead of a solid slab; the top course is one crate short and one is off
   square. Still one draw call.
+
+## Stage Y — the sims have weight now (2026-08-08)
+
+`packages/renderer/src/Character.tsx` and `clips.ts` only; the tool is
+`tools/anim/strip.mjs` and the sheets are `docs/shots/anim-*.png`.
+
+The rig could already do two things at once and put its elbows in the right
+places. What it could not do was *time* anything: every joint in the file was an
+exponential damp towards a target at speed 10, and the gait was `sin(t x 9)`
+regardless of how fast the body was actually moving. Four things came out of
+that, and the first two are the ones worth the reading.
+
+### The feet were never on the ground
+
+`sin(t x 9)` is a cadence with no relationship to the floor. At
+`balance.walkSpeed` (2.6 m/s) it happens to be about right; at every other speed
+the sim skated, and a sim being shoved sideways by `tickPersonalSpace` pedalled
+on the spot. **The gait phase advances pi per step of *ground covered*** now —
+`STEP_LENGTH` (0.78 m) and `POSTURES.walking.stride` (0.72 rad) are one fact
+stated twice, and `clips.test.ts` holds them within 10% of each other through the
+rig's own 0.59 m hip-to-ankle.
+
+Where the speed comes from matters: **the rig measures its own world position's
+derivative**, because that is the only reading that stays true when core is not
+the thing moving the body (a shove, a car). It costs one `getWorldPosition`,
+which the LOD check was already paying for.
+
+Two consequences fall out for free:
+
+- **Stride amplitude comes off the speed, not off the posture word.** Core says
+  `standing` the instant the last waypoint lands and the body is still gliding;
+  the old clip cut the swing to zero on that word. It now decays with the body
+  over about 300 ms (`anim-stop.png` — the legs are still apart two tiles after
+  the posture changed, and together four tiles later).
+- **Per-sim step length is free of skating.** `simVariation` scales the swing
+  *and* the ground each step covers by the same number, so a long-striding
+  neighbour takes fewer, bigger steps at the same speed and their feet still
+  plant. Vary one without the other and you have bought variety with sliding.
+
+### The bob was in the wrong phase and never went down
+
+`|sin(t x 9)| x bob` peaks when the legs are widest and **never goes below the
+standing height** — a body bouncing upwards off nothing, twice a step. A walker
+is highest at mid-stance (legs together, one straight leg holding everything up)
+and lowest at double support. `gaitBob` is `cos 2phi / 2`, mean zero, and
+`clips.test.ts` asserts both the phase and that a walk does not drift upwards
+over a street.
+
+### A pose change is a movement, not a target
+
+An exponential damp is the shape with no beginning and no end: fastest at the
+instant it starts, and never arriving. `postureBlend(elapsed, clip)` gives three
+phases — a **hold** for the first `antic` of the move (the wind-up, with a
+crouch and a lean the other way), an eased run-through, and about a tenth of
+**overshoot** as the weight lands. `PostureClip.enter` is 0.22 s for a step,
+0.42 s to stand, 0.62 s to sit, 0.95 s to lie down.
+
+Two properties of the curve that are load-bearing rather than cosmetic:
+
+- **It reaches exactly 1 and stays there.** `rootPitch` and `rootZ` lay a
+  sleeper along their own bed (stage P); a curve that only approaches its target
+  leaves every sleeper permanently a few centimetres off the pillow.
+- **The snapshot is where the body *is*, not where the last clip said it should
+  be**, so an interrupted change carries on from the interruption.
+
+A settle spring (160 stiffness, 16 damping, zeta about 0.63, clamped to 5 cm) is
+kicked by deceleration and by the wind-up, and is what makes stopping a landing.
+
+### Idle life, and why it is the crowd that needed it
+
+Absolute stillness is what makes a crowd read as a model railway, and this
+village has a classroom of fifteen and a chapel of twelve. **A clamped slow
+sine** — `clamp(sin(wt) x 2.6, +/-1)` — holds at the extremes and moves quickly
+between them, which is what shifting your weight looks like; the bare sine is a
+metronome. It drives a body roll, a hip shift and the *unloaded* knee softening,
+with a held gaze on a second clamped sine. Seated sims get it too, minus the
+knee.
+
+The rate was measured off a contact sheet and then changed: at the 0.17 rad/s it
+was written with, the wave holds for **thirteen seconds a side**, and nine
+seconds of recording caught one edge of it. It is 0.45 rad/s times the sim's own
+`fidget`.
+
+### Gesture: four optional fields, and the one that carries
+
+`ActivityClip` gained `twist`, `push`, `nod` and `burst`. **`twist` is the one
+that matters** — at forty pixels a forearm is not there and a torso is most of
+the silhouette, so a saw bench reads as a body turning, not as an arm moving.
+`burst` gates the cycle with a slow envelope so conversation gestures, holds and
+gestures again, which is what `social.ts` actually does. `reading` and `watching`
+stopped being `motion: 'none'`: a sim in front of a television for ninety minutes
+(`lingers`) with nothing moving at all is the mannequin problem in its purest
+form.
+
+### It is faster than what it replaced
+
+Measured with `tools/anim/cost.mjs` (vsync **off** — with it on every arm reads
+16.7 ms and the question cannot be answered), `low` preset, machine idle, same
+method both sides: hide the `sims` group and subtract.
+
+| view | before | after |
+| --- | --- | --- |
+| town-wide, 163 sim meshes — frame | 8.6 ms | **5.9–6.2 ms** |
+| town-wide — the rig's share | 3.4 ms | **2.2–2.8 ms** |
+| crowd, 343 sim meshes — frame | 6.3 ms | **4.0–4.1 ms** |
+| crowd — the rig's share | 1.2 ms | **0.5–0.7 ms** |
+
+The extra sines are paid for several times over by two things. **`1 - exp(-k dt)`
+is the same number for every sim in a frame** and the old code computed it twelve
+times per sim per frame — two hundred sim meshes is 2,400 exponentials a frame
+for three answers, so it is cached on `dt`. And **eight of the twelve damps are
+gone**: the gait, the bob and the pose blend are continuous curves now and are
+written directly, which is both cheaper and crisper (damping a 3.3 Hz bob at
+speed 6 flattens it).
+
+`m8-perf` passes at `workers: 1`, town-wide, 187 sim meshes, 435 draw calls.
+
+### Verifying motion: `tools/anim/strip.mjs`
+
+Stills cannot tell a step from a slide. This records movements and lays them out
+as contact sheets in `docs/shots/anim-{walk,stop,sit,stand,idle,crowd}.png`. Four
+things about it that cost a take each:
+
+1. **`Page.startScreencast`, not `page.screenshot()`.** A screenshot is
+   100–200 ms round-trip — four frames across a 0.62 s sit, and a curve sampled
+   four times is not a curve. The screencast delivers 40–60 real fps.
+2. **A posture change is measured in *real* seconds.** `poseAge += dt` counts
+   render deltas, so `setSpeed(0.3)` stretches a walk (driven by ground) and does
+   **nothing** to a sit. Slow motion is for the gait scenes only.
+3. **Aim through the store, never `__simper.focusCamera`** — the rig re-applies
+   the store's zoom and target next frame. The first take was twenty-four frames
+   of empty sky with perfect timings underneath them.
+4. **`getObjects()` and `queueByDefId` enumerate different arrays**
+   (`simWorld.listObjects()` vs `runtime.objects`), so aiming at "the first
+   `chair-dining`" framed a chair in the canteen while the sim sat down at home.
+   Use the game's own follow lock for anything that happens at furniture.
+
+`markWhen` is worth knowing about: CDP's `metadata.timestamp` is seconds since
+the epoch, directly comparable with `Date.now()`, so a five-second recording can
+be trimmed to the second either side of the frame core changed the posture.
+
+### What a walk and a sit look like, honestly
+
+The walk reads. In `anim-walk.png` and the close-up in `anim-stop.png` the lead
+foot plants, the body passes over it, the trailing shoe lifts and swings through,
+and the arms counter-swing; the cycle repeats every six to eight tiles at 130 ms
+a tile, which is the step length the number says it should be. The sit reads too,
+and the shape is visible in `anim-sit.png`: the head holds at standing height for
+the first three tiles (29, 101 ms — the wind-up), descends over the next five,
+**dips below its final height at 503 ms**, comes back at 561, and is level from
+600 ms on. `anim-idle.png` is nine seconds of a sim with nothing to do: the head
+settles somewhere, holds, and moves on; the body's lean changes twice. It reads
+as somebody waiting, not as a mannequin.
+
+### Still open
+
+- **The conversation strip.** `strip.mjs` has a `talk` scene and it has never
+  once caught a conversation: a social action walks to its partner, the partner
+  keeps moving, and two takes were sixteen tiles of somebody following a
+  neighbour up the street with `activity: 'talking'` perfectly true. Freezing the
+  sim with `setSpeed(0)` once the pair are talking is in there and works — the
+  renderer keeps animating because the cycle runs off `state.clock.elapsedTime` —
+  but the sim it caught was seated in an armchair and mostly hidden by it. **The
+  gesture work is verified by `clips.test.ts` and by nothing else.**
+- **The sims are still not instanced.** 187 meshes town-wide for stand-ins that
+  are three identical boxes each (BACKLOG P1, unchanged).
+- **The stand-in does not move at all.** Town-wide a walking sim is three static
+  boxes sliding along the ground. It is under 42 px, so this may well be right;
+  nobody has looked at it with the question in mind.

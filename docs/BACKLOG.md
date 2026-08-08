@@ -985,17 +985,59 @@ four tests it knew were red. It was six. Full account with the tables in
 
 **Open:**
 
-- **The companion is invisible everywhere a player looks.** `getQueue`,
-  `getSims().doing`, the store and the HUD action queue all report
-  `queue.current`, so a sim watching television shows a chip reading
-  *"Sentarse"*. Pre-existing since E6 and in `apps/game` / `packages/ui`, but it
-  is now the main thing hiding this feature from the person who asked for it.
 - **`idle at 16:00` is 9 against a ceiling of 10** in `innerLife.test.ts`. The
   evening is already this backlog's thinnest hour (it was 13 before any of this)
   and there is no margin left there.
-- **The linger has no visible tell.** A sim who has decided to stay looks
-  identical to one who is still topping the bar up. A moodlet, or the queue chip
-  saying so, would make the feature legible.
+
+## Stage X — the inner life, said out loud (2026-08-08)
+
+Stage W's two open interface items, closed, plus the traits and tastes that had
+never reached a pixel. Full account in `docs/HANDOFF.md` stage X; shots are
+`docs/shots/hud-vida-*.png` and the tool is
+`tools/screenshots/hud-inner-life.mjs` (port 5199, frozen server, kills its own
+tree).
+
+- [x] **The companion is visible now, in all four places.** An action is a pair
+      — `queue.current` is the posture, `queue.companion` is what the hands are
+      doing — and every window onto it reported the posture, so a sim watching
+      television showed a chip reading *"Sentarse"*. Pre-existing since E6. The
+      HUD half had quietly landed in `8ae6c7e` and nobody had noticed; the debug
+      API had not. `getSims().doing` joins the pair with `" + "`, which is the
+      format `tools/screenshots/inner-life.mjs` was already parsing. Photographed
+      in Spanish: *Sentarse a relajar · Maratón de Streamflix*, *… · Leer un
+      libro*, *Cocinar una comida*.
+- [x] **The linger has a tell.** `ActionInstance.linger` is already a boolean, so
+      the chip's icon becomes **☕** and its rim goes olive — the palette's word
+      for free time — against the clay of an action still working on something.
+      Hover says *se queda un rato más*. Verified with *Diversión* at 100 and the
+      programme still on (`hud-vida-tele-linger.png`). No countdown: the minutes
+      would re-render the bar 6.7 times a second to say the same thing.
+      `--brass` was the first choice and is **the same warm rim as `--clay` at
+      1 px** — looked at, side by side, and changed.
+- [x] **Traits and tastes reached a screen.** The needs panel carries the sim's
+      one taste and one temper as chips above the bars; the interaction menu
+      marks each row `♥` / `♡` from `SimWorld.tasteToward`, which reads the cache
+      `tasteOf` already keeps. Nine Spanish words, checked against
+      `balance.autonomy.traits` itself in `i18n-content.test.ts` rather than a
+      copied list, so a tenth trait fails a test instead of shipping in English.
+      `♡` and not `✗`: photographed, a grey cross inside a row that is itself a
+      button reads as a dismiss control, and clicking it orders the interaction.
+- [~] **Quality tiers were already visible.** `BuyCatalog` prints ★★☆ on every
+      row and has a three-way tier filter. Nothing to do; recorded so the next
+      person does not go looking.
+
+**Open, found while photographing this:**
+
+- **A player order can be dropped in silence when it is queued behind a long
+  pastime.** `queueByDefId('bookcase-basic', 'read-book')` given to a sim who is
+  already in front of a ninety-minute streaming binge is accepted, waits, and is
+  simply gone by the time the sofa lets go of it — measured twice over 400
+  sim-minutes, with autonomy on and with it off. The identical order given to an
+  idle sim starts first time. `startAction` discards on `no-path` / `in-use`
+  without telling anybody (GOTCHAS has the general shape), and **a player's
+  instruction is the one thing that must never vanish quietly**. Reproduce with
+  `node tools/screenshots/hud-inner-life.mjs` after moving `anOrder(…,
+  'read-book', …)` back after `theTelevision`.
 
 ## Stage V — the eighteen gardens, verified (2026-08-07)
 
@@ -1248,3 +1290,54 @@ measured number in `docs/HANDOFF.md`, stage G7.
 - **No interface volume slider.** The three channels in `SettingsPanel` are
   master/sfx/ambience and `packages/ui` was another agent's; the new cues ride
   sfx.
+
+## Stage Y — weight, timing and idle life (2026-08-08)
+
+The rig had joints and no timing. Full account in `docs/HANDOFF.md` stage Y;
+the sheets are `docs/shots/anim-*.png` and the tools are `tools/anim/strip.mjs`
+(frame strips) and `tools/anim/cost.mjs` (what the rig costs, vsync off).
+Territory: `packages/renderer/src/Character.tsx` + `clips.ts` only.
+
+- [x] **The gait runs on ground covered, not on the clock.** `sin(t x 9)` was a
+      cadence with no relationship to the floor, so every speed but 2.6 m/s
+      skated and a shoved sim pedalled on the spot. `STEP_LENGTH` and
+      `POSTURES.walking.stride` are the same fact twice and `clips.test.ts`
+      holds them to each other. The speed is the rig's *own* world-position
+      derivative — the only reading that stays true when core is not the thing
+      moving the body.
+- [x] **Stopping is a deceleration.** Stride amplitude comes off the body's
+      speed, not off the posture word, so the legs stop because the body did
+      rather than because `startAction` wrote `standing`.
+- [x] **The bob was in the opposite phase and never went down.** `|sin|` peaks
+      at the widest part of the stride and has no negative half: a body bouncing
+      upwards off nothing. `gaitBob` is `cos 2phi / 2`, mean zero.
+- [x] **A pose change has a beginning, a middle and an end.** `postureBlend`:
+      a wind-up hold, an eased run-through, a tenth of overshoot. It reaches
+      exactly 1 (a curve that only approaches its target leaves every sleeper
+      off their own pillow), and it snapshots where the body *is*, so an
+      interruption carries on rather than snapping. Plus a settle spring kicked
+      by deceleration.
+- [x] **Nobody stands perfectly still.** A clamped slow sine (holds at the
+      extremes, moves quickly between) drives a weight shift, the unloaded knee
+      and a held gaze — for seated sims too, which is the classroom and the
+      chapel.
+- [x] **Per-sim variation from the entity id**: phase, step length, arm swing,
+      fidget rate and a postural bias, all seeded, all reproducible.
+- [x] **Gesture is four optional clip fields** — `twist`, `push`, `nod`,
+      `burst`. `twist` is the one that carries: at forty pixels a forearm is not
+      there and a torso is most of the silhouette.
+- [x] **It is 30% cheaper than what it replaced.** Town-wide frame 8.6 -> 5.9 ms,
+      crowd 6.3 -> 4.0 ms with 343 sim meshes. The exponential blend factor is
+      the same number for every sim in a frame and was being computed twelve
+      times per sim; eight of the twelve damps are gone entirely.
+
+**Open, and small:**
+
+- **No conversation strip.** `strip.mjs`'s `talk` scene has never caught a
+  conversation — a social action chases its partner, so two takes were sixteen
+  tiles of somebody walking with `activity: 'talking'` perfectly true. The
+  gesture fields are guarded by `clips.test.ts` and by nothing else.
+- **The far stand-in is completely static.** Three boxes sliding along the
+  ground town-wide. Under 42 px this may be right; nobody has looked at it.
+- **Sims are still not instanced** (P1, unchanged): 187 meshes town-wide for
+  stand-ins that are three identical boxes each.

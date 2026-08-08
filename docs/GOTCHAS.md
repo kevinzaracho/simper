@@ -382,9 +382,17 @@ Prefer throwing over `??` when the fallback is not a real answer.
   session: a guard written against `queue.current` — `stopLingering` was —
   touches the one action in the pair that has no `completeWhenFull` and is
   therefore a no-op; `getQueue`, `getSims().doing`, the store and the HUD's own
-  action queue all report `current` only, so a sim watching television shows a
-  chip reading *"Sentarse"*; and `getAnimation().hands` is the only thing in the
-  debug API that knows, because the hands come from the companion.
+  action queue reported `current` only for two stages, so a sim watching
+  television showed a chip reading *"Sentarse"* (fixed in stage X — all four
+  report the pair, and `doing` joins the two with `" + "`); and
+  `getAnimation().hands` was for a long time the only thing in the debug API
+  that knew, because the hands come from the companion.
+
+  **The rule this leaves behind: anything that asks "what is this sim doing"
+  and reads one field is asking the wrong question.** It has now been three
+  separate bugs in three different layers — a guard, an interface and a
+  screenshot tool — and each one was written by somebody who had the pair in
+  front of them and reached for `current`.
 - **"Do not end early" is a licence; staying is a length.** `completeWhenFull`
   ends a pastime the tick its bar fills, and the owner asked for the opposite —
   *"¿si se pudiera quedar viendo igual?"*. The first version of `lingers`
@@ -1468,3 +1476,92 @@ lastAutosaveDay(ref, starts 0)` — after loading a day-N save it autosaves
   spaced at ±0.24 and ±0.20 while measuring 0.44 × 0.42, i.e. touching on one
   axis and *overlapping* on the other — drew as a single brown lump. A gap is
   not a detail, it is what makes the pieces countable.
+
+## An exponential damp is not an animation curve
+
+`current += (target - current) * (1 - exp(-k dt))` is the shape with no
+beginning and no end: fastest at the instant it starts, and never arriving.
+Every joint in `Character.tsx` was one of these at speed 10, which is why a sim
+dropped towards a chair the moment they decided to and then crept the last
+centimetres for ever. Three things follow, and the last one is a correctness
+bug rather than a matter of taste.
+
+- **A damp cannot anticipate or follow through**, and those are most of what
+  makes a body look like it has mass. `postureBlend` holds the pose for the
+  first fifth of a sit (the wind-up), eases through, and overshoots by a tenth.
+- **A damp destroys a fast cycle.** At speed 6 the blend factor over a 16 ms
+  frame is ~0.09, so a 3.3 Hz walk bob comes out at a fraction of its amplitude
+  and lagging. Anything periodic must be *written*, not damped towards.
+- **A damp never reaches its target, and `rootPitch`/`rootZ` must.** They lay a
+  sleeper along their own bed; a curve that only approaches 1 leaves every
+  sleeper in the village a few centimetres off the pillow, for ever.
+  [enforced: `renderer/clips.test.ts > winds up, swings through, overshoots and
+  then stops exactly on the pose`]
+
+**…and the blend factor is the same number for every sim in the frame.** It
+depends on nothing but the speed and `dt`. The old code paid for twelve
+`Math.exp` calls per sim per frame to compute three distinct answers — with two
+hundred sim meshes on screen that is 2,400 exponentials a frame, on the thread
+that is this game's actual bottleneck. It is cached on `dt` in `Character.tsx`.
+
+## A gait driven by the clock is a gait that skates
+
+`sin(t x 9)` had no relationship to the ground: right at exactly
+`balance.walkSpeed` and wrong at every other speed, so a sim slowed by a crowd
+slid and a sim held still by `tickPersonalSpace` pedalled on the spot. The
+phase advances **pi per step of ground covered** now, which makes
+`STEP_LENGTH` (0.78 m) and `POSTURES.walking.stride` (0.72 rad) one fact stated
+twice — they are the reach of the rig's own 0.59 m hip-to-ankle, and moving
+either without the other buys skating.
+
+Two rules fall out of it:
+
+- **Per-sim stride variation must scale the ground and the swing together.** A
+  neighbour with a longer stride takes fewer, bigger steps at the same speed.
+  Scale only the amplitude and you have bought variety with sliding.
+- **The renderer measures the body's speed itself**, from its own world
+  position's derivative, and not from the store. That is the only reading that
+  stays true when core is not the thing moving the sim — a separation shove, a
+  car gliding a rider along. It is also why stopping is a deceleration: the
+  amplitude comes off the speed, so the legs stop because the body did, rather
+  than because `startAction` wrote the word `standing`. [enforced by shape, not
+  by a test: `docs/shots/anim-stop.png`]
+
+## Motion cannot be reviewed from a still, and screenshots are too slow to see it
+
+A screenshot round-trips in 100–200 ms. A sit is 0.62 s, so a strip of
+screenshots is four samples of a curve — and four samples of a curve is not a
+curve. `tools/anim/strip.mjs` records with CDP `Page.startScreencast` instead
+(40–60 real fps) and lays the frames out as a contact sheet. Four traps it hit,
+all of which produce a *plausible* sheet of the wrong thing:
+
+- **A posture change is measured in real seconds, not sim ones.** `poseAge +=
+  dt` counts render deltas, so `setSpeed(0.3)` stretches a walk (which is driven
+  by ground covered) and does nothing whatsoever to a sit.
+- **`__simper.focusCamera` writes into OrbitControls and the rig overwrites it
+  next frame.** Aim through the store (`focusOn` + `setCameraZoom`) or use the
+  follow lock. The first take was twenty-four frames of empty sky.
+- **`getObjects()` and `queueByDefId` enumerate different arrays** —
+  `simWorld.listObjects()` against `runtime.objects` — so "the first
+  `chair-dining`" framed a chair in the canteen while the sim sat down at home.
+- **A social action chases its partner.** `activity: 'talking'` is perfectly
+  true while a sim walks up the street after somebody. `setSpeed(0)` freezes the
+  pair without freezing the renderer, because the activity cycle runs off
+  `state.clock.elapsedTime`.
+
+CDP's `metadata.timestamp` is seconds since the epoch and therefore directly
+comparable with `Date.now()`, which is what lets a five-second recording be
+trimmed to the second either side of the frame core changed the posture.
+
+## Frame rate with vsync on cannot answer "what does this cost"
+
+Every arm of a probe reads 16.7 ms and 60 fps when the frame is *capped* rather
+than full, which is the one thing that makes the measurement useless. Launch
+Chromium with `--disable-gpu-vsync --disable-frame-rate-limit` to see the
+headroom (`tools/anim/cost.mjs`), and keep the vsynced run for the question the
+owner actually cares about — whether the floor of 50 fps holds.
+
+And note that **`frame-budget.mjs` measures the one view a character change
+cannot affect**: town-wide, every sim in the village is past the pixel LOD and
+drawn as three boxes. The rig has to be priced with a crowd close enough to
+have elbows.
