@@ -33,6 +33,8 @@ export {
   Npc,
   Position,
   Skills,
+  Traits,
+  Hailed,
   WorldObject,
 } from './sim/components'
 export type {
@@ -53,6 +55,8 @@ export type {
   NpcData,
   PositionData,
   SkillsData,
+  TraitsData,
+  HailedData,
   WorldObjectData,
 } from './sim/components'
 export { NEED_IDS } from './sim/types'
@@ -112,6 +116,7 @@ export type {
   ParkingSpace,
   RelationshipData,
   SocialInteractionDefinition,
+  TraitDef,
   WeatherBalance,
   WeatherKind,
   WeatherState,

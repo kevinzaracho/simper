@@ -33,6 +33,8 @@ import {
   Outfit,
   Position,
   Skills,
+  Traits,
+  Hailed,
   WorldObject,
 } from './components'
 import type {
@@ -70,6 +72,7 @@ import type {
   ParkingSpace,
   RelationshipData,
   RoadRouter,
+  RoutineBlock,
   RoutineDef,
   SimBalance,
   SimPose,
@@ -78,6 +81,7 @@ import type {
   SimAnimation,
   SimWorldEvents,
   SocialInteractionDefinition,
+  TraitDef,
   OutfitKind,
   Vec2,
   WorkplaceSpot,
@@ -87,6 +91,32 @@ import type {
 
 export const GO_HERE = '__go_here'
 export const SOCIAL_PARTNER = '__social_partner'
+
+/**
+ * A sim's traits, collapsed to what the scorer asks of them.
+ *
+ * Built once per sim per autonomy pass and read inside a loop over every
+ * object in the village, which is why it is a couple of `Set`s and three
+ * numbers rather than a list of definitions to walk.
+ */
+interface TasteProfile {
+  likes: ReadonlySet<string>
+  dislikes: ReadonlySet<string>
+  /** Multiplier on the pull of company. */
+  sociability: number
+  /** Multiplier on the chance of staying past the point the bar is full. */
+  linger: number
+  /** Multiplier on how far this sim will go looking for something to do. */
+  roam: number
+}
+
+const EMPTY_TASTE: TasteProfile = {
+  likes: new Set(),
+  dislikes: new Set(),
+  sociability: 1,
+  linger: 1,
+  roam: 1,
+}
 
 /** Household id for the player's own home and belongings. */
 export const PLAYER_HOUSEHOLD = 'player'
@@ -313,6 +343,14 @@ export class SimWorld {
    * Rebuilt in `restore()`.
    */
   private readonly claimed = new Set<Entity>()
+  /**
+   * Each sim's traits, collapsed to the numbers the scorer uses.
+   *
+   * A cache and not state: traits are dealt at spawn and never change, so this
+   * is derived data and nothing here is serialized. Cleared by `restore`,
+   * which deals traits to anybody a save predates.
+   */
+  private readonly tastes = new Map<Entity, TasteProfile>()
   private readonly minutesPerTick: number
   /**
    * The moment this world came into existence, on its own clock.
@@ -453,6 +491,21 @@ export class SimWorld {
     // sets it any more; clear what the fixture brings in rather than leaving a
     // loaded game with a dozen invisible neighbours.
     for (const [, npc] of this.world.query(Npc)) npc.dormant = false
+    // A save written before anybody had a personality loads with fifty-two
+    // people who have none, and every multiplier in `tasteOf` quietly falls
+    // back to 1 — which is the old village, wearing the new code. Deal them
+    // from the same fork `spawnSim` uses, so a reloaded game is the same
+    // village it was, and nothing is stored that a migration has to know
+    // about. A sim who already has traits keeps them.
+    this.tastes.clear()
+    for (const [sim] of this.world.query(Identity)) {
+      if (!this.world.hasComponent(sim, Traits)) {
+        this.world.addComponent(sim, Traits, { ids: this.rollTraits(sim) })
+      }
+    }
+    // Nobody is left standing in the street waiting for a conversation that
+    // was interrupted by a save file. `Hailed` is a three-minute promise.
+    for (const [sim] of this.world.query(Hailed)) this.world.removeComponent(sim, Hailed)
     this.claimed.clear()
     for (const [entity, object] of this.world.query(WorldObject)) {
       if (object.claimedBy !== null && object.claimedBy !== undefined) this.claimed.add(entity)
@@ -649,7 +702,255 @@ export class SimWorld {
       freezingMinutes: 0,
       overheatingMinutes: 0,
     })
+    this.world.addComponent(e, Traits, { ids: this.rollTraits(e) })
     return e
+  }
+
+  /**
+   * One taste and one temper, dealt from the sim's own fork of the seed.
+   *
+   * `Rng.fork` derives a stream without touching the parent's state, exactly
+   * as `startingNeeds` does — so a given seed builds the same village down to
+   * who the bookish one is, and no other subsystem's dice move because a sim
+   * was created. An empty table (a scenario built without trait balance) deals
+   * nobody anything and every multiplier below falls back to 1.
+   */
+  private rollTraits(sim: Entity): string[] {
+    const table = this.balance.autonomy.traits
+    if (!table) return []
+    const rng = this.rng.fork(`traits-${sim}`)
+    const out: string[] = []
+    for (const pool of ['taste', 'temper'] as const) {
+      const ids = Object.entries(table)
+        .filter(([, def]) => def.pool === pool)
+        .map(([id]) => id)
+      if (ids.length > 0) out.push(rng.pick(ids))
+    }
+    return out
+  }
+
+  /** What this sim is like, in words. Empty for a save written before traits. */
+  getTraits(sim: Entity): string[] {
+    return this.world.getComponent(sim, Traits)?.ids ?? []
+  }
+
+  /**
+   * A sim's traits collapsed into the numbers the scorer actually uses.
+   *
+   * Gathered **once per sim per autonomy pass** and never inside the object
+   * loop: that loop is O(objects × interactions) and it is the one that cost
+   * this project 52 s of a 67 s run the last time somebody put work in it.
+   */
+  private tasteOf(sim: Entity): TasteProfile {
+    // Cached: traits are dealt at spawn and never change, and this is read
+    // once per sim per autonomy pass — building two `Set`s each time is an
+    // allocation in the loop that has twice been this project's whole frame.
+    const known = this.tastes.get(sim)
+    if (known) return known
+    const table = this.balance.autonomy.traits
+    const ids = this.world.getComponent(sim, Traits)?.ids
+    const profile: TasteProfile = {
+      likes: EMPTY_TASTE.likes,
+      dislikes: EMPTY_TASTE.dislikes,
+      sociability: 1,
+      linger: 1,
+      roam: 1,
+    }
+    this.tastes.set(sim, profile)
+    if (!table || !ids || ids.length === 0) return profile
+    let likes: Set<string> | null = null
+    let dislikes: Set<string> | null = null
+    for (const id of ids) {
+      const def: TraitDef | undefined = table[id]
+      if (!def) continue
+      if (def.likes) {
+        likes ??= new Set()
+        for (const i of def.likes) likes.add(i)
+      }
+      if (def.dislikes) {
+        dislikes ??= new Set()
+        for (const i of def.dislikes) dislikes.add(i)
+      }
+      profile.sociability *= def.sociability ?? 1
+      profile.linger *= def.linger ?? 1
+      profile.roam *= def.roam ?? 1
+    }
+    if (likes) profile.likes = likes
+    if (dislikes) profile.dislikes = dislikes
+    return profile
+  }
+
+  /**
+   * What this interaction is worth to somebody with nothing wrong with them.
+   *
+   * The rest of the score is `urgency² × advertised`, which is **zero** when
+   * every bar is full — so before this, a sim who was fine wanted nothing, for
+   * ever, and the bottom rung of `idleFallback` (a few steps to nowhere) was
+   * the only thing left to them. Measured over a sim-day of the village, that
+   * rung and the walks home were 29% of every autonomous action taken, against
+   * 3.2% for every pastime in the catalogue put together.
+   *
+   * A pastime is an interaction whose **largest** advertised need is `fun`, and
+   * the superlative is load-bearing. Pleasure is the one bar people top up when
+   * it is already full; nobody visits the lavatory for the sake of it, and an
+   * appetite for a bed is how the village came to go to sleep at lunchtime. A
+   * bubble bath advertises `hygiene: 60, fun: 15` — a bath is a wash first, and
+   * a village that scrubbed itself for entertainment would be a different lie.
+   */
+  private appetiteFor(
+    interaction: InteractionDefinition,
+    taste: TasteProfile,
+    budget: number,
+    stale: ReadonlySet<string>,
+  ): number {
+    const fun = interaction.advertised.fun ?? 0
+    if (!SimWorld.isPastime(interaction)) return 0
+    // Nothing they cannot finish before they are wanted somewhere. See
+    // `leisureBudget` — this is the line that keeps a ninety-minute film off
+    // the television at twenty past eight when mass is at half past.
+    if (interaction.durationMinutes > budget) return 0
+    const {
+      leisureAppetite = 0,
+      leisureFloor = 0.55,
+      leisureFullAt = 40,
+      traitLike = 1,
+      traitDislike = 1,
+      leisureRepeatDamp = 1,
+    } = this.balance.autonomy
+    if (leisureAppetite <= 0) return 0
+    const quality = leisureFloor + (1 - leisureFloor) * Math.min(1, fun / leisureFullAt)
+    let pull = leisureAppetite * quality
+    if (taste.likes.has(interaction.id)) pull *= traitLike
+    else if (taste.dislikes.has(interaction.id)) pull *= traitDislike
+    // …and not the same thing all day. See `AutonomyData.recentLeisure`: a
+    // fixed appetite means the best pastime in the room wins every time it is
+    // asked, which is a sofa a sim does not get up from for twelve hours.
+    if (stale.has(interaction.id)) pull *= leisureRepeatDamp
+    return pull
+  }
+
+  /**
+   * Is this something somebody does because they feel like it?
+   *
+   * The **largest** advertised need has to be `fun`, and the superlative is
+   * load-bearing: a bubble bath advertises `hygiene: 60, fun: 15`, and a
+   * village that scrubbed itself for entertainment would be a different lie.
+   */
+  private static isPastime(interaction: InteractionDefinition): boolean {
+    const fun = interaction.advertised.fun ?? 0
+    if (fun <= 0) return false
+    for (const [need, amount] of Object.entries(interaction.advertised)) {
+      if (need !== 'fun' && amount > fun) return false
+    }
+    return true
+  }
+
+  /**
+   * Pastimes this sim has had recently enough to be tired of. Pruned here.
+   *
+   * Gathered once per sim per autonomy pass, for the same reason `tasteOf` is:
+   * the loop it feeds runs over every object in the village.
+   */
+  private staleLeisure(auto: AutonomyData): ReadonlySet<string> {
+    const list = auto.recentLeisure
+    if (!list || list.length === 0) return EMPTY_TASTE.likes
+    const now = this.clock.totalMinutes
+    const live = list.filter((e) => e.untilMinutes > now)
+    if (live.length !== list.length) auto.recentLeisure = live
+    if (live.length === 0) return EMPTY_TASTE.likes
+    return new Set(live.map((e) => e.id))
+  }
+
+  /**
+   * …and how many a sim keeps in mind at once.
+   *
+   * Six, because it has to be more than a furnished front room holds. The
+   * starter house offers five pastimes (the television twice, the bookcase,
+   * the sofa, the bin), and at four the sixth choice evicted the first and the
+   * player simply went round the loop for ever without once leaving the house.
+   * The outing rung of `idleFallback` only fires when there is genuinely
+   * nothing left to do at home, so "nothing left" has to be reachable.
+   */
+  private static readonly STALE_LEISURE_MAX = 6
+
+  /**
+   * Remember that they have just done this, so the next choice is another.
+   *
+   * Pastimes only. The list is short on purpose and a lavatory in it would
+   * evict the sofa, which is the one thing it exists to remember.
+   */
+  private rememberLeisure(auto: AutonomyData, interaction: InteractionDefinition): void {
+    if (!SimWorld.isPastime(interaction)) return
+    const interactionId = interaction.id
+    const { leisureRepeatMinutes = 0 } = this.balance.autonomy
+    if (leisureRepeatMinutes <= 0) return
+    const until = this.clock.totalMinutes + leisureRepeatMinutes
+    const list = (auto.recentLeisure ??= [])
+    const known = list.find((e) => e.id === interactionId)
+    if (known) {
+      known.untilMinutes = until
+      return
+    }
+    if (list.length >= SimWorld.STALE_LEISURE_MAX) list.shift()
+    list.push({ id: interactionId, untilMinutes: until })
+  }
+
+  /**
+   * How many sim-minutes this sim may spend pleasing themselves right now.
+   *
+   * Zero is "not at all"; anything else is the time until they are wanted
+   * somewhere, and `appetiteFor` refuses anything longer. It is a *budget* and
+   * not a yes/no because a flat guard is either too short to protect the day
+   * or too long to leave anybody anything to do: measured on seed 20260804, a
+   * blanket two-hour lead-in before every routine block put the chapel back to
+   * five at ten in the morning and pushed bare walking back up from 16.7% of
+   * every autonomous action to 20.7%, because the people it silenced had
+   * nothing left but the wander. A budget says "yes, but something short",
+   * which is what a person with half an hour actually does.
+   *
+   * Four commitments, and every one of them is somebody else's bug avoided:
+   *
+   * - **On a shift** (`confine`). A break is a break from the bench, and a
+   *   canteen cook is not entitled to the canteen sofa on the firm's time.
+   * - **In their own night.** A bed is not the only thing that has to know what
+   *   hour it is (`daytimeEnergyWeight` learned that the hard way). Without
+   *   this, a sim woken at two by their bladder would find the television worth
+   *   12 against `minScore` 8 and sit up until dawn — which is the very bug
+   *   `idleFallback`'s "go back to bed" rung was written to close.
+   * - **A shift, and the run-up to it.** `tickCareers` only queues the commute
+   *   when the queue is *empty*, and `missed-work` lands at `startHour + 2`, so
+   *   ninety minutes of television at half six is ten performance docked for a
+   *   shift they were perfectly happy to attend.
+   * - **Their own programme, and the run-up to it.** Same mechanism, and this
+   *   is the one that was measured: `tickRoutine` also only fires on an empty
+   *   queue, so an hour of television at half eight is a sim who is simply not
+   *   at mass at nine. The pastime never outscored the programme — it got to
+   *   the queue first.
+   */
+  private leisureBudget(sim: Entity, confine: WorkplaceSpot | null): number {
+    if (confine) return 0
+    if (this.inOwnNight(sim)) return 0
+    const hour = this.clock.hourOfDay
+    const weekday = (this.clock.day - 1) % 7
+    // Bedtime is a commitment too: a ninety-minute film at ten to ten is a sim
+    // who is up past their own `sleepHour`, which is where the village's night
+    // came off the clock the last time somebody was careless with it.
+    let budget = ((this.ownHours(sim).sleepHour - hour + 24) % 24) * 60
+    const career = this.world.getComponent(sim, Career)
+    const def = career && this.careerDefs.get(career.careerId)
+    if (def && def.workDays.includes(weekday) && hour < def.endHour) {
+      if (hour >= def.startHour) return 0
+      budget = Math.min(budget, (def.startHour - hour) * 60)
+    }
+    const routineId = this.world.getComponent(sim, Resident)?.routine
+    const routine = routineId === undefined ? undefined : this.routines[routineId]
+    for (const block of routine?.blocks ?? []) {
+      if (block.days && !block.days.includes(weekday)) continue
+      if (hour >= block.to) continue
+      if (hour >= block.from) return 0
+      budget = Math.min(budget, (block.from - hour) * 60)
+    }
+    return Math.max(0, budget)
   }
 
   spawnNpc(
@@ -1245,36 +1546,193 @@ export class SimWorld {
     this.bus.emit('actionStarted', { sim, action })
   }
 
+  /**
+   * Can this person say yes right now?
+   *
+   * A conversation used to check one thing — "are they mid-interaction" — so
+   * autonomy happily picked somebody asleep, on a shift, out on a call or
+   * being chased by the police, walked the length of the village at them and
+   * failed on arrival. The owner watched the other half of it: *"si ese NPC ya
+   * estaba yendo a algún lado o haciendo algo, no me da bola y mi player lo
+   * sigue para todos lados"*.
+   *
+   * Somebody who is merely *walking* is still approachable — that is the whole
+   * point of `Hailed`: they stop, they talk, and then they carry on. What is
+   * refused here is somebody who genuinely answers to something else.
+   */
+  /** They can be spoken to at all (everything `approachable` asks bar the shift pairing). */
+  private static readonly FREE_TO_TALK = 1
+
+  /** …and they are on the clock, which only somebody else on it may interrupt. */
+  private static readonly AT_WORK = 2
+
+  /**
+   * `approachable` for a whole pass, as bit flags.
+   *
+   * The same questions asked once per person instead of once per pair — see the
+   * `bodies` comment in `tickAutonomy` for the measurement that forced it. The
+   * one rule that cannot be precomputed is "unless you are on a shift beside
+   * them", because it is about the pair; that is what `AT_WORK` is for.
+   */
+  private availability(sim: Entity): number {
+    const queue = this.world.getComponent(sim, ActionQueue)
+    if (!queue) return 0
+    let flags = 0
+    if (this.world.getComponent(sim, Career)?.atWork === true) flags |= SimWorld.AT_WORK
+    if (
+      queue.current?.phase !== 'performing' &&
+      !this.world.hasComponent(sim, OnCall) &&
+      !this.world.hasComponent(sim, Injured) &&
+      !this.world.hasComponent(sim, Duty) &&
+      !this.world.hasComponent(sim, Criminal) &&
+      !this.inOwnNight(sim)
+    ) {
+      flags |= SimWorld.FREE_TO_TALK
+    }
+    return flags
+  }
+
+  private approachable(
+    asker: Entity,
+    target: Entity,
+    options: { pursuit?: boolean } = {},
+  ): boolean {
+    if (target === asker || !this.world.isAlive(target)) return false
+    const queue = this.world.getComponent(target, ActionQueue)
+    if (!queue) return false
+    // Deep in something — which is what makes a sleeper decline, since a night
+    // is an interaction like any other.
+    if (queue.current?.phase === 'performing') return false
+    if (this.world.hasComponent(target, OnCall)) return false
+    if (this.world.hasComponent(target, Injured)) return false
+    // A pursuit is allowed to catch people who are running away from it.
+    if (!options.pursuit) {
+      if (this.world.hasComponent(target, Duty)) return false
+      if (this.world.hasComponent(target, Criminal)) return false
+      // On the clock — unless you are on it beside them, which is what makes
+      // the mill a place where two sawyers can pass the time of day.
+      if (this.world.getComponent(target, Career)?.atWork === true) {
+        if (this.world.getComponent(asker, Career)?.atWork !== true) return false
+      }
+      // …and not in the middle of their own night. Walking home to bed is not
+      // "available"; it is the last thing they are going to do today.
+      if (this.inOwnNight(target)) return false
+    }
+    return true
+  }
+
+  /**
+   * Stop, and let them come to you.
+   *
+   * The half of a conversation that never existed. `tickSocialMoving` re-pathed
+   * at the target's *new* coordinates every few ticks while the target carried
+   * on walking, so the asker trailed them across the village — and when the gap
+   * finally closed it wrote straight over `targetQueue.current`, destroying
+   * whatever errand they had been on. Both halves are the same missing idea:
+   * the person being asked has no say in it.
+   *
+   * So: within `hailRange` the target stops where they are, turns to face the
+   * asker, and their errand is pushed back onto the **front of their own
+   * queue** rather than thrown away. `Hailed` is what keeps `tickActions` from
+   * starting it again in the same tick, and it is a *timeout* — GOTCHAS is
+   * unambiguous that any state which suspends a sim's own movement needs a
+   * liveness check, because "somebody else will move me" is a promise the
+   * thing that made it can vanish on.
+   *
+   * Never a sim who is being carried by a car: a drive is somebody else's
+   * machinery and pausing it strands them.
+   */
+  private hail(asker: Entity, target: Entity, askerPos: PositionData): void {
+    if (this.world.hasComponent(target, Hailed)) return
+    const queue = this.world.getComponent(target, ActionQueue)
+    const targetPos = this.world.getComponent(target, Position)
+    if (!queue || !targetPos) return
+    const current = queue.current
+    if (current) {
+      // Only somebody on their way somewhere can be stopped politely. Anything
+      // performing has already declined (`approachable`), and a drive belongs
+      // to `tickCars`.
+      if (current.phase !== 'moving') return
+      if (current.driveStage !== undefined) return
+      if (current.targetSim !== undefined) return
+      if (queue.queue.length >= this.balance.maxQueuedActions) return
+      this.world.removeComponent(target, Movement)
+      // Back to the front of the queue, claim and all, exactly as it was: the
+      // action still holds its object, and the claim is still theirs, so
+      // nobody takes the chair they were walking to while they say hello.
+      current.phase = 'moving'
+      current.remainingTicks = 0
+      queue.queue.unshift(current)
+      queue.current = null
+    }
+    targetPos.facing = Math.atan2(askerPos.x - targetPos.x, askerPos.z - targetPos.z)
+    this.world.addComponent(target, Hailed, {
+      by: asker,
+      untilMinutes: this.clock.totalMinutes + (this.balance.autonomy.hailHoldMinutes ?? 3),
+    })
+  }
+
+  /** Close enough to talk: about two paces, and `stopShort` aims for it. */
+  private static readonly SOCIAL_REACH = 2.5
+
   private tickSocialMoving(sim: Entity, queue: ActionQueueData, action: ActionInstance): void {
     if (action.cancelRequested) {
       this.world.removeComponent(sim, Movement)
+      this.releaseHail(sim, action.targetSim)
       this.toAbandoning(sim, queue, action)
       return
     }
-    if (this.world.hasComponent(sim, Movement)) return
+    const pursuit = action.interactionId === 'arrest'
     const target = action.targetSim as Entity
     const pos = this.world.getComponent(sim, Position)
-    const targetPos = this.world.getComponent(target, Position)
+    const targetPos = target === undefined ? undefined : this.world.getComponent(target, Position)
     const social = this.socialDefs.get(action.interactionId)
     if (!pos || !targetPos || !social || !this.world.isAlive(target)) {
+      if (this.world.hasComponent(sim, Movement)) return
       queue.current = null
+      this.releaseHail(sim, action.targetSim)
       this.bus.emit('actionFailed', { sim, action, reason: 'missing-target' })
       return
     }
     const dist = Math.hypot(targetPos.x - pos.x, targetPos.z - pos.z)
-    if (dist > 2.5) {
-      // target wandered off — chase a couple of times, then give up
-      // (arrests are proper pursuits and get far more patience)
-      const maxRepaths = action.interactionId === 'arrest' ? 14 : 3
+    // **Arriving is a distance, not the end of a path.** The whole of this
+    // method used to sit behind `if (hasComponent(sim, Movement)) return`, so
+    // the only moment an asker ever *checked* whether they had got there was
+    // when the walk they started ran out — and that walk was aimed at wherever
+    // the other person had been standing when it was queued. Played in a
+    // browser: the target stopped to be spoken to (the hail below works), the
+    // asker closed to **1.0 m**, and then walked straight past him and kept
+    // going, because the path said there was more of it left. Thirty-two
+    // sim-minutes, four hails, no conversation.
+    if (dist <= SimWorld.SOCIAL_REACH) {
+      this.world.removeComponent(sim, Movement)
+    } else {
+      // Not there yet: if they are close enough to notice, ask them to wait.
+      const hailRange = this.balance.autonomy.hailRange ?? 0
+      if (!pursuit && hailRange > 0 && dist <= hailRange && this.approachable(sim, target)) {
+        this.hail(sim, target, pos)
+      }
+      if (this.world.hasComponent(sim, Movement)) return
+    }
+    if (dist > SimWorld.SOCIAL_REACH) {
+      // Out of hailing range and still moving away: try again a couple of
+      // times, then let them go. This used to be three re-paths at whatever
+      // the target's latest coordinates were, which is a pursuit, not a
+      // conversation — *"lo sigue hasta que se cansa"*. Two is enough to close
+      // an ordinary gap; anyone further than that is asked another day.
+      // (An arrest is a pursuit on purpose and keeps its patience.)
+      const maxRepaths = pursuit ? 14 : 2
       action.repaths = (action.repaths ?? 0) + 1
       if (action.repaths > maxRepaths) {
         queue.current = null
+        this.releaseHail(sim, target)
         this.bus.emit('actionFailed', { sim, action, reason: 'target-moved' })
         return
       }
       const path = this.pathFinder.findPath(pos, targetPos)
       if (!path) {
         queue.current = null
+        this.releaseHail(sim, target)
         this.bus.emit('actionFailed', { sim, action, reason: 'no-path' })
         return
       }
@@ -1285,13 +1743,39 @@ export class SimWorld {
     const targetQueue = this.world.getComponent(target, ActionQueue)
     if (!targetQueue) {
       queue.current = null
+      this.releaseHail(sim, target)
       this.bus.emit('actionFailed', { sim, action, reason: 'missing-target' })
       return
     }
-    if (targetQueue.current && targetQueue.current.phase === 'performing') {
+    // …and they are allowed to say no. Asleep, on shift, out on a call: the
+    // same question `tickAutonomy` asks before it sets off, asked again on the
+    // doorstep, because eight minutes of walking is long enough for a shift to
+    // have started.
+    if (!this.approachable(sim, target, { pursuit })) {
       queue.current = null
+      this.releaseHail(sim, target)
       this.bus.emit('actionFailed', { sim, action, reason: 'busy' })
       return
+    }
+    // They are talking to us now, so they are no longer waiting for us to
+    // arrive; and whatever they were on their way to do is already back on the
+    // front of their own queue, where `hail` put it.
+    this.world.removeComponent(target, Hailed)
+    // Somebody who was never hailed — because they were standing still, or
+    // because we came at them from across a room — keeps their errand too.
+    // Overwriting `current` outright is what silently destroyed it.
+    const interrupted = targetQueue.current
+    if (
+      interrupted &&
+      interrupted.phase === 'moving' &&
+      interrupted.driveStage === undefined &&
+      interrupted.targetSim === undefined &&
+      targetQueue.queue.length < this.balance.maxQueuedActions
+    ) {
+      interrupted.remainingTicks = 0
+      targetQueue.queue.unshift(interrupted)
+    } else if (interrupted) {
+      this.releaseObject(target, interrupted)
     }
     // interrupt their walk and pull them into the conversation
     this.world.removeComponent(target, Movement)
@@ -1385,6 +1869,43 @@ export class SimWorld {
     this.bus.emit('actionCompleted', { sim, action })
   }
 
+  /** Stop somebody waiting for a conversation that is not coming. */
+  private releaseHail(asker: Entity, target: Entity | undefined): void {
+    if (target === undefined) return
+    if (this.world.getComponent(target, Hailed)?.by === asker) {
+      this.world.removeComponent(target, Hailed)
+    }
+  }
+
+  /**
+   * Is this sim standing still because somebody is walking over to talk?
+   *
+   * The liveness half of `Hailed`, and the reason it can never strand anybody:
+   * they wait only while a live action of the asker's is still aimed at them,
+   * and never past `hailHoldMinutes` whatever happens. Anything else — the
+   * asker gave up, was cancelled, was called out to a fire, died — drops the
+   * hold on the very next tick and the errand they deferred resumes.
+   */
+  private waitingToBeAsked(sim: Entity): boolean {
+    const held = this.world.getComponent(sim, Hailed)
+    if (!held) return false
+    const asker = held.by
+    const theirs = this.world.isAlive(asker)
+      ? this.world.getComponent(asker, ActionQueue)?.current
+      : undefined
+    const stillComing =
+      theirs !== undefined &&
+      theirs !== null &&
+      theirs.targetSim === sim &&
+      theirs.phase === 'moving' &&
+      !theirs.cancelRequested
+    if (!stillComing || this.clock.totalMinutes >= held.untilMinutes) {
+      this.world.removeComponent(sim, Hailed)
+      return false
+    }
+    return true
+  }
+
   private releasePartner(sim: Entity, target: Entity): void {
     const targetQueue = this.world.getComponent(target, ActionQueue)
     if (
@@ -1408,7 +1929,6 @@ export class SimWorld {
    * door.
    */
   private static readonly NPC_ERRAND_NEED = 28
-
 
   /**
    * How much slack around the house shell still counts as being home.
@@ -1826,8 +2346,15 @@ export class SimWorld {
     this.tickMeals()
     this.sweepClaims()
     for (const [sim, queue] of this.world.query(ActionQueue)) {
+      // Somebody is on their way over to say something. Wait — but only while
+      // they are actually coming, and never longer than the promise: see
+      // `waitingToBeAsked`, which is the liveness check GOTCHAS demands of
+      // anything that suspends a sim's own progress. Asked every tick, whatever
+      // else is going on, so a stale hold cannot outlive the tick it went bad.
+      const held = this.waitingToBeAsked(sim)
       this.tickCompanion(sim, queue)
       if (!queue.current) {
+        if (held) continue
         const next = queue.queue.shift()
         if (next) this.startAction(sim, queue, next)
         // nothing left to sit down for: drop the intent rather than let it
@@ -2588,12 +3115,73 @@ export class SimWorld {
     this.applyPerMinute(sim, interaction, needs)
     action.remainingTicks--
     const fullNeed = interaction.completeWhenFull
-    const done = action.remainingTicks <= 0 || (fullNeed !== undefined && needs[fullNeed] >= 100)
+    const full =
+      fullNeed !== undefined && needs[fullNeed] >= 100 && !this.lingers(sim, action, interaction)
+    const done = action.remainingTicks <= 0 || full
     if (!done) return
     this.applyCompletion(sim, interaction, needs)
     this.releaseObject(sim, action)
     queue.companion = null
     this.bus.emit('actionCompleted', { sim, action })
+  }
+
+  /** Near enough that somebody else's evening is part of yours. */
+  private static readonly LINGER_COMPANY_RANGE = 5
+
+  /**
+   * Are they staying, now that the bar is full?
+   *
+   * The owner caught the machine at work: *"se puso a ver la tele solo! …pero
+   * era porque tenía diversión baja, jajaj, y llega al 100% y lo deja… ¿si se
+   * pudiera quedar viendo igual o no?"* — a sim only ever acts because a bar
+   * is low and stops on the exact tick it fills. `completeWhenFull` is what
+   * says so, and for a *pastime* it is a lie about why anybody does it.
+   *
+   * Three rules, and each one is somebody else's bug avoided:
+   *
+   * - **Only `fun`.** Not sleep (a night is anchored to the clock and has cost
+   *   this project four days of measurement already), not a meal (the meal
+   *   chain has less slack than it looks — BACKLOG), not a shower. Pleasure is
+   *   the only bar you carry on filling once it is full.
+   * - **Rolled once**, on the tick it first fills, and remembered on the
+   *   action. A per-tick roll is a coin flipped twenty times a sim-minute,
+   *   i.e. no lingering at all.
+   * - **Bounded by the interaction's own duration.** Nothing here can make
+   *   anything last longer than it was written to; it only stops it ending
+   *   early. So the worst case is a sim watching the full ninety minutes of
+   *   television the definition already allows.
+   */
+  private lingers(
+    sim: Entity,
+    action: ActionInstance,
+    interaction: InteractionDefinition,
+  ): boolean {
+    if (interaction.completeWhenFull !== 'fun') return false
+    if (action.linger !== undefined) return action.linger
+    const { lingerChance = 0, lingerCompanyBonus = 0 } = this.balance.autonomy
+    if (lingerChance <= 0) {
+      action.linger = false
+      return false
+    }
+    let chance = lingerChance * this.tasteOf(sim).linger
+    if (this.hasCompany(sim)) chance += lingerCompanyBonus
+    action.linger = this.rng.fork(`linger-${sim}-${action.id}`).float(0, 1) < chance
+    return action.linger
+  }
+
+  /** Is anybody else enjoying themselves within arm's reach of this sim? */
+  private hasCompany(sim: Entity): boolean {
+    const pos = this.world.getComponent(sim, Position)
+    if (!pos) return false
+    for (const [other, otherPos] of this.world.query(Position)) {
+      if (other === sim) continue
+      if (Math.hypot(otherPos.x - pos.x, otherPos.z - pos.z) > SimWorld.LINGER_COMPANY_RANGE) {
+        continue
+      }
+      const theirs = this.world.getComponent(other, ActionQueue)
+      if (theirs?.current?.phase === 'performing' || theirs?.companion) return true
+    }
+    return false
   }
 
   private tickPerformingPhase(sim: Entity, queue: ActionQueueData, action: ActionInstance): void {
@@ -2619,8 +3207,26 @@ export class SimWorld {
     // sleep whose end time is decided by its start time, and a village of those
     // slides off the clock by three or four hours a day and never returns.
     const night = interaction.untilMorning === true && this.inOwnNight(sim)
-    const rested = fullNeed !== undefined && needs[fullNeed] >= 100 && !night
+    const rested =
+      fullNeed !== undefined &&
+      needs[fullNeed] >= 100 &&
+      !night &&
+      !this.lingers(sim, action, interaction)
     const morning = interaction.untilMorning === true && this.morningHasCome(sim, action)
+    // A sit that runs out mid-programme stands the sim up in front of the
+    // television, which is the same complaint one layer down: the posture is
+    // the *body*, and the body should stay as long as the thing it is carrying.
+    // Bounded by the companion's own remaining ticks, which only ever decrease
+    // (`tickCompanion` runs first, in this same iteration), so this terminates.
+    if (
+      action.remainingTicks <= 0 &&
+      interaction.concurrency === 'posture' &&
+      queue.companion &&
+      queue.companion.phase === 'performing' &&
+      queue.companion.remainingTicks > 0
+    ) {
+      action.remainingTicks = queue.companion.remainingTicks
+    }
     const done = action.remainingTicks <= 0 || rested || morning || critical
     if (!done) return
     // Interrupted before it did anything — and it will be interrupted again the
@@ -4335,9 +4941,20 @@ export class SimWorld {
       const def = this.catalog.get(object.defId)
       if (def) objects.push([entity, object, def])
     }
-    const bodies: Array<[Entity, PositionData]> = []
+    /**
+     * …and the same hoist for "can this person be spoken to".
+     *
+     * `approachable` asks six component questions, and the social branch asks
+     * it of **every body, for every sim** — 52 × 52 of them, once a sim-minute.
+     * Measured on `social.test.ts` (fifty-two sims on one lawn, seven sim-days,
+     * everybody permanently short of company, i.e. the worst case this loop
+     * has): computing it per pair took the run from **59 s to 107 s** against a
+     * 120 s budget. Gathered once per pass it is 52 answers instead of 2,704,
+     * and the arithmetic is otherwise identical.
+     */
+    const bodies: Array<[Entity, PositionData, number]> = []
     for (const [entity, , position] of this.world.query(Identity, Position)) {
-      bodies.push([entity, position])
+      bodies.push([entity, position, this.availability(entity)])
     }
     /** Conversations spoken for during this pass — a claim, but on a person. */
     const courted = new Set<Entity>()
@@ -4367,6 +4984,11 @@ export class SimWorld {
       // save. Nothing is stored, so nothing can leak: they answer to
       // `tickEmergencies` for exactly as long as they hold the component.
       if (this.world.hasComponent(sim, OnCall)) continue
+      // …and neither does somebody who has stopped to be spoken to. `Hailed`
+      // is cleared by `tickActions` — which runs before this — the moment the
+      // asker stops coming, so this can never be the reason a sim does nothing
+      // for longer than `hailHoldMinutes`.
+      if (this.world.hasComponent(sim, Hailed)) continue
       if (queue.current || queue.queue.length > 0) {
         auto.idleTicks = 0
         continue
@@ -4397,6 +5019,13 @@ export class SimWorld {
       // look abandoned at midday.
       const confine = this.confinement(sim)
       const energyWeight = this.energyWeight(sim, needs)
+      // Who this sim is, gathered once for the whole scan. See `tasteOf`: the
+      // object loop below is O(objects × interactions) and rebuilding a
+      // profile inside it is exactly the mistake that cost this project 52 s
+      // of a 67 s run.
+      const taste = this.tasteOf(sim)
+      const leisure = this.leisureBudget(sim, confine)
+      const stale = this.staleLeisure(auto)
       let best: { object: Entity; interactionId: string; score: number } | null = null
       for (const [objectEntity, object, def] of objects) {
         if (this.isTaken(object, sim)) continue
@@ -4413,6 +5042,9 @@ export class SimWorld {
             const urgency = (100 - needs[need as keyof Needs]) / 100
             score += urgency * urgency * amount * (need === 'energy' ? energyWeight : 1)
           }
+          // …and the part that does not ask whether anything is wrong. This is
+          // the whole of "he put the television on because he felt like it".
+          if (leisure > 0) score += this.appetiteFor(interaction, taste, leisure, stale)
           score -= distance * distanceCost
           if (score > (best?.score ?? -Infinity)) {
             best = { object: objectEntity, interactionId: interaction.id, score }
@@ -4422,23 +5054,32 @@ export class SimWorld {
       // socializing competes with objects: seek the nearest available sim
       const socialUrgency = (100 - needs.social) / 100
       if (this.socialDefs.size > 0 && socialUrgency > 0.2) {
+        const onShift = confine !== null
         let nearest: { entity: Entity; dist: number } | null = null
-        for (const [entity, otherPos] of bodies) {
-          if (entity === sim) continue
+        for (const [entity, otherPos, flags] of bodies) {
+          if (entity === sim || courted.has(entity)) continue
           if (confine && !SimWorld.inWorkplace(confine, otherPos)) continue
-          const otherQueue = this.world.getComponent(entity, ActionQueue)
-          if (otherQueue?.current?.phase === 'performing') continue
+          // Ask somebody who can say yes. This used to be "not mid-interaction"
+          // and nothing else, so autonomy picked people who were asleep, on a
+          // shift, out on a call or fleeing the police, walked across the
+          // village at them and failed — which is where a large share of the
+          // chases the owner watched came from.
+          if ((flags & SimWorld.FREE_TO_TALK) === 0) continue
+          if ((flags & SimWorld.AT_WORK) !== 0 && !onShift) continue
           const dist = Math.hypot(otherPos.x - pos.x, otherPos.z - pos.z)
           if (!nearest || dist < nearest.dist) nearest = { entity, dist }
         }
         if (nearest) {
-          const score = socialUrgency * socialUrgency * 45 - nearest.dist * distanceCost
+          const score =
+            socialUrgency * socialUrgency * 45 * taste.sociability - nearest.dist * distanceCost
           if (score > (best?.score ?? -Infinity) && score >= minScore) {
             const options = ['chat', 'tell-joke'].filter((id) => this.socialDefs.has(id))
             if (
               options.length > 0 &&
               this.queueSocial(sim, nearest.entity, this.rng.pick(options), 'autonomy')
             ) {
+              courted.add(nearest.entity)
+              courted.add(sim)
               auto.idleTicks = 0
               continue
             }
@@ -4448,6 +5089,11 @@ export class SimWorld {
       if (best && best.score >= minScore) {
         if (this.queueInteraction(sim, best.object, best.interactionId, 'autonomy')) {
           auto.idleTicks = 0
+          // …and they have now had this one, whatever else they do next.
+          const had = this.catalog
+            .get(this.world.getComponent(best.object, WorldObject)?.defId ?? '')
+            ?.interactions.find((i) => i.id === best!.interactionId)
+          if (had) this.rememberLeisure(auto, had)
           continue
         }
         // **A refused order used to count as an action taken.** The return
@@ -4552,6 +5198,77 @@ export class SimWorld {
     return elapsedHours >= (untilWake === 0 ? 24 : untilWake)
   }
 
+  /** How far somebody will go out of their way for somewhere to be. */
+  private static readonly OUTING_RANGE = 70
+
+  /** …and how many places they will try before giving up on the idea. */
+  private static readonly OUTING_TRIES = 2
+
+  /**
+   * Somewhere to be, for anybody the timetable forgot.
+   *
+   * `tickRoutine` gives the twenty-five residents who were dealt a programme
+   * somewhere to spend their morning. This gives the same thing to everybody
+   * else — the trades on a day off, anybody between two things, and the
+   * **player**, who has no `Resident.routine` at all and has therefore never in
+   * the history of this game been given a reason to leave the house.
+   *
+   * It is deliberately the village's *own* blocks rather than a second table:
+   * the chapel is open when the chapel is open, and one expression decides it.
+   * A sim who keeps a programme is skipped — they have already been asked this
+   * minute and found nothing free, and asking twice is a second full scan of
+   * every object in the world for the same answer.
+   *
+   * Two guards worth keeping. The `roam` multiplier is what stops a homebody
+   * crossing the village for a chair, and `freeStation` is what caps the
+   * congregation at the number of pews — the alternative, sending everybody to
+   * a door anchor, is the bug F1 dug out of the school.
+   */
+  private outing(sim: Entity, auto: AutonomyData, pos: PositionData, taste: TasteProfile): boolean {
+    if (this.world.getComponent(sim, Resident)?.routine !== undefined) return false
+    const now = this.clock.totalMinutes
+    // A club whose chairs are all taken does not become free because you asked
+    // again a sim-minute later, and asking is a scan of every object in the
+    // village. Measured: without this the sim-day cost 51.5 s against 16.4 s
+    // before any of this work — `freeStation` called fifty-two times a minute
+    // for the same answer. Same idea as `Autonomy.avoid`, on a shorter fuse.
+    if ((auto.nextOutingMinutes ?? 0) > now) return false
+    const hour = this.clock.hourOfDay
+    const weekday = (this.clock.day - 1) % 7
+    const reach = SimWorld.OUTING_RANGE * taste.roam
+    const open: RoutineBlock[] = []
+    for (const routine of Object.values(this.routines)) {
+      for (const block of routine.blocks) {
+        if (hour < block.from || hour >= block.to) continue
+        if (block.days && !block.days.includes(weekday)) continue
+        if (Math.hypot(block.place.x - pos.x, block.place.z - pos.z) > reach) continue
+        // One entry per building: the same club appears in four programmes.
+        if (open.some((b) => b.place.x === block.place.x && b.place.z === block.place.z)) continue
+        open.push(block)
+      }
+    }
+    if (open.length > 0) {
+      const rng = this.rng.fork(`outing-${sim}-${Math.floor(now)}`)
+      for (let attempt = 0; attempt < SimWorld.OUTING_TRIES && open.length > 0; attempt++) {
+        const index = rng.int(0, open.length - 1)
+        const block = open.splice(index, 1)[0]!
+        const station = this.freeStation(sim, Object.keys(block.stations), block.place, pos, {
+          interactions: block.stations,
+          vary: true,
+        })
+        if (!station) continue
+        if (this.queueInteraction(sim, station.entity, station.interactionId, 'autonomy')) {
+          return true
+        }
+      }
+    }
+    auto.nextOutingMinutes = now + SimWorld.OUTING_COOLDOWN_MINUTES
+    return false
+  }
+
+  /** How long a sim takes "no" from the village for an answer. */
+  private static readonly OUTING_COOLDOWN_MINUTES = 20
+
   /** How far a sim will wander when there is genuinely nothing to do. */
   private static readonly WANDER_RANGE: readonly [number, number] = [1.5, 5]
 
@@ -4584,7 +5301,7 @@ export class SimWorld {
     sim: Entity,
     auto: AutonomyData,
     pos: PositionData,
-    bodies: Array<[Entity, PositionData]>,
+    bodies: Array<[Entity, PositionData, number]>,
     courted: Set<Entity>,
     confine: WorkplaceSpot | null,
   ): void {
@@ -4649,7 +5366,34 @@ export class SimWorld {
       auto.idleTicks = 0
       return
     }
-    // (b) home — but not in the middle of a shift. Nine hours is a long time
+    const taste = this.tasteOf(sim)
+    // (b) somewhere to be, with a reason to be there.
+    //
+    // Before this the ladder went straight from "go home" to "take a few
+    // steps", which is why a sim with nothing wrong with them did nothing but
+    // walk about: *"si está a full no hace otra cosa que 'Ir acá'"*. The
+    // village already writes down where people go when they are not working —
+    // `routines.ts`, the chapel at nine, the club at four, the canteen after
+    // the works shut — and it was reserved for the twenty-five residents who
+    // had been dealt a programme. Everybody else, **the player included**, was
+    // never once given a reason to leave the house.
+    //
+    // So an idle sim borrows the village's own programme: any block whose hour
+    // this is, with a chair free in it. It goes through `freeStation` and
+    // `queueInteraction` like a shift or a routine does, which is what caps the
+    // congregation at the number of pews — sending a dozen people at a venue's
+    // door anchor is the bug F1 dug out of the school and it is not coming
+    // back through this door.
+    //
+    // Above "go home" on purpose. Below it, an NPC who finished something at
+    // the club would walk home, be idle twelve minutes later, walk back out,
+    // and the walking would *be* their life — which is the complaint, not the
+    // cure.
+    if (!confine && this.outing(sim, auto, pos, taste)) {
+      auto.idleTicks = 0
+      return
+    }
+    // (c) home — but not in the middle of a shift. Nine hours is a long time
     // to have nothing to do and "go home" is not the answer to it.
     //
     // `queueGoHere` asks the pathfinder itself now, and remembers a spot it
@@ -4662,7 +5406,7 @@ export class SimWorld {
         return
       }
     }
-    // (c) somebody to talk to, without the score gate the main branch applies:
+    // (d) somebody to talk to, without the score gate the main branch applies:
     // this is the floor, and standing still is what it is competing against.
     //
     // Only somebody who is themselves idle, and only one suitor each: without
@@ -4671,13 +5415,17 @@ export class SimWorld {
     // conversation claimed for this pass is the same idea as a claimed object.
     if (this.socialDefs.size > 0) {
       let nearest: { entity: Entity; dist: number } | null = null
-      for (const [entity, otherPos] of bodies) {
+      for (const [entity, otherPos, flags] of bodies) {
         if (entity === sim || courted.has(entity)) continue
         if (confine && !SimWorld.inWorkplace(confine, otherPos)) continue
-        const theirs = this.world.getComponent(entity, ActionQueue)
-        if (!theirs || theirs.current || theirs.queue.length > 0) continue
+        if ((flags & SimWorld.FREE_TO_TALK) === 0) continue
         const dist = Math.hypot(otherPos.x - pos.x, otherPos.z - pos.z)
         if (dist > SimWorld.IDLE_SOCIAL_REACH) continue
+        // Only somebody who is themselves idle, checked live: this rung fires
+        // rarely enough to afford the lookup, and the flags were gathered
+        // before the sims ahead of this one in the pass had acted.
+        const theirs = this.world.getComponent(entity, ActionQueue)
+        if (!theirs || theirs.current || theirs.queue.length > 0) continue
         if (!nearest || dist < nearest.dist) nearest = { entity, dist }
       }
       const options = ['chat', 'tell-joke'].filter((id) => this.socialDefs.has(id))
@@ -4691,7 +5439,7 @@ export class SimWorld {
         }
       }
     }
-    // (d) a few steps. Seeded, per sim and per minute, so the village is the
+    // (e) a few steps. Seeded, per sim and per minute, so the village is the
     // same village on the same save — `Math.random()` in sim logic breaks both
     // determinism and save/load repro.
     //
@@ -4704,7 +5452,8 @@ export class SimWorld {
     const snap = this.pathFinder.closestPoint?.bind(this.pathFinder)
     for (let attempt = 0; attempt < 4; attempt++) {
       const angle = rng.float(0, Math.PI * 2)
-      const radius = rng.float(...SimWorld.WANDER_RANGE)
+      // A restless sim takes a longer turn round the block than a homebody.
+      const radius = rng.float(...SimWorld.WANDER_RANGE) * taste.roam
       const wanted = {
         x: pos.x + Math.cos(angle) * radius,
         y: pos.y,

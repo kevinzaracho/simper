@@ -32,8 +32,7 @@ const TAU = Math.PI * 2
  * all at −z, a fridge's door is at +z — and `rotation` is quarter-turns from
  * there. If core's answer ever stops matching this arithmetic, that is the bug.
  */
-const heading = (quarterTurns: number): number =>
-  ((((quarterTurns % 4) + 4) % 4) * Math.PI) / 2
+const heading = (quarterTurns: number): number => ((((quarterTurns % 4) + 4) % 4) * Math.PI) / 2
 
 /** Shortest arc between two headings, in radians. */
 function angleError(a: number, b: number): number {
@@ -205,6 +204,17 @@ describe('an idle wander', () => {
     const pos = simWorld.world.getComponent(player, Position)!
     pos.x = 0
     pos.z = 0
+    // …and "nothing to do" now takes some arranging, which is the point of the
+    // change that made this necessary. Contentment alone used to be enough,
+    // because autonomy scored `urgency² × advertised` and a full bar is worth
+    // nothing; a sim will now put the television on because they feel like it,
+    // so the television, the sofa, the bookcase and the bin have to go before
+    // the bottom rung of the ladder is reachable at all. Everything that made
+    // the original bug — the bed, the table, the chairs, the whole kitchen —
+    // is still standing, and `insideFurniture` still reads all of it.
+    for (const { entity, def } of simWorld.listObjects()) {
+      if (def.interactions.some((i) => (i.advertised.fun ?? 0) > 0)) simWorld.sellObject(entity)
+    }
     const needs = simWorld.getNeeds(player)!
     simWorld.world.addSystem({
       name: 'test-contentment',

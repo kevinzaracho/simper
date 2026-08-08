@@ -461,6 +461,76 @@ export interface AutonomyBalance {
   /** Bedtime and rising hour for a sim with no schedule of their own. */
   defaultSleepHour: number
   defaultWakeHour: number
+  /**
+   * What a pastime is worth to somebody with nothing wrong with them.
+   *
+   * The autonomy score is `urgency² × advertised`, and `urgency` is zero when
+   * the bar is full — so a sim whose needs are all met can want **nothing**,
+   * for ever, and the floor of the ladder (a few steps to nowhere) is the only
+   * thing left. That is the owner's complaint in one line: *"si está a full no
+   * hace otra cosa que 'Ir acá'"*. This is the part of the score that does not
+   * ask whether anything is wrong. Measured against `minScore` (8) it is also
+   * a radius: at `distanceCost` 0.3 an appetite of 12 reaches 13 m, which is a
+   * front room, not the village.
+   */
+  leisureAppetite?: number
+  /** …and the share of it the dullest pastime in the catalogue still gets. */
+  leisureFloor?: number
+  /** Advertised `fun` at which a pastime is as appealing as anything gets. */
+  leisureFullAt?: number
+  /** Multipliers on the pull of something a trait likes, and one it does not. */
+  traitLike?: number
+  traitDislike?: number
+  /** How long a pastime stays stale after a sim has just had it. */
+  leisureRepeatMinutes?: number
+  /** …and what its pull is worth while it is. */
+  leisureRepeatDamp?: number
+  /** Chance of staying with a pastime after the bar it feeds is full. */
+  lingerChance?: number
+  /** …raised by this much when somebody else is enjoying it alongside you. */
+  lingerCompanyBonus?: number
+  /**
+   * How far off somebody walking will notice they are being hailed and stop.
+   *
+   * A conversation used to be a pursuit: the asker re-pathed at whatever the
+   * target's new coordinates were and the target kept walking, so the owner's
+   * sim *"lo sigue hasta que se cansa"*. Within this range the target stops,
+   * turns, and holds — see `hailHoldMinutes`.
+   */
+  hailRange?: number
+  /** …and the longest they will wait before getting on with their day. */
+  hailHoldMinutes?: number
+  /**
+   * Who a sim is, as distinct from what their bars say.
+   *
+   * Two sims with the same empty `fun` did the same thing, because the score
+   * had nothing in it about the person. Each sim draws one `taste` and one
+   * `temper` at spawn from a seeded fork, so a village is reproducible from
+   * its seed and two neighbours are not the same neighbour.
+   */
+  traits?: Record<string, TraitDef>
+}
+
+/**
+ * One trait, as a set of multipliers on decisions autonomy already makes.
+ *
+ * Deliberately not a behaviour: nothing here can *do* anything a sim could not
+ * do before, it only changes how much they want to. That is what keeps a trait
+ * from becoming a second autonomy with its own bugs — and it is why the table
+ * is balance data rather than code.
+ */
+export interface TraitDef {
+  /** Which of the two draws this comes out of. One of each per sim. */
+  pool: 'taste' | 'temper'
+  /** Interaction ids they are drawn to, and ones they will not choose for fun. */
+  likes?: string[]
+  dislikes?: string[]
+  /** Multiplier on the pull of company. */
+  sociability?: number
+  /** Multiplier on the chance of staying past the point the bar is full. */
+  linger?: number
+  /** Multiplier on how far they will go looking for something to do. */
+  roam?: number
 }
 
 export interface BillingBalance {
@@ -598,6 +668,18 @@ export interface ActionInstance {
   driveStage?: 'to-car' | 'driving' | 'to-door'
   /** The vehicle entity used for this trip. */
   carEntity?: Entity
+  /**
+   * They are staying with it past the point the bar filled.
+   *
+   * `completeWhenFull` turns an interaction into "however long it takes to top
+   * the need up", and for a pastime that is a lie about why anybody does it:
+   * the owner watched his sim put the television on because `fun` was low, get
+   * to 100 and stand up mid-programme — *"llega al 100% y lo deja… ¿si se
+   * pudiera quedar viendo igual?"*. Rolled **once**, on the tick the need
+   * first fills, and remembered here so the answer cannot flicker from tick to
+   * tick. Optional: an action saved before this loads as "no, they got up".
+   */
+  linger?: boolean
 }
 
 export interface MoodletInstance {

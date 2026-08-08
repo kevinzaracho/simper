@@ -1326,9 +1326,17 @@ const AUTHORED: BaseObjectSpec[] = [
         id: 'tidy-up',
         activity: 'tidying',
         label: 'Tidy Up',
-        durationMinutes: 5,
+        // A pastime, not a chore, and it was neither: five minutes of nothing
+        // at all — no `perMinute`, nothing advertised — so no sim in the
+        // history of this game had ever chosen it. Pottering is half of what
+        // "having a life" looks like from the outside, and the `houseproud`
+        // taste needs something to be house-proud about. Six is far below
+        // `minScore` on its own; it is only ever reachable through
+        // `leisureAppetite`, which is exactly right for tidying up.
+        durationMinutes: 8,
+        perMinute: { fun: 0.3, hygiene: -0.06 },
         standOffset: { x: 0, z: 0.6 },
-        advertised: {},
+        advertised: { fun: 6 },
       }),
     ],
   },

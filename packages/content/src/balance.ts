@@ -103,6 +103,123 @@ export const BALANCE: SimBalance = {
     // night, matching the middle of the residents' own hours.
     defaultSleepHour: 22,
     defaultWakeHour: 7,
+    // ── an inner life ────────────────────────────────────────────────────
+    // What a pastime is worth to somebody with nothing wrong with them.
+    //
+    // The score is `urgency² × advertised`, and urgency is **zero** when the
+    // bar is full, so a sim who is fine wanted nothing at all and the only
+    // thing left was the floor of `idleFallback` — a few steps to nowhere.
+    // Measured on seed 20260804, 08:00→22:00, before this existed: of 1,516
+    // autonomous actions, **439 (29%) were a bare `__go_here`**, the largest
+    // single category in the game, while every pastime in the catalogue put
+    // together — television, books, music, the console, the sofa — came to 48
+    // (3.2%). That is the owner's *"si está a full no hace otra cosa que 'Ir
+    // acá'"*, arithmetically.
+    //
+    // 12 is a radius as much as a weight: `minScore` is 8 and `distanceCost`
+    // 0.3, so a full-bar sim will cross 13 m for the best thing in the
+    // catalogue and no further — their own front room, not the village. Going
+    // further is what the outing rung of `idleFallback` is for, and it books a
+    // chair rather than wandering. It also has to lose to a real need: hunger
+    // at 55 is worth `0.2 × 60 = 12` from a fridge, so a sim who is genuinely
+    // getting hungry still eats before they sit down.
+    leisureAppetite: 12,
+    // …and the share of it the dullest pastime still gets. Without a floor the
+    // curve says nobody ever tidies up or watches the fish, and pottering is
+    // half of what "having a life" looks like from outside.
+    leisureFloor: 0.55,
+    // Advertised `fun` at which a pastime is as appealing as anything gets.
+    // The television is 50 and the streaming binge 60; 40 puts a book (35) and
+    // the console (38) within a few points of the top rather than making the
+    // whole village watch the same telly.
+    leisureFullAt: 40,
+    // What a taste is worth, either way. Deliberately modest: a bookish sim
+    // still watches television when the television is the thing in the room,
+    // they just reach past it for the bookcase when both are there.
+    traitLike: 1.45,
+    traitDislike: 0.55,
+    // How long a pastime stays stale, and what it is worth while it is.
+    //
+    // The appetite is a fixed number per interaction, so without this the
+    // highest one wins and then wins again: played in a browser before it
+    // existed, the player's sim sat on his own sofa from 08:33 to 21:00 with
+    // two interruptions, which is the owner's original complaint wearing
+    // better clothes. Two and a half hours is long enough that a sim does not
+    // ping-pong between the sofa and the bookcase, and short enough that the
+    // television is a thing you can have twice in an evening. At 0.3 a stale
+    // pastime scores 3.6 against `minScore` 8 — beaten by anything fresh in
+    // the room, and by the outing rung when there is nothing.
+    leisureRepeatMinutes: 150,
+    leisureRepeatDamp: 0.3,
+    // Staying with something after the bar it feeds is full — the owner asked
+    // for this in as many words. Rolled once per action, so it cannot flicker.
+    //
+    // Better than even, and that is a look as much as a number. Watched in a
+    // browser at 0.45: an ambient pastime rides on a posture (`tryAutoSeat`
+    // sits you down to watch television), `fun` refills in about ten minutes
+    // from a comfortable start, and the programme then ended while the sofa ran
+    // its remaining thirty-five — a sim sitting on a sofa doing nothing, arms
+    // at their sides, which is exactly what the owner said he was looking at.
+    // At 0.6 most evenings in front of the television are evenings in front of
+    // the television.
+    lingerChance: 0.6,
+    // …and it is worth more with company, which is the honest reason anybody
+    // sits through the end of a programme they have stopped watching.
+    lingerCompanyBonus: 0.3,
+    // Near enough to hail somebody who is walking: about three sim-minutes of
+    // walking at 2.6 m/min, which is what `hailHoldMinutes` gives the asker to
+    // close the gap. Beyond it the target neither knows nor cares.
+    hailRange: 8,
+    hailHoldMinutes: 3,
+    /**
+     * Who the village are, one taste and one temper each.
+     *
+     * Twenty combinations dealt from a seeded fork, so two neighbours with the
+     * same empty bar in the same room reach for different things and the same
+     * seed still builds the same village.
+     *
+     * Every entry is a multiplier on a decision autonomy already makes. That
+     * is the whole design rule: a trait may never *do* anything, or it becomes
+     * a second autonomy with its own bugs, its own pathing failures and its
+     * own way of stranding somebody on a doorstep.
+     */
+    traits: {
+      // ── taste: what they reach for when nothing is wrong ──────────────
+      bookish: {
+        pool: 'taste',
+        likes: ['read-book', 'watch-fish', 'study'],
+        dislikes: ['watch-tv', 'watch-stream', 'play-console'],
+      },
+      'couch-potato': {
+        pool: 'taste',
+        likes: ['watch-tv', 'watch-stream', 'sit-relax', 'listen-music'],
+        dislikes: ['tidy-up'],
+        linger: 1.5,
+        roam: 0.7,
+      },
+      playful: {
+        pool: 'taste',
+        likes: ['play-console', 'play-games', 'listen-music', 'watch-stream'],
+        dislikes: ['read-book'],
+      },
+      houseproud: {
+        pool: 'taste',
+        likes: ['tidy-up', 'wash-hands', 'take-shower', 'bubble-bath'],
+        dislikes: ['doomscroll'],
+      },
+      gregarious: {
+        // A taste for people rather than for things — the phone, the club's
+        // sofa, a chair where the others are.
+        pool: 'taste',
+        likes: ['chat', 'sit', 'sit-relax'],
+        sociability: 1.35,
+      },
+      // ── temper: how they carry themselves ─────────────────────────────
+      sociable: { pool: 'temper', sociability: 1.6, linger: 1.2 },
+      private: { pool: 'temper', sociability: 0.55, linger: 0.9 },
+      homebody: { pool: 'temper', roam: 0.6, linger: 1.3 },
+      restless: { pool: 'temper', roam: 1.6, linger: 0.5 },
+    },
   },
   economy: {
     // middle-class start: the house is furnished; this is the redecorating buffer

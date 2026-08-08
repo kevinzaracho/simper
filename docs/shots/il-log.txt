@@ -1,0 +1,75 @@
+=== PART 1: Matías Núñez was attend-class/moving, walking=true ===
+  chat queued: true
+  08:04 me chat/performing walking=false (28.2,16.7) | Matías __social_partner/performing walking=false (27.0,14.6) d=2.5
+  08:05 me chat/performing walking=false (28.2,16.7) | Matías __social_partner/performing walking=false (27.0,14.6) d=2.5
+  08:06 me chat/performing walking=false (28.2,16.7) | Matías __social_partner/performing walking=false (27.0,14.6) d=2.5
+  08:07 me chat/performing walking=false (28.2,16.7) | Matías __social_partner/performing walking=false (27.0,14.6) d=2.5
+  08:08 me chat/performing walking=false (28.2,16.7) | Matías __social_partner/performing walking=false (27.0,14.6) d=2.5
+  08:09 me chat/performing walking=false (28.2,16.7) | Matías __social_partner/performing walking=false (27.0,14.6) d=2.5
+  08:10 me chat/performing walking=false (28.2,16.7) | Matías __social_partner/performing walking=false (27.0,14.6) d=2.5
+  08:11 me chat/performing walking=false (28.2,16.7) | Matías __social_partner/performing walking=false (27.0,14.6) d=2.5
+  08:12 me chat/performing walking=false (28.2,16.7) | Matías __social_partner/performing walking=false (27.0,14.6) d=2.5
+  08:13 me chat/performing walking=false (28.2,16.7) | Matías __social_partner/performing walking=false (27.0,14.6) d=2.5
+  08:14 me chat/performing walking=false (28.2,16.7) | Matías __social_partner/performing walking=false (27.0,14.6) d=2.5
+  08:15 me chat/performing walking=false (28.2,16.7) | Matías __social_partner/performing walking=false (27.0,14.6) d=2.5
+  08:16 me — walking=false (28.2,16.7) | Matías attend-class/moving walking=true (26.8,14.5) d=2.6
+  08:17 me — walking=false (28.2,16.7) | Matías attend-class/moving walking=true (24.2,14.3) d=4.7
+  08:18 me — walking=false (28.2,16.7) | Matías attend-class/moving walking=true (21.6,14.0) d=7.1
+  08:19 me — walking=false (28.2,16.7) | Matías attend-class/moving walking=true (19.0,13.8) d=9.7
+  08:20 me — walking=false (28.2,16.7) | Matías attend-class/moving walking=true (16.4,13.5) d=12.2
+  08:21 me sit-relax/moving walking=true (27.8,16.8) | Matías attend-class/moving walking=true (13.8,13.3) d=14.4
+  08:22 me sit-relax/moving walking=true (25.3,17.1) | Matías attend-class/moving walking=true (11.3,13.0) d=14.6
+  08:23 me sit-relax/moving walking=true (22.7,17.4) | Matías attend-class/moving walking=true (8.7,12.8) d=14.7
+  friendship after: 2
+=== PART 2: a sim-day with no orders ===
+  08:28  sit-relax/moving  [walking/none]  fun=79 energy=86 at (10,19)
+  08:43  sit-relax/performing  [sitting/watching]  fun=89 energy=84 at (-1,1)
+  08:48  sit-relax/performing  [sitting/none]  fun=100 energy=84 at (-1,1)
+  09:28  —  [standing/none]  fun=100 energy=80 at (-1,2)
+  09:33  sit-relax/performing  [sitting/none]  fun=100 energy=79 at (-1,1)
+  10:18  —  [standing/none]  fun=100 energy=74 at (-1,2)
+  10:23  use-toilet/performing  [sitting/none]  fun=99 energy=74 at (3,-3)
+  10:23  —  [standing/none]  fun=99 energy=73 at (3,-1)
+  10:33  cook-meal/performing  [standing/cooking]  fun=98 energy=73 at (1,-1)
+  10:48  sit/moving  [walking/carrying]  fun=100 energy=71 at (2,2)
+  10:58  sit/performing  [sitting/eating]  fun=100 energy=70 at (2,2)
+  11:08  sit/performing  [sitting/none]  fun=100 energy=69 at (2,2)
+  11:18  —  [standing/none]  fun=100 energy=68 at (2,3)
+  11:23  sit-relax/performing  [sitting/none]  fun=100 energy=68 at (-1,1)
+  12:08  —  [standing/none]  fun=100 energy=63 at (-1,2)
+  12:13  sit-relax/performing  [sitting/none]  fun=100 energy=62 at (-1,1)
+  12:58  —  [standing/none]  fun=100 energy=58 at (-1,2)
+  13:03  use-toilet/performing  [sitting/none]  fun=99 energy=57 at (3,-3)
+  13:08  —  [standing/none]  fun=99 energy=56 at (3,-1)
+  13:18  __go_here/moving  [walking/none]  fun=98 energy=55 at (2,0)
+  13:23  —  [standing/none]  fun=97 energy=55 at (5,3)
+  13:33  __go_here/moving  [walking/none]  fun=96 energy=54 at (5,3)
+  13:38  —  [standing/none]  fun=96 energy=53 at (4,-0)
+  13:53  sit-relax/performing  [sitting/watching]  fun=100 energy=52 at (-1,1)
+  15:23  —  [standing/none]  fun=100 energy=42 at (-1,2)
+  15:23  sit-relax/performing  [sitting/none]  fun=100 energy=42 at (-1,1)
+  16:13  —  [standing/none]  fun=100 energy=37 at (-1,2)
+  16:18  use-toilet/moving  [walking/none]  fun=99 energy=37 at (3,-1)
+  16:18  —  [standing/none]  fun=99 energy=36 at (3,-1)
+  16:28  sit-relax/moving  [walking/none]  fun=98 energy=35 at (1,1)
+  16:33  sit-relax/performing  [sitting/none]  fun=100 energy=35 at (-1,1)
+  17:13  —  [standing/none]  fun=100 energy=30 at (-1,2)
+  17:23  take-shower/performing  [standing/grooming]  fun=99 energy=30 at (3,-2)
+  17:28  —  [standing/none]  fun=99 energy=29 at (3,-1)
+  17:28  cook-meal/moving  [walking/none]  fun=98 energy=29 at (2,-1)
+  17:38  cook-meal/performing  [standing/cooking]  fun=98 energy=28 at (1,-1)
+  17:58  sit/performing  [sitting/eating]  fun=100 energy=26 at (2,2)
+  18:08  sit/performing  [sitting/none]  fun=100 energy=24 at (2,2)
+  18:18  —  [standing/none]  fun=100 energy=24 at (2,3)
+  18:23  sit-relax/moving  [walking/none]  fun=99 energy=23 at (-0,2)
+  18:28  sit-relax/performing  [sitting/none]  fun=100 energy=23 at (-1,1)
+  19:13  —  [standing/none]  fun=100 energy=18 at (-1,2)
+  19:18  sit-relax/performing  [sitting/none]  fun=100 energy=18 at (-1,1)
+  20:03  —  [standing/none]  fun=100 energy=13 at (-1,2)
+  20:03  use-toilet/performing  [sitting/none]  fun=99 energy=12 at (3,-3)
+  20:13  —  [standing/none]  fun=99 energy=12 at (3,-1)
+  20:18  sit/moving  [walking/none]  fun=98 energy=11 at (2,1)
+  21:08  sit/performing  [sitting/none]  fun=93 energy=6 at (-5,-45)
+  21:23  —  [standing/none]  fun=93 energy=4 at (-6,-45)
+  21:33  sleep/moving  [walking/none]  fun=93 energy=3 at (-6,-45)
+  22:23  sleep/performing  [lying/sleeping]  fun=88 energy=2 at (-3,-2)

@@ -94,6 +94,32 @@ export interface AutonomyData {
    * is — an older save loads with a clean slate.
    */
   avoidSpots?: Array<{ x: number; z: number; untilMinutes: number }>
+  /**
+   * Sim-minute this sim will next bother looking for somewhere to go.
+   *
+   * `idleFallback`'s outing rung asks `freeStation`, and `freeStation` is a
+   * scan of every object in the village — the same shape of cost that once ate
+   * 52 s of a 67 s run. An idle sim reconsiders once a sim-minute, so a club
+   * whose chairs are all taken was being asked fifty-two times a minute for an
+   * answer that had not changed. A failure is remembered for a few minutes,
+   * exactly as an unreachable object is. Optional: an older save simply asks
+   * straight away.
+   */
+  nextOutingMinutes?: number
+  /**
+   * Pastimes this sim has just had, and when they stop being stale.
+   *
+   * The appetite that gives a contented sim something to do is a **fixed**
+   * number per interaction, so the highest one wins, and then wins again, and
+   * again: played in a browser, the player sat on his own sofa from half past
+   * eight in the morning until nine at night with two interruptions. Doing one
+   * thing all day is the same complaint the owner started with, wearing better
+   * clothes. `freeStation` learned this for a trade — `Career.lastStationDefId`
+   * exists because a sawyer standing at the saw bench is nought metres from the
+   * saw bench — and leisure needs it more, because nothing else moves a sim who
+   * is already comfortable. Optional: an older save loads with a clean slate.
+   */
+  recentLeisure?: Array<{ id: string; untilMinutes: number }>
 }
 
 export interface NpcData {
@@ -399,3 +425,53 @@ export interface MortalityData {
 }
 
 export const Mortality = defineComponent<MortalityData>('Mortality')
+
+/**
+ * Who somebody is, as opposed to what their bars say.
+ *
+ * Autonomy scored `urgency² × advertised` and nothing else, so two sims with
+ * the same empty `fun` bar in the same room reached for the same object, every
+ * time, for ever — the village was fifty-two copies of one appetite. A sim
+ * draws one **taste** (what they enjoy) and one **temper** (how they carry
+ * themselves) at spawn, from `Rng.fork`, so a seed still builds the same
+ * village down to who is the bookish one.
+ *
+ * Ids only. What each one *means* is `AutonomyBalance.traits`, i.e. balance
+ * data — a trait is a set of multipliers on decisions autonomy already makes,
+ * never a behaviour of its own.
+ *
+ * Its own component so it survives a save by name. A save written before
+ * traits existed loads with nobody having any, and `restore()` deals them
+ * rather than leaving a village of identical people.
+ */
+export interface TraitsData {
+  ids: string[]
+}
+
+export const Traits = defineComponent<TraitsData>('Traits')
+
+/**
+ * Somebody is walking over to talk to you, and you have stopped to let them.
+ *
+ * A conversation used to be a chase — the asker re-pathed at the target's new
+ * coordinates while the target carried on with their errand, which is the
+ * owner's *"lo sigue hasta que se cansa"* — and when it finally landed it
+ * **overwrote the target's current action**, so whatever they were on their way
+ * to do was silently destroyed. Both halves are this component: the target
+ * stops, their errand is pushed back onto the front of their own queue, and
+ * `tickActions` refuses to start the next thing while this is live.
+ *
+ * **It is a timeout, and that is load-bearing.** GOTCHAS: "an action left in
+ * `moving` with nothing moving it is a queue that never empties", and "any new
+ * state that suspends a sim's own movement needs a liveness check". So this
+ * one carries an expiry *and* is dropped the moment the asker stops walking at
+ * them — somebody who is stood up simply gets on with their day.
+ */
+export interface HailedData {
+  /** Who is on their way over. */
+  by: Entity
+  /** Sim-minute they stop waiting, whatever happens. */
+  untilMinutes: number
+}
+
+export const Hailed = defineComponent<HailedData>('Hailed')
