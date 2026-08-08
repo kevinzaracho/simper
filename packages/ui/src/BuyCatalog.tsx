@@ -1,6 +1,5 @@
 import { useMemo, useState } from 'react'
-import type { CSSProperties } from 'react'
-import { DOCK_RIGHT, DOCK_TOP, DOCK_WIDTH_VAR } from './theme'
+import { DOCK_STYLE } from './theme'
 import { useName, useT } from './i18n'
 import type { ComposedName } from './i18n'
 
@@ -21,18 +20,6 @@ export interface BuyCatalogProps {
   funds: number
   selectedId: string | null
   onSelect: (id: string | null) => void
-}
-
-/** Position and size only — everything else is `.ui-panel`. */
-const panelStyle: CSSProperties = {
-  position: 'fixed',
-  top: DOCK_TOP,
-  right: DOCK_RIGHT,
-  bottom: 76,
-  width: DOCK_WIDTH_VAR,
-  display: 'flex',
-  flexDirection: 'column',
-  zIndex: 10,
 }
 
 const stars = (tier: number) => '★'.repeat(tier) + '☆'.repeat(3 - tier)
@@ -83,7 +70,7 @@ export function BuyCatalog({
   return (
     <>
       {open && (
-        <div className="ui-panel" style={panelStyle} data-testid="buy-catalog">
+        <div className="ui-panel" style={DOCK_STYLE} data-testid="buy-catalog">
           {/* The funds line stays put while the list scrolls: what you can
               afford is the one number that matters on every row below it. */}
           <div className="ui-panel__head">

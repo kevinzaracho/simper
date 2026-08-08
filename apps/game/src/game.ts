@@ -314,9 +314,41 @@ async function buildRuntime(): Promise<AppRuntime> {
     ),
     placement,
   }))
+  /**
+   * The player's own property, taken from the hedge rather than typed out.
+   *
+   * The exclusion used to be `{ x: -1.5, z: 2.5, w: 3, d: 9 }` — the front path
+   * as it ran when somebody measured it — and the path has since been extended
+   * to the kerb and the lot hedged with a gate, so **fifteen trees ended up
+   * standing inside the player's garden**. It read as a wooded plot rather than
+   * as a mistake, which is the worst kind: nobody chose it and nothing was
+   * going to notice. Same rule as everything else about a building in this game
+   * (GOTCHAS — *nothing about a building is written by hand any more*): the
+   * fence knows where the property is, so ask the fence.
+   */
+  const fenceRuns = TOWN.fences
+  const property = {
+    x1: Math.min(...fenceRuns.map((f) => f.x - f.w / 2)),
+    x2: Math.max(...fenceRuns.map((f) => f.x + f.w / 2)),
+    z1: Math.min(...fenceRuns.map((f) => f.z - f.d / 2)),
+    z2: Math.max(...fenceRuns.map((f) => f.z + f.d / 2)),
+  }
   const townExclusions = [
     { x: -5.5, z: -4.5, w: 11, d: 9 }, // house pad
-    { x: -1.5, z: 2.5, w: 3, d: 9 }, // front path
+    // the whole hedged garden, plus a metre so nothing leans over the hedge
+    {
+      x: property.x1 - 1,
+      z: property.z1 - 1,
+      w: property.x2 - property.x1 + 2,
+      d: property.z2 - property.z1 + 2,
+    },
+    // …and every front path in the village, gate included
+    ...TOWN.paths.map((p) => ({
+      x: p.x - p.w / 2 - 1,
+      z: p.z - p.d / 2 - 1,
+      w: p.w + 2,
+      d: p.d + 2,
+    })),
     ...TOWN.venues.map((v) => ({
       x: v.x - v.w / 2 - 2,
       z: v.z - v.d / 2 - 2,

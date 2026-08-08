@@ -1,5 +1,4 @@
-import type { CSSProperties } from 'react'
-import { DOCK_RIGHT, DOCK_TOP, DOCK_WIDTH_VAR } from './theme'
+import { DOCK_STYLE } from './theme'
 import type { SaveSlotInfo } from './CreationScreen'
 import { useT } from './i18n'
 
@@ -13,14 +12,6 @@ export interface SaveMenuProps {
 
 const MANUAL_SLOTS = ['slot-1', 'slot-2', 'slot-3']
 
-/** Position and size only — everything else is `.ui-panel`. */
-const panelStyle: CSSProperties = {
-  position: 'fixed',
-  top: DOCK_TOP,
-  right: DOCK_RIGHT,
-  width: DOCK_WIDTH_VAR,
-  zIndex: 20,
-}
 
 /** Save/load panel: three manual slots plus the nightly autosave. */
 export function SaveMenu({ open, slots, onSave, onLoad, onDelete }: SaveMenuProps) {
@@ -29,7 +20,7 @@ export function SaveMenu({ open, slots, onSave, onLoad, onDelete }: SaveMenuProp
   return (
     <>
       {open && (
-        <div className="ui-panel" style={panelStyle} data-testid="save-menu">
+        <div className="ui-panel" style={DOCK_STYLE} data-testid="save-menu">
           <div className="ui-panel__head">
             <span className="ui-panel__title">{t('Saves')}</span>
           </div>

@@ -71,6 +71,12 @@ const HUD_ITEMS = [
   'needs-panel',
   'time-controls',
   'camera-bar',
+  // The last widget in the game to place itself: `position: fixed; top: 128;
+  // left: 12`, capped at `calc(100vh - 128px - 320px)`, where both numbers were
+  // hand-typed guesses about the size of the neighbours above and below it.
+  // Now the middle band's left slot — and therefore something this file has to
+  // watch, at rest and with all eleven of its rows open.
+  'build-bar',
 ] as const
 
 /** Four orders on four different objects, with the longest labels in the game. */
@@ -146,6 +152,86 @@ async function queueOrders(page: Page): Promise<number> {
   return queued
 }
 
+/**
+ * The three assertions, over whatever chrome happens to be on screen.
+ *
+ * Extracted so the same measurement can be taken of a HUD at rest, a HUD in
+ * build mode (where the build bar is eleven rows deep rather than three) and a
+ * HUD with a dock panel open — which are three different layouts and were only
+ * ever checked as one.
+ */
+async function assertLaidOut(
+  page: Page,
+  where: string,
+  size: { width: number; height: number },
+  extra: readonly string[] = [],
+) {
+  const boxes: { id: string; box: Box }[] = []
+  for (const id of [...TOOLBAR_ITEMS, ...HUD_ITEMS, ...extra]) {
+    const box = await page.getByTestId(id).boundingBox()
+    expect(box, `${id} is not on screen in ${where}`).toBeTruthy()
+    boxes.push({ id, box: box! })
+  }
+
+  // 1 · nothing lands on anything. The Spanish labels are the long ones and
+  // the queue is the wide one; if any of this is laid out by hand, here is
+  // where it shows.
+  for (let i = 0; i < boxes.length; i++) {
+    for (let j = i + 1; j < boxes.length; j++) {
+      const a = boxes[i]!
+      const b = boxes[j]!
+      expect(
+        intersects(a.box, b.box),
+        `${a.id} and ${b.id} overlap by ${overlapX(a.box, b.box)}px in ${where}: ` +
+          `${JSON.stringify(a.box)} vs ${JSON.stringify(b.box)}`,
+      ).toBe(false)
+    }
+  }
+
+  // 2 · and all of it is on the screen it is drawn for
+  for (const { id, box } of boxes) {
+    expect(box.x, `${id} runs off the left in ${where}`).toBeGreaterThanOrEqual(-0.5)
+    expect(box.y, `${id} runs off the top in ${where}`).toBeGreaterThanOrEqual(-0.5)
+    expect(box.x + box.width, `${id} runs off the right in ${where}`).toBeLessThanOrEqual(
+      size.width + 0.5,
+    )
+    expect(box.y + box.height, `${id} runs off the bottom in ${where}`).toBeLessThanOrEqual(
+      size.height + 0.5,
+    )
+  }
+
+  // 3 · every control is hittable where it is drawn, which is the thing the
+  // save button was not and the third queue chip was not
+  const chipIds = await page
+    .locator('[data-testid^="action-chip-"]')
+    .evaluateAll((els) => els.map((el) => el.getAttribute('data-testid')!))
+  for (const id of [...TOOLBAR_ITEMS, ...chipIds]) {
+    const box = (await page.getByTestId(id).boundingBox())!
+    const top = await page.evaluate(
+      ([x, y]) => {
+        const el = document.elementFromPoint(x!, y!)
+        const owner = el?.closest('[data-toolbar-item], [data-testid^="action-chip-"]')
+        return owner?.getAttribute('data-testid') ?? el?.getAttribute('data-testid') ?? null
+      },
+      [box.x + box.width / 2, box.y + box.height / 2],
+    )
+    expect(top, `${id} is covered by something else in ${where}`).toBe(id)
+  }
+}
+
+/** Is this control the top element at its own centre — i.e. can it be clicked? */
+async function topmostAt(page: Page, testId: string): Promise<string | null> {
+  const box = (await page.getByTestId(testId).boundingBox())!
+  return page.evaluate(
+    ([x, y]) => {
+      let el = document.elementFromPoint(x!, y!)
+      while (el && !el.getAttribute('data-testid')) el = el.parentElement
+      return el?.getAttribute('data-testid') ?? null
+    },
+    [box.x + box.width / 2, box.y + box.height / 2],
+  )
+}
+
 for (const locale of ['en', 'es'] as const) {
   for (const size of [
     { width: 1440, height: 900 },
@@ -154,60 +240,89 @@ for (const locale of ['en', 'es'] as const) {
     test(`AC: no two HUD elements overlap (${locale}, ${size.width}px)`, async ({ page }) => {
       await bootInLocale(page, locale, size)
       await queueOrders(page)
+      await assertLaidOut(page, `${locale} @ ${size.width}×${size.height}`, size)
+    })
 
-      const where = `${locale} @ ${size.width}×${size.height}`
-      const boxes: { id: string; box: Box }[] = []
-      for (const id of [...TOOLBAR_ITEMS, ...HUD_ITEMS]) {
-        const box = await page.getByTestId(id).boundingBox()
-        expect(box, `${id} is not on screen in ${where}`).toBeTruthy()
-        boxes.push({ id, box: box! })
+    /**
+     * Build mode is the build bar's other size, and it is nearly four times the
+     * first: one button at rest, eleven rows plus a swatch strip open. It used
+     * to cap itself at `calc(100vh - 128px - 320px)` — a guess at the debug
+     * readout above it and the needs panel below it — and both guesses were
+     * only ever checked by eye. In the frame it is a slot, so the guarantee is
+     * structural; this is what proves the slot was wired up.
+     */
+    test(`AC: the build bar fits its slot with every tool open (${locale}, ${size.width}px)`, async ({
+      page,
+    }) => {
+      await bootInLocale(page, locale, size)
+      await queueOrders(page)
+      await page.getByTestId('build-toggle').click()
+      // the wall tool is what adds the paint swatches, i.e. the tallest state
+      await page.getByTestId('tool-wall').click()
+      await expect(page.getByTestId('swatch-plaster')).toBeVisible()
+      await assertLaidOut(page, `${locale} @ ${size.width}px, build mode`, size)
+      // …and the bar's own controls are reachable, not merely drawn. A trial
+      // click is the honest question here rather than `elementFromPoint`: at
+      // 800×600 the band is shorter than the open bar, so the last tools are
+      // legitimately scrolled out of sight, and Playwright scrolls to them the
+      // way a player would before checking nothing intercepts the click.
+      for (const id of ['build-toggle', 'tool-delete', 'cutaway-toggle']) {
+        await page.getByTestId(id).click({ trial: true, timeout: 10_000 })
       }
+      await page.getByTestId('build-toggle').click()
+    })
 
-      // 1 · nothing lands on anything. The Spanish labels are the long ones and
-      // the queue is the wide one; if any of this is laid out by hand, here is
-      // where it shows.
-      for (let i = 0; i < boxes.length; i++) {
-        for (let j = i + 1; j < boxes.length; j++) {
-          const a = boxes[i]!
-          const b = boxes[j]!
-          expect(
-            intersects(a.box, b.box),
-            `${a.id} and ${b.id} overlap by ${overlapX(a.box, b.box)}px in ${where}: ` +
-              `${JSON.stringify(a.box)} vs ${JSON.stringify(b.box)}`,
-          ).toBe(false)
-        }
-      }
+    /**
+     * The dock is 320 px of panel over the right-hand third of the window, and
+     * on an 800 px window that third does not exist. Measured before the fix:
+     * the middle band had **206 px** left for the emergency banner and the zoom
+     * rail was pressed against it. The honest answer is a narrower dock on a
+     * narrow window, not a rail somewhere else — so this asserts the rail is
+     * still clickable, with every panel in turn, at both widths.
+     */
+    for (const { toggle, panel } of DOCK) {
+      test(`AC: the zoom rail survives ${panel} (${locale}, ${size.width}px)`, async ({ page }) => {
+        await bootInLocale(page, locale, size)
+        await page.getByTestId(toggle).click()
+        await expect(page.getByTestId(panel)).toBeVisible()
 
-      // 2 · and all of it is on the screen it is drawn for
-      for (const { id, box } of boxes) {
-        expect(box.x, `${id} runs off the left in ${where}`).toBeGreaterThanOrEqual(-0.5)
-        expect(box.y, `${id} runs off the top in ${where}`).toBeGreaterThanOrEqual(-0.5)
-        expect(box.x + box.width, `${id} runs off the right in ${where}`).toBeLessThanOrEqual(
+        const where = `${locale} @ ${size.width}px with ${panel} open`
+        // The middle band steps aside from the dock over `--dur-3` (260 ms) and
+        // the panel animates in over the same, so measuring on the click
+        // measures the middle of the animation — the rail really is under the
+        // panel for a fifth of a second and that is a transition, not a layout.
+        // Poll for where it comes to rest.
+        const boxes = async () => ({
+          rail: (await page.getByTestId('camera-bar').boundingBox())!,
+          dock: (await page.getByTestId(panel).boundingBox())!,
+        })
+        await expect
+          .poll(async () => {
+            const { rail, dock } = await boxes()
+            return intersects(rail, dock)
+          }, { timeout: 5_000, message: `the zoom rail settles under ${panel} in ${where}` })
+          .toBe(false)
+
+        const { rail } = await boxes()
+        expect(rail.x + rail.width, `the rail runs off the right in ${where}`).toBeLessThanOrEqual(
           size.width + 0.5,
         )
-        expect(box.y + box.height, `${id} runs off the bottom in ${where}`).toBeLessThanOrEqual(
-          size.height + 0.5,
-        )
-      }
-
-      // 3 · every control is hittable where it is drawn, which is the thing the
-      // save button was not and the third queue chip was not
-      const chipIds = await page
-        .locator('[data-testid^="action-chip-"]')
-        .evaluateAll((els) => els.map((el) => el.getAttribute('data-testid')!))
-      for (const id of [...TOOLBAR_ITEMS, ...chipIds]) {
-        const box = (await page.getByTestId(id).boundingBox())!
-        const top = await page.evaluate(
-          ([x, y]) => {
-            const el = document.elementFromPoint(x!, y!)
-            const owner = el?.closest('[data-toolbar-item], [data-testid^="action-chip-"]')
-            return owner?.getAttribute('data-testid') ?? el?.getAttribute('data-testid') ?? null
-          },
-          [box.x + box.width / 2, box.y + box.height / 2],
-        )
-        expect(top, `${id} is covered by something else in ${where}`).toBe(id)
-      }
-    })
+        // the three controls on it that a covered rail would swallow
+        for (const id of ['zoom-in', 'zoom-out', 'camera-follow']) {
+          const top = await topmostAt(page, id)
+          expect(top, `${id} is covered by ${top} in ${where}`).toBe(id)
+        }
+        // …and the dock itself never reaches the bottom rail. This is the one
+        // the settings panel got wrong at 800×600: an `82vh` cap reached y 550
+        // and the clock bar starts at 544.
+        const clock = (await page.getByTestId('time-controls').boundingBox())!
+        const { dock } = await boxes()
+        expect(
+          intersects(clock, dock),
+          `${panel} covers the clock in ${where}: ${JSON.stringify(dock)}`,
+        ).toBe(false)
+      })
+    }
   }
 
   test(`AC: at most one right-dock panel is open (${locale})`, async ({ page }) => {

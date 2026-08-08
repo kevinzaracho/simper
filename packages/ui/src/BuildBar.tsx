@@ -62,19 +62,19 @@ function SwatchRow({
 }
 
 /**
- * Position and layout only — everything else is `.ui-tray`.
+ * Layout only — `HudFrame` decides where, and `.ui-tray` how it looks.
  *
- * It used to be vertically centred (`top: 50%` + a translate), which is fine
- * for the three rows it shows at rest and wrong for the eleven it shows in
- * build mode: at 1440×900 the open bar ran from y≈260 to y≈640 and its last
- * forty pixels sat on top of the needs panel. Anchored under the debug HUD it
- * grows downwards into empty space instead, and the cap plus `overflowY` mean
- * it can never reach the panel below however many tools get added.
+ * This was the last piece of chrome in the game to place itself. It sat at
+ * `position: fixed; top: 128; left: 12` and capped itself at
+ * `calc(100vh - 128px - 320px)`, where 128 stood for "the debug readout above
+ * me" and 320 for "the needs panel below me" — two numbers hand-typed about
+ * neighbours it cannot see, which is exactly the arithmetic the toolbar and the
+ * action queue each got wrong in turn. It hangs in the middle band's left slot
+ * now: the row above takes what it needs, the row below takes what it needs,
+ * and the cap is whatever is left (`max-height: 100%` in `theme.tsx`), so the
+ * eleven rows of build mode scroll rather than reaching anything.
  */
 const panelStyle: CSSProperties = {
-  position: 'fixed',
-  top: 128,
-  left: 12,
   display: 'flex',
   flexDirection: 'column',
   gap: 5,
@@ -82,10 +82,10 @@ const panelStyle: CSSProperties = {
   // wide enough for `techo: a dos aguas` on one line — Spanish is the long
   // one, and a wrapped button in a column of unwrapped ones reads as a bug
   width: 172,
-  // …and 320 rather than 280 because the needs panel below it is ~300 tall on
-  // a 600 px-high window, where the old reserve left the two overlapping by
-  // about forty pixels in build mode.
-  maxHeight: 'calc(100vh - 128px - 320px)',
+  // …but never wider than the track it sits in: at 800 px with the catalogue
+  // open the left slot is narrower than that, and a widget that will not give
+  // ground voids the grid's guarantee (GOTCHAS)
+  maxWidth: '100%',
   overflow: 'hidden auto',
   fontSize: 12,
 }

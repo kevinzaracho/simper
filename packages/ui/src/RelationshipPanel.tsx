@@ -1,5 +1,4 @@
-import type { CSSProperties } from 'react'
-import { DOCK_RIGHT, DOCK_TOP, DOCK_WIDTH_VAR } from './theme'
+import { DOCK_STYLE } from './theme'
 import { useT } from './i18n'
 
 export interface RelationshipRow {
@@ -25,18 +24,6 @@ export interface RelationshipPanelProps {
   memories: MemoryRow[]
 }
 
-/** Position and size only — everything else is `.ui-panel`. */
-const panelStyle: CSSProperties = {
-  position: 'fixed',
-  top: DOCK_TOP,
-  right: DOCK_RIGHT,
-  width: DOCK_WIDTH_VAR,
-  maxHeight: '60vh',
-  zIndex: 10,
-  display: 'flex',
-  flexDirection: 'column',
-}
-
 const slug = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, '-')
 
 export function RelationshipPanel({ open, rows, memories }: RelationshipPanelProps) {
@@ -44,7 +31,7 @@ export function RelationshipPanel({ open, rows, memories }: RelationshipPanelPro
   return (
     <>
       {open && (
-        <div className="ui-panel" style={panelStyle} data-testid="rel-panel">
+        <div className="ui-panel" style={DOCK_STYLE} data-testid="rel-panel">
           <div className="ui-panel__head">
             <span className="ui-panel__title">{t('Relationships')}</span>
           </div>

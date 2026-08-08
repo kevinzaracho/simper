@@ -317,6 +317,12 @@ interface GameUiState {
   today: number
   /** Live incidents, for the scene markers and the alert banner. */
   emergencies: EmergencyView[]
+  /**
+   * The buildings somebody is standing in, by id — which windows are lit after
+   * dark. Not a filter: a building nobody is in is still drawn, it is just
+   * dark. See `occupancy.ts`.
+   */
+  occupancy: string[]
   weather: { kind: string; intensity: number; snowCover: number; wetness: number; airTemp: number }
   duty: { taskLabel: string; score: number; target: { x: number; z: number } | null } | null
   gameOver: { name: string; cause: string; day: number } | null
@@ -432,25 +438,86 @@ let lastHoverQuery = 0
 const REACHABLE_SNAP = 3
 
 /**
+ * How much floor a body needs around it to be standing on floor at all.
+ *
+ * The same number the idle wander rejects a destination at
+ * (`SimWorld.WANDER_CLEARANCE`), and for the same reason: recast erodes one
+ * cell around every obstacle, so a point this close to a footprint has no
+ * polygon under it even when the roof of the furniture does.
+ */
+const FURNITURE_CLEARANCE = 0.35
+
+/** Where to look for real floor when a click lands on a bed: rings, then angles. */
+const SLIDE_RINGS = [0.6, 1.1, 1.6, 2.2]
+const SLIDE_ANGLES = 12
+
+/**
  * Nearest walkable point to (x, z), or null when the sim genuinely can't get
  * there.
  *
- * Proximity alone is not enough. Nav obstacles are built as solid boxes, so
- * recast happily generates walkable polygons on TOP of them — the surface of
- * the lake, the river, every roof in town. `closestPoint` snaps onto those
- * islands with ~0 lateral error, which made open water look clickable and
- * queued a walk order the sim could never fulfil. `findPath` is the honest
- * test: it already returns null when the route can't actually reach the goal.
+ * Proximity alone is not enough, and this is the *second* thing that fact
+ * broke. Nav obstacles are built as solid boxes, so recast happily generates
+ * walkable polygons on TOP of them — the surface of the lake, the river, every
+ * roof in town, **and the roof of every bed, table and saw bench in the
+ * village**. `closestPoint` snaps onto those islands with ~0 lateral error and
+ * `findPath` routes to them happily, so nothing in the navmesh's answer is
+ * wrong; the question is.
+ *
+ * The lake half was fixed by asking `findPath` — the water is an island, so
+ * there is no route to it. The furniture half is not: a bed stands in a room
+ * with a door, so the path is perfectly real and it ends with the sim standing
+ * on the mattress. That is what the owner reported, in those words: *"se para
+ * donde está la cama, fue solo con Ir acá y quedó parado atravesando la cama"*.
+ * Measured on the furnished town mesh over 900 sim-minutes, one in eighteen
+ * autonomy destinations landed within a body's width of a footprint, so a
+ * player aiming a click by eye finds it in one session.
+ *
+ * `SimWorld.insideFurniture` is the question, against `liveNavObstacles`' own
+ * rule, because those are the boxes recast is given. A click that lands on
+ * furniture slides to the nearest floor around it rather than being refused:
+ * the player aimed at a place, and "a step to the side of the bed" is what they
+ * meant. Only when there is no floor within about two metres is it refused, and
+ * then the cursor has already said so.
  */
 function reachablePoint(x: number, z: number, y = 0): { x: number; y?: number; z: number } | null {
   const runtime = rt()
   const snapped = runtime.nav.closestPoint({ x, z, y })
   if (!snapped) return null
   if (Math.hypot(snapped.x - x, snapped.z - z) > REACHABLE_SNAP) return null
-  if (runtime.player === null) return snapped
+  const standing = clearOfFurniture(snapped, y)
+  if (!standing) return null
+  if (runtime.player === null) return standing
   const pos = runtime.simWorld.world.getComponent(runtime.player, Position)
-  if (!pos) return snapped
-  return runtime.nav.findPath({ x: pos.x, y: pos.y, z: pos.z }, snapped) ? snapped : null
+  if (!pos) return standing
+  return runtime.nav.findPath({ x: pos.x, y: pos.y, z: pos.z }, standing) ? standing : null
+}
+
+/** `point` itself if it is real floor, else the nearest floor around it. */
+function clearOfFurniture(
+  point: { x: number; y?: number; z: number },
+  y: number,
+): { x: number; y?: number; z: number } | null {
+  const runtime = rt()
+  if (!runtime.simWorld.insideFurniture(point, FURNITURE_CLEARANCE)) return point
+  for (const radius of SLIDE_RINGS) {
+    for (let i = 0; i < SLIDE_ANGLES; i++) {
+      const angle = (i / SLIDE_ANGLES) * Math.PI * 2
+      const candidate = {
+        x: point.x + Math.cos(angle) * radius,
+        z: point.z + Math.sin(angle) * radius,
+        y: point.y ?? y,
+      }
+      if (runtime.simWorld.insideFurniture(candidate, FURNITURE_CLEARANCE)) continue
+      // …and it has to be on the mesh, not merely off the furniture: the far
+      // side of a wall is beautifully clear of every bed in the room
+      const onMesh = runtime.nav.closestPoint(candidate)
+      if (!onMesh) continue
+      if (Math.hypot(onMesh.x - candidate.x, onMesh.z - candidate.z) > 0.5) continue
+      if (runtime.simWorld.insideFurniture(onMesh, FURNITURE_CLEARANCE)) continue
+      return onMesh
+    }
+  }
+  return null
 }
 
 function afterBuildEdit(set: (partial: Partial<GameUiState>) => void, buildMode: boolean): void {
@@ -528,6 +595,7 @@ export const useGameStore = create<GameUiState>()((set, get) => ({
   locale: storedLocale(),
   volumes: audio.settings,
   emergencies: [],
+  occupancy: [],
   notice: null,
   weather: { kind: 'clear', intensity: 0, snowCover: 0, wetness: 0, airTemp: 18 },
   groceries: 0,
@@ -750,7 +818,12 @@ export const useGameStore = create<GameUiState>()((set, get) => ({
     // out-of-bounds clicks are refused outright rather than snapped halfway
     // across town — the cursor already told the player this spot was off-limits
     const snapped = reachablePoint(x, z, y)
-    if (!snapped) return
+    if (!snapped) {
+      // The cursor already said `blocked`, but a click that opens nothing and
+      // makes no sound is indistinguishable from a click the game missed.
+      audio.play('deny')
+      return
+    }
     set({
       groundMenu: { x: snapped.x, y: snapped.y ?? y, z: snapped.z, screenX, screenY },
     })
@@ -929,7 +1002,12 @@ export const useGameStore = create<GameUiState>()((set, get) => ({
     if (result.ok) {
       runtime.scheduleNavRebuild()
       audio.cash()
+      // the till *and* the thud of the thing landing: paying and placing are
+      // two events, and a purchase that only chinks never feels put down
+      audio.play('place')
       set({ funds: runtime.simWorld.funds })
+    } else {
+      audio.play('deny')
     }
   },
   openSellMenu: (entity, x, y) => {
@@ -1031,8 +1109,12 @@ export const useGameStore = create<GameUiState>()((set, get) => ({
     )
     if (result.ok) {
       runtime.scheduleNavRebuild()
-      audio.uiClick()
+      audio.play('place')
       set({ moveGhost: null })
+    } else {
+      // the piece stays in the air, so the sound has to be the refusal —
+      // a click that does nothing and says nothing reads as a broken control
+      audio.play('deny')
     }
   },
   // Escape puts it back: nothing was ever moved, so there is nothing to undo

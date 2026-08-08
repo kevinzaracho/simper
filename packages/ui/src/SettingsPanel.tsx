@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react'
-import { DOCK_RIGHT, DOCK_TOP, DOCK_WIDTH_VAR } from './theme'
+import { DOCK_STYLE } from './theme'
 import { LOCALES, useT } from './i18n'
 import type { Locale } from './i18n'
 
@@ -33,18 +33,6 @@ export interface SettingsPanelProps {
   onCycleCutaway: () => void
 }
 
-/** Position and size only — everything else is `.ui-panel`. */
-const panelStyle: CSSProperties = {
-  position: 'fixed',
-  top: DOCK_TOP,
-  right: DOCK_RIGHT,
-  width: DOCK_WIDTH_VAR,
-  maxHeight: '82vh',
-  zIndex: 20,
-  display: 'flex',
-  flexDirection: 'column',
-}
-
 /** A little air above each section label, none below it. */
 const section: CSSProperties = { marginTop: 6 }
 
@@ -76,7 +64,7 @@ export function SettingsPanel({
   return (
     <>
       {open && (
-        <div className="ui-panel" style={panelStyle} data-testid="settings-panel">
+        <div className="ui-panel" style={DOCK_STYLE} data-testid="settings-panel">
           <div className="ui-panel__head">
             <span className="ui-panel__title">{t('settings')}</span>
           </div>

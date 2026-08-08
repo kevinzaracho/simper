@@ -341,12 +341,18 @@ const TownLayer = memo(function TownLayer() {
   const buildMode = useGameStore((s) => s.buildMode)
   const cutaway = useGameStore((s) => s.cutaway)
   const interactive = useGameStore((s) => s.created && !s.buildMode && !s.buyMode)
+  // Which windows are lit. `stable()` holds the array still between syncs, so
+  // this subscription only fires when somebody actually enters or leaves a
+  // building — the alternative was the renderer inventing a plausible pattern
+  // out of a hash, which looks right and means nothing.
+  const occupancy = useGameStore((s) => s.occupancy)
 
   return (
     <TownView
       town={TOWN}
       hourOfDay={hourOfDay}
       occupant={occupant}
+      occupancy={occupancy}
       mode={buildMode ? 'cutaway' : cutaway}
       onVenuePointerOver={interactive ? venueHover : undefined}
       onVenueClick={interactive ? venueClick : undefined}
@@ -883,7 +889,6 @@ const Hud = memo(function Hud() {
 
   return (
     <>
-      <BuildBarBridge />
       {!created && <CreationBridge />}
       <SettingsBridge />
       {created && <SaveMenuBridge />}
@@ -892,21 +897,35 @@ const Hud = memo(function Hud() {
       {/* Every piece of chrome that used to pin itself to an edge now lives
           in one grid. Nothing here carries a coordinate: the frame owns the
           nine slots, and two widgets in different tracks of it cannot land on
-          each other however long the words in them get. See HudFrame. */}
+          each other however long the words in them get. See HudFrame.
+          The build bar was the last hold-out and it joined in stage I.
+
+          **Nothing that does nothing is drawn.** The creation screen is a scrim
+          over the whole viewport, so every control behind it is dead —
+          `elementFromPoint` at the centre of `settings-toggle`, `build-toggle`,
+          `speed-2` and `zoom-in` all answer `DIV.ui-scrim` (playtest §10). They
+          were all drawn at full strength anyway: a toolbar, a zoom rail and a
+          row of speed buttons that look enabled and swallow the click. Chrome
+          that cannot be used is not rendered, and the one setting a player
+          might genuinely need first — the language — lives on the modal itself.
+          The debug readout stays, because it is the only thing here that is
+          telling rather than asking, and it is how you can see the world is
+          building. */}
       <HudFrame
         docked={docked}
         topLeft={<DebugBridge />}
         topCenter={created ? <QueueBridge /> : null}
-        topRight={<ChromeToolbar />}
+        topRight={created ? <ChromeToolbar /> : null}
+        midLeft={created ? <BuildBarBridge /> : null}
         midCenter={
           <>
             <DutyBridge />
             {created && <AlertsBridge />}
           </>
         }
-        midRight={<CameraBarBridge />}
+        midRight={created ? <CameraBarBridge /> : null}
         bottomLeft={created ? <NeedsBridge /> : null}
-        bottomCenter={<ClockBridge />}
+        bottomCenter={created ? <ClockBridge /> : null}
       />
       {created && <BuyCatalogBridge />}
       {created && <RelationshipBridge />}

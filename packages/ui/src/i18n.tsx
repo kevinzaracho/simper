@@ -208,6 +208,10 @@ const ES: Record<string, string> = {
   'Fire in town!': '¡Incendio en el pueblo!',
   'Somebody is hurt!': '¡Hay alguien lastimado!',
   'go there': 'ir',
+  // What the trough beside the headline is measuring. Without this caption it
+  // was a 60 px pill with nothing in it, next to something that is a button.
+  response: 'respuesta',
+  '{n}%': '{n} %',
 
   // ── duty ────────────────────────────────────────────────────────────────
   'On duty': 'De servicio',

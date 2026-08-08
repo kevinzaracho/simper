@@ -30,6 +30,8 @@
  *   because it renders no words of its own.
  */
 
+import type { CSSProperties } from 'react'
+
 /**
  * The one right-hand dock, shared by all five panels that live in it.
  *
@@ -41,6 +43,8 @@
  */
 export const DOCK_TOP = 58
 export const DOCK_RIGHT = 12
+/** Above the HUD frame (12), below the popups (19/20) and the modals (30+). */
+export const DOCK_Z = 16
 
 /**
  * The dock's width as the *layout* sees it, and why it is a CSS variable.
@@ -53,6 +57,34 @@ export const DOCK_RIGHT = 12
  * which a constant cannot do: at 380 px a 320 px panel is the whole screen.
  */
 export const DOCK_WIDTH_VAR = 'var(--dock-w)'
+
+/**
+ * The dock, declared once, because five panels had five different answers.
+ *
+ * Measured before this existed: `zIndex` was 10, 10, 14, 20 and 20 — so the
+ * catalogue and the relationships list drew *under* the HUD frame while the
+ * settings and save panels drew *over* it, for no reason anybody chose. Height
+ * was `60vh`, `60vh`, `70vh`, `82vh` and `bottom: 76`, four guesses and one
+ * measurement: at 800×600 the 82 vh one reached y 550 and the clock bar starts
+ * at 544, so the settings panel covered the clock — on the one window size the
+ * owner reports the HUD falling apart at.
+ *
+ * It is a **cap**, not a height. Pinning `bottom` instead was tried and looks
+ * worse than any of the five it replaced: the agenda of a sim with no job is
+ * three rows, and stretched to the floor at 1440×900 that is 600 px of empty
+ * cream with a sentence at the top of it. A panel is as tall as what is in it,
+ * and stops before the clock.
+ */
+export const DOCK_STYLE: CSSProperties = {
+  position: 'fixed',
+  top: DOCK_TOP,
+  right: DOCK_RIGHT,
+  maxHeight: 'var(--dock-h)',
+  width: DOCK_WIDTH_VAR,
+  zIndex: DOCK_Z,
+  display: 'flex',
+  flexDirection: 'column',
+}
 
 export const UI_CSS = `
 /* The page has no reset — nine lines in index.html set margin and background
@@ -144,7 +176,24 @@ export const UI_CSS = `
 
   /* The one right-hand dock. See DOCK_WIDTH_VAR above for why this is a
      variable and not five copies of 320. */
-  --dock-w: min(320px, calc(100vw - 96px));
+  /* Three terms, and each one is answering a different question.
+     · 320px — what the catalogue and the agenda want.
+     · 100vw - 96px — the panic guard: at 380 px a 320 px panel is the screen.
+     · 100vw - 550px — what the rest of the middle band needs, which is the
+       term this used to be missing. The band holds the build bar (172), the
+       zoom rail (46), the frame's padding and three gaps; with 320 px of dock
+       an 800 px window left the emergency banner **206 px** and squeezed the
+       rail against it. 550 keeps ~250 for the middle at any width, and every
+       term is a measurement rather than a breakpoint, so there is no window
+       size at which the layout suddenly changes its mind. */
+  --dock-w: min(320px, calc(100vw - 96px), max(240px, calc(100vw - 550px)));
+  /* How far down the dock may reach. Not a \`vh\` fraction — those were the
+     four different guesses this replaced (60/60/70/82) — but the window less
+     the toolbar above it and the bottom rail below it. Measured at 800×600
+     with the 82 vh guess: the settings panel reached y 550 and the clock bar
+     starts at 544, so it covered the clock. */
+  --dock-rail: 76px;
+  --dock-h: calc(100vh - 58px - var(--dock-rail));
   /* The width of the bottom rail's left gutter — the needs panel — and
      therefore of its right one too, because a clock centred between a panel
      and an empty corner is a clock 116 px right of where the eye expects it. */
@@ -872,14 +921,52 @@ export const UI_CSS = `
   border-color: var(--vino);
   --alert-ring: color-mix(in srgb, var(--vino) 32%, transparent);
 }
+.simper-ui .ui-alert__icon { flex: none; font-size: var(--fs-500); line-height: 1; }
+.simper-ui .ui-alert__text {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  min-width: 0;
+  flex: 1;
+}
 .simper-ui .ui-alert__label {
   min-width: 0;
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   font-weight: 700;
 }
-.simper-ui .ui-alert__meter { flex: none; width: 60px; }
+/* The captioned progress line. A bare trough beside a word reads as a button
+   with nothing in it; a caption, a trough and a numeral read as a measurement,
+   which is what it is. */
+.simper-ui .ui-alert__progress {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  width: 100%;
+  min-width: 0;
+}
+.simper-ui .ui-alert__caption { flex: none; color: var(--text-3); }
+.simper-ui .ui-alert__meter { flex: 1; min-width: 40px; }
+.simper-ui .ui-alert__pct {
+  flex: none;
+  font-size: var(--fs-100);
+  color: var(--text-2);
+}
+/* "ir" is the affordance, so it looks like one — a chip, not loose text
+   floating between a headline and a trough. */
+.simper-ui .ui-alert__go {
+  flex: none;
+  align-self: center;
+  padding: 2px var(--sp-2);
+  border: 1px solid var(--hair);
+  border-radius: var(--r-pill);
+  background: var(--surface-3);
+  font-size: var(--fs-100);
+}
+.simper-ui .ui-alert:hover .ui-alert__go { background: var(--surface-4); color: var(--text-1); }
 .simper-ui .ui-alert:hover { background: var(--surface-3); transform: translateY(-1px); }
 .simper-ui .ui-alert:focus-visible { outline: none; box-shadow: var(--ring); }
 @keyframes simper-alert {
@@ -1060,6 +1147,49 @@ export const UI_CSS = `
   padding-right: calc(var(--dock-w) + var(--sp-2));
 }
 .simper-ui .ui-hud__row--mid { transition: padding-right var(--dur-3) var(--ease); }
+/* The middle band is the only row with height to give, so it is the only row
+   whose left slot can hand a height *down*. The build bar is eleven rows deep
+   with every tool showing and three at rest, and it used to cap itself with
+   \`calc(100vh - 128px - 320px)\` — two guesses about the size of neighbours it
+   could not see. Stretching that one cell and capping its child at 100% says
+   the same thing without either number: the bar may grow until it fills the
+   band the other two rows left it, and then it scrolls.
+
+   **Only that one cell.** Capping every child of the band was tried and it
+   ruins the zoom rail: at 800×600 the band is 162 px and the rail wants ~290,
+   so instead of overflowing it *squashed* — a flex column of 26 px buttons and
+   a 150 px slider shell all shrink, and the measured result was a zoom-in
+   button too thin to click and the two below it drawn as slivers. A widget gives
+   ground by scrolling or wrapping, and the rail can do neither: its slider is a
+   rotated input of fixed length. So it keeps its natural height and overflows
+   the band into empty scene, which is what it has always done and what the
+   right-hand column has room for. */
+/* And the row needs an explicit track, which is the part that is easy to miss.
+   A grid with only \`grid-template-columns\` has one *implicit* row, and an
+   implicit row is \`auto\` — sized to its tallest item. So the row element was
+   162 px (its 1fr of the frame) while the track inside it was 311, and
+   \`align-self: stretch\` on the cell dutifully stretched it to the **track**:
+   measured, cell 311 px inside a row of 162.375, and the build bar ran straight
+   through the needs panel. Naming the track \`minmax(0, 1fr)\` binds it to the
+   row's own height, which is definite. */
+.simper-ui .ui-hud__row--mid { grid-template-rows: minmax(0, 1fr); }
+.simper-ui .ui-hud__row--mid > .ui-hud__cell--start {
+  align-self: stretch;
+  align-items: flex-start;
+  min-height: 0;
+}
+.simper-ui .ui-hud__row--mid > .ui-hud__cell--start > * { max-height: 100%; }
+/* The clock bar wraps below about 1020 px and the dock's reserve has to know.
+   Its centre track is \`100vw - 512px\` (two 232 px gutters, the padding and two
+   gaps) and the Spanish bar is 509 px of content, so under ~1021 it becomes two
+   lines — measured, 48 px tall to 84. With 76 px reserved the catalogue then
+   overlapped it by 6 × 20 px at 800×600, which is the exact class of bug the
+   frame exists to make impossible and the dock opted out of by floating. The
+   number is where the content stops fitting, like the toolbar's icon rule
+   above, not a device width. */
+@media (max-width: 1020px) {
+  .simper-ui { --dock-rail: 112px; }
+}
 .simper-ui .ui-hud__cell {
   display: flex;
   min-width: 0;

@@ -22,9 +22,18 @@ import type { ReactNode } from 'react'
  *
  * ```
  *   debug readout   action queue    toolbar
- *   —               alerts / duty   zoom rail
+ *   build bar       alerts / duty   zoom rail
  *   needs           clock           —
  * ```
+ *
+ * The build bar was the last widget in the game to place itself — `position:
+ * fixed; top: 128; left: 12`, with a `maxHeight` written as
+ * `calc(100vh - 128px - 320px)`, i.e. two hand-typed numbers standing in for
+ * "the debug readout above me" and "the needs panel below me". Both were
+ * guesses about the size of things it could not see, which is the whole family
+ * of bug this frame exists to end. It is a slot now, and the two numbers are
+ * gone: the row above takes what it needs, the row below takes what it needs,
+ * and the middle band is what is left.
  *
  * The right-hand dock is deliberately *not* a slot. It is up to 60vh of panel,
  * it belongs to no row, and it floats over the frame — so the middle band, the
@@ -40,6 +49,7 @@ export interface HudFrameProps {
   topLeft?: ReactNode
   topCenter?: ReactNode
   topRight?: ReactNode
+  midLeft?: ReactNode
   midCenter?: ReactNode
   midRight?: ReactNode
   bottomLeft?: ReactNode
@@ -51,6 +61,7 @@ export function HudFrame({
   topLeft,
   topCenter,
   topRight,
+  midLeft,
   midCenter,
   midRight,
   bottomLeft,
@@ -64,10 +75,7 @@ export function HudFrame({
         <div className="ui-hud__cell ui-hud__cell--end">{topRight}</div>
       </div>
       <div className="ui-hud__row ui-hud__row--mid">
-        {/* the left of the middle band is where the build bar hangs, and it
-            still places itself — it is the one panel whose height is a
-            function of a mode rather than of a label */}
-        <div className="ui-hud__cell ui-hud__cell--start" />
+        <div className="ui-hud__cell ui-hud__cell--start">{midLeft}</div>
         <div className="ui-hud__cell ui-hud__cell--center">{midCenter}</div>
         <div className="ui-hud__cell ui-hud__cell--end">{midRight}</div>
       </div>

@@ -1,0 +1,3661 @@
+{
+  "report": {
+    "es-night-1440-hud": {
+      "hud-frame": [
+        0,
+        0,
+        1440,
+        900
+      ],
+      "debug-hud": [
+        12,
+        12,
+        142,
+        66
+      ],
+      "action-queue": [
+        166,
+        12,
+        625,
+        64
+      ],
+      "toolbar": [
+        803,
+        12,
+        625,
+        34
+      ],
+      "build-bar": [
+        12,
+        86,
+        172,
+        120
+      ],
+      "camera-bar": [
+        1382,
+        86,
+        46,
+        311
+      ],
+      "needs-panel": [
+        12,
+        588,
+        232,
+        300
+      ],
+      "time-controls": [
+        465,
+        840,
+        509,
+        48
+      ],
+      "alert-banner": [
+        661,
+        86,
+        244,
+        56
+      ],
+      "__viewport": [
+        1440,
+        900
+      ],
+      "__dockW": "min(320px, calc(100vw - 96px), max(240px, calc(100vw - 550px)))"
+    },
+    "es-night-1440-build": {
+      "hud-frame": [
+        0,
+        0,
+        1440,
+        900
+      ],
+      "debug-hud": [
+        12,
+        12,
+        142,
+        66
+      ],
+      "action-queue": [
+        166,
+        12,
+        625,
+        64
+      ],
+      "toolbar": [
+        803,
+        12,
+        625,
+        34
+      ],
+      "build-bar": [
+        12,
+        86,
+        172,
+        418
+      ],
+      "camera-bar": [
+        1382,
+        86,
+        46,
+        311
+      ],
+      "needs-panel": [
+        12,
+        588,
+        232,
+        300
+      ],
+      "time-controls": [
+        465,
+        840,
+        509,
+        48
+      ],
+      "alert-banner": [
+        661,
+        86,
+        244,
+        56
+      ],
+      "__viewport": [
+        1440,
+        900
+      ],
+      "__dockW": "min(320px, calc(100vw - 96px), max(240px, calc(100vw - 550px)))"
+    },
+    "es-night-1440-settings": {
+      "hud-frame": [
+        0,
+        0,
+        1440,
+        900
+      ],
+      "debug-hud": [
+        12,
+        12,
+        142,
+        66
+      ],
+      "action-queue": [
+        166,
+        12,
+        622,
+        64
+      ],
+      "toolbar": [
+        800,
+        12,
+        628,
+        34
+      ],
+      "build-bar": [
+        12,
+        86,
+        172,
+        120
+      ],
+      "camera-bar": [
+        1054,
+        86,
+        46,
+        311
+      ],
+      "needs-panel": [
+        12,
+        588,
+        232,
+        300
+      ],
+      "time-controls": [
+        465,
+        840,
+        509,
+        48
+      ],
+      "alert-banner": [
+        497,
+        86,
+        244,
+        56
+      ],
+      "settings-panel": [
+        1108,
+        58,
+        320,
+        618
+      ],
+      "__viewport": [
+        1440,
+        900
+      ],
+      "__dockW": "min(320px, calc(100vw - 96px), max(240px, calc(100vw - 550px)))"
+    },
+    "es-night-1440-saves": {
+      "hud-frame": [
+        0,
+        0,
+        1440,
+        900
+      ],
+      "debug-hud": [
+        12,
+        12,
+        142,
+        66
+      ],
+      "action-queue": [
+        166,
+        12,
+        622,
+        64
+      ],
+      "toolbar": [
+        799,
+        12,
+        629,
+        34
+      ],
+      "build-bar": [
+        12,
+        86,
+        172,
+        120
+      ],
+      "camera-bar": [
+        1054,
+        86,
+        46,
+        311
+      ],
+      "needs-panel": [
+        12,
+        588,
+        232,
+        300
+      ],
+      "time-controls": [
+        465,
+        840,
+        509,
+        48
+      ],
+      "alert-banner": [
+        494,
+        86,
+        250,
+        56
+      ],
+      "save-menu": [
+        1108,
+        58,
+        320,
+        243
+      ],
+      "__viewport": [
+        1440,
+        900
+      ],
+      "__dockW": "min(320px, calc(100vw - 96px), max(240px, calc(100vw - 550px)))"
+    },
+    "es-night-1440-agenda": {
+      "hud-frame": [
+        0,
+        0,
+        1440,
+        900
+      ],
+      "debug-hud": [
+        12,
+        12,
+        142,
+        66
+      ],
+      "action-queue": [
+        166,
+        12,
+        622,
+        64
+      ],
+      "toolbar": [
+        800,
+        12,
+        628,
+        34
+      ],
+      "build-bar": [
+        12,
+        86,
+        172,
+        120
+      ],
+      "camera-bar": [
+        1054,
+        86,
+        46,
+        311
+      ],
+      "needs-panel": [
+        12,
+        588,
+        232,
+        300
+      ],
+      "time-controls": [
+        465,
+        840,
+        509,
+        48
+      ],
+      "alert-banner": [
+        494,
+        86,
+        250,
+        56
+      ],
+      "schedule-panel": [
+        1108,
+        58,
+        320,
+        232
+      ],
+      "__viewport": [
+        1440,
+        900
+      ],
+      "__dockW": "min(320px, calc(100vw - 96px), max(240px, calc(100vw - 550px)))"
+    },
+    "es-night-1440-vinculos": {
+      "hud-frame": [
+        0,
+        0,
+        1440,
+        900
+      ],
+      "debug-hud": [
+        12,
+        12,
+        142,
+        66
+      ],
+      "action-queue": [
+        166,
+        12,
+        621,
+        64
+      ],
+      "toolbar": [
+        799,
+        12,
+        629,
+        34
+      ],
+      "build-bar": [
+        12,
+        86,
+        172,
+        120
+      ],
+      "camera-bar": [
+        1054,
+        86,
+        46,
+        311
+      ],
+      "needs-panel": [
+        12,
+        588,
+        232,
+        300
+      ],
+      "time-controls": [
+        465,
+        840,
+        509,
+        48
+      ],
+      "alert-banner": [
+        494,
+        86,
+        250,
+        56
+      ],
+      "rel-panel": [
+        1108,
+        58,
+        320,
+        90
+      ],
+      "__viewport": [
+        1440,
+        900
+      ],
+      "__dockW": "min(320px, calc(100vw - 96px), max(240px, calc(100vw - 550px)))"
+    },
+    "es-night-1440-comprar": {
+      "hud-frame": [
+        0,
+        0,
+        1440,
+        900
+      ],
+      "debug-hud": [
+        12,
+        12,
+        142,
+        66
+      ],
+      "action-queue": [
+        166,
+        12,
+        622,
+        64
+      ],
+      "toolbar": [
+        799,
+        12,
+        629,
+        34
+      ],
+      "build-bar": [
+        12,
+        86,
+        172,
+        120
+      ],
+      "camera-bar": [
+        1054,
+        86,
+        46,
+        311
+      ],
+      "needs-panel": [
+        12,
+        588,
+        232,
+        300
+      ],
+      "time-controls": [
+        465,
+        840,
+        509,
+        48
+      ],
+      "alert-banner": [
+        494,
+        86,
+        250,
+        56
+      ],
+      "buy-catalog": [
+        1108,
+        58,
+        320,
+        766
+      ],
+      "__viewport": [
+        1440,
+        900
+      ],
+      "__dockW": "min(320px, calc(100vw - 96px), max(240px, calc(100vw - 550px)))"
+    },
+    "es-night-800-hud": {
+      "hud-frame": [
+        0,
+        0,
+        800,
+        600
+      ],
+      "debug-hud": [
+        12,
+        12,
+        142,
+        66
+      ],
+      "action-queue": [
+        166,
+        12,
+        366,
+        98
+      ],
+      "toolbar": [
+        544,
+        12,
+        244,
+        34
+      ],
+      "build-bar": [
+        12,
+        118,
+        172,
+        120
+      ],
+      "camera-bar": [
+        742,
+        118,
+        46,
+        311
+      ],
+      "needs-panel": [
+        12,
+        288,
+        232,
+        300
+      ],
+      "time-controls": [
+        256,
+        504,
+        288,
+        84
+      ],
+      "alert-banner": [
+        341,
+        118,
+        244,
+        56
+      ],
+      "__viewport": [
+        800,
+        600
+      ],
+      "__dockW": "min(320px, calc(100vw - 96px), max(240px, calc(100vw - 550px)))"
+    },
+    "es-night-800-build": {
+      "hud-frame": [
+        0,
+        0,
+        800,
+        600
+      ],
+      "debug-hud": [
+        12,
+        12,
+        142,
+        66
+      ],
+      "action-queue": [
+        166,
+        12,
+        366,
+        98
+      ],
+      "toolbar": [
+        544,
+        12,
+        244,
+        34
+      ],
+      "build-bar": [
+        12,
+        118,
+        172,
+        162
+      ],
+      "camera-bar": [
+        742,
+        118,
+        46,
+        311
+      ],
+      "needs-panel": [
+        12,
+        288,
+        232,
+        300
+      ],
+      "time-controls": [
+        256,
+        504,
+        288,
+        84
+      ],
+      "alert-banner": [
+        341,
+        118,
+        244,
+        56
+      ],
+      "__viewport": [
+        800,
+        600
+      ],
+      "__dockW": "min(320px, calc(100vw - 96px), max(240px, calc(100vw - 550px)))"
+    },
+    "es-night-800-settings": {
+      "hud-frame": [
+        0,
+        0,
+        800,
+        600
+      ],
+      "debug-hud": [
+        12,
+        12,
+        142,
+        66
+      ],
+      "action-queue": [
+        166,
+        12,
+        366,
+        98
+      ],
+      "toolbar": [
+        544,
+        12,
+        244,
+        34
+      ],
+      "build-bar": [
+        12,
+        118,
+        172,
+        120
+      ],
+      "camera-bar": [
+        484,
+        118,
+        46,
+        311
+      ],
+      "needs-panel": [
+        12,
+        288,
+        232,
+        300
+      ],
+      "time-controls": [
+        256,
+        504,
+        288,
+        84
+      ],
+      "alert-banner": [
+        212,
+        118,
+        244,
+        56
+      ],
+      "settings-panel": [
+        538,
+        58,
+        250,
+        430
+      ],
+      "__viewport": [
+        800,
+        600
+      ],
+      "__dockW": "min(320px, calc(100vw - 96px), max(240px, calc(100vw - 550px)))"
+    },
+    "es-night-800-saves": {
+      "hud-frame": [
+        0,
+        0,
+        800,
+        600
+      ],
+      "debug-hud": [
+        12,
+        12,
+        142,
+        66
+      ],
+      "action-queue": [
+        166,
+        12,
+        366,
+        98
+      ],
+      "toolbar": [
+        544,
+        12,
+        244,
+        34
+      ],
+      "build-bar": [
+        12,
+        118,
+        172,
+        120
+      ],
+      "camera-bar": [
+        484,
+        118,
+        46,
+        311
+      ],
+      "needs-panel": [
+        12,
+        288,
+        232,
+        300
+      ],
+      "time-controls": [
+        256,
+        504,
+        288,
+        84
+      ],
+      "alert-banner": [
+        212,
+        118,
+        244,
+        56
+      ],
+      "save-menu": [
+        538,
+        58,
+        250,
+        243
+      ],
+      "__viewport": [
+        800,
+        600
+      ],
+      "__dockW": "min(320px, calc(100vw - 96px), max(240px, calc(100vw - 550px)))"
+    },
+    "es-night-800-agenda": {
+      "hud-frame": [
+        0,
+        0,
+        800,
+        600
+      ],
+      "debug-hud": [
+        12,
+        12,
+        142,
+        66
+      ],
+      "action-queue": [
+        166,
+        12,
+        366,
+        98
+      ],
+      "toolbar": [
+        544,
+        12,
+        244,
+        34
+      ],
+      "build-bar": [
+        12,
+        118,
+        172,
+        120
+      ],
+      "camera-bar": [
+        484,
+        118,
+        46,
+        311
+      ],
+      "needs-panel": [
+        12,
+        288,
+        232,
+        300
+      ],
+      "time-controls": [
+        256,
+        504,
+        288,
+        84
+      ],
+      "alert-banner": [
+        209,
+        118,
+        250,
+        56
+      ],
+      "schedule-panel": [
+        538,
+        58,
+        250,
+        232
+      ],
+      "__viewport": [
+        800,
+        600
+      ],
+      "__dockW": "min(320px, calc(100vw - 96px), max(240px, calc(100vw - 550px)))"
+    },
+    "es-night-800-vinculos": {
+      "hud-frame": [
+        0,
+        0,
+        800,
+        600
+      ],
+      "debug-hud": [
+        12,
+        12,
+        142,
+        66
+      ],
+      "action-queue": [
+        166,
+        12,
+        366,
+        98
+      ],
+      "toolbar": [
+        544,
+        12,
+        244,
+        34
+      ],
+      "build-bar": [
+        12,
+        118,
+        172,
+        120
+      ],
+      "camera-bar": [
+        484,
+        118,
+        46,
+        311
+      ],
+      "needs-panel": [
+        12,
+        288,
+        232,
+        300
+      ],
+      "time-controls": [
+        256,
+        504,
+        288,
+        84
+      ],
+      "alert-banner": [
+        209,
+        118,
+        250,
+        56
+      ],
+      "rel-panel": [
+        538,
+        58,
+        250,
+        90
+      ],
+      "__viewport": [
+        800,
+        600
+      ],
+      "__dockW": "min(320px, calc(100vw - 96px), max(240px, calc(100vw - 550px)))"
+    },
+    "es-night-800-comprar": {
+      "hud-frame": [
+        0,
+        0,
+        800,
+        600
+      ],
+      "debug-hud": [
+        12,
+        12,
+        142,
+        66
+      ],
+      "action-queue": [
+        166,
+        12,
+        366,
+        98
+      ],
+      "toolbar": [
+        544,
+        12,
+        244,
+        34
+      ],
+      "build-bar": [
+        12,
+        118,
+        172,
+        120
+      ],
+      "camera-bar": [
+        484,
+        118,
+        46,
+        311
+      ],
+      "needs-panel": [
+        12,
+        288,
+        232,
+        300
+      ],
+      "time-controls": [
+        256,
+        504,
+        288,
+        84
+      ],
+      "alert-banner": [
+        209,
+        118,
+        250,
+        56
+      ],
+      "buy-catalog": [
+        538,
+        58,
+        250,
+        430
+      ],
+      "__viewport": [
+        800,
+        600
+      ],
+      "__dockW": "min(320px, calc(100vw - 96px), max(240px, calc(100vw - 550px)))"
+    },
+    "es-day-1440-hud": {
+      "hud-frame": [
+        0,
+        0,
+        1440,
+        900
+      ],
+      "debug-hud": [
+        12,
+        12,
+        142,
+        66
+      ],
+      "action-queue": [
+        166,
+        12,
+        625,
+        64
+      ],
+      "toolbar": [
+        803,
+        12,
+        625,
+        34
+      ],
+      "build-bar": [
+        12,
+        86,
+        172,
+        120
+      ],
+      "camera-bar": [
+        1382,
+        86,
+        46,
+        311
+      ],
+      "needs-panel": [
+        12,
+        588,
+        232,
+        300
+      ],
+      "time-controls": [
+        465,
+        840,
+        509,
+        48
+      ],
+      "alert-banner": [
+        661,
+        86,
+        244,
+        56
+      ],
+      "__viewport": [
+        1440,
+        900
+      ],
+      "__dockW": "min(320px, calc(100vw - 96px), max(240px, calc(100vw - 550px)))"
+    },
+    "es-day-1440-build": {
+      "hud-frame": [
+        0,
+        0,
+        1440,
+        900
+      ],
+      "debug-hud": [
+        12,
+        12,
+        142,
+        66
+      ],
+      "action-queue": [
+        166,
+        12,
+        625,
+        64
+      ],
+      "toolbar": [
+        803,
+        12,
+        625,
+        34
+      ],
+      "build-bar": [
+        12,
+        86,
+        172,
+        418
+      ],
+      "camera-bar": [
+        1382,
+        86,
+        46,
+        311
+      ],
+      "needs-panel": [
+        12,
+        588,
+        232,
+        300
+      ],
+      "time-controls": [
+        465,
+        840,
+        509,
+        48
+      ],
+      "alert-banner": [
+        661,
+        86,
+        244,
+        56
+      ],
+      "__viewport": [
+        1440,
+        900
+      ],
+      "__dockW": "min(320px, calc(100vw - 96px), max(240px, calc(100vw - 550px)))"
+    },
+    "es-day-1440-settings": {
+      "hud-frame": [
+        0,
+        0,
+        1440,
+        900
+      ],
+      "debug-hud": [
+        12,
+        12,
+        142,
+        66
+      ],
+      "action-queue": [
+        166,
+        12,
+        622,
+        64
+      ],
+      "toolbar": [
+        800,
+        12,
+        628,
+        34
+      ],
+      "build-bar": [
+        12,
+        86,
+        172,
+        120
+      ],
+      "camera-bar": [
+        1054,
+        86,
+        46,
+        311
+      ],
+      "needs-panel": [
+        12,
+        588,
+        232,
+        300
+      ],
+      "time-controls": [
+        465,
+        840,
+        509,
+        48
+      ],
+      "alert-banner": [
+        497,
+        86,
+        244,
+        56
+      ],
+      "settings-panel": [
+        1108,
+        58,
+        320,
+        618
+      ],
+      "__viewport": [
+        1440,
+        900
+      ],
+      "__dockW": "min(320px, calc(100vw - 96px), max(240px, calc(100vw - 550px)))"
+    },
+    "es-day-1440-saves": {
+      "hud-frame": [
+        0,
+        0,
+        1440,
+        900
+      ],
+      "debug-hud": [
+        12,
+        12,
+        142,
+        66
+      ],
+      "action-queue": [
+        166,
+        12,
+        622,
+        64
+      ],
+      "toolbar": [
+        799,
+        12,
+        629,
+        34
+      ],
+      "build-bar": [
+        12,
+        86,
+        172,
+        120
+      ],
+      "camera-bar": [
+        1054,
+        86,
+        46,
+        311
+      ],
+      "needs-panel": [
+        12,
+        588,
+        232,
+        300
+      ],
+      "time-controls": [
+        465,
+        840,
+        509,
+        48
+      ],
+      "alert-banner": [
+        497,
+        86,
+        244,
+        56
+      ],
+      "save-menu": [
+        1108,
+        58,
+        320,
+        243
+      ],
+      "__viewport": [
+        1440,
+        900
+      ],
+      "__dockW": "min(320px, calc(100vw - 96px), max(240px, calc(100vw - 550px)))"
+    },
+    "es-day-1440-agenda": {
+      "hud-frame": [
+        0,
+        0,
+        1440,
+        900
+      ],
+      "debug-hud": [
+        12,
+        12,
+        142,
+        66
+      ],
+      "action-queue": [
+        166,
+        12,
+        622,
+        64
+      ],
+      "toolbar": [
+        800,
+        12,
+        628,
+        34
+      ],
+      "build-bar": [
+        12,
+        86,
+        172,
+        120
+      ],
+      "camera-bar": [
+        1054,
+        86,
+        46,
+        311
+      ],
+      "needs-panel": [
+        12,
+        588,
+        232,
+        300
+      ],
+      "time-controls": [
+        465,
+        840,
+        509,
+        48
+      ],
+      "alert-banner": [
+        494,
+        86,
+        250,
+        56
+      ],
+      "schedule-panel": [
+        1108,
+        58,
+        320,
+        232
+      ],
+      "__viewport": [
+        1440,
+        900
+      ],
+      "__dockW": "min(320px, calc(100vw - 96px), max(240px, calc(100vw - 550px)))"
+    },
+    "es-day-1440-vinculos": {
+      "hud-frame": [
+        0,
+        0,
+        1440,
+        900
+      ],
+      "debug-hud": [
+        12,
+        12,
+        142,
+        66
+      ],
+      "action-queue": [
+        166,
+        12,
+        621,
+        64
+      ],
+      "toolbar": [
+        799,
+        12,
+        629,
+        34
+      ],
+      "build-bar": [
+        12,
+        86,
+        172,
+        120
+      ],
+      "camera-bar": [
+        1054,
+        86,
+        46,
+        311
+      ],
+      "needs-panel": [
+        12,
+        588,
+        232,
+        300
+      ],
+      "time-controls": [
+        465,
+        840,
+        509,
+        48
+      ],
+      "alert-banner": [
+        494,
+        86,
+        250,
+        56
+      ],
+      "rel-panel": [
+        1108,
+        58,
+        320,
+        90
+      ],
+      "__viewport": [
+        1440,
+        900
+      ],
+      "__dockW": "min(320px, calc(100vw - 96px), max(240px, calc(100vw - 550px)))"
+    },
+    "es-day-1440-comprar": {
+      "hud-frame": [
+        0,
+        0,
+        1440,
+        900
+      ],
+      "debug-hud": [
+        12,
+        12,
+        142,
+        66
+      ],
+      "action-queue": [
+        166,
+        12,
+        622,
+        64
+      ],
+      "toolbar": [
+        799,
+        12,
+        629,
+        34
+      ],
+      "build-bar": [
+        12,
+        86,
+        172,
+        120
+      ],
+      "camera-bar": [
+        1054,
+        86,
+        46,
+        311
+      ],
+      "needs-panel": [
+        12,
+        588,
+        232,
+        300
+      ],
+      "time-controls": [
+        465,
+        840,
+        509,
+        48
+      ],
+      "alert-banner": [
+        494,
+        86,
+        250,
+        56
+      ],
+      "buy-catalog": [
+        1108,
+        58,
+        320,
+        766
+      ],
+      "__viewport": [
+        1440,
+        900
+      ],
+      "__dockW": "min(320px, calc(100vw - 96px), max(240px, calc(100vw - 550px)))"
+    },
+    "es-day-800-hud": {
+      "hud-frame": [
+        0,
+        0,
+        800,
+        600
+      ],
+      "debug-hud": [
+        12,
+        12,
+        142,
+        66
+      ],
+      "action-queue": [
+        166,
+        12,
+        366,
+        98
+      ],
+      "toolbar": [
+        544,
+        12,
+        244,
+        34
+      ],
+      "build-bar": [
+        12,
+        118,
+        172,
+        120
+      ],
+      "camera-bar": [
+        742,
+        118,
+        46,
+        311
+      ],
+      "needs-panel": [
+        12,
+        288,
+        232,
+        300
+      ],
+      "time-controls": [
+        256,
+        504,
+        288,
+        84
+      ],
+      "alert-banner": [
+        341,
+        118,
+        244,
+        56
+      ],
+      "__viewport": [
+        800,
+        600
+      ],
+      "__dockW": "min(320px, calc(100vw - 96px), max(240px, calc(100vw - 550px)))"
+    },
+    "es-day-800-build": {
+      "hud-frame": [
+        0,
+        0,
+        800,
+        600
+      ],
+      "debug-hud": [
+        12,
+        12,
+        142,
+        66
+      ],
+      "action-queue": [
+        166,
+        12,
+        366,
+        98
+      ],
+      "toolbar": [
+        544,
+        12,
+        244,
+        34
+      ],
+      "build-bar": [
+        12,
+        118,
+        172,
+        162
+      ],
+      "camera-bar": [
+        742,
+        118,
+        46,
+        311
+      ],
+      "needs-panel": [
+        12,
+        288,
+        232,
+        300
+      ],
+      "time-controls": [
+        256,
+        504,
+        288,
+        84
+      ],
+      "alert-banner": [
+        341,
+        118,
+        244,
+        56
+      ],
+      "__viewport": [
+        800,
+        600
+      ],
+      "__dockW": "min(320px, calc(100vw - 96px), max(240px, calc(100vw - 550px)))"
+    },
+    "es-day-800-settings": {
+      "hud-frame": [
+        0,
+        0,
+        800,
+        600
+      ],
+      "debug-hud": [
+        12,
+        12,
+        142,
+        66
+      ],
+      "action-queue": [
+        166,
+        12,
+        366,
+        98
+      ],
+      "toolbar": [
+        544,
+        12,
+        244,
+        34
+      ],
+      "build-bar": [
+        12,
+        118,
+        172,
+        120
+      ],
+      "camera-bar": [
+        484,
+        118,
+        46,
+        311
+      ],
+      "needs-panel": [
+        12,
+        288,
+        232,
+        300
+      ],
+      "time-controls": [
+        256,
+        504,
+        288,
+        84
+      ],
+      "alert-banner": [
+        212,
+        118,
+        244,
+        56
+      ],
+      "settings-panel": [
+        538,
+        58,
+        250,
+        430
+      ],
+      "__viewport": [
+        800,
+        600
+      ],
+      "__dockW": "min(320px, calc(100vw - 96px), max(240px, calc(100vw - 550px)))"
+    },
+    "es-day-800-saves": {
+      "hud-frame": [
+        0,
+        0,
+        800,
+        600
+      ],
+      "debug-hud": [
+        12,
+        12,
+        142,
+        66
+      ],
+      "action-queue": [
+        166,
+        12,
+        366,
+        98
+      ],
+      "toolbar": [
+        544,
+        12,
+        244,
+        34
+      ],
+      "build-bar": [
+        12,
+        118,
+        172,
+        120
+      ],
+      "camera-bar": [
+        484,
+        118,
+        46,
+        311
+      ],
+      "needs-panel": [
+        12,
+        288,
+        232,
+        300
+      ],
+      "time-controls": [
+        256,
+        504,
+        288,
+        84
+      ],
+      "alert-banner": [
+        212,
+        118,
+        244,
+        56
+      ],
+      "save-menu": [
+        538,
+        58,
+        250,
+        243
+      ],
+      "__viewport": [
+        800,
+        600
+      ],
+      "__dockW": "min(320px, calc(100vw - 96px), max(240px, calc(100vw - 550px)))"
+    },
+    "es-day-800-agenda": {
+      "hud-frame": [
+        0,
+        0,
+        800,
+        600
+      ],
+      "debug-hud": [
+        12,
+        12,
+        142,
+        66
+      ],
+      "action-queue": [
+        166,
+        12,
+        366,
+        98
+      ],
+      "toolbar": [
+        544,
+        12,
+        244,
+        34
+      ],
+      "build-bar": [
+        12,
+        118,
+        172,
+        120
+      ],
+      "camera-bar": [
+        484,
+        118,
+        46,
+        311
+      ],
+      "needs-panel": [
+        12,
+        288,
+        232,
+        300
+      ],
+      "time-controls": [
+        256,
+        504,
+        288,
+        84
+      ],
+      "alert-banner": [
+        209,
+        118,
+        250,
+        56
+      ],
+      "schedule-panel": [
+        538,
+        58,
+        250,
+        232
+      ],
+      "__viewport": [
+        800,
+        600
+      ],
+      "__dockW": "min(320px, calc(100vw - 96px), max(240px, calc(100vw - 550px)))"
+    },
+    "es-day-800-vinculos": {
+      "hud-frame": [
+        0,
+        0,
+        800,
+        600
+      ],
+      "debug-hud": [
+        12,
+        12,
+        142,
+        66
+      ],
+      "action-queue": [
+        166,
+        12,
+        366,
+        98
+      ],
+      "toolbar": [
+        544,
+        12,
+        244,
+        34
+      ],
+      "build-bar": [
+        12,
+        118,
+        172,
+        120
+      ],
+      "camera-bar": [
+        484,
+        118,
+        46,
+        311
+      ],
+      "needs-panel": [
+        12,
+        288,
+        232,
+        300
+      ],
+      "time-controls": [
+        256,
+        504,
+        288,
+        84
+      ],
+      "alert-banner": [
+        209,
+        118,
+        250,
+        56
+      ],
+      "rel-panel": [
+        538,
+        58,
+        250,
+        90
+      ],
+      "__viewport": [
+        800,
+        600
+      ],
+      "__dockW": "min(320px, calc(100vw - 96px), max(240px, calc(100vw - 550px)))"
+    },
+    "es-day-800-comprar": {
+      "hud-frame": [
+        0,
+        0,
+        800,
+        600
+      ],
+      "debug-hud": [
+        12,
+        12,
+        142,
+        66
+      ],
+      "action-queue": [
+        166,
+        12,
+        366,
+        98
+      ],
+      "toolbar": [
+        544,
+        12,
+        244,
+        34
+      ],
+      "build-bar": [
+        12,
+        118,
+        172,
+        120
+      ],
+      "camera-bar": [
+        484,
+        118,
+        46,
+        311
+      ],
+      "needs-panel": [
+        12,
+        288,
+        232,
+        300
+      ],
+      "time-controls": [
+        256,
+        504,
+        288,
+        84
+      ],
+      "alert-banner": [
+        209,
+        118,
+        250,
+        56
+      ],
+      "buy-catalog": [
+        538,
+        58,
+        250,
+        430
+      ],
+      "__viewport": [
+        800,
+        600
+      ],
+      "__dockW": "min(320px, calc(100vw - 96px), max(240px, calc(100vw - 550px)))"
+    },
+    "en-night-1440-hud": {
+      "hud-frame": [
+        0,
+        0,
+        1440,
+        900
+      ],
+      "debug-hud": [
+        12,
+        12,
+        142,
+        66
+      ],
+      "action-queue": [
+        177,
+        12,
+        666,
+        30
+      ],
+      "toolbar": [
+        866,
+        12,
+        562,
+        34
+      ],
+      "build-bar": [
+        12,
+        86,
+        172,
+        120
+      ],
+      "camera-bar": [
+        1382,
+        86,
+        46,
+        311
+      ],
+      "needs-panel": [
+        12,
+        588,
+        232,
+        300
+      ],
+      "time-controls": [
+        470,
+        840,
+        500,
+        48
+      ],
+      "alert-banner": [
+        650,
+        86,
+        267,
+        56
+      ],
+      "__viewport": [
+        1440,
+        900
+      ],
+      "__dockW": "min(320px, calc(100vw - 96px), max(240px, calc(100vw - 550px)))"
+    },
+    "en-night-1440-build": {
+      "hud-frame": [
+        0,
+        0,
+        1440,
+        900
+      ],
+      "debug-hud": [
+        12,
+        12,
+        142,
+        66
+      ],
+      "action-queue": [
+        177,
+        12,
+        666,
+        30
+      ],
+      "toolbar": [
+        866,
+        12,
+        562,
+        34
+      ],
+      "build-bar": [
+        12,
+        86,
+        172,
+        418
+      ],
+      "camera-bar": [
+        1382,
+        86,
+        46,
+        311
+      ],
+      "needs-panel": [
+        12,
+        588,
+        232,
+        300
+      ],
+      "time-controls": [
+        470,
+        840,
+        500,
+        48
+      ],
+      "alert-banner": [
+        650,
+        86,
+        267,
+        56
+      ],
+      "__viewport": [
+        1440,
+        900
+      ],
+      "__dockW": "min(320px, calc(100vw - 96px), max(240px, calc(100vw - 550px)))"
+    },
+    "en-night-1440-settings": {
+      "hud-frame": [
+        0,
+        0,
+        1440,
+        900
+      ],
+      "debug-hud": [
+        12,
+        12,
+        142,
+        66
+      ],
+      "action-queue": [
+        172,
+        12,
+        672,
+        30
+      ],
+      "toolbar": [
+        862,
+        12,
+        566,
+        34
+      ],
+      "build-bar": [
+        12,
+        86,
+        172,
+        120
+      ],
+      "camera-bar": [
+        1054,
+        86,
+        46,
+        311
+      ],
+      "needs-panel": [
+        12,
+        588,
+        232,
+        300
+      ],
+      "time-controls": [
+        470,
+        840,
+        500,
+        48
+      ],
+      "alert-banner": [
+        486,
+        86,
+        267,
+        56
+      ],
+      "settings-panel": [
+        1108,
+        58,
+        320,
+        618
+      ],
+      "__viewport": [
+        1440,
+        900
+      ],
+      "__dockW": "min(320px, calc(100vw - 96px), max(240px, calc(100vw - 550px)))"
+    },
+    "en-night-1440-saves": {
+      "hud-frame": [
+        0,
+        0,
+        1440,
+        900
+      ],
+      "debug-hud": [
+        12,
+        12,
+        142,
+        66
+      ],
+      "action-queue": [
+        166,
+        12,
+        686,
+        64
+      ],
+      "toolbar": [
+        864,
+        12,
+        564,
+        34
+      ],
+      "build-bar": [
+        12,
+        86,
+        172,
+        120
+      ],
+      "camera-bar": [
+        1054,
+        86,
+        46,
+        311
+      ],
+      "needs-panel": [
+        12,
+        588,
+        232,
+        300
+      ],
+      "time-controls": [
+        470,
+        840,
+        500,
+        48
+      ],
+      "alert-banner": [
+        486,
+        86,
+        267,
+        56
+      ],
+      "save-menu": [
+        1108,
+        58,
+        320,
+        243
+      ],
+      "__viewport": [
+        1440,
+        900
+      ],
+      "__dockW": "min(320px, calc(100vw - 96px), max(240px, calc(100vw - 550px)))"
+    },
+    "en-night-1440-agenda": {
+      "hud-frame": [
+        0,
+        0,
+        1440,
+        900
+      ],
+      "debug-hud": [
+        12,
+        12,
+        142,
+        66
+      ],
+      "action-queue": [
+        166,
+        12,
+        686,
+        64
+      ],
+      "toolbar": [
+        864,
+        12,
+        564,
+        34
+      ],
+      "build-bar": [
+        12,
+        86,
+        172,
+        120
+      ],
+      "camera-bar": [
+        1054,
+        86,
+        46,
+        311
+      ],
+      "needs-panel": [
+        12,
+        588,
+        232,
+        300
+      ],
+      "time-controls": [
+        470,
+        840,
+        500,
+        48
+      ],
+      "alert-banner": [
+        482,
+        86,
+        273,
+        56
+      ],
+      "schedule-panel": [
+        1108,
+        58,
+        320,
+        215
+      ],
+      "__viewport": [
+        1440,
+        900
+      ],
+      "__dockW": "min(320px, calc(100vw - 96px), max(240px, calc(100vw - 550px)))"
+    },
+    "en-night-1440-vinculos": {
+      "hud-frame": [
+        0,
+        0,
+        1440,
+        900
+      ],
+      "debug-hud": [
+        12,
+        12,
+        142,
+        66
+      ],
+      "action-queue": [
+        166,
+        12,
+        684,
+        64
+      ],
+      "toolbar": [
+        862,
+        12,
+        566,
+        34
+      ],
+      "build-bar": [
+        12,
+        86,
+        172,
+        120
+      ],
+      "camera-bar": [
+        1054,
+        86,
+        46,
+        311
+      ],
+      "needs-panel": [
+        12,
+        588,
+        232,
+        300
+      ],
+      "time-controls": [
+        470,
+        840,
+        500,
+        48
+      ],
+      "alert-banner": [
+        482,
+        86,
+        273,
+        56
+      ],
+      "rel-panel": [
+        1108,
+        58,
+        320,
+        90
+      ],
+      "__viewport": [
+        1440,
+        900
+      ],
+      "__dockW": "min(320px, calc(100vw - 96px), max(240px, calc(100vw - 550px)))"
+    },
+    "en-night-1440-comprar": {
+      "hud-frame": [
+        0,
+        0,
+        1440,
+        900
+      ],
+      "debug-hud": [
+        12,
+        12,
+        142,
+        66
+      ],
+      "action-queue": [
+        166,
+        12,
+        686,
+        64
+      ],
+      "toolbar": [
+        864,
+        12,
+        564,
+        34
+      ],
+      "build-bar": [
+        12,
+        86,
+        172,
+        120
+      ],
+      "camera-bar": [
+        1054,
+        86,
+        46,
+        311
+      ],
+      "needs-panel": [
+        12,
+        588,
+        232,
+        300
+      ],
+      "time-controls": [
+        470,
+        840,
+        500,
+        48
+      ],
+      "alert-banner": [
+        482,
+        86,
+        273,
+        56
+      ],
+      "buy-catalog": [
+        1108,
+        58,
+        320,
+        766
+      ],
+      "__viewport": [
+        1440,
+        900
+      ],
+      "__dockW": "min(320px, calc(100vw - 96px), max(240px, calc(100vw - 550px)))"
+    },
+    "en-night-800-hud": {
+      "hud-frame": [
+        0,
+        0,
+        800,
+        600
+      ],
+      "debug-hud": [
+        12,
+        12,
+        142,
+        66
+      ],
+      "action-queue": [
+        166,
+        12,
+        366,
+        98
+      ],
+      "toolbar": [
+        544,
+        12,
+        244,
+        34
+      ],
+      "build-bar": [
+        12,
+        118,
+        172,
+        120
+      ],
+      "camera-bar": [
+        742,
+        118,
+        46,
+        311
+      ],
+      "needs-panel": [
+        12,
+        288,
+        232,
+        300
+      ],
+      "time-controls": [
+        256,
+        504,
+        288,
+        84
+      ],
+      "alert-banner": [
+        330,
+        118,
+        267,
+        56
+      ],
+      "__viewport": [
+        800,
+        600
+      ],
+      "__dockW": "min(320px, calc(100vw - 96px), max(240px, calc(100vw - 550px)))"
+    },
+    "en-night-800-build": {
+      "hud-frame": [
+        0,
+        0,
+        800,
+        600
+      ],
+      "debug-hud": [
+        12,
+        12,
+        142,
+        66
+      ],
+      "action-queue": [
+        166,
+        12,
+        366,
+        98
+      ],
+      "toolbar": [
+        544,
+        12,
+        244,
+        34
+      ],
+      "build-bar": [
+        12,
+        118,
+        172,
+        162
+      ],
+      "camera-bar": [
+        742,
+        118,
+        46,
+        311
+      ],
+      "needs-panel": [
+        12,
+        288,
+        232,
+        300
+      ],
+      "time-controls": [
+        256,
+        504,
+        288,
+        84
+      ],
+      "alert-banner": [
+        330,
+        118,
+        267,
+        56
+      ],
+      "__viewport": [
+        800,
+        600
+      ],
+      "__dockW": "min(320px, calc(100vw - 96px), max(240px, calc(100vw - 550px)))"
+    },
+    "en-night-800-settings": {
+      "hud-frame": [
+        0,
+        0,
+        800,
+        600
+      ],
+      "debug-hud": [
+        12,
+        12,
+        142,
+        66
+      ],
+      "action-queue": [
+        166,
+        12,
+        366,
+        98
+      ],
+      "toolbar": [
+        544,
+        12,
+        244,
+        34
+      ],
+      "build-bar": [
+        12,
+        118,
+        172,
+        120
+      ],
+      "camera-bar": [
+        484,
+        118,
+        46,
+        311
+      ],
+      "needs-panel": [
+        12,
+        288,
+        232,
+        300
+      ],
+      "time-controls": [
+        256,
+        504,
+        288,
+        84
+      ],
+      "alert-banner": [
+        201,
+        118,
+        267,
+        56
+      ],
+      "settings-panel": [
+        538,
+        58,
+        250,
+        430
+      ],
+      "__viewport": [
+        800,
+        600
+      ],
+      "__dockW": "min(320px, calc(100vw - 96px), max(240px, calc(100vw - 550px)))"
+    },
+    "en-night-800-saves": {
+      "hud-frame": [
+        0,
+        0,
+        800,
+        600
+      ],
+      "debug-hud": [
+        12,
+        12,
+        142,
+        66
+      ],
+      "action-queue": [
+        166,
+        12,
+        366,
+        98
+      ],
+      "toolbar": [
+        544,
+        12,
+        244,
+        34
+      ],
+      "build-bar": [
+        12,
+        118,
+        172,
+        120
+      ],
+      "camera-bar": [
+        484,
+        118,
+        46,
+        311
+      ],
+      "needs-panel": [
+        12,
+        288,
+        232,
+        300
+      ],
+      "time-controls": [
+        256,
+        504,
+        288,
+        84
+      ],
+      "alert-banner": [
+        201,
+        118,
+        267,
+        56
+      ],
+      "save-menu": [
+        538,
+        58,
+        250,
+        243
+      ],
+      "__viewport": [
+        800,
+        600
+      ],
+      "__dockW": "min(320px, calc(100vw - 96px), max(240px, calc(100vw - 550px)))"
+    },
+    "en-night-800-agenda": {
+      "hud-frame": [
+        0,
+        0,
+        800,
+        600
+      ],
+      "debug-hud": [
+        12,
+        12,
+        142,
+        66
+      ],
+      "action-queue": [
+        166,
+        12,
+        366,
+        98
+      ],
+      "toolbar": [
+        544,
+        12,
+        244,
+        34
+      ],
+      "build-bar": [
+        12,
+        118,
+        172,
+        120
+      ],
+      "camera-bar": [
+        484,
+        118,
+        46,
+        311
+      ],
+      "needs-panel": [
+        12,
+        288,
+        232,
+        300
+      ],
+      "time-controls": [
+        256,
+        504,
+        288,
+        84
+      ],
+      "alert-banner": [
+        197,
+        118,
+        273,
+        56
+      ],
+      "schedule-panel": [
+        538,
+        58,
+        250,
+        232
+      ],
+      "__viewport": [
+        800,
+        600
+      ],
+      "__dockW": "min(320px, calc(100vw - 96px), max(240px, calc(100vw - 550px)))"
+    },
+    "en-night-800-vinculos": {
+      "hud-frame": [
+        0,
+        0,
+        800,
+        600
+      ],
+      "debug-hud": [
+        12,
+        12,
+        142,
+        66
+      ],
+      "action-queue": [
+        166,
+        12,
+        366,
+        98
+      ],
+      "toolbar": [
+        544,
+        12,
+        244,
+        34
+      ],
+      "build-bar": [
+        12,
+        118,
+        172,
+        120
+      ],
+      "camera-bar": [
+        484,
+        118,
+        46,
+        311
+      ],
+      "needs-panel": [
+        12,
+        288,
+        232,
+        300
+      ],
+      "time-controls": [
+        256,
+        504,
+        288,
+        84
+      ],
+      "alert-banner": [
+        197,
+        118,
+        273,
+        56
+      ],
+      "rel-panel": [
+        538,
+        58,
+        250,
+        90
+      ],
+      "__viewport": [
+        800,
+        600
+      ],
+      "__dockW": "min(320px, calc(100vw - 96px), max(240px, calc(100vw - 550px)))"
+    },
+    "en-night-800-comprar": {
+      "hud-frame": [
+        0,
+        0,
+        800,
+        600
+      ],
+      "debug-hud": [
+        12,
+        12,
+        142,
+        66
+      ],
+      "action-queue": [
+        166,
+        12,
+        366,
+        98
+      ],
+      "toolbar": [
+        544,
+        12,
+        244,
+        34
+      ],
+      "build-bar": [
+        12,
+        118,
+        172,
+        120
+      ],
+      "camera-bar": [
+        484,
+        118,
+        46,
+        311
+      ],
+      "needs-panel": [
+        12,
+        288,
+        232,
+        300
+      ],
+      "time-controls": [
+        256,
+        504,
+        288,
+        84
+      ],
+      "alert-banner": [
+        197,
+        118,
+        273,
+        56
+      ],
+      "buy-catalog": [
+        538,
+        58,
+        250,
+        430
+      ],
+      "__viewport": [
+        800,
+        600
+      ],
+      "__dockW": "min(320px, calc(100vw - 96px), max(240px, calc(100vw - 550px)))"
+    },
+    "en-day-1440-hud": {
+      "hud-frame": [
+        0,
+        0,
+        1440,
+        900
+      ],
+      "debug-hud": [
+        12,
+        12,
+        142,
+        66
+      ],
+      "action-queue": [
+        177,
+        12,
+        666,
+        30
+      ],
+      "toolbar": [
+        866,
+        12,
+        562,
+        34
+      ],
+      "build-bar": [
+        12,
+        86,
+        172,
+        120
+      ],
+      "camera-bar": [
+        1382,
+        86,
+        46,
+        311
+      ],
+      "needs-panel": [
+        12,
+        588,
+        232,
+        300
+      ],
+      "time-controls": [
+        470,
+        840,
+        500,
+        48
+      ],
+      "alert-banner": [
+        650,
+        86,
+        267,
+        56
+      ],
+      "__viewport": [
+        1440,
+        900
+      ],
+      "__dockW": "min(320px, calc(100vw - 96px), max(240px, calc(100vw - 550px)))"
+    },
+    "en-day-1440-build": {
+      "hud-frame": [
+        0,
+        0,
+        1440,
+        900
+      ],
+      "debug-hud": [
+        12,
+        12,
+        142,
+        66
+      ],
+      "action-queue": [
+        177,
+        12,
+        666,
+        30
+      ],
+      "toolbar": [
+        866,
+        12,
+        562,
+        34
+      ],
+      "build-bar": [
+        12,
+        86,
+        172,
+        418
+      ],
+      "camera-bar": [
+        1382,
+        86,
+        46,
+        311
+      ],
+      "needs-panel": [
+        12,
+        588,
+        232,
+        300
+      ],
+      "time-controls": [
+        470,
+        840,
+        500,
+        48
+      ],
+      "alert-banner": [
+        650,
+        86,
+        267,
+        56
+      ],
+      "__viewport": [
+        1440,
+        900
+      ],
+      "__dockW": "min(320px, calc(100vw - 96px), max(240px, calc(100vw - 550px)))"
+    },
+    "en-day-1440-settings": {
+      "hud-frame": [
+        0,
+        0,
+        1440,
+        900
+      ],
+      "debug-hud": [
+        12,
+        12,
+        142,
+        66
+      ],
+      "action-queue": [
+        166,
+        12,
+        685,
+        64
+      ],
+      "toolbar": [
+        862,
+        12,
+        566,
+        34
+      ],
+      "build-bar": [
+        12,
+        86,
+        172,
+        120
+      ],
+      "camera-bar": [
+        1054,
+        86,
+        46,
+        311
+      ],
+      "needs-panel": [
+        12,
+        588,
+        232,
+        300
+      ],
+      "time-controls": [
+        470,
+        840,
+        500,
+        48
+      ],
+      "alert-banner": [
+        486,
+        86,
+        267,
+        56
+      ],
+      "settings-panel": [
+        1108,
+        58,
+        320,
+        618
+      ],
+      "__viewport": [
+        1440,
+        900
+      ],
+      "__dockW": "min(320px, calc(100vw - 96px), max(240px, calc(100vw - 550px)))"
+    },
+    "en-day-1440-saves": {
+      "hud-frame": [
+        0,
+        0,
+        1440,
+        900
+      ],
+      "debug-hud": [
+        12,
+        12,
+        142,
+        66
+      ],
+      "action-queue": [
+        166,
+        12,
+        686,
+        64
+      ],
+      "toolbar": [
+        864,
+        12,
+        564,
+        34
+      ],
+      "build-bar": [
+        12,
+        86,
+        172,
+        120
+      ],
+      "camera-bar": [
+        1054,
+        86,
+        46,
+        311
+      ],
+      "needs-panel": [
+        12,
+        588,
+        232,
+        300
+      ],
+      "time-controls": [
+        470,
+        840,
+        500,
+        48
+      ],
+      "alert-banner": [
+        482,
+        86,
+        273,
+        56
+      ],
+      "save-menu": [
+        1108,
+        58,
+        320,
+        243
+      ],
+      "__viewport": [
+        1440,
+        900
+      ],
+      "__dockW": "min(320px, calc(100vw - 96px), max(240px, calc(100vw - 550px)))"
+    },
+    "en-day-1440-agenda": {
+      "hud-frame": [
+        0,
+        0,
+        1440,
+        900
+      ],
+      "debug-hud": [
+        12,
+        12,
+        142,
+        66
+      ],
+      "action-queue": [
+        166,
+        12,
+        686,
+        64
+      ],
+      "toolbar": [
+        864,
+        12,
+        564,
+        34
+      ],
+      "build-bar": [
+        12,
+        86,
+        172,
+        120
+      ],
+      "camera-bar": [
+        1054,
+        86,
+        46,
+        311
+      ],
+      "needs-panel": [
+        12,
+        588,
+        232,
+        300
+      ],
+      "time-controls": [
+        470,
+        840,
+        500,
+        48
+      ],
+      "alert-banner": [
+        482,
+        86,
+        273,
+        56
+      ],
+      "schedule-panel": [
+        1108,
+        58,
+        320,
+        215
+      ],
+      "__viewport": [
+        1440,
+        900
+      ],
+      "__dockW": "min(320px, calc(100vw - 96px), max(240px, calc(100vw - 550px)))"
+    },
+    "en-day-1440-vinculos": {
+      "hud-frame": [
+        0,
+        0,
+        1440,
+        900
+      ],
+      "debug-hud": [
+        12,
+        12,
+        142,
+        66
+      ],
+      "action-queue": [
+        166,
+        12,
+        684,
+        64
+      ],
+      "toolbar": [
+        862,
+        12,
+        566,
+        34
+      ],
+      "build-bar": [
+        12,
+        86,
+        172,
+        120
+      ],
+      "camera-bar": [
+        1054,
+        86,
+        46,
+        311
+      ],
+      "needs-panel": [
+        12,
+        588,
+        232,
+        300
+      ],
+      "time-controls": [
+        470,
+        840,
+        500,
+        48
+      ],
+      "alert-banner": [
+        482,
+        86,
+        273,
+        56
+      ],
+      "rel-panel": [
+        1108,
+        58,
+        320,
+        90
+      ],
+      "__viewport": [
+        1440,
+        900
+      ],
+      "__dockW": "min(320px, calc(100vw - 96px), max(240px, calc(100vw - 550px)))"
+    },
+    "en-day-1440-comprar": {
+      "hud-frame": [
+        0,
+        0,
+        1440,
+        900
+      ],
+      "debug-hud": [
+        12,
+        12,
+        142,
+        66
+      ],
+      "action-queue": [
+        166,
+        12,
+        686,
+        64
+      ],
+      "toolbar": [
+        864,
+        12,
+        564,
+        34
+      ],
+      "build-bar": [
+        12,
+        86,
+        172,
+        120
+      ],
+      "camera-bar": [
+        1054,
+        86,
+        46,
+        311
+      ],
+      "needs-panel": [
+        12,
+        588,
+        232,
+        300
+      ],
+      "time-controls": [
+        470,
+        840,
+        500,
+        48
+      ],
+      "alert-banner": [
+        482,
+        86,
+        273,
+        56
+      ],
+      "buy-catalog": [
+        1108,
+        58,
+        320,
+        766
+      ],
+      "__viewport": [
+        1440,
+        900
+      ],
+      "__dockW": "min(320px, calc(100vw - 96px), max(240px, calc(100vw - 550px)))"
+    },
+    "en-day-800-hud": {
+      "hud-frame": [
+        0,
+        0,
+        800,
+        600
+      ],
+      "debug-hud": [
+        12,
+        12,
+        142,
+        66
+      ],
+      "action-queue": [
+        166,
+        12,
+        366,
+        98
+      ],
+      "toolbar": [
+        544,
+        12,
+        244,
+        34
+      ],
+      "build-bar": [
+        12,
+        118,
+        172,
+        120
+      ],
+      "camera-bar": [
+        742,
+        118,
+        46,
+        311
+      ],
+      "needs-panel": [
+        12,
+        288,
+        232,
+        300
+      ],
+      "time-controls": [
+        256,
+        504,
+        288,
+        84
+      ],
+      "alert-banner": [
+        330,
+        118,
+        267,
+        56
+      ],
+      "__viewport": [
+        800,
+        600
+      ],
+      "__dockW": "min(320px, calc(100vw - 96px), max(240px, calc(100vw - 550px)))"
+    },
+    "en-day-800-build": {
+      "hud-frame": [
+        0,
+        0,
+        800,
+        600
+      ],
+      "debug-hud": [
+        12,
+        12,
+        142,
+        66
+      ],
+      "action-queue": [
+        166,
+        12,
+        366,
+        98
+      ],
+      "toolbar": [
+        544,
+        12,
+        244,
+        34
+      ],
+      "build-bar": [
+        12,
+        118,
+        172,
+        162
+      ],
+      "camera-bar": [
+        742,
+        118,
+        46,
+        311
+      ],
+      "needs-panel": [
+        12,
+        288,
+        232,
+        300
+      ],
+      "time-controls": [
+        256,
+        504,
+        288,
+        84
+      ],
+      "alert-banner": [
+        330,
+        118,
+        267,
+        56
+      ],
+      "__viewport": [
+        800,
+        600
+      ],
+      "__dockW": "min(320px, calc(100vw - 96px), max(240px, calc(100vw - 550px)))"
+    },
+    "en-day-800-settings": {
+      "hud-frame": [
+        0,
+        0,
+        800,
+        600
+      ],
+      "debug-hud": [
+        12,
+        12,
+        142,
+        66
+      ],
+      "action-queue": [
+        166,
+        12,
+        366,
+        98
+      ],
+      "toolbar": [
+        544,
+        12,
+        244,
+        34
+      ],
+      "build-bar": [
+        12,
+        118,
+        172,
+        120
+      ],
+      "camera-bar": [
+        484,
+        118,
+        46,
+        311
+      ],
+      "needs-panel": [
+        12,
+        288,
+        232,
+        300
+      ],
+      "time-controls": [
+        256,
+        504,
+        288,
+        84
+      ],
+      "alert-banner": [
+        201,
+        118,
+        267,
+        56
+      ],
+      "settings-panel": [
+        538,
+        58,
+        250,
+        430
+      ],
+      "__viewport": [
+        800,
+        600
+      ],
+      "__dockW": "min(320px, calc(100vw - 96px), max(240px, calc(100vw - 550px)))"
+    },
+    "en-day-800-saves": {
+      "hud-frame": [
+        0,
+        0,
+        800,
+        600
+      ],
+      "debug-hud": [
+        12,
+        12,
+        142,
+        66
+      ],
+      "action-queue": [
+        166,
+        12,
+        366,
+        98
+      ],
+      "toolbar": [
+        544,
+        12,
+        244,
+        34
+      ],
+      "build-bar": [
+        12,
+        118,
+        172,
+        120
+      ],
+      "camera-bar": [
+        484,
+        118,
+        46,
+        311
+      ],
+      "needs-panel": [
+        12,
+        288,
+        232,
+        300
+      ],
+      "time-controls": [
+        256,
+        504,
+        288,
+        84
+      ],
+      "alert-banner": [
+        201,
+        118,
+        267,
+        56
+      ],
+      "save-menu": [
+        538,
+        58,
+        250,
+        243
+      ],
+      "__viewport": [
+        800,
+        600
+      ],
+      "__dockW": "min(320px, calc(100vw - 96px), max(240px, calc(100vw - 550px)))"
+    },
+    "en-day-800-agenda": {
+      "hud-frame": [
+        0,
+        0,
+        800,
+        600
+      ],
+      "debug-hud": [
+        12,
+        12,
+        142,
+        66
+      ],
+      "action-queue": [
+        166,
+        12,
+        366,
+        98
+      ],
+      "toolbar": [
+        544,
+        12,
+        244,
+        34
+      ],
+      "build-bar": [
+        12,
+        118,
+        172,
+        120
+      ],
+      "camera-bar": [
+        484,
+        118,
+        46,
+        311
+      ],
+      "needs-panel": [
+        12,
+        288,
+        232,
+        300
+      ],
+      "time-controls": [
+        256,
+        504,
+        288,
+        84
+      ],
+      "alert-banner": [
+        197,
+        118,
+        273,
+        56
+      ],
+      "schedule-panel": [
+        538,
+        58,
+        250,
+        232
+      ],
+      "__viewport": [
+        800,
+        600
+      ],
+      "__dockW": "min(320px, calc(100vw - 96px), max(240px, calc(100vw - 550px)))"
+    },
+    "en-day-800-vinculos": {
+      "hud-frame": [
+        0,
+        0,
+        800,
+        600
+      ],
+      "debug-hud": [
+        12,
+        12,
+        142,
+        66
+      ],
+      "action-queue": [
+        166,
+        12,
+        366,
+        98
+      ],
+      "toolbar": [
+        544,
+        12,
+        244,
+        34
+      ],
+      "build-bar": [
+        12,
+        118,
+        172,
+        120
+      ],
+      "camera-bar": [
+        484,
+        118,
+        46,
+        311
+      ],
+      "needs-panel": [
+        12,
+        288,
+        232,
+        300
+      ],
+      "time-controls": [
+        256,
+        504,
+        288,
+        84
+      ],
+      "alert-banner": [
+        197,
+        118,
+        273,
+        56
+      ],
+      "rel-panel": [
+        538,
+        58,
+        250,
+        90
+      ],
+      "__viewport": [
+        800,
+        600
+      ],
+      "__dockW": "min(320px, calc(100vw - 96px), max(240px, calc(100vw - 550px)))"
+    },
+    "en-day-800-comprar": {
+      "hud-frame": [
+        0,
+        0,
+        800,
+        600
+      ],
+      "debug-hud": [
+        12,
+        12,
+        142,
+        66
+      ],
+      "action-queue": [
+        166,
+        12,
+        366,
+        98
+      ],
+      "toolbar": [
+        544,
+        12,
+        244,
+        34
+      ],
+      "build-bar": [
+        12,
+        118,
+        172,
+        120
+      ],
+      "camera-bar": [
+        484,
+        118,
+        46,
+        311
+      ],
+      "needs-panel": [
+        12,
+        288,
+        232,
+        300
+      ],
+      "time-controls": [
+        256,
+        504,
+        288,
+        84
+      ],
+      "alert-banner": [
+        197,
+        118,
+        273,
+        56
+      ],
+      "buy-catalog": [
+        538,
+        58,
+        250,
+        430
+      ],
+      "__viewport": [
+        800,
+        600
+      ],
+      "__dockW": "min(320px, calc(100vw - 96px), max(240px, calc(100vw - 550px)))"
+    }
+  },
+  "bad": {}
+}

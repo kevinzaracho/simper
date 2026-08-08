@@ -1,14 +1,16 @@
 import { useFrame } from '@react-three/fiber'
-import { OBJECTS } from '@simper/content'
+import { OBJECTS, TOWN } from '@simper/content'
 import { Moodlets, NEED_IDS, Position } from '@simper/core'
 import type { Entity } from '@simper/core'
 import { writeSlot } from '@simper/save'
 import { audio } from '@simper/audio'
-import type { ActivityKind, Cue } from '@simper/audio'
+import { roomToneFor } from '@simper/audio'
+import type { ActivityKind, Cue, RoomTone, Season } from '@simper/audio'
 import type { MoodletInfo, QueueChip } from '@simper/ui'
 import { useEffect, useRef, useState } from 'react'
 import { cameraHolder } from './cameraHolder'
 import { MOODLET_LABELS, NEED_LABELS, rt } from './game'
+import { occupancyBoxes, occupiedBuildings } from './occupancy'
 import { installRenderProfile } from './renderProfile'
 import { buildSchedule } from './schedule'
 import { SOFTWARE_BUFFER_SCALE, isSoftwareRenderer } from './softwareGl'
@@ -21,6 +23,44 @@ import { useGameStore } from './store'
  * say whether tonight is long enough for one, and a copy of the number here
  * would go stale the first time the interaction was retuned.
  */
+/**
+ * Which building the listener is standing in, for the room tone.
+ *
+ * Memoised on the last point asked about, because it only changes when somebody
+ * crosses a wall and this runs 6.7 times a second over eighteen venues. A
+ * `find` over `TOWN.venues` costs almost nothing; the point of the cache is
+ * that the answer is the same object identity between crossings, so `setScene`
+ * can see that the scene has not moved.
+ */
+let lastRoomPoint: { x: number; z: number } | null = null
+let lastRoomTone: RoomTone | null = null
+
+function roomToneAt(simWorld: SimWorldLike, point: { x: number; z: number }): RoomTone | null {
+  if (lastRoomPoint && lastRoomPoint.x === point.x && lastRoomPoint.z === point.z) {
+    return lastRoomTone
+  }
+  const venue = TOWN.venues.find(
+    (v) => Math.abs(point.x - v.x) < v.w / 2 && Math.abs(point.z - v.z) < v.d / 2,
+  )
+  lastRoomPoint = { x: point.x, z: point.z }
+  lastRoomTone = venue ? roomToneFor(venue.kind) : simWorld.isIndoors(point) ? 'home' : null
+  return lastRoomTone
+}
+
+/** Just the two members `roomToneAt` needs, so it can be read in one screen. */
+interface SimWorldLike {
+  isIndoors: (point: { x: number; z: number }) => boolean
+}
+
+/**
+ * The need level at which the game says so out loud.
+ *
+ * Matched to the meter's own `data-critical` breath in `theme.tsx` — the bar
+ * that starts pulsing and the sound that plays are the same statement, and two
+ * different thresholds would be the interface disagreeing with itself.
+ */
+const CRITICAL_NEED = 15
+
 const STUDY_MINUTES =
   OBJECTS.flatMap((o) => o.interactions).find((i) => i.id === 'study')?.durationMinutes ?? 90
 
@@ -352,6 +392,11 @@ export function SimDriver() {
    * rule here: a ref written during render is a lint error and a real hazard.
    */
   const [stable] = useState(stabiliser)
+  /** The village's footprints, built once — see `occupancy.ts`. */
+  const [litBoxes] = useState(() => occupancyBoxes(TOWN))
+  /** Last sync's needs and day, so a cue fires on the crossing and not below it. */
+  const lastNeeds = useRef<Partial<Record<(typeof NEED_IDS)[number], number>>>({})
+  const lastDay = useRef(0)
 
   useFrame((state, delta) => {
     cameraHolder.camera = state.camera
@@ -467,6 +512,11 @@ export function SimDriver() {
           progress: data.workTotal > 0 ? 1 - data.workLeft / data.workTotal : 0,
         })),
       ),
+      // Which windows are lit after dark, and it is an answer rather than a
+      // habit now — see `occupancy.ts`. Sorted and pushed through `stable`
+      // because it is the key the merged glow geometry is memoised on: an array
+      // that is never equal to itself would rebuild that geometry every sync.
+      occupancy: stable('occupancy', occupiedBuildings(simWorld, litBoxes)),
       weather: stable('weather', {
         kind: simWorld.weather.kind,
         intensity: round(simWorld.weather.intensity, 2),
@@ -515,14 +565,56 @@ export function SimDriver() {
       queue.push({ id: action.id, label: simWorld.labelFor(action), phase: 'queued' })
     }
 
-    // synthesized soundscape follows the sim
-    audio.setAmbience(simWorld.weather.kind, simWorld.weather.intensity)
+    /*
+     * The soundscape follows the *camera*, not the sim.
+     *
+     * `setAmbience(kind, intensity)` — which is what stood here — is a shim onto
+     * one field of `setScene`, so the game had the weather and nothing else: a
+     * fixed hour of 08:00, no season, no room, no machines, and the bed running
+     * at the same level whether the game was paused or at ×3.
+     *
+     * The listener goes on the camera's ground focus rather than on the player.
+     * A player looks at the sawmill from across the village far more often than
+     * they walk into it, and a saw you can see and cannot hear is worse than one
+     * you can hear and cannot see. `controls` is set per-frame by the rig and is
+     * absent before the canvas mounts, so the sim is the fallback.
+     */
+    const focus = cameraHolder.controls?.target
+    const ear = focus ? { x: focus.x, z: focus.z } : pos
+    if (ear) {
+      audio.setListener(ear.x, ear.z)
+      audio.setScene({
+        hourOfDay: simWorld.clock.hourOfDay,
+        season: simWorld.clock.season as Season,
+        weather: { kind: simWorld.weather.kind, intensity: simWorld.weather.intensity },
+        indoors: roomToneAt(simWorld, ear),
+        speed: useGameStore.getState().speed,
+      })
+      // the same array the renderer gets; the package decides what is audible
+      audio.setMachines(builtObjects)
+    }
     audio.setActivity(
       queueData?.current?.phase === 'performing' || queueData?.companion
         ? activityFor(queueData)
         : null,
     )
     if (simWorld.getPose(player) === 'walking') audio.footstep()
+
+    // A need going critical, and a new day starting: the two moments the game
+    // has always shown and never said. Both are edges — a need *crossing* the
+    // line, not sitting below it — because the alternative is a chime 6.7 times
+    // a second for as long as the sim is hungry. The engine rate-limits every
+    // cue as well, but a guard that only fires on a change is what makes the
+    // sound mean "this just happened".
+    if (needsData) {
+      for (const id of NEED_IDS) {
+        const wasAbove = lastNeeds.current[id] ?? 100
+        if (needsData[id] < CRITICAL_NEED && wasAbove >= CRITICAL_NEED) audio.play('critical')
+        lastNeeds.current[id] = needsData[id]
+      }
+    }
+    if (lastDay.current > 0 && simWorld.clock.day > lastDay.current) audio.play('newDay')
+    lastDay.current = simWorld.clock.day
 
     // Rolling autosave. It used to fire once per sim-day at 03:00, which meant
     // a new game's only autosave was taken at second zero and then went stale

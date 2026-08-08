@@ -24,7 +24,22 @@ async function waitForServer(url, timeoutMs = 30_000) {
 
 const server = spawn(
   'pnpm',
-  ['--filter', '@simper/game', 'exec', 'vite', '--port', String(PORT), '--strictPort'],
+  [
+    '--filter',
+    '@simper/game',
+    'exec',
+    'vite',
+    // Frozen: HMR off and the watcher blind. This montage takes several
+    // minutes and other agents commit into the tree while it runs — a reload
+    // halfway through replaces whatever was being photographed with the
+    // character-creation screen, and the shot is silently wrong rather than
+    // missing.
+    '--config',
+    'vite.e2e.config.ts',
+    '--port',
+    String(PORT),
+    '--strictPort',
+  ],
   // `shell: true` because on Windows the launcher is `pnpm.cmd` and a bare
   // `spawn('pnpm')` is ENOENT — the montage could not be run on this machine
   // at all without it.
@@ -38,6 +53,16 @@ const shoot = async (page, name, clip) => {
 
 const setTod = (page, hour) => page.evaluate((h) => window.__simper?.setTimeOfDay(h), hour)
 const setSpeed = (page, s) => page.evaluate((v) => window.__simper?.setSpeed(v), s)
+/**
+ * Zoom the way the player's own slider does: 0 is the far stop, 1 the near one.
+ *
+ * Not `mouse.wheel`. The wheel is a *nudge* — measured in stage F, a 3000-unit
+ * scroll moved the camera from (16, 13, 16) to (16.8, 13.7, 16.8), eighty
+ * centimetres — and three separate things in this repo have taken a close-up of
+ * the player's lot while believing they were photographing the town.
+ */
+const setZoom = (page, t) =>
+  page.evaluate((v) => window.__simperUi?.getState().setCameraZoom(v), t)
 /**
  * Whoever the padrón deals first, other than the player.
  *
@@ -77,6 +102,9 @@ try {
   await page.click('[data-testid="create-sim-button"]')
   await page.waitForSelector('[data-testid="needs-panel"]')
   await page.waitForTimeout(1500)
+  // the zoom the game boots at, so the shots that want the lot can go back to
+  // it by name rather than by counting wheel notches
+  const homeZoom = await page.evaluate(() => window.__simperUi?.getState().cameraZoom ?? 0.7)
 
   // ── M5: a chat with a neighbor ────────────────────────────────────────────
   const neighbour = await firstNeighbour(page, 'Nova Simper')
@@ -148,17 +176,23 @@ try {
   await shoot(page, 'm2-overview')
 
   // ── M8: Simperton overview ────────────────────────────────────────────────
-  await page.mouse.move(720, 450)
-  await page.mouse.wheel(0, 2600)
-  await page.waitForTimeout(1200)
+  // `mouse.wheel(0, 2600)` moved the camera **eighty centimetres** — measured
+  // in stage F, recorded twice in HANDOFF as the landmine that made every frame
+  // rate this repo ever published a close-up of the player's lot with a
+  // town-wide label on it. It did the same thing to these two pictures: for as
+  // long as they have existed, `m8-town.png` has been a photograph of the
+  // starter lot. `setCameraZoom` is the store action the camera bar's own
+  // slider calls, and 0 is its far stop.
+  await setZoom(page, 0)
+  await page.waitForTimeout(1600)
   await setTod(page, 10)
   await page.waitForTimeout(400)
   await shoot(page, 'm8-town')
   await setTod(page, 21)
   await page.waitForTimeout(600)
   await shoot(page, 'm8-town-night')
-  await page.mouse.wheel(0, -2600)
-  await page.waitForTimeout(1200)
+  await setZoom(page, homeZoom)
+  await page.waitForTimeout(1600)
 
   // ── M7: the four seasons ──────────────────────────────────────────────────
   await setTod(page, 11)
@@ -212,8 +246,7 @@ try {
     await page.waitForTimeout(200)
   }
 
-  await page.mouse.move(720, 450)
-  await page.mouse.wheel(0, 1800)
+  await setZoom(page, homeZoom)
   await page.waitForTimeout(900)
   await page.click('[data-testid="build-toggle"]')
   await page.waitForTimeout(400)
@@ -276,8 +309,8 @@ try {
   await page.evaluate(() => window.__simper?.setTimeOfDay(7.995))
   await setSpeed(page, 1)
   await page.waitForSelector('[data-testid="duty-panel"]', { timeout: 30_000 })
-  await page.mouse.move(720, 450)
-  await page.mouse.wheel(0, 1400)
+  // far enough out to hold the beacon and the sim in one frame
+  await setZoom(page, 0.55)
   await page.waitForTimeout(1200)
   await shoot(page, 'm9-duty')
 
@@ -326,5 +359,13 @@ try {
 
   await browser.close()
 } finally {
-  server.kill()
+  // Kill the *tree*, not the shell. With `shell: true` on Windows,
+  // `server.kill()` kills the launcher and leaves vite listening — an agent
+  // once left one running for eleven hours (GOTCHAS, and `night.mjs` does the
+  // same thing for the same reason).
+  if (server.pid && process.platform === 'win32') {
+    spawn('taskkill', ['/pid', String(server.pid), '/f', '/t'], { stdio: 'ignore' })
+  } else {
+    server.kill()
+  }
 }

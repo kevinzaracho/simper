@@ -1,5 +1,4 @@
-import type { CSSProperties } from 'react'
-import { DOCK_RIGHT, DOCK_TOP, DOCK_WIDTH_VAR } from './theme'
+import { DOCK_STYLE } from './theme'
 import { useT } from './i18n'
 
 /** One standing claim on the player's week. */
@@ -45,18 +44,6 @@ export interface SchedulePanelProps {
   brigadeRole: 'fire' | 'medical' | null
 }
 
-/** Position and size only — everything else is `.ui-panel`. */
-const panel: CSSProperties = {
-  position: 'fixed',
-  top: DOCK_TOP,
-  right: DOCK_RIGHT,
-  maxHeight: '70vh',
-  width: DOCK_WIDTH_VAR,
-  zIndex: 14,
-  display: 'flex',
-  flexDirection: 'column',
-}
-
 const ICONS: Record<Commitment['kind'], string> = {
   work: '🔨',
   brigade: '🔔',
@@ -89,7 +76,7 @@ export function SchedulePanel({
   return (
     <>
       {open && (
-    <div className="ui-panel" style={panel} data-testid="schedule-panel">
+    <div className="ui-panel" style={DOCK_STYLE} data-testid="schedule-panel">
       <div className="ui-panel__head">
         <span className="ui-panel__title">{t('Your week')}</span>
       </div>
