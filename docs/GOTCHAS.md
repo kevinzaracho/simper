@@ -360,8 +360,43 @@ Prefer throwing over `??` when the fallback is not a real answer.
   an idle sim reconsiders once per sim-minute, staggered by entity id — except
   the player's sim, which is the one being watched.
 
+## A test that samples an instant is a stopwatch, and the village moves
+
+Two tests went red on the branch that gave every house a garden and **neither of
+them was about a garden**. Both asked, at one instant, a question that only means
+something over an interval, and moving fifty-two people by a metre each was
+enough to change the answer. The general shape is worth recognising before you go
+looking for a bug in the commit that turned the light red.
+
+- **`school > empties when the bell goes`** read the school's footprint at 14:00.
+  Measured, seed 41: all fifteen students *do* leave in the hour after the bell.
+  The one it named got home at 13:30 and walked 34 m back to use the school's
+  public lavatory — a snapshot cannot tell that from a child who was never
+  dismissed. It asks about the hour now, plus "nobody is still in
+  `attend-class`".
+- **`coming-home > without anyone blinking out`** excluded ticks where another
+  body was inside `tickPersonalSpace`'s 0.62 radius, because being shoved is not
+  walking. But 0.62 is what the *simulation* sees at the instant it pushes, and
+  the test only sees a sim at the two ends of a tick — **both bodies walk up to a
+  stride in between**, so a pair 0.88 m apart at the start can close to 0.61, be
+  pushed, and be back outside 0.62 before anything looks. The exclusion is
+  `0.62 + 2 × stride`. Measured over eight sim-hours on both arms: excluding at
+  0.62 the worst step is 0.2075 with gardens and 0.1339 without; excluding at
+  0.88 it is **0.1300 — exactly one stride — on both**. Every step over a stride
+  in the whole run is a nudge.
+
+**If a claim is about a sim's own motion, price the sampling error of everything
+else that moves in the same tick.**
+
 ## Navigation
 
+- **`closestPoint` will happily measure a roof, so a walkable-width sweep must
+  ask the pathfinder too.** Recast builds walkable polygons on top of every solid
+  box it is given (the entry above about beds and lakes, in a third place: hedges).
+  A sweep that accepts any point `closestPoint` returns within a few centimetres
+  therefore reports **every garden in the village as wide open**, because the
+  top of the boundary is a perfectly good polygon. `gate.test.ts` counts a point
+  as ground only if `findPath` reaches it from the plaza.
 - **Vehicles are excluded from nav obstacles** (`liveNavObstacles` filters
   `category === 'vehicles'`): a car parked as an obstacle blocks the path to
   itself and no one can ever board. Walkable objects (rugs) also skip

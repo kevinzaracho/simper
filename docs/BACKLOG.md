@@ -928,6 +928,47 @@ instrument is `tools/screenshots/hud.mjs` (56 layouts: two locales × two themes
       It asks `SimWorld.insideFurniture` too and **slides to the nearest floor**
       over four rings rather than refusing.
 
+## Stage V — the eighteen gardens, verified (2026-08-07)
+
+`3f8ea69` gave every house a plot, a boundary and a gate, was committed
+unverified and turned two tests red. Full account with the numbers in
+`docs/HANDOFF.md` stage V.
+
+- [x] **Every gate measured on the eroded mesh, per house.** The town mesh
+      voxelises at `cs: 0.35` and erodes a cell, which is the arithmetic that
+      has bitten this project four times, and eighteen gates went in without
+      anybody applying it. Measured: **2.00 m at the narrowest, 2.45 m at the
+      widest**, against 1.24 m for two sims abreast. `gate.test.ts` fails under
+      1.6 m now, and checks that every household's kerbside space is outside its
+      own garden and reachable (all eighteen, 5.6 m from their own door).
+      **Not one gate is the reason for anything.**
+- [x] **The "teleport" was a separation nudge escaping the test's own exclusion
+      by 2 cm.** Excluding pairs within 0.62 the worst step is 0.2075 with
+      gardens and 0.1339 without; excluding within `0.62 + 2 × stride` it is
+      **0.1300 — one stride exactly — on both arms**. Both bodies move during
+      the tick the push is computed in.
+- [x] **The school does empty.** All fifteen students leave in the hour after
+      the bell; the one the snapshot named was home at 13:30 and came back to use
+      the school's lavatory. Asked of the hour now, plus "nobody is still in
+      `attend-class`".
+- [x] **Photographed, day and night** (`docs/shots/jardines-*.png`,
+      `tools/screenshots/gardens.mjs`). Two draw calls for nineteen gardens;
+      town-wide 622 calls at 59–60 fps, `m8-perf --workers=1` green three runs.
+
+**Still open, and not this session's territory:**
+
+- **A sim walks past a free lavatory of their own to a better one 34 m away.**
+  Guada Gómez's own `toilet-basic-cheap` is free and paths in three points; she
+  goes to the school's `toilet-basic`. `distanceCost` 0.3 makes 28 m worth 10.5
+  points and one tier of lavatory at high urgency is worth about that. Same
+  family as stage I's 120.8 m toilet break, and it happens on the old geometry
+  too. Lives in autonomy and in the catalogue's tiers.
+- **`eslint .` has six pre-existing `no-undef` errors** in
+  `tools/screenshots/night.mjs` and `hud.mjs` (`performance`,
+  `requestAnimationFrame`, `document`, `getComputedStyle`), so `pnpm check`'s
+  lint step is red before anything on this branch touched it. The honest fix is
+  browser globals for `tools/screenshots/*.mjs` in `eslint.config.js`.
+
 ## Stage T — the night, and the way off the property (2026-08-07)
 
 Two complaints from the same session. *"De noche, veo solamente que hay luz en

@@ -3,7 +3,14 @@
 Updated: 2026-08-07. Branch `feat/camera-world-ux`, ~58 commits on top of
 `adcf944`, thirteen agents.
 
-**Latest first:** stage **U** (immediately below) is the interface finished —
+**Latest first:** stage **V** (immediately below) is the eighteen gardens
+verified — `3f8ea69` gave every house a plot, a boundary and a gate and was
+committed without anything measuring it, and two tests went red. **Not one of
+the eighteen gates is the reason.** Read it before you explain a red test by the
+commit that happened to turn it red: both failures are measurements taken at an
+instant of something that only means anything over an interval, and the numbers
+are identical on the village with gardens and on the village without. Then stage
+**U** is the interface finished —
 **the build bar was the last widget in the game that placed itself**, the
 emergency banner's progress meter read as an empty unlabelled button, the one
 right-hand dock was described five different ways by the five panels in it, and
@@ -88,6 +95,122 @@ answer is that **the frame is paid per pixel and barely at all per object**.
 Two of this file's own performance claims were wrong and are corrected in
 place. Stage **H** (the camera snapping back, and what `m3-build > 2-floor
 annex` was really doing) is further down under "What was verified".
+
+---
+
+## Stage V — eighteen gardens, measured (2026-08-07)
+
+`3f8ea69` *"darle a cada casa su terreno, su cerco y su portón"* gave every house
+in the village a plot, a hedge or a picket or a wall, a gate on its own front
+door's centre line and a path out to the kerb. It was committed unverified and
+it turned two tests red:
+
+- `school.test.ts > empties when the bell goes` — *"still in the classroom an
+  hour after the bell: 1 of 15"*, always Guada Gómez.
+- `coming-home.test.ts > walks the village home … without anyone blinking out` —
+  *"Emilia Ferreyra covered 0.21 m in one tick at 18.6h — that is a teleport,
+  not a walk"*, 0.2075 against 0.195.
+
+The A/B was real: check those files out at `8f55136` and both go green. The
+diagnosis that came with it was not. Both symptoms look like a boundary that is
+not quite passable — one sim cannot route home, another gets snapped across a
+gap — and **neither of them is**.
+
+### Every gate, measured on the eroded mesh
+
+The town navmesh voxelises at `cs: 0.35` and recast erodes one cell around every
+obstacle, so a gap under about 0.7 m exists on the floor plan and not on the mesh
+at all. That arithmetic has bitten this project four times (three of twenty
+classroom desks reachable, a canteen with a walkable island, beds whose standing
+spot was inside a wall, 180 unreachable pieces of furniture), and eighteen new
+gates went in without anybody applying it. So it is applied now, per house, as
+the widest unbroken run of walkable ground along each boundary line:
+
+| | metres |
+| --- | --- |
+| narrowest gate (home-1, home-5, home-14) | **2.00** |
+| widest gate (home-8, home-16, home-17, home-18) | **2.45** |
+| nominal (3 m gap − two eroded cells) | 2.30 |
+| what two sims need (`2 × RADIUS`) | **1.24** |
+
+The spread is only where each gate happens to fall on the voxel grid. Every gate
+in the village has at least 60% more clear width than two people need, and
+`gate.test.ts` — which already routed all nineteen plots to the plaza and back
+and checked every front door was on the mesh — now also fails if any of them
+drops under 1.6 m. Parking is checked at the same time: all eighteen kerbside
+spaces are outside their own garden, reachable, and **5.6 m from their own front
+door**. `furnishedReach`, `reachability`, `townPlan`, `traffic`, `crowding` and
+`personalSpace` were green on the branch throughout.
+
+**A trap while measuring this.** Recast builds walkable polygons on *top* of
+every solid box it is given, so `closestPoint` snaps onto the top of a hedge with
+zero lateral error. The first version of the sweep answered "the whole garden is
+open, every plot" — it was measuring roofs. A point only counts as ground if the
+plaza can be pathed to it.
+
+### What the two failures actually were
+
+**The teleport is a separation nudge, and the exclusion was 2 cm too small.**
+`tickPersonalSpace` pushes two bodies apart by at most one stride each and snaps
+the result to the mesh; the test says out loud that being shoved is not walking
+and excludes any tick with another body inside 0.62, the separation radius. But
+0.62 is what the *simulation* sees when it runs, and the test only sees a sim at
+the two ends of a tick — both bodies walk up to a stride in between. Measured
+over the same eight sim-hours, seed 41, both arms:
+
+| worst step by a walker | with gardens | without |
+| --- | --- | --- |
+| excluding pairs within 0.62 | **0.2075** | 0.1339 |
+| excluding pairs within 0.88 (`0.62 + 2 × stride`) | **0.1300** | **0.1300** |
+| walking ticks inside the 0.62 radius | 3783 | 3714 |
+
+0.1300 is one stride exactly. **There is no teleport in the run and there never
+was**; every step over a stride in eight sim-hours is a nudge, and the gardens
+moved the amount of shoving by 1.9%. The 0.2075 was one pair — Emilia and Alicia
+Ferreyra in the evening crowd at the social club's door, at (−18.9, 84.1), a
+point inside nobody's garden — whose gap straddled 0.62 at both sampling
+instants. Which of the fifty-one that lands on is a property of where the houses
+stand.
+
+**The classroom is a stopwatch, not a classroom.** Measured, seed 41: **all
+fifteen students leave the school in the hour after the bell.** Guada Gómez
+reaches her own front door at 13:30 — twenty minutes *earlier* than on the old
+geometry, because the new plan gives her a shorter route — and then walks 34 m
+back to use the school's public lavatory, arriving inside the footprint at 13:50.
+A snapshot at 14:00 cannot tell that from a child who was never dismissed. On the
+old geometry she does the identical round trip and merely happens to be 6 m
+outside the rectangle when the stopwatch stops. The question is asked of the hour
+now: every student leaves the building at some point after the bell, and nobody
+is still in `attend-class` at the end of it. The bug it guards — ten children in
+the classroom at 20:00 because nothing told them the day was over — fails both.
+
+### What is genuinely wrong, and whose it is
+
+**A sim with a free, reachable lavatory of their own 6 m away chose a better one
+34 m away.** Guada's own `toilet-basic-cheap` reads `inUseBy=null` and paths in
+three points at every sample; she walks to the school's `toilet-basic` instead.
+`distanceCost` is 0.3, so 28 m of extra walking costs 10.5 points, and one tier
+of quality on a lavatory at high bladder urgency is worth about that. It is the
+same family as the 120.8 m toilet break stage I fixed by confining a shift, and
+it happens on both geometries. It lives in autonomy and in the catalogue's tiers
+— `packages/core` and `bases.ts` — and it is not this session's to touch.
+
+### The gardens themselves
+
+Kept, and they are right. Photographed in a real browser at ten camera positions,
+day and night, walls full and cutaway (`docs/shots/jardines-*.png`,
+`tools/screenshots/gardens.mjs`): three kinds of boundary, gate posts a head
+above them, the front path running from the doorstep out through the gap with
+sims on it, bushes and beds and the odd tree. A front garden is 3.5 m deep and
+that is honest arithmetic rather than meanness — the block between Calle
+Rivadavia and Calle Mitre is 39 m of building line and two rows of plots use
+39.0 of it, so `HOME_SETBACK` is at its ceiling and cannot be widened without
+losing a house, and eighteen houses is the roster.
+
+Costs nothing to draw: the whole village's planting is one merged geometry and
+its boundaries another (`gardens: 1`, `fences: 1` in `getRenderStats`). Town-wide
+**622 draw calls, 144k triangles, 59–60 fps**; `m8-perf --workers=1` green three
+runs in a row.
 
 ---
 
