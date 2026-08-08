@@ -70,6 +70,38 @@ export function surfaceMaterial(options: SurfaceOptions = {}): THREE.Material {
     : new THREE.MeshLambertMaterial(shared)
 }
 
+const shared = new Map<string, THREE.Material>()
+
+/**
+ * A material shared by hundreds of meshes — one per treatment.
+ *
+ * Stage S's rule applied to materials: **a cached thing must have every variant
+ * in its key**, and the variant here is the treatment, because
+ * `surfaceMaterial` reads the palette, the shading model, the roughness and
+ * `flatShading` off the live tokens. These used to be `const X =
+ * surfaceMaterial(…)` at module scope, which is built once at import and
+ * survives the Canvas remount that a treatment change rides on — so the
+ * furniture, the merged village and the tree trunks would have kept the look
+ * they were imported in while everything built per-mount changed. A village
+ * where the houses changed and the sofas did not is the "mixture of two looks"
+ * this whole feature had to avoid.
+ *
+ * Entries are **kept rather than disposed**: R3F's frame loop is rAF-driven and
+ * independent of React's commit, so a frame can be drawn between
+ * `applyTreatment` and the remount, and disposing on the way out would draw it
+ * with a material that no longer has a program. Four treatments' worth of
+ * materials is a handful of objects; the bounded cost is the cheaper mistake.
+ */
+export function sharedMaterial(id: string, build: () => THREE.Material): THREE.Material {
+  const key = `${ART.name}|${id}`
+  let found = shared.get(key)
+  if (!found) {
+    found = build()
+    shared.set(key, found)
+  }
+  return found
+}
+
 /**
  * The colour a surface would be, graded.
  *

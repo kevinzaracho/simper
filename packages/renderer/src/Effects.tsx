@@ -10,7 +10,32 @@ import {
   Vignette,
 } from '@react-three/postprocessing'
 import type { ReactElement } from 'react'
-import { ART, TONE_MAPPING } from './artDirection'
+import { ART, TONE_MAPPING, type ToneCurve } from './artDirection'
+
+const CURVES: readonly ToneCurve[] = ['aces', 'agx', 'neutral']
+
+/**
+ * The film curve, overridden for one page load by `?tone=neutral`.
+ *
+ * A treatment owns its curve and this does **not** change that: it exists
+ * because choosing between two curves is a decision made by *looking*, and the
+ * only honest way to put two curves side by side is two identical pages that
+ * differ in one word. The alternative — editing the token, shooting, editing it
+ * back — is a one-word edit sitting in a shared working tree for the length of a
+ * screenshot run, which is how a temporary value gets swept into somebody else's
+ * commit.
+ *
+ * Same rules as `?art=`: read per render from the URL, never written to storage,
+ * so a tool photographing a curve cannot change what the player sees next time.
+ * It only reaches the presets that mount a composer — on `low` the curve is
+ * `FilmCurve`'s to write, because `EffectComposer` is what takes tone mapping
+ * off the renderer in the first place.
+ */
+function curveFor(fallback: ToneCurve): ToneCurve {
+  if (typeof location === 'undefined') return fallback
+  const asked = new URLSearchParams(location.search).get('tone')
+  return CURVES.includes(asked as ToneCurve) ? (asked as ToneCurve) : fallback
+}
 
 /**
  * Lighting pass: ambient occlusion, anti-aliasing and colour grading.
@@ -75,6 +100,13 @@ import { ART, TONE_MAPPING } from './artDirection'
  *   post chain on, this game had *none* — while `low`, which mounts no
  *   composer, kept R3F's ACES default. Two presets of the same game were
  *   graded differently and nothing in the repo said so.
+ *
+ *   Naming it was not enough: the table that turns the name into
+ *   `postprocessing`'s integer was one too high in every row, so `medium` and
+ *   `high` went on being graded with a curve nobody chose — and for two of the
+ *   four treatments, with no curve at all, because an out-of-range mode is a
+ *   silent copy rather than an error. See `TONE_MAPPING` and its guard in
+ *   `toneMapping.test.ts`. **Never write an integer here.**
  * - **The occlusion is zoom-aware.** Its radius was 0.9 *metres*, which at the
  *   town-wide camera is a fraction of a pixel, so the backlog's "`high` and
  *   `medium` differ by a vignette" was literally true: the most expensive pass
@@ -126,7 +158,7 @@ export function LightingEffects({ ao = true }: { ao?: boolean }) {
     )
   }
   passes.push(
-    <ToneMapping key="tone" mode={TONE_MAPPING[post.toneMapping].post as never} />,
+    <ToneMapping key="tone" mode={TONE_MAPPING[curveFor(post.toneMapping)].post as never} />,
     <HueSaturation key="hue" saturation={post.saturation} />,
     <BrightnessContrast key="contrast" contrast={post.contrast} brightness={post.brightness} />,
   )

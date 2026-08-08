@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
+import * as THREE from 'three'
 
 import {
   ART,
@@ -9,6 +10,9 @@ import {
   isTreatment,
   treatment,
 } from './artDirection'
+import { patchedPlane } from './ground'
+import { bx, solidGeometry } from './parts'
+import { sharedMaterial, surfaceMaterial } from './surface'
 
 /**
  * `ART` is module-global state and a leak into another test file's
@@ -58,6 +62,54 @@ describe('the treatment can be swapped at runtime', () => {
       expect(currentTreatment()).toBe(name)
       expect(ART.post.toneMapping).toBe(treatment(name).post.toneMapping)
     }
+  })
+})
+
+/**
+ * Stage S's rule, held: **a cached thing must have every variant in its key**,
+ * and the treatment is a variant. These four caches are module-level and
+ * survive the Canvas remount a style change rides on, so a key that forgets the
+ * look hands the old one to whatever it covers — a village where the houses
+ * changed and the sofas did not.
+ */
+describe('the caches turn over with the treatment', () => {
+  const build = () => [bx('#c08a5a', [0, 0, 0], [1, 1, 1])]
+
+  it('furniture geometry: same within a look, different across two', () => {
+    applyTreatment('voxel')
+    const voxelA = solidGeometry('test-piece', build)
+    const voxelB = solidGeometry('test-piece', build)
+    expect(voxelB).toBe(voxelA)
+    applyTreatment('diorama')
+    const diorama = solidGeometry('test-piece', build)
+    expect(diorama).not.toBe(voxelA)
+    // and the colour really is baked differently, which is the point of it
+    const asVoxel = (voxelA.attributes.color as THREE.BufferAttribute).getX(0)
+    const asDiorama = (diorama.attributes.color as THREE.BufferAttribute).getX(0)
+    expect(asVoxel).not.toBeCloseTo(asDiorama, 4)
+    applyTreatment('voxel')
+    expect(solidGeometry('test-piece', build)).toBe(voxelA)
+  })
+
+  it('shared materials: same within a look, different across two', () => {
+    applyTreatment('voxel')
+    const voxel = sharedMaterial('test-surface', () => surfaceMaterial({ vertexColors: true }))
+    expect(sharedMaterial('test-surface', () => surfaceMaterial({ vertexColors: true }))).toBe(voxel)
+    applyTreatment('diorama')
+    const diorama = sharedMaterial('test-surface', () => surfaceMaterial({ vertexColors: true }))
+    expect(diorama).not.toBe(voxel)
+    // voxel is Lambert and faceted, diorama is standard and smoothed: the
+    // shading model is half of what a look is, and it lives in the material
+    expect(voxel.type).toBe('MeshLambertMaterial')
+    expect(diorama.type).toBe('MeshStandardMaterial')
+  })
+
+  it('ground planes: same within a look, different across two', () => {
+    applyTreatment('voxel')
+    const voxel = patchedPlane(12, 12, 4)
+    expect(patchedPlane(12, 12, 4)).toBe(voxel)
+    applyTreatment('diorama')
+    expect(patchedPlane(12, 12, 4)).not.toBe(voxel)
   })
 })
 

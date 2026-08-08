@@ -3,6 +3,7 @@ import { useMemo } from 'react'
 import { LEVEL_HEIGHT, STAIR_RUN } from '@simper/core'
 import type { BuildSnapshot, StairData, WallData } from '@simper/core'
 import type * as THREE from 'three'
+import { ART } from './artDirection'
 import { gableGeometry } from './geometry'
 import { PALETTE } from './palette'
 import { surfaceMaterial } from './surface'
@@ -68,10 +69,14 @@ const Mat = ({ color }: { color: string }) => (
 const houseMaterials = new Map<string, THREE.Material>()
 
 function houseMaterial(color: string): THREE.Material {
-  let found = houseMaterials.get(color)
+  // the treatment belongs in the key for the same reason the colour does — it
+  // decides what that colour comes out as, and whether the wall is Lambert or
+  // standard, faceted or smooth
+  const key = `${ART.name}|${color}`
+  let found = houseMaterials.get(key)
   if (!found) {
     found = surfaceMaterial({ color })
-    houseMaterials.set(color, found)
+    houseMaterials.set(key, found)
   }
   return found
 }

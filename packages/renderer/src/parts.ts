@@ -189,14 +189,21 @@ export function mergeParts(parts: readonly Part[]): THREE.BufferGeometry {
  * material. The village places 677 objects and the catalogue holds about
  * seventy meshes, so this is seventy geometries however many houses are
  * furnished.
+ *
+ * **The treatment is part of the key**, and it has to be: `mergeParts` bakes
+ * `ART.color(part.color)` into the vertices above, and this map is module-level
+ * so a Canvas remount does not clear it. Without the treatment in the key, a
+ * player switching look would keep every piece of furniture in the village in
+ * the palette the page was imported in.
  */
 const cache = new Map<string, THREE.BufferGeometry>()
 
 export function solidGeometry(key: string, build: () => Part[]): THREE.BufferGeometry {
-  const found = cache.get(key)
+  const full = `${ART.name}|${key}`
+  const found = cache.get(full)
   if (found) return found
   const geometry = mergeParts(build())
-  cache.set(key, geometry)
+  cache.set(full, geometry)
   return geometry
 }
 

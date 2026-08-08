@@ -3,13 +3,14 @@ import type { ThreeEvent } from '@react-three/fiber'
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { WALL_THICKNESS, buildingShell, doorwayOf } from '@simper/core'
+import { ART } from './artDirection'
 import { lerpHex } from './color'
 import { MeshBuilder, shade } from './geometry'
-import { GROUND_VARIED, nightWash, patchTint, patchedPlane } from './ground'
+import { groundVaried, nightWash, patchTint, patchedPlane } from './ground'
 import { lampStrength } from './InteriorLights'
 import { PALETTE } from './palette'
 import { lawnColor, useWorldSurface } from './season'
-import { surfaceMaterial } from './surface'
+import { sharedMaterial, surfaceMaterial } from './surface'
 import type { WorldSurface } from './season'
 
 /** A mesh that is scenery and nothing else never answers the raycaster. */
@@ -138,7 +139,9 @@ const Mat = ({
 const villageMaterials = new Map<string, THREE.Material>()
 
 function villageMaterial(color: string, opacity: number, vertexColors = false): THREE.Material {
-  const key = `${color}|${opacity}|${vertexColors}`
+  // the treatment is a variant of the material like any other: it decides the
+  // graded colour, Lambert-or-standard, the roughness and `flatShading`
+  const key = `${ART.name}|${color}|${opacity}|${vertexColors}`
   let found = villageMaterials.get(key)
   if (!found) {
     found = surfaceMaterial({ color, opacity, vertexColors })
@@ -155,7 +158,7 @@ function villageMaterial(color: string, opacity: number, vertexColors = false): 
  * material but a lighting model — which makes them the cheapest thing in the
  * scene and the easiest thing for a treatment to restyle.
  */
-const MERGED = surfaceMaterial({ vertexColors: true })
+const merged = () => sharedMaterial('town-merged', () => surfaceMaterial({ vertexColors: true }))
 
 /**
  * How much of a building's walls to draw.
@@ -725,7 +728,7 @@ function MergedTown({
         onClick={handleClick}
         onPointerOver={onVenuePointerOver}
       >
-        <primitive object={MERGED} attach="material" />
+        <primitive object={merged()} attach="material" />
       </mesh>
     </group>
   )
@@ -755,7 +758,7 @@ function OpenBuilding({
   return (
     <group name="venue-open">
       <mesh geometry={geometry} receiveShadow onClick={onClick} onPointerOver={onPointerOver}>
-        <primitive object={MERGED} attach="material" />
+        <primitive object={merged()} attach="material" />
       </mesh>
     </group>
   )
@@ -961,7 +964,7 @@ function MergedFences({ fences }: { fences: NonNullable<TownLike['fences']> }) {
   if (!geometry) return null
   return (
     <mesh name="fences" geometry={geometry} castShadow receiveShadow>
-      <primitive object={MERGED} attach="material" />
+      <primitive object={merged()} attach="material" />
     </mesh>
   )
 }
@@ -1116,7 +1119,7 @@ function MergedGardens({
       // every "walk here" click inside a property in the village.
       raycast={NO_RAYCAST}
     >
-      <primitive object={MERGED} attach="material" />
+      <primitive object={merged()} attach="material" />
     </mesh>
   )
 }
@@ -1268,7 +1271,7 @@ function MergedRoads({ roads }: { roads: TownRoad[] }) {
   if (!geometry) return null
   return (
     <mesh name="roads" geometry={geometry} receiveShadow>
-      <primitive object={MERGED} attach="material" />
+      <primitive object={merged()} attach="material" />
     </mesh>
   )
 }
@@ -1313,7 +1316,7 @@ function Grounds({
       >
         <Mat
           color={lawnColor(surface, cemetery ? '#8fae86' : '#7cc47a')}
-          vertexColors={GROUND_VARIED}
+          vertexColors={groundVaried()}
         />
       </mesh>
       {venue.id === 'plaza' && (

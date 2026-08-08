@@ -77,9 +77,14 @@ const planeCache = new Map<string, THREE.BufferGeometry>()
  * across meshes: the plaza's grass and the countryside it is cut out of vary
  * together instead of each carrying its own private noise.
  *
- * Cached, and **every variant is in the key** (stage S): the size, the patch,
- * where it stands and how strong the variation is. A key that forgets one hands
- * the wrong pattern to every plane in the village.
+ * Cached, and **every variant is in the key** (stage S): the treatment, the
+ * size, the patch, where it stands and how strong the variation is. A key that
+ * forgets one hands the wrong pattern to every plane in the village.
+ *
+ * The treatment is named as well as its `groundVariation`, and the redundancy
+ * is deliberate: the four amounts happen to be distinct today (0.06 / 0.13 /
+ * 0.10 / 0.11), so keying on the number alone is *accidentally* safe, and two
+ * looks that ever agreed about the variation would silently share a plane.
  */
 export function patchedPlane(
   width: number,
@@ -88,7 +93,7 @@ export function patchedPlane(
   at: { x: number; z: number } = { x: 0, z: 0 },
 ): THREE.BufferGeometry {
   const amount = ART.atmosphere.groundVariation
-  const key = `${width}|${depth}|${patch}|${at.x}|${at.z}|${amount}`
+  const key = `${ART.name}|${width}|${depth}|${patch}|${at.x}|${at.z}|${amount}`
   const found = planeCache.get(key)
   if (found) return found
   // Sixty-four a side is the ceiling for the same reason the patch size is the
@@ -113,8 +118,16 @@ export function patchedPlane(
   return plane
 }
 
-/** Whether a ground mesh needs `vertexColors` at all under this treatment. */
-export const GROUND_VARIED = ART.atmosphere.groundVariation > 0
+/**
+ * Whether a ground mesh needs `vertexColors` at all under this treatment.
+ *
+ * A function and not a constant, because a constant is read once at import and
+ * a treatment can be switched after that. All four looks vary the ground today,
+ * so a frozen `true` would be harmless — right up to the day a look sets 0, and
+ * then every lawn in the village would ask for a vertex attribute the plane no
+ * longer carries, which WebGL answers with black.
+ */
+export const groundVaried = (): boolean => ART.atmosphere.groundVariation > 0
 
 // ── the night ──────────────────────────────────────────────────────────────
 

@@ -3,7 +3,7 @@ import * as THREE from 'three'
 import { PALETTE } from './palette'
 import { VENUE_SIGNS } from './VenueSigns'
 import { bx, cy, lcg, type Part, pick, shade, solidGeometry, sp, span, tor } from './parts'
-import { surfaceMaterial } from './surface'
+import { sharedMaterial, surfaceMaterial } from './surface'
 
 export interface ObjectMeshProps {
   /** Mesh key (def.meshId — variants share the base mesh). */
@@ -25,8 +25,13 @@ const M = ({ color }: { color: string }) => (
  * and a hatchback all draw with the same program and the same uniforms. The
  * settings match what `<M>` produced before the catalogue was merged, so
  * nothing about the lighting changed — only the number of calls it takes.
+ *
+ * One per treatment, through `sharedMaterial`: as a module constant this was
+ * built at import and outlived the Canvas remount a style change rides on, so
+ * six hundred and seventy-seven pieces of furniture would have kept the old
+ * look while the village around them changed.
  */
-const SOLID = surfaceMaterial({ vertexColors: true })
+const solid = () => sharedMaterial('furniture', () => surfaceMaterial({ vertexColors: true }))
 
 /**
  * A piece of furniture: many boxes, one draw call.
@@ -36,7 +41,7 @@ const SOLID = surfaceMaterial({ vertexColors: true })
  * then handed to every copy of the piece in the world.
  */
 function Solid({ id, build }: { id: string; build: () => Part[] }) {
-  return <mesh geometry={solidGeometry(id, build)} material={SOLID} castShadow receiveShadow />
+  return <mesh geometry={solidGeometry(id, build)} material={solid()} castShadow receiveShadow />
 }
 
 // ── the wood, the metal and the porcelain of the place ─────────────────────

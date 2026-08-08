@@ -4,10 +4,10 @@ import * as THREE from 'three'
 import type { ReactNode } from 'react'
 import { ART, TONE_MAPPING } from './artDirection'
 import { lerp, lerpHex } from './color'
-import { GROUND_VARIED, nightWash, patchedPlane } from './ground'
+import { groundVaried, nightWash, patchedPlane } from './ground'
 import { PALETTE } from './palette'
 import { WorldSurfaceProvider, useWorldSurface } from './season'
-import { paint, surfaceMaterial } from './surface'
+import { paint, sharedMaterial, surfaceMaterial } from './surface'
 import { computeSunState, nightAmount } from './sun'
 
 export interface WeatherView {
@@ -50,7 +50,7 @@ export function Terrain({
   }
   grass = ART.color(nightWash(grass, night))
   horizon = ART.color(nightWash(horizon, night))
-  const varied = GROUND_VARIED
+  const varied = groundVaried()
   return (
     <group name="terrain">
       {/*
@@ -280,7 +280,9 @@ const SEASON_CANOPY_SCALE: Record<string, number> = {
   winter: 0.82,
 }
 
-const TRUNK = surfaceMaterial({ color: PALETTE.woodWarm })
+/** One trunk material per treatment: it carries both a graded colour and a
+ *  shading model, and both change with the look. */
+const trunk = () => sharedMaterial('trunk', () => surfaceMaterial({ color: PALETTE.woodWarm }))
 /**
  * White, and **not** `vertexColors`.
  *
@@ -291,8 +293,11 @@ const TRUNK = surfaceMaterial({ color: PALETTE.woodWarm })
  * this material was routed through the treatment. Raw for the same reason it is
  * white: the instance colours are already graded, and grading the base as well
  * would apply the palette twice.
+ *
+ * Per treatment even so: `raw` spares the *colour*, and `flatShading`, `lit`
+ * and `roughness` still come off the live tokens.
  */
-const CANOPY = surfaceMaterial({ color: '#ffffff', raw: true })
+const canopy = () => sharedMaterial('canopy', () => surfaceMaterial({ color: '#ffffff', raw: true }))
 
 /** Snow lying on branches; the canopy blends this far toward it at most. */
 const CANOPY_SNOW = '#eef3f6'
@@ -359,7 +364,7 @@ export function Trees({
         receiveShadow
       >
         <cylinderGeometry args={[0.11, 0.16, 0.9, 6]} />
-        <primitive object={TRUNK} attach="material" />
+        <primitive object={trunk()} attach="material" />
       </instancedMesh>
       <instancedMesh
         ref={canopyRef}
@@ -370,7 +375,7 @@ export function Trees({
         <icosahedronGeometry args={[0.85, 0]} />
         {/* white base: per-instance colors multiply the material color, so this
             one stays raw — grading white is grading every canopy twice */}
-        <primitive object={CANOPY} attach="material" />
+        <primitive object={canopy()} attach="material" />
       </instancedMesh>
     </group>
   )
