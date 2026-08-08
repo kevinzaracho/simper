@@ -65,16 +65,37 @@ describe('the school day', () => {
       (sim) => simWorld.world.getComponent(sim, Resident)?.role === 'student',
     )
 
-    // 08:00 → 14:00: class runs to 13:00, and an hour is long enough to walk
-    // home from anywhere in the village.
-    runSimMinutes(simWorld, 6 * 60)
+    // 08:00 → 13:00: the bell. Then the hour after it, a minute at a time.
+    runSimMinutes(simWorld, 5 * 60)
+    const dismissed = new Set<number>()
+    for (let minute = 0; minute < 60; minute++) {
+      runSimMinutes(simWorld, 1)
+      for (const sim of students) if (!inSchool(sim)) dismissed.add(sim)
+    }
 
-    const left = students.filter(inSchool)
     // Ten children were still standing in the classroom at 20:00, seven hours
-    // after the bell, because nothing anywhere told them the day was over.
+    // after the bell, because nothing anywhere told them the day was over. That
+    // is what this guards, and it is a question about the *hour* rather than
+    // about one instant of it: a snapshot at 14:00 cannot tell a child who was
+    // never dismissed from one who went home and came back on an errand of
+    // their own. It read the second as the first for a stage — Guada Gómez was
+    // home by 13:30 and then walked 34 m back to use the school's public
+    // lavatory, which is a complaint about a lavatory, not about a school day.
+    const stuck = students.filter((sim) => !dismissed.has(sim))
     expect(
-      left.map((sim) => simWorld.simName(sim)),
-      `still in the classroom an hour after the bell: ${left.length} of ${students.length}`,
+      stuck.map((sim) => simWorld.simName(sim)),
+      `never left the classroom in the hour after the bell: ${stuck.length} of ${students.length}`,
+    ).toEqual([])
+
+    // …and nobody is still *in a lesson*, which is the other half of it: a child
+    // glued to a desk with `attend-class` still running would walk out of the
+    // building at some point in the hour and pass the count above.
+    const inClass = students.filter(
+      (sim) => simWorld.getQueue(sim)?.current?.interactionId === 'attend-class',
+    )
+    expect(
+      inClass.map((sim) => simWorld.simName(sim)),
+      `still in a lesson an hour after the bell: ${inClass.length} of ${students.length}`,
     ).toEqual([])
     town.dispose()
   }, 300_000)

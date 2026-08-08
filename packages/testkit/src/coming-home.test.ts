@@ -46,8 +46,34 @@ describe('coming home', () => {
    */
   const MAX_STEP = BALANCE.walkSpeed * CALENDAR.simMinutesPerTick * 1.5
 
-  /** `tickPersonalSpace`'s own radius: inside it, a body is being pushed. */
-  const ELBOW_ROOM = 0.62
+  /**
+   * How near another body has to be for this tick to be "being shoved".
+   *
+   * `tickPersonalSpace`'s own radius is 0.62 — but the radius is what the
+   * *simulation* sees at the instant it runs, and this loop only sees a sim at
+   * the two ends of a tick. Both bodies walk up to a stride each in between, so
+   * a pair 0.88 m apart at the start of a tick can close to 0.61, get pushed,
+   * and be back outside 0.62 by the time anything here looks. The exclusion has
+   * to be the radius plus **both** strides or it is not an exclusion.
+   *
+   * That 2 cm of arithmetic is what this test spent a stage failing on. Measured
+   * over the same eight sim-hours, seed 41, on the village with its new gardens
+   * and on the village without them:
+   *
+   * | worst step by a walker | with gardens | without |
+   * | --- | --- | --- |
+   * | excluding pairs within 0.62 | **0.2075** | 0.1339 |
+   * | excluding pairs within 0.88 | **0.1300** | **0.1300** |
+   *
+   * 0.1300 is one stride exactly, on both. **There is no teleport anywhere in
+   * the run and there never was** — every step over a stride in eight sim-hours
+   * is a separation nudge, which is the thing this measurement says out loud it
+   * does not want to count. The 0.2075 was one pair (Emilia and Alicia
+   * Ferreyra, in the crowd at the social club's door) whose gap straddled 0.62
+   * at both sampling instants, and which of the fifty-one that lands on is a
+   * property of where the houses stand, not of anything walking.
+   */
+  const ELBOW_ROOM = 0.62 + 2 * BALANCE.walkSpeed * CALENDAR.simMinutesPerTick
 
   it('walks the village home and puts it to bed, without anyone blinking out', async () => {
     const town = await createTownScenario({ seed: 41, randomIncidents: false })
