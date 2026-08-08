@@ -36,3 +36,12 @@ export type { TownLike, TownPartition, TownRoad, TownVenue, TownViewProps } from
 export { computeSunState } from './sun'
 export type { SunState } from './sun'
 export { hexToRgb, lerpHex, luminance, rgbToHex } from './color'
+export {
+  ART_STORAGE_KEY,
+  DEFAULT_TREATMENT,
+  TREATMENTS,
+  applyTreatment,
+  currentTreatment,
+  isTreatment,
+} from './artDirection'
+export type { Treatment } from './artDirection'

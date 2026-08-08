@@ -17,11 +17,27 @@
  *
  * ## Choosing one
  *
- * `?art=voxel` on the URL, read **once at module load**. Deliberately not a
- * runtime toggle: half of a treatment lives in geometry that is built at import
- * and cached for the life of the page (`parts.ts` bakes colour into vertices),
- * so a live switch would show a mixture of two looks and nobody could tell
- * which they were judging. A reload is honest.
+ * From the settings panel, or `?art=voxel` on the URL. The panel is the
+ * player's way in and the URL is the screenshot tools' — it wins for one page
+ * load and **never writes to storage**, so a tool photographing `voxel` cannot
+ * change what the player sees next time they open the game.
+ *
+ * `ART` is a single mutable object, swapped in place by `applyTreatment` so
+ * that every `ART.x` call site keeps working with no plumbing. The store is the
+ * only writer of `ART_STORAGE_KEY`; a second reader would be a second copy of
+ * the fact.
+ *
+ * ## The rule that makes a live switch safe
+ *
+ * **A module-level cache derived from `ART` must have the treatment in its
+ * key.** Half a treatment is baked into geometry and materials that are built
+ * once and shared for the life of the page — `parts.ts` bakes colour into
+ * vertices, `surfaceMaterial` bakes the palette, the shading model, the
+ * roughness and `flatShading` into a material — and a React remount does not
+ * clear a module-level `Map`. A cache that forgets the treatment hands the old
+ * look to whatever it covers, and the picture becomes a mixture of two: a
+ * village where the houses changed and the sofas did not. `sharedMaterial` in
+ * `surface.ts` is the one place to put a shared material for that reason.
  *
  * The default is `base` — the game exactly as it was — so nothing about the
  * shipped build changes until somebody picks.
@@ -30,7 +46,23 @@
 /** The three candidates, plus the control. */
 export type Treatment = 'base' | 'voxel' | 'diorama' | 'flat'
 
-const TREATMENTS: readonly Treatment[] = ['base', 'voxel', 'diorama', 'flat']
+/**
+ * Every look there is, in the order the tables and the tests read them off.
+ *
+ * Exported because the settings panel mirrors this union (`packages/ui` may not
+ * depend on `packages/renderer`) and `store.test.ts` asserts the two lists are
+ * the same set — a mirror nobody checks is a copy with a delay on it.
+ */
+export const TREATMENTS: readonly Treatment[] = ['base', 'voxel', 'diorama', 'flat']
+
+export const isTreatment = (value: unknown): value is Treatment =>
+  TREATMENTS.includes(value as Treatment)
+
+/** Where the player's choice lives. **The store is the only writer.** */
+export const ART_STORAGE_KEY = 'simper-art'
+
+/** What a player who has never opened the settings panel gets. */
+export const DEFAULT_TREATMENT: Treatment = 'base'
 
 /** How a surface answers light. */
 export interface MaterialTokens {
@@ -130,11 +162,26 @@ export type ToneCurve = 'aces' | 'agx' | 'neutral'
 /**
  * The same curve in both numberings: three's `toneMapping` constant, and
  * `postprocessing`'s `ToneMappingMode`. They are not the same integers.
+ *
+ * **The trap, and it cost this game its colour for a whole stage.**
+ * `postprocessing`'s enum reads
+ * `… UNCHARTED2: 4, OPTIMIZED_CINEON: 5, CINEON: 5, ACES_FILMIC: 6, AGX: 7,
+ * NEUTRAL: 8` — `CINEON` and `OPTIMIZED_CINEON` are **the same value**, an
+ * alias for one slot, not two. Counting them as two puts every row below one
+ * too high, and the consequence is not an error: `ToneMappingEffect`'s `mode`
+ * setter falls through to `default: defines.set('toneMapping(texel)', 'texel')`,
+ * so an out-of-range mode is a **straight copy** — no tone mapping at all,
+ * silently, on exactly the presets that mount a composer. Two of the four
+ * treatments shipped that way, one line under the comment that exists to
+ * prevent it.
+ *
+ * Both columns are asserted against the installed packages in
+ * `artDirection.test.ts`. This bug is bump-shaped; the test is the guard.
  */
 export const TONE_MAPPING: Record<ToneCurve, { three: number; post: number }> = {
-  aces: { three: 4, post: 7 },
-  agx: { three: 6, post: 8 },
-  neutral: { three: 7, post: 9 },
+  aces: { three: 4, post: 6 },
+  agx: { three: 6, post: 7 },
+  neutral: { three: 7, post: 8 },
 }
 
 /** The screen-space pass. */
@@ -155,11 +202,12 @@ export interface PostTokens {
    * The film curve, by name — never by number.
    *
    * There are two numberings and they disagree: three's `ACESFilmicToneMapping`
-   * is 4 and `postprocessing`'s `ToneMappingMode.ACES_FILMIC` is 7, because
-   * postprocessing carries a `CINEON` the renderer does not. A treatment that
-   * wrote an integer would be graded one way with the post chain on and another
-   * way with it off, which is the exact bug this token exists to close.
-   * `TONE_MAPPING` below holds both columns.
+   * is 4 and `postprocessing`'s `ToneMappingMode.ACES_FILMIC` is 6, because
+   * postprocessing carries Reinhard2, an adaptive Reinhard2 and Uncharted2 that
+   * the renderer does not. A treatment that wrote an integer would be graded one
+   * way with the post chain on and another way with it off, which is the exact
+   * bug this token exists to close. `TONE_MAPPING` above holds both columns —
+   * read the warning on it before you touch a number in it.
    *
    * **Something has to name a mode.** `EffectComposer` sets the renderer's own
    * `toneMapping` to `NoToneMapping` for as long as it is mounted, so with the
@@ -614,19 +662,63 @@ const ALL: Record<Treatment, ArtTokens> = {
 }
 
 /**
- * Which look this page is wearing.
+ * Which look this page opens in.
  *
- * Read from the URL once, at import. `location` is guarded because this module
- * is imported by vitest in Node, where there is no window — and because the
- * house rule is that nothing in a package may assume a DOM without asking.
+ * Read order: **`?art=` first, then the player's stored choice, then the
+ * default.** The URL wins for this page load only and never writes to storage —
+ * it is the screenshot tools' affordance (`tools/screenshots/art.mjs` builds one
+ * page per treatment) rather than a setting, and a tool that photographed
+ * `voxel` must not change what the player next opens the game in.
+ *
+ * `location` and `localStorage` are both guarded: this module is imported by
+ * vitest in Node, where there is no window, and reading storage on an opaque
+ * origin throws rather than returning null.
  */
 function chosen(): Treatment {
-  if (typeof location === 'undefined') return 'base'
-  const asked = new URLSearchParams(location.search).get('art')
-  return TREATMENTS.includes(asked as Treatment) ? (asked as Treatment) : 'base'
+  if (typeof location !== 'undefined') {
+    const asked = new URLSearchParams(location.search).get('art')
+    if (isTreatment(asked)) return asked
+  }
+  try {
+    if (typeof localStorage !== 'undefined') {
+      const stored = localStorage.getItem(ART_STORAGE_KEY)
+      if (isTreatment(stored)) return stored
+    }
+  } catch {
+    /* opaque origin, private mode */
+  }
+  return DEFAULT_TREATMENT
 }
 
-export const ART: ArtTokens = ALL[chosen()]
+/**
+ * The live tokens — **mutated in place**, never reassigned.
+ *
+ * A copy rather than the table entry, so `applyTreatment` can overwrite it
+ * without touching `ALL`, which every test and the montage read as the
+ * immutable statement of what a look is. `Object.assign` copies *references* to
+ * the nested `material` / `light` / `atmosphere` / `post` objects: nothing in
+ * the renderer mutates those, and nothing may start, or one look would leak
+ * into another.
+ */
+export const ART: ArtTokens = { ...ALL[chosen()] }
+
+/** The treatment this page is wearing, for the store to seed itself from. */
+export const currentTreatment = (): Treatment => ART.name
+
+/**
+ * Swap the look.
+ *
+ * **Call this before the store key that drives the `<Canvas key>` is set**, so
+ * that every material and geometry built during the remount render already sees
+ * the new tokens. `store.ts`'s `setArtStyle` is the one caller and carries the
+ * ordering in a comment.
+ *
+ * It does not write storage: the store is the single writer of
+ * `ART_STORAGE_KEY`.
+ */
+export function applyTreatment(name: Treatment): void {
+  Object.assign(ART, ALL[name])
+}
 
 /** For tests and for the treatment montage, which builds one page per look. */
 export const treatment = (name: Treatment): ArtTokens => ALL[name]

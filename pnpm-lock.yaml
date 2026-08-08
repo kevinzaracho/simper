@@ -202,6 +202,9 @@ importers:
       '@types/three':
         specifier: ^0.185.1
         version: 0.185.1
+      postprocessing:
+        specifier: ^6.39.3
+        version: 6.39.3(three@0.185.1)
       typescript:
         specifier: ^5.9.3
         version: 5.9.3
