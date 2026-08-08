@@ -786,6 +786,64 @@ lastAutosaveDay(ref, starts 0)` — after loading a day-N save it autosaves
 
 ## Rendering
 
+- **A directional light's `target` is homeless, and its `far` is what kills the
+  shadows.** Moving the sun's shadow volume needs three things and the attempt
+  that was reverted had two of them. (a) `DirectionalLight.target` defaults to a
+  bare `Object3D` that belongs to no scene, so nothing ever calls
+  `updateMatrixWorld` on it and its world position stays the origin whatever you
+  write into `.position` — it has to be a real child of the scene. (b) **The far
+  plane is what removed every shadow in the game last time**, at the origin
+  included, while every piece of introspection reported a correct shadow camera:
+  push the light out to follow the camera and the scene ends up beyond
+  `shadow.camera.far`, so the camera is right and clips everything in front of
+  it. Derive `far` from the volume; never write it down. (c) Changing
+  `left/right/top/bottom` needs `shadow.camera.updateProjectionMatrix()` — three
+  calls `updateMatrices` every frame and it does *not* do that for you.
+  `aimSun` in `TestLot.tsx` is the whole of it.
+- **A shadow volume fitted to the camera must be quantised.** Its half-extent
+  follows the camera's ground focus, and a value that follows continuously
+  rebuilds the projection every frame while the player zooms *and* makes every
+  shadow in the world crawl by a fraction of a texel. Eight-metre steps; no step
+  is visible. Same reason `shadow-bias` is now a **`normalBias`** — a constant
+  depth bias has to be tuned against a texel size that is no longer constant
+  (4.4 cm at street range, 15 cm town-wide).
+- **`EffectComposer` sets `gl.toneMapping` to `NoToneMapping` while it is
+  mounted.** So with the post chain on, this game had *no* tone mapping at all,
+  and `low` — which mounts no composer — kept R3F's ACES default: two presets of
+  the same game graded differently, for its whole life, with nothing in the repo
+  saying so. Both paths now come from one token (`ART.post.toneMapping`), and
+  **the two libraries number the modes differently** — three's ACES is 4,
+  postprocessing's is 7, because postprocessing carries a `CINEON` three does
+  not. `TONE_MAPPING` holds both columns. Never write an integer.
+- **A screen-space pass whose radius is in metres is invisible at the zoom people
+  play at.** N8AO's `aoRadius` was 0.9 m, which town-wide is a fraction of a
+  pixel — so the most expensive thing the renderer does was doing nothing in the
+  only view the owner uses, and the backlog's "`high` and `medium` differ by a
+  vignette" was literally true. `screenSpaceRadius` makes the radius *pixels*,
+  which costs and shows the same at every zoom.
+- **An `InstancedMesh`'s per-instance colour is not `vertexColors`.** three
+  wires up `instanceColor` on its own; setting `vertexColors: true` asks for a
+  per-*vertex* `color` attribute, and WebGL supplies **(0, 0, 0)** for a missing
+  attribute. Every tree in the village went pure black the day the canopy
+  material was routed through a shared factory.
+- **A palette's saturation floor must be gated well clear of grey.** Multiplying
+  saturation cannot make a beige town colourful — 1.5 × almost nothing is almost
+  nothing — so a committed palette needs a floor. But tarmac is `#8d939c`, a grey
+  with a whisper of blue at 0.062 saturation, and kerb stone 0.043: a gate
+  anywhere under ~0.15 makes the *roads* eligible and the whole village gets a
+  cornflower street network. `SATURATION_GATE` is 0.22, measured off the palette.
+- **Rotating every hue toward one anchor collapses the wheel.** A "warm paint
+  set" at 0.42 turned the blue cars green and the tarmac purple: the
+  *relationships* between colours are what a palette is, and a strong pull
+  destroys them. It is a tint (≤0.1), not a remap.
+- **Anything wrapped round the whole world must refuse the raycaster.** A sky
+  dome is a 400 m sphere and therefore the largest click target that has ever
+  existed in this game — same family as the lake and the roofs, which this repo
+  has already had to make unclickable twice.
+- **`flatShading: false` on the merged town geometry changes nothing.**
+  `MeshBuilder` writes one normal per face and duplicates the vertices, so there
+  are no shared normals to average. Softening a box here means bevelling the
+  geometry, not flipping a material flag.
 - **A back face reads exactly like a dim one.** Every pool of light under every
   street lamp in the village was invisible because `MeshBuilder.disc` wound its
   fan clockwise seen from above, and `meshBasicMaterial` is `FrontSide`. The

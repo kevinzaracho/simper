@@ -3,7 +3,21 @@
 Updated: 2026-08-07. Branch `feat/camera-world-ux`, ~58 commits on top of
 `adcf944`, thirteen agents.
 
-**Latest first:** stage **X** (immediately below) is small and is the one that
+**Latest first:** stage **Z** (immediately below) is **art direction**, and it
+carries a decision the owner has to make: `tools/screenshots/out/art/
+contact-sheet.html` puts three complete treatments beside the game as it stands,
+four views each, and `?art=voxel|diorama|flat` runs the game in any of them.
+Nothing is switched on. It also closes the oldest visible bug in the renderer —
+**the sun's shadow volume was 160 m wide and the town is 260**, so a third of
+the village cast nothing — and the reason the previous attempt at that failed is
+worth reading before you touch a light: it was **`shadow.camera.far`**, not the
+ortho box, and the symptom is every shadow in the game vanishing while every
+piece of introspection reports a correct shadow camera. Two more things it found
+that nobody had noticed: the ambient-occlusion pass had a radius in *metres*, so
+the most expensive thing the renderer does was sub-pixel in the only view the
+owner plays in; and **`EffectComposer` sets `gl.toneMapping` to `NoToneMapping`
+while it is mounted**, so `medium` and `low` have been grading the same game
+differently, silently, for its whole life. Then stage **X** is small and is the one that
 makes the previous one visible: **an action in this game is a pair**, and every
 window onto it — the debug API, the store, the HUD's own action queue — reported
 only the posture, so a sim watching television showed a chip reading *Sentarse*.
@@ -110,6 +124,186 @@ answer is that **the frame is paid per pixel and barely at all per object**.
 Two of this file's own performance claims were wrong and are corrected in
 place. Stage **H** (the camera snapping back, and what `m3-build > 2-floor
 annex` was really doing) is further down under "What was verified".
+
+---
+
+## Stage Z — art direction, and the shadow that covered a third of the town (2026-08-08)
+
+The owner's words, twice: the game *"da la sensación de que es un juego muy
+barato"*, and then **"QUIERO UN JUEGAZO CON GRÁFICOS HERMOSOS"**. This stage is
+two things — a **choice** to put in front of him, and the **foundation** that
+whichever way he chooses will stand on.
+
+**The contact sheet is `tools/screenshots/out/art/contact-sheet.png`** (and
+`.html`, which is the one to actually look at — full resolution). Four rows, four
+views each: the whole village at ten, a street corner at half eight, a furnished
+classroom in cutaway, and the village after dark.
+
+### The diagnosis, and why it is not the geometry
+
+There is not one texture or model file in this repo and there never will be — it
+ships as a static offline page. Everything is a procedural box. That is fine;
+plenty of good-looking games are made of boxes. What reads as cheap is that
+nothing had **committed**: the palette reaches for soft realism (terracotta,
+slate, sage) and the light rig has no opinion at all, so the picture lands
+between two looks and belongs to neither.
+
+Photographed at the start of this stage, town-wide, the specific faults were:
+
+- **Not one cast shadow anywhere in the village.** See below; this is the big one.
+- **The haze ate the town.** `fogNear` was 110 m and the town-wide camera sits
+  117 m out, so *every* building in frame was 100-250 m away and drew through
+  0-35% of the fog at once. That is not depth, it is a wash.
+- **The occlusion pass was invisible in the view the game is played in.** Its
+  radius was 0.9 **metres** — a fraction of a pixel town-wide. The backlog's
+  "`high` and `medium` differ by a vignette" was literally true: the single most
+  expensive thing the renderer does was doing nothing.
+- **Nobody had named a film curve.** `EffectComposer` sets the renderer's
+  `toneMapping` to `NoToneMapping` for as long as it is mounted, so with the post
+  chain on the game had *none*, while `low` — which mounts no composer — kept
+  R3F's ACES default. **Two presets of the same game were graded differently and
+  nothing in the repo said so.**
+- **The largest object in every screenshot was one flat colour.** The ground.
+
+### The shadow volume was 160 m wide and the town is 260
+
+This is the oldest visible bug in the renderer and it had a backlog entry with a
+warning attached: a previous attempt at the fix *removed every shadow in the
+game, at the origin included*, while every piece of introspection reported a
+correct shadow camera. That contradiction has an answer, and it is worth writing
+down because it will catch the next person too.
+
+Three things have to be true at once and that attempt had two:
+
+1. **The target must be in the scene.** `DirectionalLight.target` is a bare
+   `Object3D` belonging to nothing, so nothing calls `updateMatrixWorld` on it
+   and its world position is the origin whatever you write into `.position`.
+2. **`far` must reach.** *This is what removed every shadow.* Push the light out
+   to follow the camera and the distance from light to scene exceeds the 160 m
+   far plane — the whole village falls behind it, and the shadow camera is
+   perfectly correct while clipping everything in front of it. `far` is derived
+   from the volume now and never written down.
+3. **The volume must cover what is on screen and no more.** A static box big
+   enough for the whole town (±150 m) at 2048² is a 15 cm texel: a blurry,
+   crawling shadow on a doorstep. `aimSun` fits it to the camera's ground focus,
+   quantised to 8 m steps so the projection is rebuilt only on a real change and
+   nothing crawls. Street range gives a 4.4 cm texel; only the town-wide view
+   reaches 15 cm, where no shadow edge is visible anyway.
+
+`shadow-bias` is now a **normalBias**, because a constant depth bias has to be
+tuned against a texel size that is no longer constant.
+
+### Three treatments, and which one I would pick
+
+Each owns a palette (a *function*, applied to every colour that enters the
+renderer — `MeshBuilder`, `parts.ts`, `TownView`, `BuildView`, the trees), a
+light rig, a material response, an atmosphere and a post chain.
+`packages/renderer/src/artDirection.ts` is the whole of it; `?art=voxel` on the
+URL picks one, read **once at module load** because half a treatment is baked
+into cached geometry and a live toggle would photograph a mixture of two.
+
+- **Hard voxel** — saturated, no haze, hard terminator, hard shadows. The
+  strongest town-wide picture of the three and the most legible: the whole
+  village reads at a glance. It is the only one that looks *deliberate* at the
+  zoom the owner actually plays at. Its risk is loudness, and the lightness
+  quantisation (eight steps) is what holds it together — however many hues there
+  are, the picture has a structure.
+- **Painted diorama** — knocked-back warm palette, occlusion in every crevice,
+  soft terminator, a suggestion of a lens at the top and bottom of frame. **The
+  most coherent of the three across all four views, and its night is the single
+  best image on the sheet.** The interior is the only one that reads as a
+  physical model on a table. Its weakness is that town-wide it is soft — it
+  gives up some of the legibility voxel gains.
+- **Flat illustration** — a small palette, hard steps, the picture quantised in
+  post so the sims and the sky are caught too. The most distinctive by a
+  distance, and it is the only one where the countryside reads as *fields*. It
+  is also the most fragile, exactly as expected: **its night is a failure** —
+  a dark scene spends its whole range in the bottom two steps and the village
+  comes out as flat black and flat red blocks. And it has no outlines, which is
+  half of what "flat illustration" means; see "Still open".
+
+**I would pick the painted diorama.** Not because it is the prettiest single
+frame — voxel's town view is — but because it is the only one that does not have
+a view it is bad at, and because what it needs most is the thing the game was
+missing anyway: contact shading. It is also the most forgiving of a
+badly-proportioned object, and this catalogue has seventy of them.
+
+**Nothing is switched on.** `base` is still the default and it is the game's own
+palette, light rig and post numbers — plus every foundation fix, which is what
+makes it a fair control rather than a museum piece.
+
+### Three things I got wrong on the way, all found by looking
+
+Written down because each is a general trap, not a typo.
+
+1. **Every tree in the village went pure black.** Routing the canopy material
+   through the treatment set `vertexColors: true` on it — but an `InstancedMesh`
+   colours itself through `instanceColor`, which three wires up on its own, and
+   `vertexColors` asks for a per-*vertex* `color` attribute the icosahedron does
+   not have. WebGL supplies (0, 0, 0) for a missing attribute.
+2. **Every road in Simperton came out cornflower blue.** A saturation *floor* is
+   what makes a committed palette committed — 1.5 × almost nothing is almost
+   nothing, so without one the "saturated" town was the same beige town with
+   greener grass. But the gate has to be well clear of grey: tarmac is `#8d939c`,
+   a grey with a whisper of blue in it, at 0.062 saturation. `SATURATION_GATE` is
+   0.22, measured off the palette rather than picked.
+3. **The diorama turned the blue cars green.** Rotating every hue toward one warm
+   anchor at 0.42 collapses the wheel, and the relationships between colours —
+   which is the whole of what a palette is — go with it. It is a tint (0.08), not
+   a remap. In the same family: the first tilt-shift blurred a third of a
+   classroom into porridge. **A look that makes the game unreadable is not a
+   look.**
+
+### What it costs: nothing measurable
+
+Town-wide at `medium`, camera asserted at (117.6, 92.4, 117.6), the owner's
+RX 550, paired against a control taken by stashing *only* these files in the
+same tree:
+
+| | control | after |
+| --- | --- | --- |
+| draw calls | 594 | 690 |
+| triangles | 143,980 | 186,296 |
+| fps | 60.02 | 59.99 |
+| p90 | 18.7 ms | 19.2 ms |
+| frames over 20 ms, of 241 | 6 … 32 | 14 … 19 |
+| visible-mesh census | identical | identical |
+
+**The late-frame count is quoted as a range on purpose**: the control's own two
+samples of the identical arm were 6 and 32, so the after-figures sit inside the
+control's noise and the honest conclusion is "no difference". The deterministic
+numbers are the draw calls and the census, and the census is unchanged — the
+extra 96 calls are the **shadow pass now covering the whole village** instead of
+a box around the origin, which is the fix doing its job. `running, nothing
+drawn` is 60.01 fps: with the whole village in shot the entire picture is still
+free on this card.
+
+`m8-perf --workers=1` green, 59 fps, 690 calls. `m1-perf` green at 59.
+`pnpm check` 20/20.
+
+### Still open
+
+- **Flat illustration has no outlines**, which is half of what the idiom means.
+  Doing it properly is a screen-space depth-and-normal edge pass, which needs a
+  custom `postprocessing` `Effect` and therefore a direct dependency on
+  `postprocessing` (it is a transitive dep already, at the same version).
+  Deliberately not taken on while two other agents were committing into this
+  worktree. Without outlines the treatment reads as "cartoon voxel", which is
+  not the pitch.
+- **Flat's night** needs its own posterise level, or the quantisation has to be
+  in a perceptual space rather than a linear one.
+- **The diorama's "softened edges" do not happen.** `flatShading: false` on the
+  merged town geometry changes nothing, because `MeshBuilder` writes one normal
+  per face and the vertices are already duplicated — there is nothing to average.
+  Real softening means bevels in the geometry, which is a much bigger job.
+- **`m3-build > delete tool` is red, and it is red on the control too.** Verified
+  by stashing these files and running it again: same failure, 32 walls where 31
+  were expected, i.e. the delete click removed nothing. It is the documented
+  canary and it belongs to somebody else's change or to the host; it is not this
+  stage's. **The whole suite is 69 passed, 1 failed at `--workers=1`, and that
+  one is it.**
+- The village's **own lawns** (`grounds`, `gardens`) are still flat — the patch
+  variation is on the two terrain planes only.
 
 ---
 

@@ -579,7 +579,20 @@ unmodified `main` with the reported symptom in the message.
       automatic step-down no longer desaturates the game mid-play. Verified in a
       browser: `docs/shots/g6-lot-medium.png` at 66 fps against
       `g6-lot-high.png` at 17.
-- [ ] **Half the village casts no shadows.** The sun's shadow volume is
+- [x] **Half the village casts no shadows — closed in stage Z**, and the
+      warning below was right about the symptom and wrong about the cause: the
+      reverted attempt failed on **`shadow.camera.far`**, not on the ortho box.
+      Push the light out to follow the camera and the scene ends up behind the
+      far plane, so every shadow in the game disappears *while the shadow camera
+      is genuinely correct* — which is exactly the contradiction that entry
+      records. The volume is fitted to the camera's ground focus now, quantised
+      to 8 m so nothing crawls, with the light's target as a real child of the
+      scene and `far` derived rather than written. Original entry kept below.
+- [x] **Is `high` worth its price? — answered in stage Z: it is now, and it was
+      not before.** The occlusion radius was 0.9 *metres*, which town-wide is a
+      fraction of a pixel, so "the two town shots differ by a vignette" was
+      literally true. `screenSpaceRadius` makes it pixels.
+- [ ] ~~**Half the village casts no shadows.**~~ The sun's shadow volume is
       160 × 160 m centred on the world **origin** and the town runs to ±130 m,
       so past ~80 m nothing casts: `docs/shots/g6-shadow-gap.png` (09:00, the
       longest shadows of the day) is a quarter of the village lying flat on the
@@ -588,11 +601,12 @@ unmodified `main` with the reported symptom in the message.
       trying again**: moving the light with the camera's ground focus removed
       every shadow in the game while every piece of introspection said the
       shadow camera was correct.
-- [ ] **Is `high` worth its price?** Now that `medium` carries the look, the
+- [ ] ~~**Is `high` worth its price?**~~ Now that `medium` carries the look, the
       only thing `high` adds is contact occlusion — invisible town-wide (the
       two town shots differ by a vignette) and worth roughly four times the
       frame time there. Either make the AO zoom-aware, or make `high` mean
-      something a player can see at the zoom they play at.
+      something a player can see at the zoom they play at. *(Closed above: the
+      radius is zoom-aware — it is in pixels now.)*
 
 ### Stage N — the roster, not the clock (2026-08-07)
 
@@ -1290,6 +1304,65 @@ measured number in `docs/HANDOFF.md`, stage G7.
 - **No interface volume slider.** The three channels in `SettingsPanel` are
   master/sfx/ambience and `packages/ui` was another agent's; the new cues ride
   sfx.
+
+## Stage Z — art direction: three treatments, and a shadow that covered a third of the town (2026-08-08)
+
+Raised by the owner twice: the game *"da la sensación de que es un juego muy
+barato"*, then **"QUIERO UN JUEGAZO CON GRÁFICOS HERMOSOS"**. Full account with
+the measured table in `docs/HANDOFF.md` stage Z. Territory: the renderer's
+lighting, palette, materials and post chain plus `tools/screenshots/**`.
+
+**The choice is waiting for him: `tools/screenshots/out/art/contact-sheet.html`
+(and `.png`).** Four rows — the game as it stands, hard voxel, painted diorama,
+flat illustration — four views each. `?art=voxel|diorama|flat` on the URL runs
+the game in one. **Nothing is switched on**; the default is still the game's own
+numbers, and `packages/renderer/src/artDirection.ts` is where a choice is made.
+
+- [x] **Half the village cast no shadows** (the open J-stage item). The volume
+      was 160 × 160 m on the world origin and the town is ±130. It is fitted to
+      the camera's ground focus now. The reverted attempt failed on **`far`**,
+      not on the ortho box: push the light out and the scene goes behind the far
+      plane, so every shadow in the game disappears while the shadow camera
+      reports itself correct. Three preconditions in GOTCHAS.
+- [x] **Occlusion that can be seen at the zoom the game is played at.** The AO
+      radius was 0.9 *metres* — sub-pixel town-wide — so the most expensive pass
+      in the renderer was invisible in the only view the owner uses. In screen
+      space it is pixels. This closes the J-stage question "is `high` worth its
+      price?": it is now, and it was not before.
+- [x] **A named film curve.** `EffectComposer` sets `gl.toneMapping` to
+      `NoToneMapping` while mounted, so with the post chain on the game had none
+      and `low` kept R3F's ACES: **two presets of the same game graded
+      differently**, silently, for its whole life.
+- [x] **The haze stopped eating the town.** `fogNear` 110 m against a camera
+      117 m out meant every building in frame drew through 0-35% of the fog.
+- [x] **The ground is not one colour any more.** The biggest object in every
+      screenshot of this game was an unbroken slab of green over a third of the
+      frame. Patch variation in the vertices: same one draw call.
+- [x] **A sky with a top and a bottom.** One draw call, a grey ramp in the
+      vertices so the frame loop drives the whole day by writing one colour.
+
+Cost, town-wide at `medium` on the RX 550, paired against a control taken by
+stashing only these files: **fps 60.02 → 59.99, p90 18.7 → 19.2 ms, census
+identical**, draw calls 594 → 690 — and the 96 are the shadow pass covering the
+village instead of a box round the origin. `m8-perf --workers=1` green at 59.
+
+**Still open:**
+
+- **Flat illustration has no outlines**, which is half of what the idiom means.
+  It needs a screen-space depth-and-normal edge pass, i.e. a custom
+  `postprocessing` `Effect` and a direct dependency on `postprocessing` (already
+  a transitive dep at the same version). Not taken on with two other agents
+  committing into this worktree.
+- **Flat's night is a failure** — a dark scene spends its whole range in the
+  bottom two posterise steps and the village comes out as flat black and red
+  blocks. It needs its own level, or quantisation in a perceptual space.
+- **The diorama's "softened edges" do not happen.** `flatShading: false` on the
+  merged town geometry changes nothing; there are no shared normals to average.
+  Softening a box means bevelling it.
+- The village's **own lawns** (`grounds`, `gardens`) are still flat; only the two
+  terrain planes carry the patch variation.
+- **`m3-build > delete tool` is red and it is red on the control too** — verified
+  by stashing these files and re-running. Not this stage's.
 
 ## Stage Y — weight, timing and idle life (2026-08-08)
 
