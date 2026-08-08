@@ -11,6 +11,7 @@ import {
   UNEXPLAINED,
 } from './AlertBanner'
 import { ACTION_WITH_NAME, isTranslated, translate } from './i18n'
+import { ART_STYLES } from './SettingsPanel'
 
 /**
  * Translation coverage, enforced against the source rather than by eye.
@@ -152,6 +153,9 @@ describe('runtime-valued keys are translated too', () => {
     // `t(option)` over UI_THEMES in the settings panel. `day` is shared with
     // the clock's "day 3", which is the whole point of keying on the source.
     ['ui themes', ['night', 'day', 'auto']],
+    // `t(option.label)` over `ART_STYLES` in the settings panel. Read off the
+    // table itself, so a fifth art treatment cannot ship in English either.
+    ['art styles', ART_STYLES.map((s) => s.label)],
     // `t(REFUSAL[reason] ?? UNEXPLAINED)` in the alert banner: the sentence is
     // chosen by a simulation reason at runtime, so no `t('literal')` for the
     // scanner above to find. Read off the table itself rather than copied, so a

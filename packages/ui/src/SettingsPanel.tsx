@@ -17,9 +17,35 @@ export type UiTheme = 'night' | 'day' | 'auto'
 
 export const UI_THEMES: UiTheme[] = ['night', 'day', 'auto']
 
+/**
+ * Which of the four looks the village is wearing.
+ *
+ * A mirror of `Treatment` in `@simper/renderer`, written out rather than
+ * imported: this package is pure presentation and must not gain a dependency on
+ * the renderer. `store.test.ts` asserts the two lists are the same set, because
+ * a mirror nobody checks is a copy with a delay on it.
+ */
+export type ArtStyle = 'base' | 'voxel' | 'diorama' | 'flat'
+
+/**
+ * The four looks, in the order a player should meet them: the painted one
+ * first, then the two loud ones, then the game as it was.
+ *
+ * The labels are read off this table by the i18n coverage test rather than
+ * hand-copied into it, so a fifth look cannot ship in English.
+ */
+export const ART_STYLES: ReadonlyArray<{ id: ArtStyle; label: string }> = [
+  { id: 'diorama', label: 'Painted' },
+  { id: 'voxel', label: 'Blocks' },
+  { id: 'flat', label: 'Flat' },
+  { id: 'base', label: 'Classic' },
+]
+
 export interface SettingsPanelProps {
   open: boolean
   graphics: GraphicsPreset
+  artStyle: ArtStyle
+  onArtStyle: (style: ArtStyle) => void
   uiTheme: UiTheme
   onUiTheme: (theme: UiTheme) => void
   volumes: { master: number; sfx: number; ambience: number }
@@ -48,6 +74,8 @@ const KEYBINDS: Array<[string, string]> = [
 export function SettingsPanel({
   open,
   graphics,
+  artStyle,
+  onArtStyle,
   uiTheme,
   onUiTheme,
   volumes,
@@ -117,6 +145,28 @@ export function SettingsPanel({
                   onClick={() => onGraphics(preset)}
                 >
                   {t(preset)}
+                </button>
+              ))}
+            </div>
+
+            <div className="ui-caps" style={section}>
+              {t('Art style')}
+            </div>
+            {/* Four segments where every other group in this panel has three,
+                so this one is allowed to wrap rather than squeezing each label
+                to three letters — `ui-seg--fill` shares the row evenly and the
+                dock is narrower at small widths. */}
+            <div className="ui-seg ui-seg--fill" role="group" aria-label={t('Art style')}>
+              {ART_STYLES.map((option) => (
+                <button
+                  key={option.id}
+                  type="button"
+                  className="ui-seg__item"
+                  data-testid={`art-${option.id}`}
+                  aria-pressed={artStyle === option.id}
+                  onClick={() => onArtStyle(option.id)}
+                >
+                  {t(option.label)}
                 </button>
               ))}
             </div>

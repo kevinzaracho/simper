@@ -183,6 +183,13 @@ const ES: Record<string, string> = {
   low: 'bajo',
   medium: 'medio',
   high: 'alto',
+  // the four art treatments — `t(option.label)` over `ART_STYLES`, so the
+  // source scan cannot see these and `i18n.test.ts` reads them off the table
+  'Art style': 'Estilo visual',
+  Painted: 'Pintado',
+  Blocks: 'Bloques',
+  Flat: 'Plano',
+  Classic: 'Clásico',
   master: 'general',
   sfx: 'efectos',
   ambience: 'ambiente',
