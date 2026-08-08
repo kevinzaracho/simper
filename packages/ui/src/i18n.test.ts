@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import ts from 'typescript'
 import { describe, expect, it } from 'vitest'
+import { REFUSAL, UNEXPLAINED } from './AlertBanner'
 import { isTranslated, translate } from './i18n'
 
 /**
@@ -144,6 +145,11 @@ describe('runtime-valued keys are translated too', () => {
     // `t(option)` over UI_THEMES in the settings panel. `day` is shared with
     // the clock's "day 3", which is the whole point of keying on the source.
     ['ui themes', ['night', 'day', 'auto']],
+    // `t(REFUSAL[reason] ?? UNEXPLAINED)` in the alert banner: the sentence is
+    // chosen by a simulation reason at runtime, so no `t('literal')` for the
+    // scanner above to find. Read off the table itself rather than copied, so a
+    // new failure reason cannot ship in English.
+    ['order refusals', [...Object.values(REFUSAL), UNEXPLAINED]],
     // The needs panel's `t(id)` over the player's own traits is checked
     // against `balance.autonomy.traits` itself, in `i18n-content.test.ts` —
     // a hand-copied list here would go stale the day somebody adds a tenth

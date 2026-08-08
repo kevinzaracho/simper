@@ -26,6 +26,7 @@ import type {
   MemoryRow,
   MoodletInfo,
   NeedInfo,
+  OrderRefusal,
   QueueChip,
   UiTheme,
 } from '@simper/ui'
@@ -359,6 +360,17 @@ interface GameUiState {
   /** A one-off message after loading, e.g. the town was replanned. */
   notice: 'replanned' | null
   dismissNotice: () => void
+  /**
+   * The last order of the player's the game could not carry out.
+   *
+   * One at a time, newest wins: a refusal is a reply to something the player
+   * just did, and a stack of them is a log nobody reads. It expires on its own
+   * because it is a reply and not a task — see `reportRefusal`.
+   */
+  refusal: OrderRefusal | null
+  /** Called from the sim's own `actionFailed`, for player-sourced actions. */
+  reportRefusal: (what: string, reason: string) => void
+  dismissRefusal: () => void
   loadGame: (slotId: string) => Promise<boolean>
   deleteSave: (slotId: string) => Promise<void>
   toggleHud: () => void
@@ -429,6 +441,17 @@ interface GameUiState {
 
 /** Monotonic stamp so the rig applies each camera order exactly once. */
 let cameraSeq = 0
+
+/** Monotonic stamp so a refusal only ever clears the message it wrote. */
+let refusalSeq = 0
+
+/**
+ * How long a refusal stays on screen.
+ *
+ * Long enough to read a sentence twice at a glance, short enough that it is
+ * gone before the player wonders whether it is waiting for them.
+ */
+const REFUSAL_SECONDS = 8
 
 /** Cheap rate limit for the hover reachability query. */
 const HOVER_QUERY_MS = 55
@@ -602,6 +625,7 @@ export const useGameStore = create<GameUiState>()((set, get) => ({
   emergencies: [],
   occupancy: [],
   notice: null,
+  refusal: null,
   weather: { kind: 'clear', intensity: 0, snowCover: 0, wetness: 0, airTemp: 18 },
   groceries: 0,
   duty: null,
@@ -709,6 +733,30 @@ export const useGameStore = create<GameUiState>()((set, get) => ({
     return true
   },
   dismissNotice: () => set({ notice: null }),
+  /**
+   * Say it out loud, once, and take it away again.
+   *
+   * `actionFailed` has existed since the first action queue and the only thing
+   * that ever listened to it was a dev-only ring buffer. So an order the player
+   * gave — accepted by the interface, drawn as a chip — could be discarded by
+   * `startAction` on `no-path` or `in-use` and the whole game's answer was to
+   * log a line into `window.__simperEvents`. An autonomous sim changing its
+   * mind is the game working; a player's instruction evaporating is the game
+   * lying about what it accepted.
+   *
+   * It clears itself after `REFUSAL_SECONDS` because it is a reply, not a task:
+   * a banner that has to be dismissed turns every refusal into a second chore.
+   * The ✕ is there for anyone who wants it gone sooner.
+   */
+  reportRefusal: (what, reason) => {
+    const id = ++refusalSeq
+    audio.play('deny')
+    set({ refusal: { id, what, reason } })
+    setTimeout(() => {
+      if (get().refusal?.id === id) set({ refusal: null })
+    }, REFUSAL_SECONDS * 1000)
+  },
+  dismissRefusal: () => set({ refusal: null }),
   deleteSave: async (slotId) => {
     await deleteSlot(slotId)
     set({ slots: await listSlots() })

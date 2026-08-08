@@ -196,6 +196,51 @@ Prefer throwing over `??` when the fallback is not a real answer.
   `avoidMinutes`; `tickAutonomy`, `freeStation` and `sendToBed` consult it.
   **Anything new that can fail to path needs the same memory**, and anything
   that queues a *position* must ask the pathfinder before committing.
+
+  **…and remembering it is only half of it: somebody has to be told.**
+  `Autonomy.avoid` stops the loop; nothing ever told the *player*. `actionFailed`
+  has been on this bus since the first action queue and for the whole life of
+  the game its only subscriber was the dev-only ring buffer in
+  `installDebugApi` — so an order a person gave, that the interface accepted and
+  drew as a chip, could be discarded on `no-path` or `in-use` and the game's
+  entire response was a line in `window.__simperEvents`. An autonomous sim
+  changing its mind is the simulation working. **A player's instruction is the
+  one thing that must never vanish quietly.** `SimWorld.refuse` puts the
+  order-time refusals on the same bus (player-sourced only — autonomy is refused
+  thousands of times a day and a banner each would train the player to ignore
+  it), `apps/game/src/refusalBridge.ts` is the two filters, and the words live
+  in `AlertBanner`'s `REFUSAL` table, read off it by the i18n coverage test so a
+  new reason cannot ship in English. [enforced:
+  `testkit/playerOrders.test.ts`, `game/store.test.ts`]
+- **`completeWhenFull` answers a question autonomy asked, and nobody asked it of
+  an order.** The bug that cost the owner an instruction, and the one this
+  project got wrong by looking at the right sentence in the wrong place: the
+  named cause was the silent discard above, and the actual cause was a
+  *completion*. `read-book`, ordered while a ninety-minute `watch-stream` was
+  running, waited its turn correctly, started correctly, and ended on the next
+  tick — because `completeWhenFull: 'fun'` and the very programme it had been
+  queued behind had filled `fun` to 100 on its way out. **One sim-minute of a
+  sixty-minute book**, which at any interval a person can watch at is
+  indistinguishable from an order that disappeared; two separate 400-minute
+  measurements, with autonomy on and off, both reported "simply gone" because
+  both sampled the state instead of logging the events. `SimWorld.staysOn` sits
+  one line in front of `lingers`: a **player-sourced** action whose
+  `completeWhenFull` is `fun` is not ended by a full bar. Scoped to `fun` for the
+  same reason `lingers` is (a player-ordered nap that ignored a full energy bar
+  would run its authored fourteen hours), and it surrenders the licence the
+  moment `stopLingering` writes `linger: false`, so **duty still un-lingers**.
+  The visible consequence: a player-ordered pastime runs its authored length —
+  *Maratón de Streamflix* is ninety minutes, not the twenty-five it takes to
+  fill the bar. Autonomy is untouched; it still goes through `lingers`.
+- **A claim lapses on autonomy's clock, and a player's order waits on the
+  game's.** `claimMinutes` is 20; `watch-stream` is 90. Measured: the bookcase
+  the player had just been told to read from was `claimedBy: null` again
+  **thirty-five sim-minutes before its sim was free to walk to it**, so anybody
+  could take it and the order would then die on `in-use`. `sweepClaims` asks
+  `pursuitSource`: an order still in the queue renews its own claim, so the
+  claim cannot outlive the order, and autonomy's twenty-minute give-up is
+  unchanged. **If you add another reason a sim can be made to wait, ask what it
+  costs the things they have already been promised.**
 - **An action left in `moving` with nothing moving it is a queue that never
   empties.** `driveStage: 'driving'` made `tickMovingPhase` return unconditionally
   — the car system moves us — and `CarTrip` is **one component per car** while

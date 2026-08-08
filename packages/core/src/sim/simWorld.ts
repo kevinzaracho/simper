@@ -552,14 +552,22 @@ export class SimWorld {
     return (object.claimedUntilMinutes ?? 0) > this.clock.totalMinutes
   }
 
-  /** Does this sim still have that object anywhere in their queue? */
-  private pursuing(sim: Entity, entity: Entity): boolean {
+  /**
+   * Who wants that object, and on whose say-so — or null if nobody does.
+   *
+   * The source matters because a claim *lapses*, and the two callers of a lapse
+   * want opposite things: an autonomous sim who has not arrived in twenty
+   * minutes has quietly given up, while a player's order may legitimately be
+   * queued behind a ninety-minute programme and is still exactly as wanted at
+   * minute eighty-nine as it was at minute one.
+   */
+  private pursuitSource(sim: Entity, entity: Entity): ActionSource | null {
     const queue = this.world.getComponent(sim, ActionQueue)
-    if (!queue) return false
-    if (queue.current?.objectEntity === entity) return true
-    if (queue.companion?.objectEntity === entity) return true
-    if (queue.pendingCompanion?.objectEntity === entity) return true
-    return queue.queue.some((a) => a.objectEntity === entity)
+    if (!queue) return null
+    for (const action of [queue.current, queue.companion, queue.pendingCompanion]) {
+      if (action && action.objectEntity === entity) return action.source
+    }
+    return queue.queue.find((a) => a.objectEntity === entity)?.source ?? null
   }
 
   /**
@@ -572,6 +580,17 @@ export class SimWorld {
    * `tickMeals` gives a carried plate, every tick, rather than a promise. The
    * timeout is the second belt: a claimant who died mid-walk is not around to
    * fail the pursuit test either way.
+   *
+   * **…and the timeout is the wrong belt for a player's order.** `claimMinutes`
+   * is twenty and `watch-stream` is ninety, so an order given while the sofa is
+   * busy lost its reservation at minute twenty of a wait the game itself
+   * imposed: measured on the starter lot, the bookcase the player had just been
+   * told to read from was `claimedBy: null` again thirty-five sim-minutes before
+   * its sim was free to walk to it. Nothing then stops a neighbour taking it,
+   * and `startAction` discards the order on `in-use` — which is the silent half
+   * of the bug this section exists for. An order still in the queue keeps its
+   * claim, and `pursuitSource` is what the sweep asks, so a claim can never
+   * outlive the order that wants it.
    */
   private sweepClaims(): void {
     if (this.claimed.size === 0) return
@@ -583,8 +602,13 @@ export class SimWorld {
         this.claimed.delete(entity)
         continue
       }
-      const lapsed = (object.claimedUntilMinutes ?? 0) <= now
-      if (!lapsed && this.world.isAlive(claimant) && this.pursuing(claimant, entity)) continue
+      const wanted = this.world.isAlive(claimant) ? this.pursuitSource(claimant, entity) : null
+      if (wanted === 'player') {
+        // still ordered, still theirs: the wait is the game's own doing
+        object.claimedUntilMinutes = now + this.balance.autonomy.claimMinutes
+        continue
+      }
+      if (wanted !== null && (object.claimedUntilMinutes ?? 0) > now) continue
       object.claimedBy = null
       this.claimed.delete(entity)
     }
@@ -1368,6 +1392,45 @@ export class SimWorld {
 
   // ── Commands ─────────────────────────────────────────────────────────────
 
+  /**
+   * Say no out loud, and only to the person who asked.
+   *
+   * A command that returns `false` tells its *caller*, and the caller was
+   * `pickInteraction`, which threw the answer away and played the cheerful
+   * click anyway. So an order the game had already decided it would not carry
+   * out — no money for the fare, hands full of somebody's dinner, six things
+   * queued already — looked exactly like an order it had accepted.
+   *
+   * Autonomy is refused constantly and by design (every unaffordable meal in
+   * the village, every tick), so this is deliberately only for `player`: the
+   * bus carries a refusal a person can be shown, and nothing else.
+   */
+  private refuse(
+    sim: Entity,
+    queue: ActionQueueData | undefined,
+    interactionId: string,
+    objectEntity: Entity | null,
+    source: ActionSource,
+    reason: string,
+  ): false {
+    if (source !== 'player') return false
+    this.bus.emit('actionFailed', {
+      sim,
+      action: {
+        id: queue ? queue.nextActionId++ : 0,
+        interactionId,
+        objectEntity,
+        phase: 'moving',
+        remainingTicks: 0,
+        totalTicks: 0,
+        cancelRequested: false,
+        source,
+      },
+      reason,
+    })
+    return false
+  }
+
   queueInteraction(
     sim: Entity,
     objectEntity: Entity,
@@ -1377,24 +1440,34 @@ export class SimWorld {
   ): boolean {
     const queue = this.world.getComponent(sim, ActionQueue)
     const object = this.world.getComponent(objectEntity, WorldObject)
-    if (!queue || !object) return false
+    if (!queue || !object) {
+      return this.refuse(sim, queue, interactionId, objectEntity, source, 'missing-object')
+    }
     const def = this.catalog.get(object.defId)
     const interaction = def?.interactions.find((i) => i.id === interactionId)
-    if (!interaction) return false
-    if (interaction.cost !== undefined && this.funds < interaction.cost) return false
+    if (!interaction) {
+      return this.refuse(sim, queue, interactionId, objectEntity, source, 'missing-object')
+    }
+    if (interaction.cost !== undefined && this.funds < interaction.cost) {
+      return this.refuse(sim, queue, interactionId, objectEntity, source, 'unaffordable')
+    }
     // you cannot sit down to a meal you are not holding…
     const carrying = this.world.getComponent(sim, Carrying)
     if (interaction.requiresCarried && carrying?.kind !== interaction.requiresCarried) {
-      return false
+      return this.refuse(sim, queue, interactionId, objectEntity, source, 'hands-empty')
     }
     // …nor cook a second one with the first still in your hands
-    if (interaction.produces && carrying !== undefined) return false
+    if (interaction.produces && carrying !== undefined) {
+      return this.refuse(sim, queue, interactionId, objectEntity, source, 'hands-full')
+    }
     // sit AND watch TV: an ambient interaction rides alongside a posture one
     if (this.tryCompanion(sim, queue, objectEntity, object, interaction, source)) return true
     // …and if the sim is on their feet, sit them down first rather than
     // leaving them watching television standing in the middle of the room
     if (this.tryAutoSeat(sim, queue, objectEntity, object, interaction, source)) return true
-    if (queue.queue.length >= this.balance.maxQueuedActions) return false
+    if (queue.queue.length >= this.balance.maxQueuedActions) {
+      return this.refuse(sim, queue, interactionId, objectEntity, source, 'queue-full')
+    }
     // …and never a car that is already out on the road: `CarTrip` is one
     // component per car, so a second rider boarding overwrites the first's
     // trip and strands them mid-drive.
@@ -1436,7 +1509,9 @@ export class SimWorld {
     options: { drive?: boolean; checked?: boolean } = {},
   ): boolean {
     const queue = this.world.getComponent(sim, ActionQueue)
-    if (!queue || queue.queue.length >= this.balance.maxQueuedActions) return false
+    if (!queue || queue.queue.length >= this.balance.maxQueuedActions) {
+      return this.refuse(sim, queue, GO_HERE, null, source, 'queue-full')
+    }
     // Ask the pathfinder before committing.
     //
     // A go-here that cannot be pathed is discarded in silence by `startAction`
@@ -1578,8 +1653,12 @@ export class SimWorld {
   ): boolean {
     const queue = this.world.getComponent(sim, ActionQueue)
     if (!queue || !this.socialDefs.has(socialId)) return false
-    if (sim === target || !this.world.isAlive(target)) return false
-    if (queue.queue.length >= this.balance.maxQueuedActions) return false
+    if (sim === target || !this.world.isAlive(target)) {
+      return this.refuse(sim, queue, socialId, null, source, 'missing-target')
+    }
+    if (queue.queue.length >= this.balance.maxQueuedActions) {
+      return this.refuse(sim, queue, socialId, null, source, 'queue-full')
+    }
     queue.queue.push({
       id: queue.nextActionId++,
       interactionId: socialId,
@@ -3182,7 +3261,7 @@ export class SimWorld {
     action.remainingTicks--
     const fullNeed = interaction.completeWhenFull
     const full =
-      fullNeed !== undefined && needs[fullNeed] >= 100 && !this.lingers(sim, action, interaction)
+      fullNeed !== undefined && needs[fullNeed] >= 100 && !this.staysOn(sim, action, interaction)
     const done = action.remainingTicks <= 0 || full
     if (!done) return
     this.applyCompletion(sim, interaction, needs)
@@ -3259,6 +3338,52 @@ export class SimWorld {
     for (const action of [queue.current, queue.companion]) {
       if (action?.linger === true) action.linger = false
     }
+  }
+
+  /**
+   * May this action carry on now that the bar it fills is full?
+   *
+   * Two different questions wear the same coat, and separating them is what
+   * fixes an order that vanished. `lingers` asks it of a sim who *chose* the
+   * thing because a bar was low: the bar is full, are they staying anyway? A
+   * player's order was never that. Nobody asked whether the sim needed
+   * entertaining — they were told to read a book — so a full `fun` bar answers
+   * a question that was not put.
+   *
+   * It cost the owner exactly one order. Measured on the starter lot, autonomy
+   * off: `read-book` given while a ninety-minute stream was running was
+   * accepted, waited thirty-five sim-minutes for the sofa, started at 08:47 with
+   * `fun` at 100 — filled by the very programme it had been queued behind — and
+   * was over on the next tick. One sim-minute of a sixty-minute book. Sampled at
+   * any interval a person could watch at, the order had simply disappeared, and
+   * the queue chip appeared and went out between two frames.
+   *
+   * **Scoped to `fun`, for the reason `lingers` is.** Not sleep — a
+   * player-ordered nap that ignored a full energy bar would run its authored
+   * fourteen hours. Not a meal, not a shower. Pleasure is the only bar you go on
+   * filling once it is full, so it is the only one whose fullness is not an
+   * answer. Everything else that ends an action still does: `durationMinutes`,
+   * `interruptWhenCritical`, the cancel ✕, and a shift or a bell clearing the
+   * queue.
+   *
+   * **And duty still un-lingers.** `stopLingering` writes `linger: false` when
+   * the bell goes or a shift starts, and an order that ignored it would be a
+   * new way to miss work — the exact bug `lingers` learnt the fifth of its
+   * rules from. So the licence is given up the moment something is due.
+   */
+  private staysOn(
+    sim: Entity,
+    action: ActionInstance,
+    interaction: InteractionDefinition,
+  ): boolean {
+    if (
+      action.source === 'player' &&
+      interaction.completeWhenFull === 'fun' &&
+      action.linger !== false
+    ) {
+      return true
+    }
+    return this.lingers(sim, action, interaction)
   }
 
   private lingers(
@@ -3339,7 +3464,7 @@ export class SimWorld {
       fullNeed !== undefined &&
       needs[fullNeed] >= 100 &&
       !night &&
-      !this.lingers(sim, action, interaction)
+      !this.staysOn(sim, action, interaction)
     const morning = interaction.untilMorning === true && this.morningHasCome(sim, action)
     // A sit that runs out mid-programme stands the sim up in front of the
     // television, which is the same complaint one layer down: the posture is

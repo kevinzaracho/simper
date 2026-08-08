@@ -215,6 +215,23 @@ const ES: Record<string, string> = {
   response: 'respuesta',
   '{n}%': '{n} %',
 
+  // ── an order that could not be carried out ──────────────────────────────
+  // A player's instruction is the one thing that must never vanish quietly:
+  // either it waits in the queue where it can be seen, or it says this.
+  '{what}: somebody else got there first.': '{what}: alguien se le adelantó.',
+  '{what}: there is no way through to it.': '{what}: no hay forma de llegar.',
+  '{what}: it is not there any more.': '{what}: ya no está.',
+  '{what}: they are not around any more.': '{what}: ya no está por acá.',
+  '{what}: they walked off.': '{what}: se fue caminando.',
+  '{what}: they are in the middle of something.': '{what}: está ocupado con otra cosa.',
+  '{what}: the power is cut.': '{what}: está cortada la luz.',
+  '{what}: the subscription is cut off.': '{what}: está cortado el servicio.',
+  '{what}: you cannot afford it.': '{what}: no te alcanza la plata.',
+  '{what}: too many orders queued already.': '{what}: ya hay demasiadas órdenes en la cola.',
+  '{what}: their hands are full.': '{what}: tiene las manos ocupadas.',
+  '{what}: they are not carrying it.': '{what}: no lo tiene en la mano.',
+  '{what}: it could not be done.': '{what}: no se pudo.',
+
   // ── duty ────────────────────────────────────────────────────────────────
   'On duty': 'De servicio',
   Score: 'Puntaje',

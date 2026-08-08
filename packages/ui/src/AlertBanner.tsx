@@ -7,10 +7,47 @@ export interface AlertInfo {
   progress: number
 }
 
+/**
+ * Why an order the player gave is not going to happen.
+ *
+ * The ids are the simulation's own `actionFailed` reasons, passed through
+ * untranslated: the words belong here, the fact belongs to core. Anything not
+ * in `REFUSAL` still gets a sentence — an order that fails for a reason nobody
+ * has written words for must still say so, or the silence is back.
+ */
+export interface OrderRefusal {
+  id: number
+  /** The interaction's own label, e.g. `Read a Book`. Translated here. */
+  what: string
+  reason: string
+}
+
+/** One line per reason, in the second person, in the player's language. */
+export const REFUSAL: Record<string, string> = {
+  'in-use': '{what}: somebody else got there first.',
+  'no-path': '{what}: there is no way through to it.',
+  'missing-object': '{what}: it is not there any more.',
+  'missing-target': '{what}: they are not around any more.',
+  'target-moved': '{what}: they walked off.',
+  busy: '{what}: they are in the middle of something.',
+  'no-power': '{what}: the power is cut.',
+  'no-service': '{what}: the subscription is cut off.',
+  unaffordable: '{what}: you cannot afford it.',
+  'queue-full': '{what}: too many orders queued already.',
+  'hands-full': '{what}: their hands are full.',
+  'hands-empty': '{what}: they are not carrying it.',
+}
+
+/** Anything core can fail on that nobody has written a sentence for yet. */
+export const UNEXPLAINED = '{what}: it could not be done.'
+
 export interface AlertBannerProps {
   alerts: AlertInfo[]
   /** Point the camera at the incident. */
   onFocus: (id: number) => void
+  /** The last order that could not be carried out, if any. */
+  refusal?: OrderRefusal | null
+  onDismissRefusal?: () => void
 }
 
 /**
@@ -33,11 +70,45 @@ export interface AlertBannerProps {
  * meter. It is a captioned line now: what is being measured, the number, and
  * the trough, on their own row under the headline.
  */
-export function AlertBanner({ alerts, onFocus }: AlertBannerProps) {
+export function AlertBanner({
+  alerts,
+  onFocus,
+  refusal = null,
+  onDismissRefusal,
+}: AlertBannerProps) {
   const t = useT()
-  if (alerts.length === 0) return null
+  if (alerts.length === 0 && !refusal) return null
   return (
     <div className="ui-alerts" data-testid="alert-banner">
+      {refusal && (
+        // An order the player gave and the game will not carry out. It is the
+        // same surface as an incident on purpose: a thing that happened to you
+        // rather than a thing you can click. The ✕ is the only control, because
+        // there is nowhere to be taken to — the order is already gone.
+        <div
+          className="ui-alert"
+          data-kind="refused"
+          data-testid="order-refused"
+          // the box itself goes nowhere; only the ✕ is a control
+          style={{ cursor: 'default' }}
+        >
+          <span className="ui-alert__icon">🚫</span>
+          <span className="ui-alert__text">
+            <span className="ui-alert__label">
+              {t(REFUSAL[refusal.reason] ?? UNEXPLAINED, { what: t(refusal.what) })}
+            </span>
+          </span>
+          <button
+            type="button"
+            className="ui-queue__x"
+            data-testid="order-refused-dismiss"
+            aria-label={t('cancel')}
+            onClick={() => onDismissRefusal?.()}
+          >
+            ✕
+          </button>
+        </div>
+      )}
       {alerts.map((alert) => {
         const pct = Math.round(alert.progress * 100)
         return (

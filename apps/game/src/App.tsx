@@ -46,6 +46,7 @@ import { audio } from '@simper/audio'
 import { BuildController } from './BuildController'
 import { buyableCatalog } from './catalog'
 import { connectAudio } from './audioBridge'
+import { connectRefusals } from './refusalBridge'
 import { ACTION_SOUNDS, SimDriver } from './SimDriver'
 import { loadRuntime, rt } from './game'
 import { isSoftwareRenderer } from './softwareGl'
@@ -571,6 +572,8 @@ const DutyBridge = memo(function DutyBridge() {
 const AlertsBridge = memo(function AlertsBridge() {
   const emergencies = useGameStore((s) => s.emergencies)
   const focusOn = useGameStore((s) => s.focusOn)
+  const refusal = useGameStore((s) => s.refusal)
+  const dismissRefusal = useGameStore((s) => s.dismissRefusal)
   const alerts = useMemo(
     () => emergencies.map((e) => ({ id: e.entity, kind: e.kind, progress: e.progress })),
     [emergencies],
@@ -578,6 +581,8 @@ const AlertsBridge = memo(function AlertsBridge() {
   return (
     <AlertBanner
       alerts={alerts}
+      refusal={refusal}
+      onDismissRefusal={dismissRefusal}
       onFocus={(id) => {
         const scene = useGameStore.getState().emergencies.find((e) => e.entity === id)
         if (scene) focusOn(scene.x, scene.z)
@@ -961,6 +966,15 @@ function Game() {
   // is an instant, and polling would miss it or fire it twice
   useEffect(
     () => connectAudio(runtime.simWorld, (id) => ACTION_SOUNDS[id], () => rt().player),
+    [runtime],
+  )
+
+  // …and the same bus carries the orders that will not happen. An instruction
+  // the player gave and the game dropped used to reach nothing but a dev-only
+  // ring buffer.
+  useEffect(
+    () =>
+      connectRefusals(runtime.simWorld, () => rt().player, useGameStore.getState().reportRefusal),
     [runtime],
   )
 

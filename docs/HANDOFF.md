@@ -3,7 +3,12 @@
 Updated: 2026-08-07. Branch `feat/camera-world-ux`, ~58 commits on top of
 `adcf944`, thirteen agents.
 
-**Latest first:** stage **Z** (immediately below) is **art direction**, and it
+**Latest first:** stage **AA** (immediately below) is one small bug with a large
+principle in it — **a player's order queued behind a long pastime disappeared in
+silence**, and the cause BACKLOG had named for it was not the cause. Read its
+first section before you diagnose anything by sampling: the order never failed,
+it *ran for one sim-minute* and completed, because `completeWhenFull` was
+answering a question nobody had asked. Then stage **Z** is **art direction**, and it
 carries a decision the owner has to make: `tools/screenshots/out/art/
 contact-sheet.html` puts three complete treatments beside the game as it stands,
 four views each, and `?art=voxel|diorama|flat` runs the game in any of them.
@@ -126,6 +131,118 @@ place. Stage **H** (the camera snapping back, and what `m3-build > 2-floor
 annex` was really doing) is further down under "What was verified".
 
 ---
+
+## Stage AA — a player's order that vanished in silence (2026-08-08)
+
+One bug, and the smallest one on this branch by lines changed. It is here
+because of what it was: **an instruction the player gave, that the interface
+accepted and drew as a chip, and that was gone by the time anybody looked.**
+Everything else in this game is a sim deciding for itself; an order evaporating
+is the game lying about what it took on.
+
+### The cause named in BACKLOG was not the cause
+
+BACKLOG said, in good faith, *"`startAction` discards an action on `no-path` /
+`in-use` without telling anybody"*. That sentence is **true**, it is in GOTCHAS
+three times, and it is **not what ate this order**. This project has now been
+wrong about a cause six times; the way to not be wrong the seventh is to log the
+events rather than sample the state.
+
+Measured on the starter lot, seed 909, autonomy off for everybody, with an
+`actionStarted`/`actionCompleted` log rather than a sampler:
+
+```
+08:02  START watch-stream        fun 97.1
+08:12  ORDER read-book — accepted, queued behind the sofa
+08:39  DONE  watch-stream        fun 100.0   ← the stream filled the bar
+08:47  DONE  sit-relax           fun 100.0
+08:47  START read-book           fun 100.0
+08:48  DONE  read-book           fun 100.0   ← one sim-minute of a sixty-minute book
+```
+
+The order never failed. It **ran**, for one sim-minute, and then completed
+honestly: `read-book` carries `completeWhenFull: 'fun'`, and the very programme
+it had been queued behind had filled the bar it feeds. Sampled every twenty
+minutes — which is finer than any person watches — the whole of it fell between
+two samples, and the chip appeared and went out between two frames. That is why
+two separate 400-minute measurements, with autonomy on *and* off, both reported
+"simply gone".
+
+**`completeWhenFull` answers the question autonomy asked** — *the bar you were
+low on is full, are you staying?* — and `lingers` has existed since stage W to
+answer it in the affirmative. Nobody asked it of an order. `SimWorld.staysOn` is
+one line in front of `lingers`: a **player-sourced** action whose
+`completeWhenFull` is `fun` is not ended by a full bar. Scoped to `fun` for
+exactly the reason `lingers` is scoped to it — a player-ordered nap that ignored
+a full energy bar would run the authored fourteen hours — and it gives the
+licence up the moment `stopLingering` writes `linger: false`, so **duty still
+un-lingers** and an order cannot become a new way to miss a shift.
+
+### Two more holes, both measured, both real
+
+- **A player's claim lapsed in the middle of a wait the game imposed.**
+  `claimMinutes` is 20 and `watch-stream` is 90. Measured: the bookcase the
+  player had just been told to read from was `claimedBy: null` again **thirty-
+  five sim-minutes before its sim was free to walk to it**, so anybody in the
+  village could take it — and *then* `startAction` discards on `in-use`, in
+  silence, which is the failure BACKLOG had named. `sweepClaims` asks
+  `pursuitSource` now: an order still in the queue keeps its claim, and the
+  claim can never outlive the order, because the pursuit test is what renews it.
+- **Nothing anywhere listened to `actionFailed`.** It has been on the bus since
+  the first action queue and its only subscriber, for the whole life of this
+  game, was the dev-only ring buffer in `installDebugApi`. So the simulation had
+  been reporting every dropped order to nobody.
+
+### What happens now, in each case
+
+| the order is… | what the player gets |
+| --- | --- |
+| waiting behind something | the queue chip, `⋯ Leer un libro`, cancellable — unchanged, and it was always right |
+| runnable | it runs, for as long as the interaction says |
+| impossible (`in-use`, `no-path`, `missing-object`, `busy`, `target-moved`, `no-power`, `no-service`) | the `deny` cue and a sentence in the alert banner |
+| refused at the door (`unaffordable`, `queue-full`, `hands-full`, `hands-empty`) | the same, at the moment of the click |
+
+`SimWorld.refuse` puts the door-refusals on the same bus, **for `source ===
+'player'` only** — autonomy is refused constantly and by design, and a banner
+per neighbour who cannot afford a meal is how you teach somebody to ignore the
+one message that matters. `apps/game/src/refusalBridge.ts` is the whole wiring
+(two filters: player-sourced, and the played sim); the words live in
+`AlertBanner`'s `REFUSAL` table and are read off it by the i18n coverage test,
+so a new failure reason cannot ship in English.
+
+Played, in Spanish, in a real browser: the order waits ninety sim-minutes as
+`⋯ Leer un libro`, starts at 10:33 and reads for the **full sixty minutes** with
+`Diversión` at 100 (`docs/shots/orders-esperando.png`,
+`orders-leyendo.png`), and an eighth order on a six-deep queue produces
+*"🚫 Leer un libro: ya hay demasiadas órdenes en la cola."*
+(`orders-rechazo.png`, full log in `orders-log.txt`).
+
+### One behaviour change worth knowing about
+
+A player-ordered pastime now runs its authored length rather than stopping when
+the bar fills. Ordering *Maratón de Streamflix* is ninety minutes, not the
+twenty-five it takes to fill `fun`. That is what the definition says the
+activity is, it is what the owner asked for in *"¿si se pudiera quedar viendo
+igual?"*, and the ✕ on the chip is one click. **Autonomy is untouched** — every
+number in `innerLife.test.ts` and `villageDay.test.ts` is measured on
+`source: 'autonomy'`, which still goes through `lingers` exactly as before.
+
+### Still open — the same shape, found and not fixed
+
+1. **A shift, a bell, a call-out and an injury all clear a player's queue with
+   no word at all.** Five places go through `clearQueue`, which is correct about
+   the *sim* (GOTCHAS: `queue.current = null` is not how you empty a queue) and
+   says nothing to the *player*, whose three queued orders vanish together. The
+   surface now exists; somebody has to decide what it should say.
+2. **`queueGoHere` does not ask the pathfinder for a player's trip.** Only
+   autonomy's are checked. The click is pre-checked by `reachablePoint` in the
+   store, so in practice it is caught earlier — but a destination that becomes
+   unreachable while the order waits is discovered at `startAction`, which now
+   at least says so.
+3. **`labelFor` composes a social order's label as `` `${label} (${name})` ``**,
+   which no dictionary can contain, so the banner and the queue chip both print
+   a half-Spanish string for a conversation. Pre-existing; it wants
+   `t(label, { name })`.
 
 ## Stage Z — art direction, and the shadow that covered a third of the town (2026-08-08)
 

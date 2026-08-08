@@ -1,4 +1,6 @@
+import type { Entity, SimWorld } from '@simper/core'
 import { describe, expect, it } from 'vitest'
+import { connectRefusals } from './refusalBridge'
 import { useGameStore } from './store'
 
 describe('game store', () => {
@@ -43,6 +45,66 @@ describe('game store', () => {
 
       s().toggleSaveMenu()
       expect(s().rightPanel).toBe(null)
+    })
+  })
+
+  /**
+   * An order of the player's that cannot happen is said out loud.
+   *
+   * `actionFailed` has been on the bus since the first action queue, and until
+   * this bridge existed the only subscriber was a dev-only ring buffer inside
+   * `installDebugApi`. So the simulation had been reporting every dropped order
+   * for the game's whole life, to nobody. This is the wiring, and the two
+   * filters that keep it from becoming noise.
+   */
+  describe('an order the game cannot carry out', () => {
+    /** Just enough of a SimWorld: a bus you can fire, and a label. */
+    function aWorld() {
+      type Failure = { sim: Entity; action: { source: string }; reason: string }
+      let listener: ((e: Failure) => void) | null = null
+      const world = {
+        bus: {
+          on: (_event: string, fn: (e: Failure) => void) => {
+            listener = fn
+            return () => {
+              listener = null
+            }
+          },
+        },
+        labelFor: () => 'Read a Book',
+      } as unknown as SimWorld
+      return {
+        world,
+        fail: (sim: Entity, source: string, reason: string) =>
+          listener?.({ sim, action: { source }, reason }),
+      }
+    }
+
+    const PLAYER = 7 as Entity
+
+    it('reaches the player in words, with the deny cue', () => {
+      const { world, fail } = aWorld()
+      const off = connectRefusals(world, () => PLAYER, useGameStore.getState().reportRefusal)
+      fail(PLAYER, 'player', 'in-use')
+      expect(useGameStore.getState().refusal).toMatchObject({
+        what: 'Read a Book',
+        reason: 'in-use',
+      })
+      useGameStore.getState().dismissRefusal()
+      expect(useGameStore.getState().refusal).toBe(null)
+      off()
+    })
+
+    it('ignores autonomy, and other people', () => {
+      const { world, fail } = aWorld()
+      const off = connectRefusals(world, () => PLAYER, useGameStore.getState().reportRefusal)
+      // The neighbours fail to path all day long by design; a banner each would
+      // teach the player to ignore the one message that matters.
+      fail(PLAYER, 'autonomy', 'no-path')
+      expect(useGameStore.getState().refusal).toBe(null)
+      fail((PLAYER + 1) as Entity, 'player', 'no-path')
+      expect(useGameStore.getState().refusal).toBe(null)
+      off()
     })
   })
 })

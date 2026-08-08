@@ -1042,16 +1042,36 @@ tree).
 
 **Open, found while photographing this:**
 
-- **A player order can be dropped in silence when it is queued behind a long
-  pastime.** `queueByDefId('bookcase-basic', 'read-book')` given to a sim who is
-  already in front of a ninety-minute streaming binge is accepted, waits, and is
-  simply gone by the time the sofa lets go of it — measured twice over 400
-  sim-minutes, with autonomy on and with it off. The identical order given to an
-  idle sim starts first time. `startAction` discards on `no-path` / `in-use`
-  without telling anybody (GOTCHAS has the general shape), and **a player's
-  instruction is the one thing that must never vanish quietly**. Reproduce with
-  `node tools/screenshots/hud-inner-life.mjs` after moving `anOrder(…,
-  'read-book', …)` back after `theTelevision`.
+- [x] **A player order was dropped in silence when it was queued behind a long
+  pastime** — closed in stage AA, and **the cause named here was not the
+  cause**. `startAction` really does discard on `no-path` / `in-use` without
+  telling anybody, and it is fixed too, but it is not what ate this order.
+  Logged rather than sampled: the order *ran*, for **one sim-minute** of a
+  sixty-minute book, because `read-book` carries `completeWhenFull: 'fun'` and
+  the ninety-minute stream it had been queued behind had filled `fun` to 100 on
+  its way out. At any interval a person can watch at, that is indistinguishable
+  from having vanished. `SimWorld.staysOn`: a **player's** order is not ended by
+  a bar somebody else filled. Two more holes measured on the way — a player's
+  claim lapsed at `claimMinutes` (20) in the middle of a 35-minute wait the game
+  itself imposed, and **nothing anywhere had ever listened to `actionFailed`**
+  except a dev-only ring buffer. An impossible order now costs the `deny` cue
+  and a sentence in the alert banner, in Spanish. Full account in HANDOFF stage
+  AA; three tests in `testkit/playerOrders.test.ts` are red on the old code with
+  the symptom in the message. Played: `docs/shots/orders-*.png`.
+
+**Left open by stage AA, all the same shape:**
+
+- **A shift, a bell, a call-out, an injury and a guest being shown out clear a
+  player's queue without a word.** All five go through `clearQueue`, which is
+  right about the sim and silent to the player. The surface exists now; what it
+  should say is a decision.
+- **`queueGoHere` asks the pathfinder only for autonomy's trips.** A player's
+  destination is pre-checked by `reachablePoint` in the store, so the gap only
+  opens if the route dies while the order waits — caught at `startAction`, which
+  now says so, rather than at the click.
+- **`labelFor` composes a social order's label as `` `${label} (${name})` ``**,
+  which no dictionary can hold, so a conversation prints half-Spanish in both
+  the banner and the queue chip. Pre-existing; wants `t(label, { name })`.
 
 ## Stage V — the eighteen gardens, verified (2026-08-07)
 

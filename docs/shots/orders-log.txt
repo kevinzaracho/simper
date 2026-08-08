@@ -1,0 +1,27 @@
+servidor arriba en http://localhost:5201
+pueblo poblado
+
+── la tele ──────────────────────────────────────────────────────
+  queueByDefId('tv-basic','watch-stream') → true
+  chips: ▶ Sentarse a relajar [performing]  ·  ▶ Maratón de Streamflix [performing]
+
+── el libro, encima de la tele ──────────────────────────────────
+  queueByDefId('bookcase-basic','read-book') → true
+  chips: ▶ Sentarse a relajar [performing]  ·  ▶ Maratón de Streamflix [performing]  ·  ⋯ Leer un libro [queued]
+      · docs/shots/orders-esperando.png
+  +  0 min  sit-relax/performing + watch-stream/performing + read-book/queued
+  + 30 min  sit-relax/performing + watch-stream/performing + read-book/queued
+  + 60 min  sit-relax/performing + watch-stream/performing + read-book/queued
+  +90 min: empezó a leer
+  chips: ▶ Leer un libro [performing]
+      · docs/shots/orders-leyendo.png
+  + 90 min  read-book/performing
+  +120 min  read-book/performing
+  +150 min: dejó de leer tras 60 min
+  leyó 60 minutos sim
+  chips al final: 
+      · docs/shots/orders-despues.png
+
+── una orden imposible ──────────────────────────────────────────
+  banner: 🚫Leer un libro: ya hay demasiadas órdenes en la cola.✕
+      · docs/shots/orders-rechazo.png
