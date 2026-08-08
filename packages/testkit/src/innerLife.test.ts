@@ -75,6 +75,9 @@ describe('a village with an inner life', () => {
   let stayedOn = 0
   /** Conversations abandoned because the other person walked away. */
   let chases = 0
+  /** How long each session in front of a television actually lasted. */
+  const screenTime: number[] = []
+  const screenStarted = new Map<string, number>()
   /** What the player's own sim, the one the owner watches, did with its day. */
   const playerDay: string[] = []
   /** Idle counts and venue headcounts, so none of this costs the day's shape. */
@@ -88,10 +91,17 @@ describe('a village with an inner life', () => {
     const { simWorld } = town
     const all = [town.player, ...town.npcs]
 
+    // A session in front of the television, start to finish. Keyed by sim *and*
+    // action id: `nextActionId` counts per sim, so the bare id collides across
+    // fifty-three of them and the arithmetic comes out as nonsense.
+    const SCREENS = new Set(['watch-tv', 'watch-stream'])
     simWorld.bus.on('actionStarted', ({ sim, action }) => {
       if (action.source !== 'autonomy') return
       chosen.set(action.interactionId, (chosen.get(action.interactionId) ?? 0) + 1)
       if (sim === town.player) playerDay.push(action.interactionId)
+      if (SCREENS.has(action.interactionId)) {
+        screenStarted.set(`${sim}:${action.id}`, simWorld.clock.totalMinutes)
+      }
       if (action.interactionId !== '__go_here' || !action.destination) return
       const pos = simWorld.world.getComponent(sim, Position)!
       const far = Math.hypot(action.destination.x - pos.x, action.destination.z - pos.z)
@@ -101,6 +111,15 @@ describe('a village with an inner life', () => {
     simWorld.bus.on('actionFailed', ({ reason }) => {
       if (reason === 'target-moved') chases++
     })
+    for (const event of ['actionCompleted', 'actionFailed'] as const) {
+      simWorld.bus.on(event, ({ sim, action }) => {
+        const key = `${sim}:${action.id}`
+        const at = screenStarted.get(key)
+        if (at === undefined) return
+        screenStarted.delete(key)
+        screenTime.push(simWorld.clock.totalMinutes - at)
+      })
+    }
 
     const census = (into: Map<string, number>): number => {
       let idle = 0
@@ -223,6 +242,30 @@ describe('a village with an inner life', () => {
       stayedOn,
       `only ${stayedOn} samples all day of anybody enjoying something with the bar already full — everybody gets up the moment the meter fills`,
     ).toBeGreaterThan(100)
+  })
+
+  /**
+   * …and staying is a length, not a licence.
+   *
+   * The other half of the test above, and the half the first version of this
+   * feature did not have. "Do not end early" reads as bounded, because nothing
+   * can outlast its own `durationMinutes` — but the television is **ninety
+   * minutes** and fills `fun` in about twenty-five, so the difference between
+   * the two readings of that sentence is an hour and a half of somebody's
+   * morning. Measured on this seed, median sim-minutes in front of a
+   * television: **50 before any of this, 90 unbounded, 62 with
+   * `lingerMinutes`** — and the unbounded arm cost the village four shifts,
+   * two of them to residents who were sat in front of one when the whistle
+   * went (`villageDay > has a workforce`).
+   */
+  it('does not sit in front of the television all morning', () => {
+    expect(screenTime.length, 'nobody watched television all day').toBeGreaterThan(10)
+    const sorted = [...screenTime].sort((a, b) => a - b)
+    const median = sorted[Math.floor(sorted.length / 2)]!
+    expect(
+      median,
+      `the median session in front of a television was ${median.toFixed(0)} sim-minutes of a 90-minute programme (${sorted.length} of them, longest ${sorted.at(-1)!.toFixed(0)}) — staying became sitting there until the definition ran out`,
+    ).toBeLessThan(75)
   })
 
   /** None of it may cost the village the day it just won. */

@@ -46,6 +46,39 @@ export const BALANCE: SimBalance = {
     graceMinutes: 5,
     minScore: 8,
     distanceCost: 0.3,
+    // …and what the same walk costs somebody who badly needs the thing.
+    //
+    // The score is `urgency² × advertised` **minus a flat distance**, and those
+    // two do not scale together — so the gap between a good object and a poor
+    // one grows as `urgency²` while the walk between them stays the same price.
+    // A sim who needs something therefore walks *further* for it, which is
+    // backwards, and it is a bug you can watch: measured, a child who has just
+    // reached her own front door turns round and walks **34 m back to the
+    // school's lavatory, past a free one of her own at 6 m**, and a snapshot at
+    // 14:00 reads as a pupil who was never dismissed.
+    //
+    // The arithmetic, her two options — a budget toilet at home advertising
+    // `bladder: 56` at 6 m against the school's standard one at 80 and 34 m:
+    // the reward gap is `24 × u²` and the travel gap a flat `28 × 0.3 = 8.4`,
+    // so the school wins for every bladder under 41 and wins by **more** the
+    // worse it gets. The travel gap becomes `8.4 × (1 + 3u²)`, and the near one
+    // wins at every urgency: 48.8 against 39.2 with the bladder at zero, where
+    // the old score had the school ahead by 24. **Two was not enough** — it
+    // leaves that worst case at 50.6 against 49.4, a coin flip at exactly the
+    // urgency the answer should be least in doubt.
+    //
+    // Measured over a village day, seed 20260804, autonomous trips where a
+    // free, usable, identical object stood at less than half the distance:
+    // **121 → 82 at 2 → 67 at 3**, and the lavatories in that count **42 → 10
+    // → 5**. Mean distance walked to a chosen object 11.4 → 9.5 m. What is left
+    // is routines and `freeStation`'s variety dice — a retired man walking to
+    // the chapel and a milker taking the next stall along, both on purpose.
+    //
+    // It is deliberately keyed on `urgency²` and not on the score: leisure has
+    // no urgency at all, so a contented sim's reach is untouched and
+    // `leisureAppetite`'s 13 m still means 13 m. Quality decides between things
+    // you can reach; when you are desperate, proximity decides.
+    distanceUrgencyWeight: 3,
     bossedCommandCount: 5,
     bossedWindowMinutes: 20,
     // A claim has to outlast the walk it covers. The village is ~260 m across
@@ -166,6 +199,27 @@ export const BALANCE: SimBalance = {
     // …and it is worth more with company, which is the honest reason anybody
     // sits through the end of a programme they have stopped watching.
     lingerCompanyBonus: 0.3,
+    // …and how much longer "a bit longer" is.
+    //
+    // The number that was missing, and the first version of this feature cost
+    // the village its working morning for want of it: "don't end early" sounds
+    // bounded because nothing can outlast its own `durationMinutes`, but
+    // `watch-tv` and `watch-stream` are **ninety minutes** and fill `fun` in
+    // about twenty-five. So an hour and a bit of somebody's day rode on a
+    // reading of one word. Measured on seed 20260804, day two: a session of
+    // television went from a median of 26 sim-minutes to the authored 90, and
+    // two of the four residents who missed a shift that morning were in front
+    // of one when the whistle went.
+    //
+    // Forty minutes is "the rest of the programme". Measured on seed 20260804,
+    // 08:00→22:00, samples of somebody enjoying something with the bar already
+    // full: **10** with no lingering at all, 81 at twenty-five minutes, 137 at
+    // forty, 195 with the old unbounded reading — and the unbounded one costs
+    // the village four shifts. `taste.linger` scales it (a couch potato 1.5, a
+    // restless sim 0.5) and `leisureBudget` caps it, so a sim with an hour
+    // before their shift watches the end of the film and a sim with ten minutes
+    // gets up.
+    lingerMinutes: 40,
     // Near enough to hail somebody who is walking: about three sim-minutes of
     // walking at 2.6 m/min, which is what `hailHoldMinutes` gives the asker to
     // close the gap. Beyond it the target neither knows nor cares.

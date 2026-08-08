@@ -430,6 +430,16 @@ export interface AutonomyBalance {
   minScore: number
   /** Score penalty per meter of distance. */
   distanceCost: number
+  /**
+   * …multiplied by `1 + this × urgency²`, so a walk costs more when it matters.
+   *
+   * The reward half of the score is `urgency² × advertised` and the distance
+   * half was flat, so the gap between a good object and a poor one grew as
+   * `urgency²` while the walk between them did not: a sim who needed something
+   * badly would therefore cross the village for a marginally better one of it.
+   * Optional — a balance table without it scores exactly as before.
+   */
+  distanceUrgencyWeight?: number
   /** Player commands within the window that trigger the Bossed Around moodlet. */
   bossedCommandCount: number
   bossedWindowMinutes: number
@@ -489,6 +499,11 @@ export interface AutonomyBalance {
   lingerChance?: number
   /** …raised by this much when somebody else is enjoying it alongside you. */
   lingerCompanyBonus?: number
+  /**
+   * …and how much longer they stay, before the interaction's own duration and
+   * `leisureBudget` have their say. A length, not a licence: see `lingers`.
+   */
+  lingerMinutes?: number
   /**
    * How far off somebody walking will notice they are being hailed and stop.
    *
@@ -680,6 +695,16 @@ export interface ActionInstance {
    * tick. Optional: an action saved before this loads as "no, they got up".
    */
   linger?: boolean
+  /**
+   * …and the sim-minute they get up.
+   *
+   * Staying is a length, not a licence to sit there until the definition runs
+   * out. `watch-tv` is ninety minutes and fills `fun` in twenty-five, so
+   * "ignore `completeWhenFull`" is an hour and a bit of somebody's morning —
+   * which is how two residents came to be in front of a television when their
+   * shift started. Written once, with the roll.
+   */
+  lingerUntilMinutes?: number
 }
 
 export interface MoodletInstance {

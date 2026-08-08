@@ -896,6 +896,17 @@ export class SimWorld {
   }
 
   /**
+   * A spare moment at work, and the length of one.
+   *
+   * Forty-five minutes reaches the staff-room sofa (45), a chair (20), the
+   * stereo (45), the bin (8) and the fish (12), and stops short of a book (60)
+   * and the television (90). That is the line a person would draw themselves:
+   * you sit down and have a natter while the bench is busy; you do not settle
+   * in with a novel.
+   */
+  private static readonly SHIFT_LEISURE_MINUTES = 45
+
+  /**
    * How many sim-minutes this sim may spend pleasing themselves right now.
    *
    * Zero is "not at all"; anything else is the time until they are wanted
@@ -908,10 +919,23 @@ export class SimWorld {
    * nothing left but the wander. A budget says "yes, but something short",
    * which is what a person with half an hour actually does.
    *
-   * Four commitments, and every one of them is somebody else's bug avoided:
+   * Five commitments, and every one of them is somebody else's bug avoided:
    *
-   * - **On a shift** (`confine`). A break is a break from the bench, and a
-   *   canteen cook is not entitled to the canteen sofa on the firm's time.
+   * - **On a shift** (`confine`), a spare moment and no more. This clause read
+   *   "nothing at all" and it was the wrong answer to the right worry. Autonomy
+   *   only ever *sees* a worker on a shift when `tickShift` has already had its
+   *   turn this tick and found them nothing — every bench in the building
+   *   taken, or a need low enough to hand the tick back — and the fallback was
+   *   written to "find them a chair or a coffee". Refusing a zero-urgency
+   *   pastime there refuses precisely the one mechanism in the game that can:
+   *   measured on seed 20260804, minute by minute from 09:30 to 10:30, between
+   *   3 and 15 of the fifty-two had an empty queue at any instant and **almost
+   *   every one of them was a worker standing in their own workshop** — the
+   *   village's schoolmaster idle 50 minutes of 60, four milkers 27–35, three
+   *   sawyers 18–35. So a shift buys `SHIFT_LEISURE_MINUTES`, which is long
+   *   enough for the staff-room sofa and the stereo and too short for a book or
+   *   the television. A free bench still beats all of it, because `tickShift`
+   *   runs first.
    * - **In their own night.** A bed is not the only thing that has to know what
    *   hour it is (`daytimeEnergyWeight` learned that the hard way). Without
    *   this, a sim woken at two by their bladder would find the television worth
@@ -921,14 +945,28 @@ export class SimWorld {
    *   when the queue is *empty*, and `missed-work` lands at `startHour + 2`, so
    *   ninety minutes of television at half six is ten performance docked for a
    *   shift they were perfectly happy to attend.
+   * - **School, and the run-up to it.** The same mechanism a third time:
+   *   `tickNpcs` only walks a child to a desk on an empty queue, and a child has
+   *   no `Career` for the clause above to catch. A morning programme is a child
+   *   who simply never goes to school.
    * - **Their own programme, and the run-up to it.** Same mechanism, and this
    *   is the one that was measured: `tickRoutine` also only fires on an empty
    *   queue, so an hour of television at half eight is a sim who is simply not
    *   at mass at nine. The pastime never outscored the programme — it got to
    *   the queue first.
+   *
+   * `staying` asks the question the other way round, for `lingers`: *may they
+   * carry on with what they are already doing?* The difference is one clause —
+   * a routine block that is **running** forbids starting a pastime (you should
+   * be at the club) and permits finishing one (you are *at* the club, and the
+   * club's own stations are the television and the sofa). Every other
+   * commitment answers the same either way: nobody finishes a programme on the
+   * firm's time, in their own night, or instead of turning up.
    */
-  private leisureBudget(sim: Entity, confine: WorkplaceSpot | null): number {
-    if (confine) return 0
+  private leisureBudget(sim: Entity, confine: WorkplaceSpot | null, staying = false): number {
+    // Nobody settles in on the firm's time — `staying` is the linger, and a
+    // shift is the one commitment that never buys you an extra half hour.
+    if (confine) return staying ? 0 : SimWorld.SHIFT_LEISURE_MINUTES
     if (this.inOwnNight(sim)) return 0
     const hour = this.clock.hourOfDay
     const weekday = (this.clock.day - 1) % 7
@@ -942,12 +980,23 @@ export class SimWorld {
       if (hour >= def.startHour) return 0
       budget = Math.min(budget, (def.startHour - hour) * 60)
     }
+    const school = this.school
+    if (school && this.world.getComponent(sim, Resident)?.role === 'student') {
+      if (hour < school.endHour) {
+        if (hour >= school.startHour) return 0
+        budget = Math.min(budget, (school.startHour - hour) * 60)
+      }
+    }
     const routineId = this.world.getComponent(sim, Resident)?.routine
     const routine = routineId === undefined ? undefined : this.routines[routineId]
     for (const block of routine?.blocks ?? []) {
       if (block.days && !block.days.includes(weekday)) continue
       if (hour >= block.to) continue
-      if (hour >= block.from) return 0
+      if (hour >= block.from) {
+        if (!staying) return 0
+        budget = Math.min(budget, (block.to - hour) * 60)
+        continue
+      }
       budget = Math.min(budget, (block.from - hour) * 60)
     }
     return Math.max(0, budget)
@@ -3136,7 +3185,7 @@ export class SimWorld {
    * is low and stops on the exact tick it fills. `completeWhenFull` is what
    * says so, and for a *pastime* it is a lie about why anybody does it.
    *
-   * Three rules, and each one is somebody else's bug avoided:
+   * Four rules, and each one is somebody else's bug avoided:
    *
    * - **Only `fun`.** Not sleep (a night is anchored to the clock and has cost
    *   this project four days of measurement already), not a meal (the meal
@@ -3145,19 +3194,39 @@ export class SimWorld {
    * - **Rolled once**, on the tick it first fills, and remembered on the
    *   action. A per-tick roll is a coin flipped twenty times a sim-minute,
    *   i.e. no lingering at all.
-   * - **Bounded by the interaction's own duration.** Nothing here can make
-   *   anything last longer than it was written to; it only stops it ending
-   *   early. So the worst case is a sim watching the full ninety minutes of
-   *   television the definition already allows.
+   * - **Staying is a *length*, not a licence.** This is the rule the first
+   *   version of it did not have, and it cost the village its working morning.
+   *   "Do not end early" reads as harmless because it cannot make anything
+   *   outlast its own `durationMinutes` — but `watch-tv` and `watch-stream` are
+   *   **ninety minutes** and fill `fun` in about twenty-five, so the difference
+   *   between the two readings is an hour and a half of somebody's day. Measured
+   *   on seed 20260804, day two: a session of television went from a median of
+   *   26 sim-minutes to the authored 90, and two of the four residents who
+   *   missed a shift that morning were sat in front of one when it started —
+   *   Hugo Ferreyra 08:01→09:31 against an 08:00 whistle, Damián Paredes
+   *   06:27→07:57 against 07:00. `lingerMinutes` is how much longer they stay,
+   *   and the remaining duration is only the ceiling.
+   * - **Nothing is staying for that is due somewhere.** The stay is capped by
+   *   `leisureBudget`, the same commitment ladder that decides whether a
+   *   pastime may be *started*: a shift, a school day, a routine block, their
+   *   own bedtime. A budget of nothing is a sim who gets up now.
    */
   /**
    * Stop an enjoyable thing outstaying an obligation.
    *
-   * A fourth rule, and it cost a school day to learn: **duty un-lingers.** The
+   * A fifth rule, and it cost a school day to learn: **duty un-lingers.** The
    * bell, and the branches like it, only speak to a sim with an empty queue —
    * and a sim who is lingering is *busy*, so the dismissal never reached them.
    * One pupil was still among the desks an hour after the bell for exactly that
    * reason, and one adult never clocked in.
+   *
+   * **It has to reach the companion, and the first version of it did not.**
+   * Every ambient pastime in the catalogue — the television, the streaming, the
+   * stereo, the console, a book — runs as `queue.companion` while `queue.current`
+   * holds the *posture* that frees the sim's hands, and a chair has no
+   * `completeWhenFull` to linger past. So clearing the flag on `current` alone
+   * cleared it on the one action in the pair that never had it: measured, the
+   * guard changed neither of the two numbers it was written for.
    *
    * This clears the flag rather than the queue. Force-clearing a queue skips
    * `releaseObject`, which leaves the sim standing inside the furniture, where
@@ -3167,8 +3236,11 @@ export class SimWorld {
    * would have happened if it had never rolled to linger at all.
    */
   private stopLingering(sim: Entity): void {
-    const action = this.world.getComponent(sim, ActionQueue)?.current
-    if (action?.linger === true) action.linger = false
+    const queue = this.world.getComponent(sim, ActionQueue)
+    if (!queue) return
+    for (const action of [queue.current, queue.companion]) {
+      if (action?.linger === true) action.linger = false
+    }
   }
 
   private lingers(
@@ -3177,15 +3249,33 @@ export class SimWorld {
     interaction: InteractionDefinition,
   ): boolean {
     if (interaction.completeWhenFull !== 'fun') return false
-    if (action.linger !== undefined) return action.linger
-    const { lingerChance = 0, lingerCompanyBonus = 0 } = this.balance.autonomy
-    if (lingerChance <= 0) {
+    // Rolled and lost, or stopped by the bell — either way, they get up.
+    if (action.linger === false) return false
+    if (action.linger === true) {
+      if (this.clock.totalMinutes < (action.lingerUntilMinutes ?? 0)) return true
       action.linger = false
       return false
     }
-    let chance = lingerChance * this.tasteOf(sim).linger
-    if (this.hasCompany(sim)) chance += lingerCompanyBonus
+    const { lingerChance = 0, lingerCompanyBonus = 0, lingerMinutes = 0 } = this.balance.autonomy
+    if (lingerChance <= 0 || lingerMinutes <= 0) {
+      action.linger = false
+      return false
+    }
+    // How long they would stay, and how long they may. A couch potato sits
+    // through more of the programme than a restless one — `taste.linger` is a
+    // length rather than a probability, because "how long did you stay" is the
+    // thing anybody watching can actually see.
+    const stay = Math.min(
+      lingerMinutes * this.tasteOf(sim).linger,
+      this.leisureBudget(sim, this.confinement(sim), true),
+    )
+    if (stay < 1) {
+      action.linger = false
+      return false
+    }
+    const chance = lingerChance + (this.hasCompany(sim) ? lingerCompanyBonus : 0)
     action.linger = this.rng.fork(`linger-${sim}-${action.id}`).float(0, 1) < chance
+    if (action.linger) action.lingerUntilMinutes = this.clock.totalMinutes + stay
     return action.linger
   }
 
@@ -4929,7 +5019,12 @@ export class SimWorld {
   }
 
   private tickAutonomy(): void {
-    const { graceMinutes, minScore, distanceCost } = this.balance.autonomy
+    const {
+      graceMinutes,
+      minScore,
+      distanceCost,
+      distanceUrgencyWeight = 0,
+    } = this.balance.autonomy
     // Whole ticks. `minutesPerTick` is 1/20 and not exactly representable, so
     // `5 / (1/20)` is 99.99999999999999 — and a modulo against that is never
     // zero for an integer tick count, which switches autonomy off outright.
@@ -5063,14 +5158,19 @@ export class SimWorld {
         const distance = Math.hypot(object.position.x - pos.x, object.position.z - pos.z)
         for (const interaction of def.interactions) {
           let score = 0
+          // How badly they want this, which is also how dearly the walk to it
+          // costs. See `distanceUrgencyWeight`.
+          let hurry = 0
           for (const [need, amount] of Object.entries(interaction.advertised)) {
             const urgency = (100 - needs[need as keyof Needs]) / 100
-            score += urgency * urgency * amount * (need === 'energy' ? energyWeight : 1)
+            const weight = urgency * urgency * (need === 'energy' ? energyWeight : 1)
+            score += weight * amount
+            if (amount > 0 && weight > hurry) hurry = weight
           }
           // …and the part that does not ask whether anything is wrong. This is
           // the whole of "he put the television on because he felt like it".
           if (leisure > 0) score += this.appetiteFor(interaction, taste, leisure, stale)
-          score -= distance * distanceCost
+          score -= distance * distanceCost * (1 + distanceUrgencyWeight * hurry)
           if (score > (best?.score ?? -Infinity)) {
             best = { object: objectEntity, interactionId: interaction.id, score }
           }
@@ -5230,6 +5330,15 @@ export class SimWorld {
   private static readonly OUTING_TRIES = 2
 
   /**
+   * The least free time that makes leaving the house worth it.
+   *
+   * Half an hour: the club is up to seventy metres away, which is a quarter of
+   * an hour of walking each way at 2.6 m/min. Below this the honest answer is
+   * the rest of the ladder — something at home, or somebody to talk to.
+   */
+  private static readonly OUTING_MINIMUM = 30
+
+  /**
    * Somewhere to be, for anybody the timetable forgot.
    *
    * `tickRoutine` gives the twenty-five residents who were dealt a programme
@@ -5244,13 +5353,30 @@ export class SimWorld {
    * minute and found nothing free, and asking twice is a second full scan of
    * every object in the world for the same answer.
    *
-   * Two guards worth keeping. The `roam` multiplier is what stops a homebody
+   * Three guards worth keeping. The `roam` multiplier is what stops a homebody
    * crossing the village for a chair, and `freeStation` is what caps the
    * congregation at the number of pews — the alternative, sending everybody to
    * a door anchor, is the bug F1 dug out of the school.
+   *
+   * And the third is `leisureBudget`, which the first version of this did not
+   * ask: a rung that fires on an **empty queue** is competing with
+   * `tickCareers` and `tickNpcs` for exactly the same moment, so an idle
+   * brickmaker at twenty to seven could be given a pew at the chapel and a
+   * quarter of an hour later be a man who has missed his shift. The budget is
+   * the same commitment ladder a pastime at home already answers to; going out
+   * cannot be freer than staying in. `OUTING_MINIMUM` is the other half of it —
+   * a walk across the village for eight minutes in a chair is a journey nobody
+   * would make.
    */
-  private outing(sim: Entity, auto: AutonomyData, pos: PositionData, taste: TasteProfile): boolean {
+  private outing(
+    sim: Entity,
+    auto: AutonomyData,
+    pos: PositionData,
+    taste: TasteProfile,
+    budget: number,
+  ): boolean {
     if (this.world.getComponent(sim, Resident)?.routine !== undefined) return false
+    if (budget < SimWorld.OUTING_MINIMUM) return false
     const now = this.clock.totalMinutes
     // A club whose chairs are all taken does not become free because you asked
     // again a sim-minute later, and asking is a scan of every object in the
@@ -5414,7 +5540,7 @@ export class SimWorld {
     // the club would walk home, be idle twelve minutes later, walk back out,
     // and the walking would *be* their life — which is the complaint, not the
     // cure.
-    if (!confine && this.outing(sim, auto, pos, taste)) {
+    if (!confine && this.outing(sim, auto, pos, taste, this.leisureBudget(sim, confine))) {
       auto.idleTicks = 0
       return
     }
