@@ -39,6 +39,19 @@ const outDir = fileURLToPath(new URL('./out/art/', import.meta.url))
 /** Which looks to shoot. `base` is the game as it stands, the control. */
 const TREATMENTS = process.argv.slice(2).length ? process.argv.slice(2) : ['base']
 
+/**
+ * `SIMPER_ART_PRESET` picks the graphics preset, `SIMPER_TONE` overrides the
+ * film curve (`aces` | `agx` | `neutral`) and `SIMPER_ART_TAG` names the files.
+ *
+ * The tag is what makes a comparison possible at all: without it a second run
+ * overwrites the first, and two pictures that never existed at the same time
+ * cannot be put beside each other. Every arm of a comparison gets a tag; the
+ * untagged names are the plain per-treatment sheet.
+ */
+const PRESET = process.env.SIMPER_ART_PRESET ?? 'high'
+const TONE = process.env.SIMPER_TONE ?? ''
+const TAG = process.env.SIMPER_ART_TAG ?? ''
+
 /** Reuse a server somebody already started rather than fighting for the port. */
 async function serverUp(url) {
   try {
@@ -207,7 +220,7 @@ const frame = (page, ms = 2500) =>
     ms,
   )
 
-async function shootTreatment(browser, treatment, preset) {
+async function shootTreatment(browser, treatment, preset, tag) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } })
   page.on('console', (m) => {
     if (m.type() === 'error') console.log(`[${treatment}] PAGE ERROR`, m.text())
@@ -215,7 +228,7 @@ async function shootTreatment(browser, treatment, preset) {
   await page.addInitScript((p) => {
     globalThis.localStorage.setItem('simper-graphics', p)
   }, preset)
-  await page.goto(`${BASE}/?art=${treatment}`)
+  await page.goto(`${BASE}/?art=${treatment}${TONE ? `&tone=${TONE}` : ''}`)
 
   await page.waitForSelector('[data-testid="creation-screen"]', { timeout: 90_000 })
   await page.fill('[data-testid="first-name-input"]', 'Arte')
@@ -246,8 +259,9 @@ async function shootTreatment(browser, treatment, preset) {
 
   const report = {}
   const shoot = async (name) => {
-    await page.screenshot({ path: `${outDir}${treatment}-${name}.png` })
-    console.log(`captured art/${treatment}-${name}.png`)
+    const file = `${treatment}${tag ? `-${tag}` : ''}-${name}.png`
+    await page.screenshot({ path: `${outDir}${file}` })
+    console.log(`captured art/${file}`)
   }
 
   // ── the whole village, mid-morning ────────────────────────────────────────
@@ -343,10 +357,9 @@ try {
   await mkdir(outDir, { recursive: true })
   // headed: a screenshot taken on SwiftShader is a picture of a different game
   const browser = await chromium.launch({ headless: false })
-  const preset = process.env.SIMPER_ART_PRESET ?? 'high'
   const all = {}
   for (const treatment of TREATMENTS) {
-    all[treatment] = await shootTreatment(browser, treatment, preset)
+    all[treatment] = await shootTreatment(browser, treatment, PRESET, TAG)
   }
   await browser.close()
   console.log(JSON.stringify(all, null, 1))
