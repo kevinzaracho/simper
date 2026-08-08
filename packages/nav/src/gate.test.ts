@@ -5,6 +5,7 @@ import {
   TOWN,
   createStarterBuild,
   lotById,
+  parkingSlotFor,
   townNavObstacles,
 } from '@simper/content'
 import type { PathPoint } from '@simper/core'
@@ -166,6 +167,86 @@ describe('the village gates', { timeout: 120_000 }, () => {
       const at = nav.closestPoint(lot.door)
       if (!at || Math.hypot(at.x - lot.door.x, at.z - lot.door.z) > 0.8) {
         bad.push(`${lot.label}'s doorstep is off the mesh`)
+      }
+    }
+    expect(bad, bad.join(' | ')).toEqual([])
+  })
+
+  /**
+   * How wide the gap is, measured on the mesh rather than on the plan.
+   *
+   * A route crossing at the gate says the gate is *open*; it does not say by how
+   * much, and this project has been bitten four times by the same arithmetic —
+   * the town mesh voxelises at `cs: 0.35` and recast then erodes one cell around
+   * every obstacle, so a gap under about 0.7 m exists on the floor plan and not
+   * on the mesh at all (three of twenty classroom desks reachable, a canteen
+   * with a walkable island, beds whose standing spot was inside a wall, 180
+   * unreachable pieces of furniture). Eighteen gardens went in unverified on
+   * exactly that arithmetic, so it is measured here per house.
+   *
+   * A point counts as ground only if the plaza can be pathed to it: recast
+   * builds walkable polygons on **top** of every solid box it is given, so
+   * `closestPoint` snaps happily onto the top of a hedge with no lateral error.
+   * Proximity is not reachability — the first version of this sweep answered
+   * "the whole garden is open" because it was measuring roofs.
+   *
+   * Measured on this village: **2.00 m at the narrowest (home-1, home-5,
+   * home-14) and 2.45 m at the widest**, against a nominal 3 m gap less two
+   * eroded cells = 2.30; the spread is where each gate happens to fall on the
+   * voxel grid. Two sims need `2 × RADIUS` = 1.24 m to pass each other.
+   */
+  it('leaves a gap two people can walk through, at every house', () => {
+    const STEP = 0.05
+    /** Two bodies abreast (`tickPersonalSpace`'s RADIUS is 0.62), plus a hand. */
+    const TWO_ABREAST = 1.6
+    const ground = (x: number, z: number): boolean => {
+      const p = nav.closestPoint({ x, y: 0, z })
+      if (!p || Math.hypot(p.x - x, p.z - z) > 0.12) return false
+      return nav.findPath(PLAZA, { x, y: 0, z }) !== null
+    }
+    const narrow: string[] = []
+    for (const plot of PLOTS) {
+      const onZ = plot.side === 'north' || plot.side === 'south'
+      const at = onZ ? plot.gate.z : plot.gate.x
+      const centre = onZ ? plot.gate.x : plot.gate.z
+      // the widest unbroken run of walkable ground along the boundary line
+      let run = 0
+      let widest = 0
+      for (let u = -6; u <= 6; u += STEP) {
+        if (onZ ? ground(centre + u, at) : ground(at, centre + u)) {
+          run += STEP
+          widest = Math.max(widest, run)
+        } else run = 0
+      }
+      if (widest < TWO_ABREAST) narrow.push(`${plot.id} ${widest.toFixed(2)} m`)
+    }
+    expect(narrow, `gates too narrow for two people: ${narrow.join(', ')}`).toEqual([])
+  })
+
+  /**
+   * A car still parks outside its own house, and never inside its own garden.
+   *
+   * The boundary is a nav obstacle and the parking table is derived from the
+   * kerb, so the two could disagree in either direction: a slot swallowed by a
+   * garden is a car nobody drove there, and a slot the mesh cannot reach is a
+   * household that can never board. Measured: all eighteen outside, all
+   * reachable, every one **5.6 m from its own front door**.
+   */
+  it('leaves every household a space at its own kerb', () => {
+    const bad: string[] = []
+    for (const plot of PLOTS) {
+      if (plot.id === 'player') continue
+      const slot = parkingSlotFor(plot.id)
+      if (!slot) {
+        bad.push(`${plot.id} has nowhere to park`)
+        continue
+      }
+      const r = plot.rect
+      if (slot.x > r.x1 && slot.x < r.x2 && slot.z > r.z1 && slot.z < r.z2) {
+        bad.push(`${plot.id}'s space is inside its own garden`)
+      }
+      if (!nav.findPath(PLAZA, { x: slot.x, z: slot.z })) {
+        bad.push(`${plot.id}'s space is off the mesh`)
       }
     }
     expect(bad, bad.join(' | ')).toEqual([])
