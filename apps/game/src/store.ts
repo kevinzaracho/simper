@@ -7,7 +7,13 @@ import type {
   WallData,
 } from '@simper/core'
 import { MAX_FLOOR, Position } from '@simper/core'
-import { HOME_DISTANCE, tForDistance } from '@simper/renderer'
+import {
+  ART_STORAGE_KEY,
+  HOME_DISTANCE,
+  applyTreatment,
+  currentTreatment,
+  tForDistance,
+} from '@simper/renderer'
 import type {
   CameraCommand,
   CameraMode,
@@ -18,6 +24,7 @@ import type {
 import { deleteSlot, listSlots, readSlot, wasReplanned, writeSlot } from '@simper/save'
 import type { SlotMeta } from '@simper/save'
 import type {
+  ArtStyle,
   BuildTool,
   ComposedName,
   CursorKind,
@@ -334,6 +341,8 @@ interface GameUiState {
   gameOver: { name: string; cause: string; day: number } | null
   slots: SlotMeta[]
   graphics: GraphicsPreset
+  /** Which of the four art treatments the village is wearing. */
+  artStyle: ArtStyle
   /** night / day / follow the operating system. */
   uiTheme: UiTheme
   locale: Locale
@@ -342,6 +351,7 @@ interface GameUiState {
   setReady: () => void
   toggleSettings: () => void
   setGraphics: (preset: GraphicsPreset) => void
+  setArtStyle: (style: ArtStyle) => void
   /** Auto quality: drop one step. Returns false if it declined to. */
   downgradeGraphics: () => boolean
   /** Turn the automatic step-down off for good (software GL). */
@@ -633,6 +643,10 @@ export const useGameStore = create<GameUiState>()((set, get) => ({
   gameOver: null,
   slots: [],
   graphics: loadGraphics(),
+  // Not a second read of localStorage: the renderer resolved this at import
+  // (`?art=` beats the stored choice beats the default) and a second reader
+  // would be a second copy of the fact, free to disagree with the picture.
+  artStyle: currentTreatment(),
   uiTheme: loadUiTheme(),
   graphicsChosen: hasStoredGraphics(),
   adaptiveQuality: true,
@@ -681,6 +695,35 @@ export const useGameStore = create<GameUiState>()((set, get) => ({
       /* private mode */
     }
     set({ graphics: preset, graphicsChosen: true })
+  },
+  /**
+   * Repaint the whole village in another look.
+   *
+   * Like the graphics preset, this rides the `<Canvas key>`: the scene is torn
+   * down and rebuilt, so every material and every merged geometry is made
+   * again — which is the only way half a treatment that lives in *vertices*
+   * can change at all. Stage H's `lastView` snapshot is what keeps the camera
+   * exactly where the player left it across that remount.
+   *
+   * **The ordering is load-bearing.** `applyTreatment` has to run before
+   * `set()`, because `set()` is what schedules the remount and the remount's
+   * render must already see the new tokens. Reversed, the village would be
+   * rebuilt in the old look and then never rebuilt again.
+   *
+   * A reload would have sidestepped the cache work entirely and was rejected
+   * for one reason: a reload puts the player back on the character-creation
+   * screen and costs them up to four sim-hours of autosave. That is not a
+   * price to charge for a cosmetic setting.
+   */
+  setArtStyle: (style) => {
+    if (get().artStyle === style) return
+    try {
+      localStorage.setItem(ART_STORAGE_KEY, style)
+    } catch {
+      /* private mode */
+    }
+    applyTreatment(style)
+    set({ artStyle: style })
   },
   /**
    * Step the quality down one notch because the machine cannot hold a frame

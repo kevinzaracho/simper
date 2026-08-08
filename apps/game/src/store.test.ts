@@ -1,7 +1,27 @@
 import type { Entity, SimWorld } from '@simper/core'
+import { TREATMENTS } from '@simper/renderer'
+import { ART_STYLES } from '@simper/ui'
 import { describe, expect, it } from 'vitest'
 import { connectCancellations, connectRefusals } from './refusalBridge'
 import { useGameStore } from './store'
+
+/**
+ * `ArtStyle` in `packages/ui` and `Treatment` in `packages/renderer` are the
+ * same set written twice, because the dependency direction forbids the UI from
+ * importing the renderer. Nothing in the type system can join them, so a
+ * runtime test does: add a fifth look to one side and this goes red rather than
+ * shipping a settings panel with a button missing or a button that does nothing.
+ */
+describe('the two lists of art styles are one list', () => {
+  it('names exactly the same treatments', () => {
+    expect(ART_STYLES.map((s) => s.id).sort()).toEqual([...TREATMENTS].sort())
+  })
+
+  it('gives each one a distinct label', () => {
+    const labels = ART_STYLES.map((s) => s.label)
+    expect(new Set(labels).size).toBe(labels.length)
+  })
+})
 
 describe('game store', () => {
   it('toggles the debug HUD', () => {

@@ -500,17 +500,26 @@ const Rig = memo(function Rig() {
  * The `<Canvas>` and nothing else — memoised with no props on purpose.
  *
  * This is the wall between the HUD and the scene. `Game` re-rendering (a cursor
- * change, a language change) stops here, and the only store key that can reach
- * past it is `graphics`, which is the Canvas's own `key` and therefore a
- * deliberate remount.
+ * change, a language change) stops here, and the only store keys that can reach
+ * past it are `graphics` and `artStyle` — both of which are the Canvas's own
+ * `key` and therefore deliberate remounts, and both of which change on a click
+ * in the settings panel and never otherwise.
+ *
+ * The art treatment needs the remount for the same reason the preset does, and
+ * more so: half a look lives in vertices (`parts.ts` bakes the palette into the
+ * furniture) and in shared materials, and the only way to rebuild those is to
+ * rebuild the scene. What survives it is the view — `CameraRig`'s module-level
+ * `lastView` re-asserts position, target and zoom over the first frames of the
+ * next mount, so switching look town-wide does not move the camera.
  */
 const GameCanvas = memo(function GameCanvas() {
   const [effectsOn, setEffectsOn] = useState(true)
   const graphics = useGameStore((s) => s.graphics)
+  const artStyle = useGameStore((s) => s.artStyle)
 
   return (
     <Canvas
-      key={graphics}
+      key={`${graphics}|${artStyle}`}
       shadows={graphics === 'low' ? false : 'percentage'}
       dpr={GRAPHICS_DPR[graphics] ?? 1}
       onCreated={({ gl }) => {
@@ -698,6 +707,8 @@ const BuildBarBridge = memo(function BuildBarBridge() {
 const SettingsBridge = memo(function SettingsBridge() {
   const open = useGameStore((s) => s.rightPanel === 'settings')
   const graphics = useGameStore((s) => s.graphics)
+  const artStyle = useGameStore((s) => s.artStyle)
+  const onArtStyle = useGameStore((s) => s.setArtStyle)
   const uiTheme = useGameStore((s) => s.uiTheme)
   const onUiTheme = useGameStore((s) => s.setUiTheme)
   const volumes = useGameStore((s) => s.volumes)
@@ -713,6 +724,8 @@ const SettingsBridge = memo(function SettingsBridge() {
     <SettingsPanel
       open={open}
       graphics={graphics}
+      artStyle={artStyle}
+      onArtStyle={onArtStyle}
       uiTheme={uiTheme}
       onUiTheme={onUiTheme}
       volumes={volumes}
