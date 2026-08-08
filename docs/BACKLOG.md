@@ -1061,17 +1061,40 @@ tree).
 
 **Left open by stage AA, all the same shape:**
 
-- **A shift, a bell, a call-out, an injury and a guest being shown out clear a
-  player's queue without a word.** All five go through `clearQueue`, which is
-  right about the sim and silent to the player. The surface exists now; what it
-  should say is a decision.
+- [x] **A shift, a call-out, an injury and a guest being shown out cleared a
+  player's queue without a word** — closed in stage AB. `clearQueue` counts the
+  **player-sourced** actions it is throwing away and emits `ordersCancelled`
+  once per clearing with a reason, so three orders lost to one shift bell is one
+  sentence: *"Se cancelaron 3 órdenes: empezó tu turno."* Core does the counting
+  because only core knows an **action is a pair** — a posture plus its pastime
+  is one instruction, and counting rows told the player two orders had gone when
+  they gave one. **The bell in that list was never real**: it calls
+  `stopLingering` and `queueGoHere` and empties nothing. Words in `AlertBanner`'s
+  `CANCEL_REASON`, read off it by the i18n test. Played:
+  `docs/shots/ordenes-turno-banner.png`.
 - **`queueGoHere` asks the pathfinder only for autonomy's trips.** A player's
   destination is pre-checked by `reachablePoint` in the store, so the gap only
   opens if the route dies while the order waits — caught at `startAction`, which
   now says so, rather than at the click.
-- **`labelFor` composes a social order's label as `` `${label} (${name})` ``**,
-  which no dictionary can hold, so a conversation prints half-Spanish in both
-  the banner and the queue chip. Pre-existing; wants `t(label, { name })`.
+- [x] **`labelFor` composed a social order's label as `` `${label} (${name})` ``**
+  — closed in stage AB, and **not** with `t(label, { name })`, which is the same
+  bug one level in: `translate()` splices parameters and never translates them.
+  `labelFor` returns `ActionLabel` (`{ label, name? }`) and `actionText` in
+  `packages/ui/src/i18n.tsx` is the only place the two are joined — the label
+  through the dictionary, the name verbatim. Found on the way: **a refused
+  social order carried no partner at all**, because `SimWorld.refuse`
+  synthesises its action and never set `targetSim`. Played:
+  `docs/shots/ordenes-charla-chip.png`, `ordenes-charla-banner.png`.
+
+**Left open by stage AB:**
+
+- **No E2E watches the cancellation banner.** It is held by unit tests on both
+  sides of the bridge, by `testkit/playerOrders.test.ts` on the event and by a
+  photograph. A `g1-ui` case asserting the alert band still fits with two rows
+  in it is the honest addition and was not made.
+- **A social order refused with `missing-target` still has no name in it**, on
+  purpose — `simName` on a sim who may not be alive. It reads *"Contar un
+  chiste: ya no está por acá."*, which is thin rather than wrong.
 
 ## Stage V — the eighteen gardens, verified (2026-08-07)
 
@@ -1430,7 +1453,40 @@ Territory: `packages/renderer/src/Character.tsx` + `clips.ts` only.
   conversation — a social action chases its partner, so two takes were sixteen
   tiles of somebody walking with `activity: 'talking'` perfectly true. The
   gesture fields are guarded by `clips.test.ts` and by nothing else.
-- **The far stand-in is completely static.** Three boxes sliding along the
-  ground town-wide. Under 42 px this may be right; nobody has looked at it.
+- [x] **The far stand-in is completely static** — closed by stage AC below.
 - **Sims are still not instanced** (P1, unchanged): 187 meshes town-wide for
   stand-ins that are three identical boxes each.
+
+## Stage AC — the far stand-in walks (2026-08-08)
+
+Full account in `docs/HANDOFF.md` stage AC; sheets are `docs/shots/anim-stub*.png`
+(`-antes` are the control, and carry the tool's own caption). Territory:
+`packages/renderer/src/Character.tsx` + `clips.ts` + `tools/anim/strip.mjs`.
+
+- [x] **Photographed before deciding, at both ends of the band.** The hand-over
+      is a size, not a distance, so the stand-in is shown from 42 px down to
+      nothing. At 190 m (~8 px) nothing reads either way and the old note was
+      right; at 46 m (~35 px) the control is two neighbours whose lower halves
+      are the identical rectangle in every frame.
+- [x] **A compass gait**: legs, `stubStride` (the swing that covers one
+      `STEP_LENGTH` on a straight leg) and `stubHipDrop` (`L(1 − cos θ)`, where
+      the pelvis has to be for the foot to stay planted). Both held by
+      `clips.test.ts`. Plus lean, roll, idle weight shift and a body turn from
+      the activity's `twist`, all off numbers the near rig already computed.
+- [x] **It costs nothing measurable.** +52 sim meshes and +51 draw calls
+      town-wide; the rig's share 2.60/2.40 ms → 2.30/2.10, crowd 0.90/1.00 →
+      0.90/0.90, two paired runs. The control's own run-to-run spread is larger
+      than any gap in that table. `m8-perf` 59–60 fps alone.
+- [x] **`sheet()` takes a `mag`** — nearest-neighbour magnification, so a
+      35 px figure can be judged from the pixels the player was actually shown.
+
+**Open, and both small:**
+
+- **A seated stand-in is not seated** — it is the box stack dropped 20 cm, as
+  it always was. Folding one straight leg forward sticks it out horizontally,
+  so this wants a knee or a second segment shown only when sitting. The
+  classroom of fifteen and the chapel of twelve are the biggest crowds in the
+  village and both are seated.
+- **The town-wide postcard is unchanged**, deliberately. If the streets there
+  are ever to read as inhabited the lever is a minimum on-screen size or a
+  marker, not more articulation.

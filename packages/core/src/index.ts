@@ -90,8 +90,10 @@ export { DOORWAY, WALL_THICKNESS, buildingShell, doorwayOf } from './sim/buildin
 export type { DoorwayGap, WallSlab } from './sim/buildings'
 export type {
   ActionInstance,
+  ActionLabel,
   ActionPhase,
   ActionSource,
+  OrderCancelReason,
   AutonomyBalance,
   InteractionDefinition,
   MoodletDefinition,

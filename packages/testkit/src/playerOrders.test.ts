@@ -201,3 +201,102 @@ describe('an order the game will not even accept', () => {
     nav.dispose()
   }, 300_000)
 })
+
+/**
+ * …and the orders nothing was ever wrong with.
+ *
+ * The third shape of the same silence, and the one stage AA found and left
+ * open. Five places force-clear a sim's queue — a shift starting, a call going
+ * out, an injury, a guest being shown out, a responder coming back — and all
+ * five go through `clearQueue`, which is exactly right about the *sim*
+ * (`releaseObject` is what stands them up off the furniture) and said nothing
+ * whatever to the *player*, whose three queued orders went at once.
+ *
+ * Three properties are held here and each is a decision:
+ *
+ * - **one event, not one per order.** Three orders lost to one shift bell is
+ *   one piece of news; three banners is a punishment.
+ * - **an action is a pair.** `tryAutoSeat` answers one instruction with a
+ *   posture and a companion, so counting rows would report two.
+ * - **autonomy is silent.** Fifty-one neighbours have their plans torn up all
+ *   day long, and a word for each is how you teach somebody to ignore the one
+ *   message that matters.
+ */
+describe('orders something else took away', () => {
+  it('reports one cancellation carrying every order that went', async () => {
+    const { simWorld, player, nav } = await aSittingRoom(914)
+
+    const heard: Array<{ reason: string; count: number }> = []
+    simWorld.bus.on('ordersCancelled', ({ sim, reason, count }) => {
+      if (sim === player) heard.push({ reason, count })
+    })
+
+    for (let i = 0; i < 3; i++) simWorld.queueGoHere(player, { x: 0.5 + i * 0.1, z: 5 }, 'player')
+    simWorld.showGuestOut(player)
+
+    expect(
+      heard,
+      'three orders the player gave were emptied out of the queue and the game said nothing at all',
+    ).toEqual([{ reason: 'shown-out', count: 3 }])
+
+    nav.dispose()
+  }, 300_000)
+
+  it('counts a posture and its pastime as the one order they were', async () => {
+    const { simWorld, player, tv, nav } = await aSittingRoom(915)
+
+    const heard: number[] = []
+    simWorld.bus.on('ordersCancelled', ({ sim, count }) => {
+      if (sim === player) heard.push(count)
+    })
+
+    // One instruction: `tryAutoSeat` queues the sofa and parks the programme.
+    expect(simWorld.queueInteraction(player, tv, 'watch-stream', 'player')).toBe(true)
+    runSimMinutes(simWorld, 12)
+    simWorld.showGuestOut(player)
+
+    expect(
+      heard,
+      'the player gave one order — watch television — and was told two of them had been cancelled',
+    ).toEqual([1])
+
+    nav.dispose()
+  }, 300_000)
+
+  it('says nothing when it was only autonomy that was interrupted', async () => {
+    const { simWorld, npcs, nav } = await aSittingRoom(916)
+    const neighbour = npcs[0]!
+
+    const heard: unknown[] = []
+    simWorld.bus.on('ordersCancelled', (e) => heard.push(e))
+
+    for (let i = 0; i < 3; i++) {
+      simWorld.queueGoHere(neighbour, { x: 0.5 + i * 0.1, z: 5 }, 'autonomy', { checked: true })
+    }
+    // An injury clears the queue of whoever it lands on, exactly as a shift does.
+    simWorld.startEmergency('injury', undefined, neighbour)
+
+    expect(heard, 'autonomy losing its own plans reached the bus').toEqual([])
+
+    nav.dispose()
+  }, 300_000)
+
+  it('names the injury that took them', async () => {
+    const { simWorld, player, nav } = await aSittingRoom(917)
+
+    const heard: Array<{ reason: string; count: number }> = []
+    simWorld.bus.on('ordersCancelled', ({ sim, reason, count }) => {
+      if (sim === player) heard.push({ reason, count })
+    })
+
+    simWorld.queueGoHere(player, { x: 1.5, z: 5 }, 'player')
+    simWorld.startEmergency('injury', undefined, player)
+
+    expect(
+      heard,
+      'a sim who got hurt lost the order they were on and the reason was never given',
+    ).toEqual([{ reason: 'injury', count: 1 }])
+
+    nav.dispose()
+  }, 300_000)
+})

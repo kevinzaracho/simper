@@ -1,9 +1,25 @@
 # HANDOFF — to the next session
 
-Updated: 2026-08-07. Branch `feat/camera-world-ux`, ~58 commits on top of
-`adcf944`, thirteen agents.
+Updated: 2026-08-08. Branch `feat/camera-world-ux`, ~59 commits on top of
+`adcf944`, fourteen agents.
 
-**Latest first:** stage **AA** (immediately below) is one small bug with a large
+**Latest first:** stage **AC** (immediately below) settles a question stage Y
+wrote down and could not answer: **does the far stand-in have to move?** It was
+photographed at both ends of its own band before anything was changed, and the
+answer is *yes at 46 m and no at 190*. Read its first section before you decide
+anything about a level of detail from the town-wide view alone — "past the
+stand-in threshold" is a five-to-one range of sizes, not a size, and the
+backlog note that said "under 42 px this may well be right" was right about the
+postcard and wrong about the zoom the owner actually pans around in. Then stage
+**AB** closes the two holes stage AA
+left open, and both are the same sentence: **an instruction the player gave went
+away and the game did not say so.** One is `clearQueue` — a shift, a call-out,
+an injury or the end of a visit empties the queue, which is right about the sim
+and was silent to the person who had lined three things up. The other is the
+oldest untranslated string in the game: **a conversation printed half in
+English**, because `labelFor` glued a catalogue term to a proper noun and no
+dictionary can hold that. Read its second section before you compose any string
+that has a name in it. Then stage **AA** is one small bug with a large
 principle in it — **a player's order queued behind a long pastime disappeared in
 silence**, and the cause BACKLOG had named for it was not the cause. Read its
 first section before you diagnose anything by sampling: the order never failed,
@@ -129,6 +145,256 @@ answer is that **the frame is paid per pixel and barely at all per object**.
 Two of this file's own performance claims were wrong and are corrected in
 place. Stage **H** (the camera snapping back, and what `m3-build > 2-floor
 annex` was really doing) is further down under "What was verified".
+
+---
+
+## Stage AB — the two that were left, and both are the same sentence (2026-08-08)
+
+Stage AA built the surface for telling a player that an order of theirs is not
+going to happen, and closed by naming two holes it had not filled. This is those
+two. Neither is large; both are the game failing to say something it knows.
+
+### `clearQueue` was right about the sim and said nothing to the player
+
+Five places force-clear a queue and all five go through `clearQueue`
+(`packages/core/src/sim/simWorld.ts:3590`) — which is exactly right, and GOTCHAS
+says so at length, because `releaseObject` is what stands a sim back up off the
+bed they were abandoned inside. **What it never did was count what it was
+throwing away.** A shift starting is `simWorld.ts:4045`, a call-out `:4739`, an
+injury `:4558`, a guest shown out `:1211`, a responder clocking back in `:4801`.
+Three orders the player had queued went at once, and the whole of the game's
+answer was that the chips stopped being drawn.
+
+Measured in a real browser, in Spanish, before the fix: three orders queued at
+09:00 — *Sentarse a relajar*, *Maratón de Streamflix*, *Ir acá* — the sim clocks
+in at the general store one sim-minute later, and the queue bar simply contains
+something else. No sound, no sentence, nothing in the log.
+
+`SimWorldEvents.ordersCancelled` carries `{ sim, reason, count }`, and the three
+decisions in it are each worth keeping:
+
+- **Core counts, and core does the `source === 'player'` filter.** The event
+  does not fire at all when autonomy was all there was — fifty-one neighbours
+  have their plans torn up all day long and a word for each is how you teach
+  somebody to ignore the one message that matters. Same precedent as
+  `SimWorld.refuse`.
+- **One event per clearing, not one per order.** Three orders lost to one shift
+  bell is one piece of news; three banners is a punishment.
+- **An action is a pair, so a pair counts as one.** `tryAutoSeat` answers *watch
+  television* with a posture in `current` and the pastime in `companion` (or in
+  `pendingCompanion`, waiting on a seat sitting in `queue`). Counting rows tells
+  the player two orders were cancelled when they gave one — verified by
+  temporarily reverting to a row count, which turns
+  `playerOrders.test.ts > counts a posture and its pastime as the one order they
+  were` red with `2` against `1`.
+
+**`reason` is what makes the sentence worth reading**, and it is deliberately
+four ids rather than four sentences: `core` cannot see the interface and the
+words have to exist in two languages. `apps/game/src/refusalBridge.ts`'s
+`connectCancellations` is the one filter left (it has to be the sim on screen,
+read on each event rather than captured, because it changes when one dies), and
+the words live in `AlertBanner`'s `CANCEL_REASON` table, read off it by the i18n
+coverage test so a fifth reason cannot ship in English.
+
+| what took them | what the player reads |
+| --- | --- |
+| clocking in | *Se cancelaron 3 órdenes: empezó tu turno.* |
+| an emergency call | *…te llamaron a una emergencia.* |
+| getting hurt | *…tu sim se lastimó.* |
+| a visit ending | *…se terminó la visita.* |
+| anything nobody has written words for | *…surgió otra cosa.* |
+
+Two smaller choices. The sentence has **two shells** (`CANCELLED_ONE` /
+`CANCELLED_MANY`) because Spanish agrees its verb with the number — *se canceló*
+against *se cancelaron* — while the reason is one translated clause spliced into
+either, so a fifth reason costs one string and not two. And **there is no `deny`
+cue**: that sound is the answer to something the player just did, and a chime
+every workday morning is how a cue stops meaning anything.
+
+The banner is its own slot rather than sharing `refusal`. The two can land in
+the same second — a call-out empties the queue *and* the order given a moment
+later is refused — and one slot would silently drop whichever arrived first.
+
+### A name is not a word, and `translate()` will not tell you the difference
+
+`labelFor` composed a social order as `` `${social.label} (${simName(target)})` ``
+— **one string, half of it a catalogue term and half a proper noun dealt at
+spawn.** No dictionary can contain that, so every conversation in this game has
+printed *"Tell a Joke (Rosana Núñez)"* inside a Spanish interface since socials
+were written, in the queue chip and in the refusal banner alike.
+
+The trap here is the one this project already paid for with the weekday names in
+the agenda panel, and it is worth restating because the obvious fix walks
+straight into it: **`translate()` splices parameters, it never translates them.**
+Handing the whole composed string in as `{what}` renders the same English and
+looks like a fix.
+
+So the two halves are kept apart all the way to the pixel. `labelFor` returns
+`ActionLabel` — `{ label, name? }` — and `packages/ui/src/i18n.tsx`'s
+`actionText` is the only place they are joined: `t(ACTION_WITH_NAME, { what:
+t(label), name })`. The label goes through the dictionary; the name does not,
+ever. `ACTION_WITH_NAME` is exported so the coverage test reads the pattern off
+the source rather than off a copy — it is chosen at runtime (only a social order
+has a name), so there is no literal in the markup for the scanner to find.
+
+One thing found on the way: **a refused social order had no partner at all.**
+`SimWorld.refuse` synthesises an action to put on the bus and never set
+`targetSim`, so the banner for a conversation the player asked for with somebody
+in particular said only *"Contar un chiste"*. `queueSocial`'s `queue-full`
+refusal passes the target now.
+
+### Verified
+
+- `pnpm check` (turbo `typecheck test --force`, nothing cached) **20/20**;
+  testkit **35 files / 146 tests**; eslint clean. The i18n coverage tests are
+  green and doing work: four new tests in `packages/ui/src/panels.test.tsx`
+  assert the Spanish sentences whole, and `i18n.test.ts` reads `CANCEL_REASON`,
+  both shells and `ACTION_WITH_NAME` straight off the source.
+- Four new tests in `packages/testkit/src/playerOrders.test.ts` and four in
+  `apps/game/src/store.test.ts`. All of the testkit ones are red on the old code
+  by construction — the event does not exist — and the pair test is red against
+  the *obvious* implementation as well, which is the one worth having.
+- **Played in a real browser, in Spanish** (`tools/screenshots/orders-lost.mjs`,
+  its own frozen vite on 5213, kills its own tree): three orders queued at 09:00
+  (`docs/shots/ordenes-cola-antes.png`), the sim clocks in at the general store
+  and the banner reads **"Se cancelaron 3 órdenes: empezó tu turno."**
+  (`ordenes-turno-banner.png`, close-up `-zoom.png`); a conversation queued with
+  the nearest neighbour draws the chip **"⋯ Contar un chiste · Rosana Núñez"**
+  (`ordenes-charla-chip.png`) and, refused on a full queue, the banner
+  **"🚫 Contar un chiste · Rosana Núñez: ya hay demasiadas órdenes en la cola."**
+  (`ordenes-charla-banner.png`). Full log in `ordenes-log.txt`.
+- Playwright `g1-ui` (both locales, 1440 and 800) and `m2-simper`,
+  `--workers=1`: **38 passed, 7.4 min**. Taken while two other agents were
+  working in this worktree, so read the pass count and not the wall clock.
+
+### Still open
+
+- **The school bell is not on the list, and it turned out never to have been.**
+  BACKLOG named five places; the bell (`simWorld.ts:2166`) calls `stopLingering`
+  and `queueGoHere`, neither of which empties a queue. Nothing was missed — the
+  entry was wrong.
+- **`missing-target` still has no name in it.** A social order refused because
+  the other person is dead or gone is reported without them, on purpose: naming
+  a sim who may not be alive is a `simName` on a corpse. It reads *"Contar un
+  chiste: ya no está por acá."*, which is not wrong, only thinner.
+- **`labelFor` is the only thing that knows a name is a name.** Any future
+  action that wants a proper noun in its label has to add a field beside
+  `label`, not glue it in — there is nothing stopping the next person composing
+  a string, and no test that would catch it until somebody reads the screen.
+- **No E2E watches the cancellation banner.** It is held by unit tests on both
+  sides of the bridge, by a testkit test on the event and by a photograph; a
+  `g1-ui` case asserting the alert band still fits with two rows in it would be
+  the honest addition, and it was not made.
+
+---
+
+## Stage AC — the far body walks (2026-08-08)
+
+Stage Y closed with a sentence it was honest enough to leave open: *"the
+stand-in does not move at all. Town-wide a walking sim is three static boxes
+sliding along the ground. It is under 42 px, so this may well be right; nobody
+has looked at it with the question in mind."* Somebody has looked.
+
+### Look at both ends of the band, because it is a band
+
+The hand-over is a **size**, not a distance (`MIN_PIXELS` 42), so the stand-in
+is shown at every size from 42 px down to nothing. `tools/anim/strip.mjs stub`
+photographs the two ends of that, with real walkers, before anything was
+changed:
+
+| camera | a sim is | what the frames show |
+| --- | --- | --- |
+| **46 m** — an ordinary street zoom | ~35 px | head, torso and legs each separately legible |
+| **190 m** — the town-wide stop | ~8 px | two or three pixels of colour |
+
+At 190 m nothing about a body reads and nothing ever will: `anim-stub-town.png`
+and `-antes` are the same picture, and **that half of the backlog note was
+correct**. At 46 m the control is not ambiguous at all —
+`anim-stub-close-antes.png` is six tiles of two neighbours whose lower halves
+are the **identical solid rectangle in every frame**, sliding past a hedge.
+That is the model-railway failure stage Y took out of the near rig, at a zoom a
+player spends most of their time in. So: not the postcard, and not "leave it
+alone" either.
+
+**A 35-pixel figure cannot be judged printed at 35 pixels.** `sheet()` grew a
+`mag` that blows the crop up with `image-rendering: pixelated`, so every pixel
+on the contact sheet is a pixel the player was given, larger. It is a
+magnifying glass and not a re-render, which is the only version of this that
+proves anything.
+
+### The legs are a compass, and that is a model rather than a fudge
+
+The stand-in has no knee and is not getting one — a knee is a joint nobody can
+see at thirty pixels and a second matrix per leg per frame for fifty-two
+people. What it gets is the *consequence* of not having one. A straight leg is
+a compass, so two facts fall out and neither is a constant anybody picked:
+
+- **`stubStride`** — the foot spread of a compass gait is `2·L·sin θ`, so the
+  swing is whatever makes that one `STEP_LENGTH`. Borrowing the articulated
+  rig's 0.72 rad instead is 5% short, and 5% short is the walker creeping
+  forward through its own feet — the exact skate stage Y removed from the near
+  rig. One `asin` per sim, ever.
+- **`stubHipDrop`** — `L(1 − cos θ)`. Not a bob amplitude: it is where the
+  pelvis has to be for the planted foot to stay planted. It comes out at 14 cm
+  at full stride against the articulated rig's 4.5, and that is correct rather
+  than exaggerated — a body on stiff legs really does heave. It is in the right
+  phase for free (lowest at the widest stride) and it is the most legible thing
+  the stand-in does. Both are held by `clips.test.ts`, which checks the foot is
+  on the ground at every angle.
+
+On top of that, all of it free from numbers the near rig had already computed:
+the lean into the walk, the roll, the idle weight shift, and `rotation.y` from
+the activity's own `twist` — at this size a torso turning and a body turning
+are the same picture, so a sawyer at 45 m visibly works.
+
+**The near rig is untouched in behaviour.** The only change on that path is
+that `env`/`cyc` are computed a few lines earlier, because the stand-in wants
+them too; a near sim pays exactly what it paid before, in a different place.
+The gait phase now advances for far sims as well, which it did not, so nobody
+comes back into detail range mid-stride any more.
+
+### What it costs: nothing measurable, two paired runs
+
+`tools/anim/cost.mjs`, vsync off, `low`, hide-the-`sims`-group-and-subtract —
+the same instrument and method as stage Y's table, arms alternated in one
+session by stashing **only** these three files:
+
+| | control | after |
+| --- | --- | --- |
+| town-wide, sim meshes | 163 | **215** (+52 — one leg apiece) |
+| town-wide, draw calls | 411 | **462** |
+| town-wide, the rig's share | 2.60 / 2.40 ms | **2.30 / 2.10 ms** |
+| crowd (343 → 380 meshes), the rig's share | 0.90 / 1.00 ms | **0.90 / 0.90 ms** |
+
+Read that as "no difference", not as a win: the *control's own* two samples of
+the identical arm moved by 0.7 ms on the `no sims` row, which is larger than
+any gap in the table. The honest statement is that fifty-one extra draw calls
+and a fifth trigonometric term per far sim are **inside the noise** — which is
+consistent with everything else this file records about draw calls on this
+card. Part of it is probably paid back in kind: the stand-in's three boxes were
+a `<boxGeometry>` element each, i.e. 156 buffers for three shapes, and they are
+three module-level geometries now.
+
+`m8-perf --workers=1` green alone: **59 and 60 fps** town-wide, 793 calls, 239
+sim meshes. `m13-animation` + `m2-simper` 7/7. `pnpm check` uncached **19/20**
+and `eslint .` clean; the one red is `testkit > social.test.ts` **timing out**
+with no assertion failing, which passes alone in 60 s against its own 120 s
+budget and cannot see the renderer anyway (lint-enforced).
+
+### Still open
+
+- **A seated stand-in is not seated.** It is the box stack dropped 20 cm, and
+  it always was. The posture blend's `hip`/`knee` are right there above the gate
+  and unusable, because folding one straight leg forward sticks it out
+  horizontally. The classroom of fifteen and the chapel of twelve are the two
+  biggest crowds in the village and both of them are sitting down, so this is
+  worth somebody's afternoon — it wants a knee, or a second leg segment shown
+  only when `posture === 'sitting'`.
+- **The town-wide postcard is unchanged and that is the finding, not a
+  shortfall.** If the streets there ever want to read as inhabited, the lever is
+  a bigger sim below some size, or a marker — not more articulation.
+- **The `-antes` sheets carry the tool's own caption**, which describes the fix.
+  They are the control; the wording is the tool's and not a claim about them.
 
 ---
 

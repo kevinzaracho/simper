@@ -54,6 +54,7 @@ import type {
 import { NEED_IDS } from './types'
 import type {
   ActionInstance,
+  ActionLabel,
   ActionSource,
   CareerDef,
   DeathCause,
@@ -79,6 +80,7 @@ import type {
   SimPosture,
   SimActivity,
   SimAnimation,
+  OrderCancelReason,
   SimWorldEvents,
   SocialInteractionDefinition,
   TraitDef,
@@ -1206,7 +1208,7 @@ export class SimWorld {
   showGuestOut(sim: Entity): void {
     if (this.world.hasComponent(sim, Guest)) this.world.removeComponent(sim, Guest)
     const queue = this.world.getComponent(sim, ActionQueue)
-    if (queue) this.clearQueue(sim, queue)
+    if (queue) this.clearQueue(sim, queue, 'shown-out')
     const npc = this.world.getComponent(sim, Npc)
     if (npc) this.queueGoHere(sim, npc.homeSpot, 'autonomy')
     this.bus.emit('guestShownOut', { sim })
@@ -1412,6 +1414,13 @@ export class SimWorld {
     objectEntity: Entity | null,
     source: ActionSource,
     reason: string,
+    /**
+     * Whom it was with, for a social order. Without it the refusal is reported
+     * as a bare `tell-joke` and `labelFor` cannot name the other person — the
+     * banner would say *"Contar un chiste"* about a conversation the player
+     * asked for with somebody in particular.
+     */
+    targetSim?: Entity,
   ): false {
     if (source !== 'player') return false
     this.bus.emit('actionFailed', {
@@ -1420,6 +1429,7 @@ export class SimWorld {
         id: queue ? queue.nextActionId++ : 0,
         interactionId,
         objectEntity,
+        ...(targetSim === undefined ? {} : { targetSim }),
         phase: 'moving',
         remainingTicks: 0,
         totalTicks: 0,
@@ -1657,7 +1667,7 @@ export class SimWorld {
       return this.refuse(sim, queue, socialId, null, source, 'missing-target')
     }
     if (queue.queue.length >= this.balance.maxQueuedActions) {
-      return this.refuse(sim, queue, socialId, null, source, 'queue-full')
+      return this.refuse(sim, queue, socialId, null, source, 'queue-full', target)
     }
     queue.queue.push({
       id: queue.nextActionId++,
@@ -2395,14 +2405,22 @@ export class SimWorld {
     return def?.interactions.find((i) => i.id === action.interactionId)
   }
 
-  labelFor(action: ActionInstance): string {
-    if (action.interactionId === GO_HERE) return 'Go here'
-    if (action.interactionId === SOCIAL_PARTNER) return 'Chatting'
+  /**
+   * What to call this action on screen — see `ActionLabel`.
+   *
+   * The name is handed back **beside** the label rather than glued into it.
+   * Composing it here produced a string that was half a catalogue term and half
+   * a proper noun, so no dictionary could ever contain it and every
+   * conversation printed in English inside a Spanish game.
+   */
+  labelFor(action: ActionInstance): ActionLabel {
+    if (action.interactionId === GO_HERE) return { label: 'Go here' }
+    if (action.interactionId === SOCIAL_PARTNER) return { label: 'Chatting' }
     if (action.targetSim !== undefined) {
       const social = this.socialDefs.get(action.interactionId)
-      if (social) return `${social.label} (${this.simName(action.targetSim)})`
+      if (social) return { label: social.label, name: this.simName(action.targetSim) }
     }
-    return this.interactionFor(action)?.label ?? action.interactionId
+    return { label: this.interactionFor(action)?.label ?? action.interactionId }
   }
 
   // ── Systems ──────────────────────────────────────────────────────────────
@@ -3559,8 +3577,27 @@ export class SimWorld {
    * everywhere in the world, permanently. It is also how an incident came to be
    * reported at a coordinate inside a bed, which no responder could ever walk
    * to — the alert stayed on screen for a sim-day with `workLeft` unmoved.
+   *
+   * …and being right about the sim is not the whole job. Everything cleared
+   * here was *asked for* by somebody, and when that somebody is the player,
+   * three orders they lined up went at once with the game saying nothing at
+   * all — the same silence stage AA closed at `startAction`, one layer out.
+   * `reason` is what makes the sentence worth reading: a shift starting and an
+   * ambulance call are not the same news. It counts **player-sourced** actions
+   * only and emits nothing when there were none, because autonomy's plans are
+   * torn up constantly and by design.
    */
-  private clearQueue(sim: Entity, queue: ActionQueueData): void {
+  private clearQueue(sim: Entity, queue: ActionQueueData, reason: OrderCancelReason): void {
+    // Counted before anything is released, because the fields are nulled below.
+    //
+    // **An action is a pair** (stage X): `tryAutoSeat` answers one instruction
+    // — *watch television* — with a posture in `current` and the pastime in
+    // `companion`, and `pendingCompanion` is that same pastime waiting for a
+    // seat that is itself sitting in `queue`. Counting rows here would tell the
+    // player two orders were cancelled when they gave one.
+    let orders = queue.current?.source === 'player' || queue.companion?.source === 'player' ? 1 : 0
+    for (const action of queue.queue) if (action.source === 'player') orders++
+
     if (queue.current) this.releaseObject(sim, queue.current)
     if (queue.companion) this.releaseObject(sim, queue.companion)
     for (const action of queue.queue) this.releaseClaim(sim, action.objectEntity)
@@ -3569,6 +3606,8 @@ export class SimWorld {
     queue.companion = null
     queue.pendingCompanion = null
     queue.queue.length = 0
+
+    if (orders > 0) this.bus.emit('ordersCancelled', { sim, reason, count: orders })
   }
 
   private releaseObject(sim: Entity, action: ActionInstance): void {
@@ -4003,7 +4042,7 @@ export class SimWorld {
         if (dist < 2.5) {
           career.atWork = true
           career.lastWorkedDay = day
-          this.clearQueue(sim, queue)
+          this.clearQueue(sim, queue, 'shift')
           this.world.removeComponent(sim, Movement)
         } else if (queue.current || queue.queue.length > 0) {
           // A shift un-lingers, for the same reason the bell does: the commute
@@ -4516,7 +4555,7 @@ export class SimWorld {
       this.world.addComponent(hurt, Injured, { autonomyWas: autonomy?.enabled ?? true })
       this.setAutonomyEnabled(hurt, false)
       const queue = this.world.getComponent(hurt, ActionQueue)
-      if (queue) this.clearQueue(hurt, queue)
+      if (queue) this.clearQueue(hurt, queue, 'injury')
       this.world.removeComponent(hurt, Movement)
       this.addTimedMoodlet(hurt, 'hurt')
       this.lastInjuryMinutes = this.clock.totalMinutes
@@ -4697,7 +4736,7 @@ export class SimWorld {
     const npc = this.world.getComponent(sim, Npc)
     if (npc) npc.dormant = false
     const queue = this.world.getComponent(sim, ActionQueue)
-    if (queue) this.clearQueue(sim, queue)
+    if (queue) this.clearQueue(sim, queue, 'call-out')
     this.world.removeComponent(sim, Movement)
     this.world.addComponent(sim, OnCall, {
       wasAtWork,
@@ -4759,7 +4798,7 @@ export class SimWorld {
       if (Math.hypot(workplace.x - pos.x, workplace.z - pos.z) < 2.5) {
         career.atWork = true
         career.lastWorkedDay = this.clock.day
-        this.clearQueue(sim, queue)
+        this.clearQueue(sim, queue, 'shift')
         this.world.removeComponent(sim, Movement)
         this.world.removeComponent(sim, OnCall)
       } else if (!queue.current && queue.queue.length === 0) {

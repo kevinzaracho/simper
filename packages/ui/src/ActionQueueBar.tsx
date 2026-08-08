@@ -1,10 +1,15 @@
-import { useT } from './i18n'
+import { actionText, useT } from './i18n'
 
 export type QueueChipPhase = 'queued' | 'moving' | 'performing' | 'abandoning'
 
 export interface QueueChip {
   id: number
   label: string
+  /**
+   * Whom the order is with, for a conversation. Kept apart from `label`
+   * because only the label is a dictionary key — see `actionText`.
+   */
+  name?: string
   phase: QueueChipPhase
   /**
    * They finished what they came for and stayed anyway.
@@ -47,7 +52,9 @@ export function ActionQueueBar({ actions, onCancel }: ActionQueueBarProps) {
   if (actions.length === 0) return null
   return (
     <div className="ui-queuebar" style={{ fontSize: 12 }} data-testid="action-queue">
-      {actions.map((action) => (
+      {actions.map((action) => {
+        const text = actionText(t, action.label, action.name)
+        return (
         <div
           key={action.id}
           className="ui-queue"
@@ -58,8 +65,8 @@ export function ActionQueueBar({ actions, onCancel }: ActionQueueBarProps) {
           <span className="ui-queue__icon" title={action.lingering ? t('staying on') : undefined}>
             {action.lingering ? LINGER_ICON : PHASE_ICON[action.phase]}
           </span>
-          <span className="ui-queue__label" title={t(action.label)}>
-            {t(action.label)}
+          <span className="ui-queue__label" title={text}>
+            {text}
           </span>
           {action.phase !== 'abandoning' && (
             <button
@@ -73,7 +80,8 @@ export function ActionQueueBar({ actions, onCancel }: ActionQueueBarProps) {
             </button>
           )}
         </div>
-      ))}
+        )
+      })}
     </div>
   )
 }

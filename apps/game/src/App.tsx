@@ -46,7 +46,7 @@ import { audio } from '@simper/audio'
 import { BuildController } from './BuildController'
 import { buyableCatalog } from './catalog'
 import { connectAudio } from './audioBridge'
-import { connectRefusals } from './refusalBridge'
+import { connectCancellations, connectRefusals } from './refusalBridge'
 import { ACTION_SOUNDS, SimDriver } from './SimDriver'
 import { loadRuntime, rt } from './game'
 import { isSoftwareRenderer } from './softwareGl'
@@ -574,6 +574,8 @@ const AlertsBridge = memo(function AlertsBridge() {
   const focusOn = useGameStore((s) => s.focusOn)
   const refusal = useGameStore((s) => s.refusal)
   const dismissRefusal = useGameStore((s) => s.dismissRefusal)
+  const cancellation = useGameStore((s) => s.cancellation)
+  const dismissCancellation = useGameStore((s) => s.dismissCancellation)
   const alerts = useMemo(
     () => emergencies.map((e) => ({ id: e.entity, kind: e.kind, progress: e.progress })),
     [emergencies],
@@ -583,6 +585,8 @@ const AlertsBridge = memo(function AlertsBridge() {
       alerts={alerts}
       refusal={refusal}
       onDismissRefusal={dismissRefusal}
+      cancellation={cancellation}
+      onDismissCancellation={dismissCancellation}
       onFocus={(id) => {
         const scene = useGameStore.getState().emergencies.find((e) => e.entity === id)
         if (scene) focusOn(scene.x, scene.z)
@@ -975,6 +979,18 @@ function Game() {
   useEffect(
     () =>
       connectRefusals(runtime.simWorld, () => rt().player, useGameStore.getState().reportRefusal),
+    [runtime],
+  )
+
+  // …and the orders nothing was wrong with, that a shift, a call-out, an
+  // injury or the end of a visit emptied out of the queue without a word.
+  useEffect(
+    () =>
+      connectCancellations(
+        runtime.simWorld,
+        () => rt().player,
+        useGameStore.getState().reportCancellation,
+      ),
     [runtime],
   )
 

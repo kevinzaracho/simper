@@ -232,6 +232,21 @@ const ES: Record<string, string> = {
   '{what}: they are not carrying it.': '{what}: no lo tiene en la mano.',
   '{what}: it could not be done.': '{what}: no se pudo.',
 
+  // ── orders something else took away ─────────────────────────────────────
+  // `clearQueue` is right about the sim and used to be silent to the player:
+  // a shift starting emptied three orders at once and said nothing. The clause
+  // is translated before it is spliced — a parameter is spliced verbatim.
+  'Order cancelled: {why}.': 'Se canceló una orden: {why}.',
+  '{n} orders cancelled: {why}.': 'Se cancelaron {n} órdenes: {why}.',
+  'your shift started': 'empezó tu turno',
+  'you were called out to an emergency': 'te llamaron a una emergencia',
+  'your sim got hurt': 'tu sim se lastimó',
+  'the visit was over': 'se terminó la visita',
+  'something came up': 'surgió otra cosa',
+  // The queue chip and the banner for a conversation: a catalogue term and a
+  // person's name, kept apart so only the first goes through the dictionary.
+  '{what} · {name}': '{what} · {name}',
+
   // ── duty ────────────────────────────────────────────────────────────────
   'On duty': 'De servicio',
   Score: 'Puntaje',
@@ -663,6 +678,33 @@ export function isTranslated(locale: Locale, source: string): boolean {
 }
 
 export type Translator = (source: string, params?: TranslationParams) => string
+
+/**
+ * The pattern that joins an action to the sim it is about.
+ *
+ * Exported so the i18n coverage test can read it off here rather than off a
+ * copy: it is chosen at runtime — only a social order has a name — so there is
+ * no literal in the markup for the source scanner to find.
+ */
+export const ACTION_WITH_NAME = '{what} · {name}'
+
+/**
+ * An action's name for the screen: the catalogue term translated, the sim's
+ * name spliced in as it is.
+ *
+ * `labelFor` used to hand back `` `${label} (${name})` `` already joined, and
+ * that string cannot be in any dictionary — half of it is a proper noun dealt
+ * at spawn — so every conversation in a Spanish game printed *"Tell a Joke
+ * (Ramón Álvarez)"*, in the queue chip and in the refusal banner alike.
+ *
+ * The trap this exists to avoid is one this project has already paid for with
+ * the weekday names in the agenda: **`translate()` splices parameters, it never
+ * translates them.** Handing the whole composed string in as `{what}` would
+ * have moved the same bug one level in and looked like a fix.
+ */
+export function actionText(t: Translator, label: string, name?: string): string {
+  return name === undefined ? t(label) : t(ACTION_WITH_NAME, { what: t(label), name })
+}
 
 /** A catalogue name, either whole or as the parts it was composed from. */
 export interface ComposedName {

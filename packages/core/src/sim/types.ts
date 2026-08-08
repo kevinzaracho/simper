@@ -656,6 +656,38 @@ export interface SimBalance {
 export type ActionPhase = 'moving' | 'performing' | 'abandoning'
 export type ActionSource = 'player' | 'autonomy'
 
+/**
+ * What to call an action, in a shape the interface can actually translate.
+ *
+ * It used to be one string, and for a social interaction that string was
+ * `` `${social.label} (${simName(target)})` `` — a sentence no dictionary can
+ * ever hold, because half of it is a proper noun dealt at spawn. So the queue
+ * chip and the refusal banner both printed *"Tell a Joke (Ramón Álvarez)"* in
+ * a Spanish game, for every conversation, since socials were written.
+ *
+ * The two halves are kept apart rather than joined here because they are
+ * translated differently and only the interface knows that: `label` is a
+ * catalogue term and goes through the dictionary; `name` is a person and must
+ * be spliced verbatim. **`translate()` splices parameters, it never translates
+ * them** — passing the whole composed string as a parameter would merely move
+ * the same bug one level in, which is exactly what happened to the weekday
+ * names in the agenda panel.
+ */
+export interface ActionLabel {
+  /** The catalogue's own English label — a dictionary key. */
+  label: string
+  /** A sim's name, when the action is about somebody. Never translated. */
+  name?: string
+}
+
+/**
+ * Why a sim's queue was emptied out from under them.
+ *
+ * The simulation names the cause; the words are the app's business (`core`
+ * cannot see the interface, and the sentence has to exist in two languages).
+ */
+export type OrderCancelReason = 'shift' | 'call-out' | 'injury' | 'shown-out'
+
 export interface ActionInstance {
   id: number
   /** '__go_here' is the special ground-click move action. */
@@ -750,6 +782,18 @@ export interface SimWorldEvents {
    */
   mealEatenStanding: { sim: Entity; kind: string }
   actionFailed: { sim: Entity; action: ActionInstance; reason: string }
+  /**
+   * Orders the sim had been given were taken away by something else.
+   *
+   * `clearQueue` is right about the sim and was silent to the player: a shift
+   * starting, a call going out, an injury and a guest being shown out each
+   * empty the whole queue, so three things the player had lined up went at
+   * once with nothing said. `count` is how many of them were **player-sourced**
+   * — autonomy's own plans are cleared constantly and by design, and this does
+   * not fire at all when that is all there was. One event per clearing, not one
+   * per order: three orders cancelled by one shift bell is one sentence.
+   */
+  ordersCancelled: { sim: Entity; reason: OrderCancelReason; count: number }
   emergencyStarted: { entity: Entity; kind: 'fire' | 'injury'; at: Vec2 }
   emergencyResolved: { kind: 'fire' | 'injury'; at: Vec2; minutes: number }
   /** Somebody was pulled off whatever they were doing to attend a scene. */

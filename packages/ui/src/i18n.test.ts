@@ -2,8 +2,15 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import ts from 'typescript'
 import { describe, expect, it } from 'vitest'
-import { REFUSAL, UNEXPLAINED } from './AlertBanner'
-import { isTranslated, translate } from './i18n'
+import {
+  CANCELLED_MANY,
+  CANCELLED_ONE,
+  CANCEL_REASON,
+  CANCEL_UNEXPLAINED,
+  REFUSAL,
+  UNEXPLAINED,
+} from './AlertBanner'
+import { ACTION_WITH_NAME, isTranslated, translate } from './i18n'
 
 /**
  * Translation coverage, enforced against the source rather than by eye.
@@ -150,6 +157,17 @@ describe('runtime-valued keys are translated too', () => {
     // scanner above to find. Read off the table itself rather than copied, so a
     // new failure reason cannot ship in English.
     ['order refusals', [...Object.values(REFUSAL), UNEXPLAINED]],
+    // The same shape one layer out: `clearQueue` names a reason, the banner
+    // picks the clause and one of the two shells. Read off the tables, so a
+    // fifth way to lose an order cannot ship in English either.
+    [
+      'cancelled orders',
+      [...Object.values(CANCEL_REASON), CANCEL_UNEXPLAINED, CANCELLED_ONE, CANCELLED_MANY],
+    ],
+    // `actionText` joins a translated label to an untranslated proper noun.
+    // The pattern itself is picked at runtime — only a social order has a name
+    // — so there is no `t('literal')` in the markup to find.
+    ['an action with a sim in it', [ACTION_WITH_NAME]],
     // The needs panel's `t(id)` over the player's own traits is checked
     // against `balance.autonomy.traits` itself, in `i18n-content.test.ts` —
     // a hand-copied list here would go stale the day somebody adds a tenth

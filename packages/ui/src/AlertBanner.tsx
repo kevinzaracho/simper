@@ -1,4 +1,4 @@
-import { useT } from './i18n'
+import { actionText, useT } from './i18n'
 
 export interface AlertInfo {
   id: number
@@ -19,8 +19,50 @@ export interface OrderRefusal {
   id: number
   /** The interaction's own label, e.g. `Read a Book`. Translated here. */
   what: string
+  /**
+   * Whom it was with, for a social order. Spliced verbatim, never translated —
+   * see `actionText`.
+   */
+  name?: string
   reason: string
 }
+
+/**
+ * Orders the player had lined up that something else took away.
+ *
+ * Not a refusal: nothing was wrong with them. A shift started, an ambulance
+ * called, somebody got hurt — and `clearQueue` emptied the lot. One of these
+ * per clearing, carrying how many orders went, because three orders lost to
+ * one shift bell is one piece of news and three banners is a punishment.
+ */
+export interface OrderCancellation {
+  id: number
+  /** How many player orders were dropped. At least 1. */
+  count: number
+  /** A `OrderCancelReason` from the simulation. */
+  reason: string
+}
+
+/**
+ * Why the orders went. A clause, not a sentence: it is translated and then
+ * spliced into one of the two shells below, so a fifth reason costs one string
+ * rather than two. Both halves go through `t()` — a parameter is spliced
+ * verbatim, so composing first and translating after is how a sentence ends up
+ * half in English.
+ */
+export const CANCEL_REASON: Record<string, string> = {
+  shift: 'your shift started',
+  'call-out': 'you were called out to an emergency',
+  injury: 'your sim got hurt',
+  'shown-out': 'the visit was over',
+}
+
+/** A clearing nobody has written a clause for yet. */
+export const CANCEL_UNEXPLAINED = 'something came up'
+
+/** The two shells. Spanish agrees its verb with the number, so there are two. */
+export const CANCELLED_ONE = 'Order cancelled: {why}.'
+export const CANCELLED_MANY = '{n} orders cancelled: {why}.'
 
 /** One line per reason, in the second person, in the player's language. */
 export const REFUSAL: Record<string, string> = {
@@ -48,6 +90,9 @@ export interface AlertBannerProps {
   /** The last order that could not be carried out, if any. */
   refusal?: OrderRefusal | null
   onDismissRefusal?: () => void
+  /** The last batch of the player's orders something else took away. */
+  cancellation?: OrderCancellation | null
+  onDismissCancellation?: () => void
 }
 
 /**
@@ -75,11 +120,43 @@ export function AlertBanner({
   onFocus,
   refusal = null,
   onDismissRefusal,
+  cancellation = null,
+  onDismissCancellation,
 }: AlertBannerProps) {
   const t = useT()
-  if (alerts.length === 0 && !refusal) return null
+  if (alerts.length === 0 && !refusal && !cancellation) return null
   return (
     <div className="ui-alerts" data-testid="alert-banner">
+      {cancellation && (
+        // Orders the player gave and something else took away. Same surface as
+        // a refusal — it is the same kind of news — but its own row, because
+        // the two can land together and merging them would drop one.
+        <div
+          className="ui-alert"
+          data-kind="refused"
+          data-testid="orders-cancelled"
+          style={{ cursor: 'default' }}
+        >
+          <span className="ui-alert__icon">🗙</span>
+          <span className="ui-alert__text">
+            <span className="ui-alert__label">
+              {t(cancellation.count === 1 ? CANCELLED_ONE : CANCELLED_MANY, {
+                n: cancellation.count,
+                why: t(CANCEL_REASON[cancellation.reason] ?? CANCEL_UNEXPLAINED),
+              })}
+            </span>
+          </span>
+          <button
+            type="button"
+            className="ui-queue__x"
+            data-testid="orders-cancelled-dismiss"
+            aria-label={t('cancel')}
+            onClick={() => onDismissCancellation?.()}
+          >
+            ✕
+          </button>
+        </div>
+      )}
       {refusal && (
         // An order the player gave and the game will not carry out. It is the
         // same surface as an incident on purpose: a thing that happened to you
@@ -95,7 +172,9 @@ export function AlertBanner({
           <span className="ui-alert__icon">🚫</span>
           <span className="ui-alert__text">
             <span className="ui-alert__label">
-              {t(REFUSAL[refusal.reason] ?? UNEXPLAINED, { what: t(refusal.what) })}
+              {t(REFUSAL[refusal.reason] ?? UNEXPLAINED, {
+                what: actionText(t, refusal.what, refusal.name),
+              })}
             </span>
           </span>
           <button

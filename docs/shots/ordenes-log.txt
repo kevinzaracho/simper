@@ -1,0 +1,21 @@
+servidor arriba en http://localhost:5213
+pueblo poblado, en castellano
+
+── el turno que se llevó tres órdenes ───────────────────────────────
+  assignCareerNow('shopkeeping') → true
+  tres órdenes: leer=true tele=true ir=true
+  cola: ⋯ Sentarse a relajar  ·  ⋯ Maratón de Streamflix  ·  ⋯ Ir acá
+      · docs/shots/ordenes-cola-antes.png
+  fichó en el almacén: true (Teaching Assistant)
+  banner: 🗙Se cancelaron 3 órdenes: empezó tu turno.✕
+  cola después: 👣 Reponer la góndola
+      · docs/shots/ordenes-turno-banner.png
+
+── una charla, dicha entera en castellano ───────────────────────────
+  el vecino más cercano: Rosana Núñez a 13.8 m
+  queueSocialByName('Rosana', 'tell-joke') → true
+  chip: 👣 Reponer la góndola  ·  ⋯ Contar un chiste · Rosana Núñez
+      · docs/shots/ordenes-charla-chip.png
+  con la cola llena → false
+  banner: 🚫Contar un chiste · Rosana Núñez: ya hay demasiadas órdenes en la cola.✕
+      · docs/shots/ordenes-charla-banner.png

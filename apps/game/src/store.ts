@@ -26,6 +26,7 @@ import type {
   MemoryRow,
   MoodletInfo,
   NeedInfo,
+  OrderCancellation,
   OrderRefusal,
   QueueChip,
   UiTheme,
@@ -369,8 +370,20 @@ interface GameUiState {
    */
   refusal: OrderRefusal | null
   /** Called from the sim's own `actionFailed`, for player-sourced actions. */
-  reportRefusal: (what: string, reason: string) => void
+  reportRefusal: (what: string, name: string | undefined, reason: string) => void
   dismissRefusal: () => void
+  /**
+   * Orders of the player's that something else took away.
+   *
+   * Its own slot rather than sharing `refusal`: the two are different news and
+   * can land in the same second — an ambulance call empties the queue *and*
+   * the order you gave a moment later is refused — and one slot would drop
+   * whichever arrived first.
+   */
+  cancellation: OrderCancellation | null
+  /** Called from the sim's own `ordersCancelled`, for the played sim. */
+  reportCancellation: (count: number, reason: string) => void
+  dismissCancellation: () => void
   loadGame: (slotId: string) => Promise<boolean>
   deleteSave: (slotId: string) => Promise<void>
   toggleHud: () => void
@@ -444,6 +457,9 @@ let cameraSeq = 0
 
 /** Monotonic stamp so a refusal only ever clears the message it wrote. */
 let refusalSeq = 0
+
+/** The same, for the cancellation slot. */
+let cancellationSeq = 0
 
 /**
  * How long a refusal stays on screen.
@@ -626,6 +642,7 @@ export const useGameStore = create<GameUiState>()((set, get) => ({
   occupancy: [],
   notice: null,
   refusal: null,
+  cancellation: null,
   weather: { kind: 'clear', intensity: 0, snowCover: 0, wetness: 0, airTemp: 18 },
   groceries: 0,
   duty: null,
@@ -748,15 +765,31 @@ export const useGameStore = create<GameUiState>()((set, get) => ({
    * a banner that has to be dismissed turns every refusal into a second chore.
    * The ✕ is there for anyone who wants it gone sooner.
    */
-  reportRefusal: (what, reason) => {
+  reportRefusal: (what, name, reason) => {
     const id = ++refusalSeq
     audio.play('deny')
-    set({ refusal: { id, what, reason } })
+    set({ refusal: { id, what, ...(name === undefined ? {} : { name }), reason } })
     setTimeout(() => {
       if (get().refusal?.id === id) set({ refusal: null })
     }, REFUSAL_SECONDS * 1000)
   },
   dismissRefusal: () => set({ refusal: null }),
+  /**
+   * Orders taken away rather than refused — see `connectCancellations`.
+   *
+   * Same shape and same lifetime as a refusal, and deliberately **no `deny`
+   * cue**: the sound is the answer to something the player just did, and a
+   * shift starting is not. A chime for every workday morning is how a cue
+   * stops meaning anything.
+   */
+  reportCancellation: (count, reason) => {
+    const id = ++cancellationSeq
+    set({ cancellation: { id, count, reason } })
+    setTimeout(() => {
+      if (get().cancellation?.id === id) set({ cancellation: null })
+    }, REFUSAL_SECONDS * 1000)
+  },
+  dismissCancellation: () => set({ cancellation: null }),
   deleteSave: async (slotId) => {
     await deleteSlot(slotId)
     set({ slots: await listSlots() })

@@ -1,6 +1,6 @@
 import type { Entity, SimWorld } from '@simper/core'
 import { describe, expect, it } from 'vitest'
-import { connectRefusals } from './refusalBridge'
+import { connectCancellations, connectRefusals } from './refusalBridge'
 import { useGameStore } from './store'
 
 describe('game store', () => {
@@ -71,7 +71,7 @@ describe('game store', () => {
             }
           },
         },
-        labelFor: () => 'Read a Book',
+        labelFor: () => ({ label: 'Read a Book' }),
       } as unknown as SimWorld
       return {
         world,
@@ -104,6 +104,81 @@ describe('game store', () => {
       expect(useGameStore.getState().refusal).toBe(null)
       fail((PLAYER + 1) as Entity, 'player', 'no-path')
       expect(useGameStore.getState().refusal).toBe(null)
+      off()
+    })
+
+    it('carries the partner of a social order beside the label, not inside it', () => {
+      const { world, fail } = aWorld()
+      // `labelFor` used to hand back `Tell a Joke (Ramón Álvarez)` as one
+      // string, which no dictionary can hold — so the banner printed half in
+      // English. The two halves arrive separately now.
+      ;(world as unknown as { labelFor: () => unknown }).labelFor = () => ({
+        label: 'Tell a Joke',
+        name: 'Ramón Álvarez',
+      })
+      const off = connectRefusals(world, () => PLAYER, useGameStore.getState().reportRefusal)
+      fail(PLAYER, 'player', 'target-moved')
+      expect(useGameStore.getState().refusal).toMatchObject({
+        what: 'Tell a Joke',
+        name: 'Ramón Álvarez',
+      })
+      useGameStore.getState().dismissRefusal()
+      off()
+    })
+  })
+
+  /**
+   * …and the orders nothing was wrong with, that something else took away.
+   *
+   * `clearQueue` is right about the sim and was silent to the player: a shift
+   * starting emptied three orders at once and said nothing at all.
+   */
+  describe('orders something else took away', () => {
+    function aWorld() {
+      type Cancelled = { sim: Entity; reason: string; count: number }
+      let listener: ((e: Cancelled) => void) | null = null
+      const world = {
+        bus: {
+          on: (_event: string, fn: (e: Cancelled) => void) => {
+            listener = fn
+            return () => {
+              listener = null
+            }
+          },
+        },
+      } as unknown as SimWorld
+      return {
+        world,
+        cancel: (sim: Entity, reason: string, count: number) =>
+          listener?.({ sim, reason, count }),
+      }
+    }
+
+    const PLAYER = 7 as Entity
+
+    it('says how many went and what took them', () => {
+      const { world, cancel } = aWorld()
+      const off = connectCancellations(
+        world,
+        () => PLAYER,
+        useGameStore.getState().reportCancellation,
+      )
+      cancel(PLAYER, 'shift', 3)
+      expect(useGameStore.getState().cancellation).toMatchObject({ count: 3, reason: 'shift' })
+      useGameStore.getState().dismissCancellation()
+      expect(useGameStore.getState().cancellation).toBe(null)
+      off()
+    })
+
+    it('says nothing about anybody else', () => {
+      const { world, cancel } = aWorld()
+      const off = connectCancellations(
+        world,
+        () => PLAYER,
+        useGameStore.getState().reportCancellation,
+      )
+      cancel((PLAYER + 1) as Entity, 'call-out', 2)
+      expect(useGameStore.getState().cancellation).toBe(null)
       off()
     })
   })

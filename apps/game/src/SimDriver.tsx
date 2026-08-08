@@ -548,7 +548,7 @@ export function SimDriver() {
     if (queueData?.current) {
       queue.push({
         id: queueData.current.id,
-        label: simWorld.labelFor(queueData.current),
+        ...simWorld.labelFor(queueData.current),
         phase: queueData.current.phase,
         lingering: queueData.current.linger === true,
       })
@@ -558,7 +558,7 @@ export function SimDriver() {
     if (queueData?.companion) {
       queue.push({
         id: queueData.companion.id,
-        label: simWorld.labelFor(queueData.companion),
+        ...simWorld.labelFor(queueData.companion),
         phase: 'performing',
         // `linger` lives on whichever half has a `completeWhenFull` to stay
         // past, which for a pastime on a chair is always this one — the chair
@@ -567,7 +567,7 @@ export function SimDriver() {
       })
     }
     for (const action of queueData?.queue ?? []) {
-      queue.push({ id: action.id, label: simWorld.labelFor(action), phase: 'queued' })
+      queue.push({ id: action.id, ...simWorld.labelFor(action), phase: 'queued' })
     }
 
     /*

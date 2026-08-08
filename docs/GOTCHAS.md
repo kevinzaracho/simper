@@ -265,6 +265,37 @@ Prefer throwing over `??` when the fallback is not a real answer.
   inside a bed: `workLeft` unmoved at 25 for three sim-hours and a save/load,
   with the alert pinned on screen and ~3 `no-path` per tick from the dispatcher.
   Use `clearQueue`.
+
+  **…and being right about the sim is not the whole job.** Everything cleared
+  there was *asked for* by somebody, and when that somebody is the player, three
+  orders went at once with the game saying nothing — the same silence as
+  `startAction`'s, one layer out. `clearQueue` takes an `OrderCancelReason` and
+  emits `ordersCancelled` with a **count of the player-sourced actions only**,
+  once per clearing. Two rules in that count, both load-bearing: an **action is
+  a pair** (a posture in `current` plus its pastime in `companion`, or in
+  `pendingCompanion` waiting on a seat that is itself in `queue`) and one
+  instruction must be counted once, not twice; and it is counted **before**
+  anything is released, because the fields are nulled a few lines later.
+  **Anything new that empties a queue has to name a reason**, and the words for
+  it go in `AlertBanner`'s `CANCEL_REASON`, which the i18n coverage test reads
+  off the table itself. [enforced: `testkit/playerOrders.test.ts`,
+  `game/store.test.ts`, `ui/panels.test.tsx`]
+- **A name is not a word, and no type will tell them apart for you.** `labelFor`
+  composed a social order as `` `${social.label} (${simName(target)})` `` — one
+  string, half a catalogue term and half a proper noun dealt at spawn — so every
+  conversation in this game printed *"Tell a Joke (Rosana Núñez)"* inside a
+  Spanish interface, in the queue chip and in the refusal banner, from the day
+  socials were written. **The obvious fix walks into the same bug**:
+  `translate()` splices parameters and *never* translates them (this is the
+  third time — see the agenda's weekday names), so handing the composed string
+  in as `{what}` renders the identical English and looks like a repair. The two
+  halves are kept apart all the way to the pixel: `labelFor` returns
+  `ActionLabel` (`{ label, name? }`) and `packages/ui/src/i18n.tsx`'s
+  `actionText` is the only place they are joined — `t(ACTION_WITH_NAME, { what:
+  t(label), name })`. **Anything that wants a person in a label adds a field
+  beside it; nothing may glue one in.** `SimWorld.refuse` synthesises the action
+  it puts on the bus, so it has to be *passed* the target — it had none, and a
+  refused conversation was reported without the person it was with.
 - **A go-here that cannot be pathed has nothing for `avoid` to key on.** The
   object memory above only remembers entities; a bare destination is a
   coordinate. `startAction` discards an unpathable go-here in silence, so the
@@ -1463,6 +1494,29 @@ lastAutosaveDay(ref, starts 0)` — after loading a day-N save it autosaves
 - **The knee is load-bearing.** Without it a seated sim's legs go straight
   through the table; `POSTURES.sitting` folds the hip forward and the knee back
   by nearly the same amount, and `clips.test.ts` holds that pair.
+- **A leg with no knee must drop the hips or the feet leave the ground.** The
+  far stand-in is a compass: the foot spread is `2·L·sin θ` and the pelvis
+  height is `L·cos θ`, so `stubStride` and `stubHipDrop` are one model and not
+  two constants. Take the swing without the drop and both feet float 12 cm at
+  full stride; take the articulated rig's 0.72 rad instead of the derived angle
+  and the body creeps forward through its own feet by 5% a step. Same family as
+  `STEP_LENGTH` ↔ `POSTURES.walking.stride`, and `clips.test.ts` holds it by
+  asserting the foot is on the ground at every angle.
+- **"Past the level-of-detail threshold" is a range of sizes, not a size.**
+  `MIN_PIXELS` hands over at 42 px, and the town-wide stop is 8 — a factor of
+  five. A judgement made from the town-wide view alone ("nobody can see it
+  anyway") is a judgement about the smallest 2% of the band. Photograph the
+  hand-over as well; on this game that is 46 m, which is the zoom the owner
+  plays at.
+- **You cannot judge a 35-pixel figure printed at 35 pixels.**
+  `tools/anim/strip.mjs`'s `sheet()` takes a `mag` that scales the crop with
+  `image-rendering: pixelated` — the same pixels the player was shown, larger.
+  Re-rendering the scene closer instead answers a different question.
+- **`strip.mjs`'s follow lock follows the *player's* sim, not your subject.**
+  Used to frame a neighbour it photographs a bedroom. For anything happening to
+  somebody else, keep the camera still and derive the crop from where that sim
+  actually went — project their position before and after the recording with
+  the camera untouched in between.
 
 ## Emergencies and second roles
 

@@ -367,7 +367,7 @@ describe('SimWorld', () => {
     const queue = sw.getQueue(sim)!
     const action = queue.queue[0] ?? queue.current
     expect(action?.interactionId).toBe(GO_HERE)
-    expect(sw.labelFor(action!)).toBe('Go here')
+    expect(sw.labelFor(action!)).toEqual({ label: 'Go here' })
   })
 })
 

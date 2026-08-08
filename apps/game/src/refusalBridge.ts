@@ -1,4 +1,4 @@
-import type { Entity, SimWorld } from '@simper/core'
+import type { Entity, OrderCancelReason, SimWorld } from '@simper/core'
 
 /**
  * Tell the player when an order of theirs will not happen.
@@ -26,10 +26,38 @@ import type { Entity, SimWorld } from '@simper/core'
 export function connectRefusals(
   simWorld: SimWorld,
   playerOf: () => Entity | null,
-  report: (what: string, reason: string) => void,
+  report: (what: string, name: string | undefined, reason: string) => void,
 ): () => void {
   return simWorld.bus.on('actionFailed', ({ sim, action, reason }) => {
     if (action.source !== 'player' || sim !== playerOf()) return
-    report(simWorld.labelFor(action), reason)
+    const { label, name } = simWorld.labelFor(action)
+    report(label, name, reason)
+  })
+}
+
+/**
+ * Tell the player when orders of theirs are taken away by something else.
+ *
+ * The sibling of the above, one layer out and with a different kind of news in
+ * it: nothing was wrong with these orders. A shift started, an ambulance was
+ * called, somebody got hurt, a visit ended — and `clearQueue` emptied the whole
+ * queue, correctly for the sim and wordlessly for the person who had lined
+ * three things up.
+ *
+ * Core does the counting, because only core knows an action is a **pair** and
+ * that a posture plus its pastime is one instruction. Core also does the
+ * `source === 'player'` filter, so this event does not fire at all for the
+ * fifty-one neighbours whose plans are torn up all day long. The one filter
+ * left here is the same one the refusals use: it has to be the sim on screen,
+ * read on each event rather than captured, because it changes when one dies.
+ */
+export function connectCancellations(
+  simWorld: SimWorld,
+  playerOf: () => Entity | null,
+  report: (count: number, reason: OrderCancelReason) => void,
+): () => void {
+  return simWorld.bus.on('ordersCancelled', ({ sim, reason, count }) => {
+    if (sim !== playerOf()) return
+    report(count, reason)
   })
 }

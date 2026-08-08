@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
+import type React from 'react'
 import { ActionQueueBar } from './ActionQueueBar'
+import { AlertBanner } from './AlertBanner'
 import { CreationScreen } from './CreationScreen'
 import { I18nProvider } from './i18n'
 import { InteractionMenu } from './InteractionMenu'
@@ -73,6 +75,78 @@ describe('ActionQueueBar', () => {
     // the icon is the tell: ▶ is still topping the bar up, ☕ is staying on
     expect(html).toContain('▶')
     expect(html).toContain('☕')
+  })
+
+  /**
+   * A conversation, in Spanish, whole.
+   *
+   * `labelFor` used to hand the bar `Tell a Joke (Ramón Álvarez)` as one
+   * string. No dictionary can hold that — half of it is a name dealt at spawn
+   * — so every conversation in the game printed in English. The two halves
+   * arrive apart now and only the first goes through the dictionary.
+   */
+  it('translates a social order and leaves the name alone', () => {
+    const html = renderToStaticMarkup(
+      <I18nProvider locale="es">
+        <ActionQueueBar
+          actions={[{ id: 1, label: 'Tell a Joke', name: 'Ramón Álvarez', phase: 'moving' }]}
+          onCancel={() => {}}
+        />
+      </I18nProvider>,
+    )
+    expect(html).toContain('Contar un chiste')
+    expect(html).toContain('Ramón Álvarez')
+    expect(html, 'the English label survived into a Spanish game').not.toContain('Tell a Joke')
+  })
+})
+
+describe('AlertBanner', () => {
+  const es = (node: React.ReactElement) =>
+    renderToStaticMarkup(<I18nProvider locale="es">{node}</I18nProvider>)
+
+  it('says how many orders went and what took them, in Spanish', () => {
+    const html = es(
+      <AlertBanner
+        alerts={[]}
+        onFocus={() => {}}
+        cancellation={{ id: 1, count: 3, reason: 'shift' }}
+      />,
+    )
+    expect(html).toContain('data-testid="orders-cancelled"')
+    expect(html).toContain('Se cancelaron 3 órdenes: empezó tu turno.')
+  })
+
+  it('agrees its verb with a single order', () => {
+    const html = es(
+      <AlertBanner
+        alerts={[]}
+        onFocus={() => {}}
+        cancellation={{ id: 2, count: 1, reason: 'injury' }}
+      />,
+    )
+    expect(html).toContain('Se canceló una orden: tu sim se lastimó.')
+  })
+
+  it('still says something when nobody has written words for the reason', () => {
+    const html = es(
+      <AlertBanner
+        alerts={[]}
+        onFocus={() => {}}
+        cancellation={{ id: 3, count: 2, reason: 'a reason from the future' }}
+      />,
+    )
+    expect(html).toContain('surgió otra cosa')
+  })
+
+  it('translates a refused conversation without translating the name', () => {
+    const html = es(
+      <AlertBanner
+        alerts={[]}
+        onFocus={() => {}}
+        refusal={{ id: 4, what: 'Tell a Joke', name: 'Ramón Álvarez', reason: 'target-moved' }}
+      />,
+    )
+    expect(html).toContain('Contar un chiste · Ramón Álvarez: se fue caminando.')
   })
 })
 
