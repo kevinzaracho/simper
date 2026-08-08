@@ -6,6 +6,13 @@ export default defineConfig({
   resolve: {
     dedupe: ['react', 'react-dom', 'three', '@react-three/fiber'],
   },
+  server: {
+    // Vite refuses any Host header it does not recognise, so a tunnelled dev
+    // server answers "Blocked request" instead of the game. Scoped to the
+    // quick-tunnel domain rather than `true`: the point of the check is that
+    // an arbitrary host cannot reach a dev server bound to 0.0.0.0.
+    allowedHosts: ['.trycloudflare.com'],
+  },
   build: {
     // three + react vendors split from game code; the recast WASM shim is
     // already its own async chunk
