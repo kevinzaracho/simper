@@ -1,0 +1,292 @@
+{
+  "pueblo-dia": {
+    "calls": 579,
+    "triangles": 152338,
+    "camera": {
+      "x": 110,
+      "y": 93.5,
+      "z": 110
+    },
+    "fps": 60,
+    "drawn": {
+      "terrain-horizon": 1,
+      "terrain-ground": 1,
+      "trees": 2,
+      "roads": 1,
+      "water": 2,
+      "props": 1,
+      "bridges": 3,
+      "shells": 1,
+      "grounds": 21,
+      "gardens": 1,
+      "fences": 1,
+      "streetlights": 2,
+      "build": 89,
+      "objects": 153,
+      "ground-catcher": 1,
+      "sims": 159
+    }
+  },
+  "pueblo-noche": {
+    "calls": 624,
+    "triangles": 168986,
+    "camera": {
+      "x": 110,
+      "y": 93.5,
+      "z": 110
+    },
+    "fps": 60,
+    "drawn": {
+      "terrain-horizon": 1,
+      "terrain-ground": 1,
+      "trees": 2,
+      "roads": 1,
+      "water": 2,
+      "props": 1,
+      "bridges": 3,
+      "shells": 1,
+      "grounds": 21,
+      "gardens": 1,
+      "fences": 1,
+      "streetlights": 2,
+      "glow": 1,
+      "build": 89,
+      "objects": 153,
+      "ground-catcher": 1,
+      "sims": 159
+    }
+  },
+  "cuadra-dia": {
+    "calls": 758,
+    "triangles": 247368,
+    "camera": {
+      "x": 26,
+      "y": 39.1,
+      "z": 132
+    },
+    "fps": 60,
+    "drawn": {
+      "terrain-horizon": 1,
+      "terrain-ground": 1,
+      "trees": 2,
+      "roads": 1,
+      "water": 2,
+      "props": 1,
+      "bridges": 3,
+      "shells": 1,
+      "grounds": 21,
+      "venue-trim": 13,
+      "gardens": 1,
+      "fences": 1,
+      "streetlights": 2,
+      "build": 109,
+      "objects": 277,
+      "ground-catcher": 1,
+      "sims": 159
+    }
+  },
+  "cuadra-noche": {
+    "calls": 759,
+    "triangles": 250676,
+    "camera": {
+      "x": 26,
+      "y": 39.1,
+      "z": 132
+    },
+    "fps": 60,
+    "drawn": {
+      "terrain-horizon": 1,
+      "terrain-ground": 1,
+      "trees": 2,
+      "roads": 1,
+      "water": 2,
+      "props": 1,
+      "bridges": 3,
+      "shells": 1,
+      "grounds": 21,
+      "venue-trim": 13,
+      "gardens": 1,
+      "fences": 1,
+      "streetlights": 2,
+      "glow": 1,
+      "build": 109,
+      "objects": 277,
+      "ground-catcher": 1,
+      "sims": 159
+    }
+  },
+  "cuadra-mitre-dia": {
+    "calls": 850,
+    "triangles": 275810,
+    "camera": {
+      "x": 80,
+      "y": 39.1,
+      "z": 88
+    },
+    "fps": 60,
+    "drawn": {
+      "terrain-horizon": 1,
+      "terrain-ground": 1,
+      "trees": 2,
+      "roads": 1,
+      "water": 2,
+      "props": 1,
+      "bridges": 3,
+      "shells": 1,
+      "grounds": 21,
+      "venue-trim": 13,
+      "gardens": 1,
+      "fences": 1,
+      "streetlights": 2,
+      "build": 109,
+      "objects": 299,
+      "ground-catcher": 1,
+      "sims": 159
+    }
+  },
+  "casa-dia": {
+    "calls": 906,
+    "triangles": 274618,
+    "camera": {
+      "x": 21,
+      "y": 20.4,
+      "z": 110
+    },
+    "fps": 60,
+    "drawn": {
+      "terrain-horizon": 1,
+      "terrain-ground": 1,
+      "trees": 2,
+      "roads": 1,
+      "water": 2,
+      "props": 1,
+      "bridges": 3,
+      "shells": 1,
+      "grounds": 21,
+      "venue-trim": 13,
+      "gardens": 1,
+      "fences": 1,
+      "streetlights": 2,
+      "build": 109,
+      "objects": 357,
+      "ground-catcher": 1,
+      "sims": 219
+    }
+  },
+  "casa-noche": {
+    "calls": 906,
+    "triangles": 277450,
+    "camera": {
+      "x": 21,
+      "y": 20.4,
+      "z": 110
+    },
+    "fps": 60,
+    "drawn": {
+      "terrain-horizon": 1,
+      "terrain-ground": 1,
+      "trees": 2,
+      "roads": 1,
+      "water": 2,
+      "props": 1,
+      "bridges": 3,
+      "shells": 1,
+      "grounds": 21,
+      "venue-trim": 13,
+      "gardens": 1,
+      "fences": 1,
+      "streetlights": 2,
+      "glow": 1,
+      "build": 109,
+      "objects": 357,
+      "ground-catcher": 1,
+      "sims": 219
+    }
+  },
+  "casa-corte": {
+    "calls": 873,
+    "triangles": 242066,
+    "camera": {
+      "x": 21,
+      "y": 20.4,
+      "z": 110
+    },
+    "fps": 60,
+    "drawn": {
+      "terrain-horizon": 1,
+      "terrain-ground": 1,
+      "trees": 2,
+      "roads": 1,
+      "water": 2,
+      "props": 1,
+      "bridges": 3,
+      "shells": 1,
+      "grounds": 21,
+      "gardens": 1,
+      "fences": 1,
+      "streetlights": 2,
+      "build": 89,
+      "objects": 357,
+      "ground-catcher": 1,
+      "sims": 219
+    }
+  },
+  "porton-vecino": {
+    "calls": 736,
+    "triangles": 244048,
+    "camera": {
+      "x": 13,
+      "y": 13.6,
+      "z": 97
+    },
+    "fps": 60,
+    "drawn": {
+      "terrain-horizon": 1,
+      "terrain-ground": 1,
+      "trees": 2,
+      "roads": 1,
+      "water": 2,
+      "props": 1,
+      "bridges": 3,
+      "shells": 1,
+      "grounds": 21,
+      "venue-trim": 13,
+      "gardens": 1,
+      "fences": 1,
+      "streetlights": 2,
+      "build": 109,
+      "objects": 304,
+      "ground-catcher": 1,
+      "sims": 219
+    }
+  },
+  "lote-propio": {
+    "calls": 654,
+    "triangles": 172346,
+    "camera": {
+      "x": 26.5,
+      "y": 22.1,
+      "z": 40
+    },
+    "fps": 60,
+    "drawn": {
+      "terrain-horizon": 1,
+      "terrain-ground": 1,
+      "trees": 2,
+      "roads": 1,
+      "water": 2,
+      "props": 1,
+      "bridges": 3,
+      "shells": 1,
+      "grounds": 21,
+      "venue-trim": 13,
+      "gardens": 1,
+      "fences": 1,
+      "streetlights": 2,
+      "build": 109,
+      "objects": 128,
+      "ground-catcher": 1,
+      "sims": 351
+    }
+  }
+}
