@@ -18,12 +18,21 @@ describe('NeedsPanel', () => {
         ]}
         mood={64}
         moodlets={[{ id: 'comfy', label: 'Comfy', weight: 5 }]}
+        traits={['couch-potato', 'restless']}
       />,
     )
     expect(html).toContain('Hunger')
     expect(html).toContain('data-testid="need-energy"')
     expect(html).toContain('>64<')
     expect(html).toContain('Comfy')
+    expect(html).toContain('data-testid="trait-couch-potato"')
+  })
+
+  it('says nothing about traits when a save predates them', () => {
+    const html = renderToStaticMarkup(
+      <NeedsPanel needs={[]} mood={50} moodlets={[]} traits={[]} />,
+    )
+    expect(html).not.toContain('data-testid="traits"')
   })
 })
 
@@ -41,6 +50,29 @@ describe('ActionQueueBar', () => {
     expect(html).toContain('Sleep')
     expect(html).toContain('data-phase="queued"')
     expect(renderToStaticMarkup(<ActionQueueBar actions={[]} onCancel={() => {}} />)).toBe('')
+  })
+
+  /**
+   * The pair: the posture and the pastime, side by side. A sim watching
+   * television used to show one chip reading *Sentarse*, which is the true
+   * half of a two-part answer and the useless half.
+   */
+  it('shows a posture and its companion, and tells a linger apart', () => {
+    const html = renderToStaticMarkup(
+      <ActionQueueBar
+        actions={[
+          { id: 1, label: 'Sit', phase: 'performing' },
+          { id: 2, label: 'Watch TV', phase: 'performing', lingering: true },
+        ]}
+        onCancel={() => {}}
+      />,
+    )
+    expect(html).toContain('Sit')
+    expect(html).toContain('Watch TV')
+    expect(html).toContain('data-linger=""')
+    // the icon is the tell: ▶ is still topping the bar up, ☕ is staying on
+    expect(html).toContain('▶')
+    expect(html).toContain('☕')
   })
 })
 
@@ -133,5 +165,27 @@ describe('InteractionMenu', () => {
     )
     expect(html).toContain('Frostbite Fridge')
     expect(html).toContain('data-testid="interaction-grab-snack"')
+  })
+
+  it('marks what this sim is and is not into, and stays quiet otherwise', () => {
+    const html = renderToStaticMarkup(
+      <InteractionMenu
+        title="Chatterbox TV"
+        options={[
+          { id: 'watch-tv', label: 'Watch TV', taste: 'like' },
+          { id: 'read-book', label: 'Read', taste: 'dislike' },
+          { id: 'tidy-up', label: 'Tidy up' },
+        ]}
+        x={100}
+        y={100}
+        onPick={() => {}}
+        onClose={() => {}}
+      />,
+    )
+    expect(html).toContain('data-taste="like"')
+    expect(html).toContain('data-testid="taste-read-book"')
+    // most of the catalogue is nobody's taste either way, and a marker on
+    // every row would be a marker that says nothing
+    expect(html).not.toContain('data-testid="taste-tidy-up"')
   })
 })

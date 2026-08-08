@@ -616,7 +616,8 @@ const NeedsBridge = memo(function NeedsBridge() {
   const needs = useGameStore((s) => s.needs)
   const mood = useGameStore((s) => s.mood)
   const moodlets = useGameStore((s) => s.moodlets)
-  return <NeedsPanel needs={needs} mood={mood} moodlets={moodlets} />
+  const traits = useGameStore((s) => s.traits)
+  return <NeedsPanel needs={needs} mood={mood} moodlets={moodlets} traits={traits} />
 })
 
 const ClockBridge = memo(function ClockBridge() {

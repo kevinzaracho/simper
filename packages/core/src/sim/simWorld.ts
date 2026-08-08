@@ -735,6 +735,24 @@ export class SimWorld {
   }
 
   /**
+   * How this sim feels about one interaction, in one word.
+   *
+   * The same question `leisurePull` asks with `traitLike` / `traitDislike`,
+   * asked by the interface instead of by the scorer. A taste is *already* the
+   * difference between a couch potato and a bookish sim in front of the same
+   * television, and until something said so out loud it was a multiplier
+   * nobody could see: the menu offered *Ver televisión* in the same voice to
+   * everybody. Reads the cache `tasteOf` already keeps, so a menu opening
+   * costs nothing.
+   */
+  tasteToward(sim: Entity, interactionId: string): 'like' | 'dislike' | null {
+    const taste = this.tasteOf(sim)
+    if (taste.likes.has(interactionId)) return 'like'
+    if (taste.dislikes.has(interactionId)) return 'dislike'
+    return null
+  }
+
+  /**
    * A sim's traits collapsed into the numbers the scorer actually uses.
    *
    * Gathered **once per sim per autonomy pass** and never inside the object

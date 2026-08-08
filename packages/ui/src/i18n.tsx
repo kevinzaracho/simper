@@ -61,6 +61,8 @@ const ES: Record<string, string> = {
   Saves: 'Partidas',
   autosave: 'autoguardado',
   'Slot {n} — empty': 'Ranura {n} — vacía',
+  // the action queue's ☕: the bar is full and they are staying with it anyway
+  'staying on': 'se queda un rato más',
 
   // ── debug overlay ───────────────────────────────────────────────────────
   debug: 'debug',
@@ -461,6 +463,22 @@ const ES: Record<string, string> = {
   'Deep Talk': 'Charla profunda',
   Flirt: 'Coquetear',
   'Tell a Joke': 'Contar un chiste',
+
+  // ── traits ──────────────────────────────────────────────────────────────
+  // One taste and one temper each, keyed on the ids in `balance.autonomy.
+  // traits`. Runtime values, so the source scan cannot see them — they have
+  // their own case in `i18n.test.ts`.
+  bookish: 'lector',
+  'couch-potato': 'de sillón',
+  playful: 'juguetón',
+  houseproud: 'prolijo',
+  gregarious: 'gregario',
+  sociable: 'sociable',
+  private: 'reservado',
+  homebody: 'casero',
+  restless: 'inquieto',
+  'their kind of thing': 'lo suyo',
+  'not their thing': 'no es lo suyo',
 
   // ── moodlets ────────────────────────────────────────────────────────────
   Bored: 'Aburrido',

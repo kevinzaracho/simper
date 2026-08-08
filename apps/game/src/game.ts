@@ -498,7 +498,22 @@ declare global {
       getAnimation: () => SimAnimation | null
       /** What the player is holding — `meal` while carrying dinner to a table. */
       getCarrying: () => string | null
-      getQueue: () => Array<{ id: number; interactionId: string; phase: string }>
+      /**
+       * The player's queue, **including the ambient companion**.
+       *
+       * An action in this game is a pair: `queue.current` is the posture that
+       * frees the sim's hands and `queue.companion` is what those hands are
+       * doing. This call reported `current` only, so every reading of it — a
+       * spec, a screenshot tool, a session spent watching a sim — said
+       * `sit/performing` about somebody watching television.
+       */
+      getQueue: () => Array<{
+        id: number
+        interactionId: string
+        phase: string
+        /** They are staying with it past the point the bar filled. */
+        lingering: boolean
+      }>
       getPosition: () => { x: number; y: number; z: number } | null
       getBuildCounts: () => { walls: number; tiles: number; stairs: number }
       getBuildStyles: () => {
@@ -549,6 +564,12 @@ declare global {
          * tell apart, and no other debug call could see the difference.
          */
         walking: boolean
+        /**
+         * Both halves of the pair, joined by ` + ` — `sit/performing +
+         * watch-tv/performing`. The posture alone was all this ever said, so a
+         * village of people reading, watching and listening logged as a village
+         * of people sitting down.
+         */
         doing: string | null
       }>
       moveSim: (firstName: string, x: number, z: number) => boolean
@@ -664,10 +685,21 @@ function installDebugApi(runtime: AppRuntime): void {
           id: queue.current.id,
           interactionId: queue.current.interactionId,
           phase: queue.current.phase,
+          lingering: queue.current.linger === true,
+        })
+      }
+      // Next to `current` rather than at the back, because it is not queued
+      // behind anything: the two run at the same time.
+      if (queue.companion) {
+        chips.push({
+          id: queue.companion.id,
+          interactionId: queue.companion.interactionId,
+          phase: queue.companion.phase,
+          lingering: queue.companion.linger === true,
         })
       }
       for (const a of queue.queue) {
-        chips.push({ id: a.id, interactionId: a.interactionId, phase: 'queued' })
+        chips.push({ id: a.id, interactionId: a.interactionId, phase: 'queued', lingering: false })
       }
       return chips
     },
@@ -751,7 +783,14 @@ function installDebugApi(runtime: AppRuntime): void {
       simWorld.listSims().map(({ entity, identity, dormant, atWork }) => {
         const pos = simWorld.world.getComponent(entity, Position)
         const career = simWorld.getCareer(entity)
-        const current = simWorld.world.getComponent(entity, ActionQueue)?.current
+        const queue = simWorld.world.getComponent(entity, ActionQueue)
+        // The posture and the pastime, in that order. `companion` is the half
+        // that is actually doing something; `current` is the chair it is done
+        // from, and reporting it alone is what made the inner life invisible.
+        const doing = [queue?.current, queue?.companion]
+          .filter((a): a is NonNullable<typeof a> => !!a)
+          .map((a) => `${a.interactionId}/${a.phase}`)
+          .join(' + ')
         return {
           name: `${identity.firstName} ${identity.lastName}`,
           x: pos?.x ?? 0,
@@ -760,7 +799,7 @@ function installDebugApi(runtime: AppRuntime): void {
           atWork,
           job: career ? (career.def.levels[career.data.level]?.title ?? career.def.name) : null,
           walking: simWorld.world.hasComponent(entity, Movement),
-          doing: current ? `${current.interactionId}/${current.phase}` : null,
+          doing: doing || null,
         }
       }),
     moveSim: (firstName, x, z) => {

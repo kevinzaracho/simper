@@ -144,6 +144,10 @@ describe('runtime-valued keys are translated too', () => {
     // `t(option)` over UI_THEMES in the settings panel. `day` is shared with
     // the clock's "day 3", which is the whole point of keying on the source.
     ['ui themes', ['night', 'day', 'auto']],
+    // The needs panel's `t(id)` over the player's own traits is checked
+    // against `balance.autonomy.traits` itself, in `i18n-content.test.ts` —
+    // a hand-copied list here would go stale the day somebody adds a tenth
+    // trait, which is exactly the failure this suite exists to catch.
   ]
 
   for (const [what, keys] of cases) {

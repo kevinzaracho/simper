@@ -18,6 +18,17 @@ export interface NeedsPanelProps {
   needs: NeedInfo[]
   mood: number
   moodlets: MoodletInfo[]
+  /**
+   * Who this sim is — one taste and one temper, dealt at spawn and never
+   * changed.
+   *
+   * They have been deciding what your sim reaches for since traits landed, and
+   * there was nowhere in the game that said so: a couch potato and a bookish
+   * neighbour were the same person with different behaviour. Two words, above
+   * the bars, in the panel that is already the answer to "what is my sim
+   * like". Empty for a save written before traits existed.
+   */
+  traits: string[]
 }
 
 /**
@@ -49,7 +60,7 @@ const level = (value: number): 'ok' | 'warn' | 'low' =>
   value > 50 ? 'ok' : value > 25 ? 'warn' : 'low'
 const moodEmoji = (mood: number) => (mood > 70 ? '😊' : mood > 45 ? '🙂' : mood > 25 ? '😐' : '😞')
 
-export function NeedsPanel({ needs, mood, moodlets }: NeedsPanelProps) {
+export function NeedsPanel({ needs, mood, moodlets, traits }: NeedsPanelProps) {
   const t = useT()
   return (
     <div className="ui-tray" style={panelStyle} data-testid="needs-panel">
@@ -66,6 +77,20 @@ export function NeedsPanel({ needs, mood, moodlets }: NeedsPanelProps) {
           {Math.round(mood)}
         </span>
       </div>
+      {traits.length > 0 && (
+        // Above the bars on purpose: who they are does not change, how they
+        // are changes every minute, and the panel should read in that order.
+        <div
+          style={{ display: 'flex', flexWrap: 'wrap', gap: 4, margin: '2px 0 6px' }}
+          data-testid="traits"
+        >
+          {traits.map((id) => (
+            <span key={id} className="ui-chip" data-testid={`trait-${id}`}>
+              {t(id)}
+            </span>
+          ))}
+        </div>
+      )}
       {needs.map((need) => (
         <div key={need.id} className="ui-need">
           <span className="ui-need__label">{t(need.label)}</span>

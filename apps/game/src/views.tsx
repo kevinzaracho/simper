@@ -248,12 +248,21 @@ const PlacedObject = memo(function PlacedObject({
       openSellMenu(entity, e.nativeEvent.clientX, e.nativeEvent.clientY)
       return
     }
-    const def = rt().simWorld.getDefinition(defId)
+    const runtime = rt()
+    const def = runtime.simWorld.getDefinition(defId)
     if (!def || def.interactions.length === 0) return
+    const player = runtime.player
     openMenu({
       objectEntity: entity,
       title: composedName(def),
-      options: def.interactions.map((i) => ({ id: i.id, label: i.label })),
+      // What your own sim makes of each one. A couch potato's television and a
+      // bookish sim's bookcase have been worth `traitLike` to the scorer since
+      // traits landed, and the menu said the same thing to everybody.
+      options: def.interactions.map((i) => ({
+        id: i.id,
+        label: i.label,
+        taste: (player !== null ? runtime.simWorld.tasteToward(player, i.id) : null) ?? undefined,
+      })),
       x: e.nativeEvent.clientX,
       y: e.nativeEvent.clientY,
     })

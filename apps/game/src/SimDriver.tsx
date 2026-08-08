@@ -550,6 +550,7 @@ export function SimDriver() {
         id: queueData.current.id,
         label: simWorld.labelFor(queueData.current),
         phase: queueData.current.phase,
+        lingering: queueData.current.linger === true,
       })
     }
     // the ambient companion runs alongside the current action, so it belongs
@@ -559,6 +560,10 @@ export function SimDriver() {
         id: queueData.companion.id,
         label: simWorld.labelFor(queueData.companion),
         phase: 'performing',
+        // `linger` lives on whichever half has a `completeWhenFull` to stay
+        // past, which for a pastime on a chair is always this one — the chair
+        // has nothing to finish. See `lingers()` in simWorld.
+        lingering: queueData.companion.linger === true,
       })
     }
     for (const action of queueData?.queue ?? []) {
@@ -687,6 +692,9 @@ export function SimDriver() {
       // that damps towards it anyway, and a standing sim should be *still*
       playerPos: stable('playerPos', pos ? { x: round(pos.x, 2), z: round(pos.z, 2) } : null),
       moodlets: stable('moodlets', moodletInfos(player)),
+      // Dealt at spawn and never changed, so `stable` keeps the same array for
+      // the whole session and the panel never re-renders for it.
+      traits: stable('traits', simWorld.getTraits(player)),
       queue: stable('queue', queue),
       playerPose: simWorld.getPose(player),
       sims,

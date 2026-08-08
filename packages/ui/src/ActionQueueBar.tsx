@@ -6,6 +6,17 @@ export interface QueueChip {
   id: number
   label: string
   phase: QueueChipPhase
+  /**
+   * They finished what they came for and stayed anyway.
+   *
+   * The owner asked for this in as many words — *"llega al 100% y lo deja.
+   * ¿Si se pudiera quedar viendo igual?"* — and then it happened with nothing
+   * to show for it: a sim who has decided to sit through the rest of the
+   * programme looks exactly like one still topping the bar up. The icon is the
+   * whole tell, because it is the one part of the chip that is already
+   * carrying the action's state and costs no room to change.
+   */
+  lingering?: boolean
 }
 
 export interface ActionQueueBarProps {
@@ -19,6 +30,8 @@ const PHASE_ICON: Record<QueueChipPhase, string> = {
   performing: '▶',
   abandoning: '✕',
 }
+/** Sobremesa: the bar is full and they are staying with it anyway. */
+const LINGER_ICON = '☕'
 
 /**
  * Sims-style action queue: current + queued actions, click ✕ to cancel.
@@ -40,8 +53,11 @@ export function ActionQueueBar({ actions, onCancel }: ActionQueueBarProps) {
           className="ui-queue"
           data-testid={`action-chip-${action.id}`}
           data-phase={action.phase}
+          data-linger={action.lingering ? '' : undefined}
         >
-          <span className="ui-queue__icon">{PHASE_ICON[action.phase]}</span>
+          <span className="ui-queue__icon" title={action.lingering ? t('staying on') : undefined}>
+            {action.lingering ? LINGER_ICON : PHASE_ICON[action.phase]}
+          </span>
           <span className="ui-queue__label" title={t(action.label)}>
             {t(action.label)}
           </span>

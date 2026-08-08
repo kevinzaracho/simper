@@ -11,6 +11,16 @@ export interface InteractionOption {
    * building the label by concatenation instead would leave half of it English.
    */
   params?: Record<string, string>
+  /**
+   * What the sim being asked thinks of it.
+   *
+   * Traits are multipliers on a choice autonomy already makes, so the whole
+   * of "this one is a couch potato and that one would rather read" lived
+   * inside the scorer and never reached a pixel. Marked on the row where the
+   * player is making the same choice by hand, and only where there is
+   * something to say — most of the catalogue is nobody's taste either way.
+   */
+  taste?: 'like' | 'dislike'
 }
 
 export interface InteractionMenuProps {
@@ -56,12 +66,26 @@ export function InteractionMenu({ title, options, x, y, onPick, onClose }: Inter
               type="button"
               className="ui-row"
               data-testid={`interaction-${option.id}`}
+              data-taste={option.taste}
               onClick={() => onPick(option.id)}
             >
               {t(
                 option.label,
                 option.params &&
                   Object.fromEntries(Object.entries(option.params).map(([k, v]) => [k, t(v)])),
+              )}
+              {option.taste && (
+                // `marginLeft: auto` rather than a grow-wrapper on the label:
+                // a menu row is allowed to wrap, and capping it would ellipsise
+                // "🚗 Ir en auto: Aserradero" to buy room for one glyph.
+                <span
+                  className={option.taste === 'like' ? 'ui-heart' : 'ui-meta'}
+                  style={{ marginLeft: 'auto' }}
+                  data-testid={`taste-${option.id}`}
+                  title={t(option.taste === 'like' ? 'their kind of thing' : 'not their thing')}
+                >
+                  {option.taste === 'like' ? '♥' : '✗'}
+                </span>
               )}
             </button>
           ))}

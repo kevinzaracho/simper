@@ -128,6 +128,8 @@ export interface MenuState {
     label: string
     params?: Record<string, string>
     drive?: boolean
+    /** What the player's own sim makes of it — `simWorld.tasteToward`. */
+    taste?: 'like' | 'dislike'
   }>
   x: number
   y: number
@@ -259,6 +261,8 @@ interface GameUiState {
   needs: NeedInfo[]
   mood: number
   moodlets: MoodletInfo[]
+  /** The player's own traits — one taste, one temper. Dealt at spawn. */
+  traits: string[]
   queue: QueueChip[]
   playerPose: SimPose
   menu: MenuState | null
@@ -552,6 +556,7 @@ export const useGameStore = create<GameUiState>()((set, get) => ({
   needs: [],
   mood: 50,
   moodlets: [],
+  traits: [],
   queue: [],
   playerPose: 'idle',
   menu: null,
@@ -617,6 +622,7 @@ export const useGameStore = create<GameUiState>()((set, get) => ({
       needs: [],
       queue: [],
       moodlets: [],
+      traits: [],
       menu: null,
       groundMenu: null,
       socialMenu: null,
@@ -783,8 +789,12 @@ export const useGameStore = create<GameUiState>()((set, get) => ({
     const def = runtime.simWorld.getDefinition(venueId)
     if (entity === undefined || !def) return
     const hasCar = runtime.simWorld.findCar() !== null
+    const player = runtime.player
     const options = def.interactions.flatMap((i) => {
-      const walk = { id: i.id, label: i.label }
+      // Only on the walking row: the taste is about the thing you go and do,
+      // not about how you get there, and marking both would double every hint.
+      const taste = runtime.simWorld.tasteToward(player, i.id) ?? undefined
+      const walk = { id: i.id, label: i.label, taste }
       return hasCar
         ? [
             walk,
