@@ -928,6 +928,75 @@ instrument is `tools/screenshots/hud.mjs` (56 layouts: two locales × two themes
       It asks `SimWorld.insideFurniture` too and **slides to the nearest floor**
       over four rings rather than refusing.
 
+## Stage W — the inner life, finished and tuned (2026-08-07)
+
+The owner's two sentences: *"si está a full no hace otra cosa que 'Ir acá'"* and
+*"se puso a ver la tele solo… llega al 100% y lo deja. ¿Si se pudiera quedar
+viendo igual?"* `5732f7f` answered both and was committed half-calibrated with
+four tests it knew were red. It was six. Full account with the tables in
+`docs/HANDOFF.md` stage W.
+
+- [x] **Staying is a length, not a licence.** `lingers` suppressed
+      `completeWhenFull` outright, and the television is a **ninety-minute**
+      interaction that fills its bar in twenty-five: median session at a screen
+      50 → **90** → 62 sim-minutes, and the 90 cost the village four shifts.
+      `lingerMinutes` (40) is the length, the interaction's duration is the
+      ceiling and `leisureBudget` is the cap. `taste.linger` scales the length
+      rather than the odds, so a couch potato visibly sits through more of it.
+- [x] **`stopLingering` was written against the wrong half of the queue.** An
+      ambient pastime is `queue.companion`; `queue.current` is the posture, and a
+      chair has no `completeWhenFull` to linger past. The guard is real and was a
+      no-op. It clears both now.
+- [x] **`leisureBudget` learned about school, and about staying.** A child has no
+      `Career`, so nothing stopped a morning programme from being a child who
+      never goes to school. And a routine block that is *running* now forbids
+      starting a pastime and permits finishing one — you should be at the club,
+      and you are *at* the club.
+- [x] **A shift buys a spare moment.** Autonomy only sees a worker when
+      `tickShift` has already found them nothing, and that fallback was written
+      to "find them a chair or a coffee" while leisure was switched off for
+      exactly them. Sampled every sim-minute 09:30–10:30: idle **3–15 → 2–10**,
+      almost all of it workers standing in their own workshop (the schoolmaster
+      idle 50 minutes of 60). Clocked in at 10:00 on day two **18 → 20**, empty
+      queue **11 → 5**.
+- [x] **`social.test.ts` and `survival.test.ts` timed out on the WIP** — 206 s
+      against 85 s on the code before it — and nobody had run the whole file.
+      Back to 81 s.
+- [x] **A desperate sim takes the near one** (handed over from the gardens
+      stage). Not a constant, a model: the reward half of the autonomy score
+      scales with `urgency²` and the distance half did not, so a sim who needed
+      something walked **further** for a marginally better one of it — 34 m back
+      to the school's lavatory past a free one of her own at 6 m.
+      `distanceUrgencyWeight` (3) charges the walk in the same currency. Trips
+      where a free identical object stood at under half the distance **121 → 67**,
+      lavatories **42 → 5**, mean walk 11.4 → 9.5 m. Leisure untouched — it has
+      no urgency. [`testkit/nearestFirst.test.ts`]
+- [x] **Bare walking, measured end to end.** "Ir acá" was **17.5%** of every
+      autonomous action in the village and is **6.8%**; pastimes 5.6% → 11.7%;
+      chases that ended in `target-moved` 3 → 0. Played with no orders at all,
+      **26 things started in a sim-day and not one was "Ir acá"**
+      (`docs/shots/vida-log.txt`).
+- [x] **Played, not just measured.** `tools/screenshots/inner-life.mjs` drives a
+      frozen dev server on :5197, never touches the owner's 5173 and kills its
+      own process tree. A neighbour walking somewhere stops, talks for twelve
+      minutes and goes back to his errand (`vida-charla-*`); the player's sim
+      puts a streaming binge on by himself and is still watching nineteen
+      sim-minutes after *Diversión* hits 100 (`vida-tele-*`).
+
+**Open:**
+
+- **The companion is invisible everywhere a player looks.** `getQueue`,
+  `getSims().doing`, the store and the HUD action queue all report
+  `queue.current`, so a sim watching television shows a chip reading
+  *"Sentarse"*. Pre-existing since E6 and in `apps/game` / `packages/ui`, but it
+  is now the main thing hiding this feature from the person who asked for it.
+- **`idle at 16:00` is 9 against a ceiling of 10** in `innerLife.test.ts`. The
+  evening is already this backlog's thinnest hour (it was 13 before any of this)
+  and there is no margin left there.
+- **The linger has no visible tell.** A sim who has decided to stay looks
+  identical to one who is still topping the bar up. A moodlet, or the queue chip
+  saying so, would make the feature legible.
+
 ## Stage V — the eighteen gardens, verified (2026-08-07)
 
 `3f8ea69` gave every house a plot, a boundary and a gate, was committed

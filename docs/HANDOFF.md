@@ -3,7 +3,17 @@
 Updated: 2026-08-07. Branch `feat/camera-world-ux`, ~58 commits on top of
 `adcf944`, thirteen agents.
 
-**Latest first:** stage **V** (immediately below) is the eighteen gardens
+**Latest first:** stage **W** (immediately below) finishes the inner life the
+owner asked for in as many words — **sims that do things because they feel like
+it, and stay with them once the bar is full**. Read its first two sections
+before you touch anything that ends an interaction early: the whole of the
+half-finished version's damage came from reading *"do not end early"* as a
+licence rather than a length, and the television is a **ninety-minute**
+interaction that fills its bar in twenty-five. Its last section is a wrong model
+rather than a wrong constant, and it is the one to read if you ever tune
+`distanceCost`: **the reward half of the autonomy score scales with `urgency²`
+and the distance half did not**, so a sim who badly needed something walked
+*further* for a marginally better one of it. Then stage **V** is the eighteen gardens
 verified — `3f8ea69` gave every house a plot, a boundary and a gate and was
 committed without anything measuring it, and two tests went red. **Not one of
 the eighteen gates is the reason.** Read it before you explain a red test by the
@@ -95,6 +105,190 @@ answer is that **the frame is paid per pixel and barely at all per object**.
 Two of this file's own performance claims were wrong and are corrected in
 place. Stage **H** (the camera snapping back, and what `m3-build > 2-floor
 annex` was really doing) is further down under "What was verified".
+
+---
+
+## Stage W — the inner life, and three words taken literally (2026-08-07)
+
+The owner watched his own sim and said the whole thing twice. First the
+complaint: *"el movimiento automático que veo cuando no le doy órdenes, que le
+aparece 'Ir acá'… es un poco como lo único que hace. No se pone a ver la tele
+por su cuenta o cosas así."* Then, a minute later, catching the machine doing
+better and asking for the rest of it: *"se puso a ver la tele solo! …pero era
+porque tenía diversión baja, y llega al 100% y lo deja. ¿Si se pudiera quedar
+viendo igual?"*
+
+`5732f7f` *"vida interior de los sims"* is the answer to both and it was
+committed unfinished, by an agent that was cut off mid-sentence — traits,
+appetites, lingering, hailing, outings, ~800 lines of `simWorld.ts`, and a note
+saying "four tests red, half-calibrated". This stage finishes it. **It was not
+the four tests it said it was: it was six**, and the two it did not know about
+were the interesting ones.
+
+### The thing it got wrong was one word
+
+`lingers()` said "do not end early", and the doc under it argued the reading was
+safe because *"nothing here can make anything last longer than it was written
+to… so the worst case is a sim watching the full ninety minutes of television
+the definition already allows."* That sentence is true and it is the bug.
+`watch-tv` and `watch-stream` **are** ninety minutes and they fill `fun` in
+about twenty-five, so the difference between "stay a bit longer" and "do not end
+early" is **an hour and a half of somebody's morning**, every time, for
+everybody.
+
+Measured on seed 20260804, day two, the median session in front of a television:
+
+| | median | of a 90-minute programme |
+| --- | --- | --- |
+| before any of this | 50 min | ends when the bar fills |
+| the WIP as committed | **90 min** | the whole thing, every time |
+| now | 62 min | fills, then stays `lingerMinutes` |
+
+And the price of the 90: **four residents missed a shift**, two of them sat in
+front of a television when the whistle went — Hugo Ferreyra 08:01 → 09:31
+against an 08:00 start, Damián Paredes 06:27 → 07:57 against 07:00. That is
+`villageDay > has a workforce`, which is the assertion the WIP left red.
+
+**`lingerMinutes` (40) is the missing number**: how much longer they stay, with
+the interaction's own duration as the ceiling and `leisureBudget` as the cap.
+`taste.linger` scales the *length* now rather than the odds — a couch potato
+sits through more of the film, a restless one gets up — which is the thing
+anybody watching can actually see. Played, the player's own sim (a restless
+one) stayed **19 sim-minutes** past a full bar: `docs/shots/vida-tele-lleno.png`
+at 09:54 and `vida-tele-despues.png` at 10:09, same programme, *Diversión* 100
+in both.
+
+### …and the guard for it was written against the wrong half of the queue
+
+The previous session added `stopLingering` so the school bell and the start of a
+shift could cut a linger short, and reported honestly that it moved neither
+number. It could not have: **an ambient pastime is `queue.companion`**, while
+`queue.current` holds the *posture* that frees the sim's hands — and a chair has
+no `completeWhenFull` to linger past. So the guard cleared the flag on the one
+action in the pair that never had it. It clears both now, and it is a real guard
+for a real hole; it was simply never the cause of anything.
+
+The deeper fix is that a linger is capped by `leisureBudget`, the commitment
+ladder the *appetite* already answered to: a shift, a school day (new — a child
+has no `Career` for the career clause to catch), a routine block, their own
+bedtime. **Two readings of one question**, and the difference is one clause: a
+routine block that is *running* forbids starting a pastime — you should be at
+the club — and permits finishing one, because you are *at* the club and the
+club's own stations are the sofa and the television.
+
+### The second thing it did not know it had broken
+
+`social.test.ts` and `survival.test.ts` **time out on the WIP as committed** —
+206 s against 85 s for the same two files on the code before it. Nobody had run
+the whole file. They are back to 81 s.
+
+### The village at ten in the morning, and where "idle" actually lives
+
+The two red assertions were `clocked in at 10:00 on day two` (18, needed >18)
+and `empty queue at 10:00` (11, needed ≤10). Fixing the linger gets 20 and 10 —
+and 10 of 10 is not a pass, it is a coin landing on its edge. Sampling the same
+two counts **every sim-minute from 09:30 to 10:30** is what showed why: idle
+swings between **3 and 15**, and almost every one of them is a worker standing
+in their own workshop. The village schoolmaster was idle **50 minutes of 60**,
+four milkers 27–35, three sawyers 18–35.
+
+The cause is a clause that read "nothing at all". Autonomy only ever *sees* a
+worker on a shift when `tickShift` has already had its turn this tick and found
+them nothing — every bench taken, or a need low enough to hand the tick back —
+and that fallback was written to "find them a chair or a coffee". Refusing a
+zero-urgency pastime there refuses the only mechanism in the game that can. A
+shift now buys `SHIFT_LEISURE_MINUTES` (45): long enough for the staff-room
+sofa, the stereo and the bin, too short for a book (60) or the television (90).
+A free bench still beats all of it, because `tickShift` runs first.
+
+After it: **clocked in 20–21 across the whole hour, idle 2–10, 5 at the sample
+the test takes.**
+
+### The action-distribution table the last two briefs asked for
+
+Seed 20260804, 08:00 → 22:00, fifty-two residents plus the player. Arm A is the
+code before `5732f7f`, arm B is `5732f7f`+`8f03154` as committed, arm C is this
+stage.
+
+| | A · before | B · as committed | C · now |
+| --- | --- | --- | --- |
+| autonomous actions | 1,494 | 1,323 | 1,319 |
+| **a bare walk to nowhere** (a go-here under 8 m) | **262 · 17.5%** | 119 · 9.0% | **90 · 6.8%** |
+| every `__go_here`, purposeful journeys included | 449 · 30.1% | 296 · 22.4% | 268 · 20.3% |
+| pastimes chosen | 83 · 5.6% | 136 · 10.3% | **154 · 11.7%** |
+| samples of somebody enjoying something with the bar full | 7 | 146 | 123 |
+| median session at a television | 50 min | 90 min | 62 min |
+| conversations that ended in a chase (`target-moved`) | 3 | 0 | 0 |
+| empty queue at 10:00 / 16:00 | 3 / 13 | 3 / 5 | 3 / 9 |
+
+Played, with nobody giving the sim an order (`docs/shots/vida-log.txt`): **26
+things started between 10:14 and 22:00 and not one of them was "Ir acá".** The
+day reads: a chat with a neighbour on the pavement, a streaming binge, a
+different programme afterwards with the bar already full, a game, lunch cooked
+and eaten at his own table, an afternoon in a chair with a book, three trips to
+the lavatory, and bed at ten.
+
+### A sim who is desperate takes the near one — the third bug, from the gardens agent
+
+Handed over mid-stage and measured: *a sim walks past a free lavatory of their
+own at 6 m to reach a "better" one 34 m away.* It is not a badly chosen
+constant, it is a wrong model, and the arithmetic says so in one line. The score
+is `urgency² × advertised` **minus a flat distance**, so the *reward* gap
+between a good object and a poor one grows as `urgency²` while the *travel* gap
+between them does not. A sim who needs something therefore walks **further** for
+it, and the worse it gets the further they go.
+
+Her two options — a budget toilet at home advertising `bladder: 56` at 6 m
+against the school's standard one at 80 and 34 m — are a reward gap of `24 × u²`
+against a travel gap of a flat `28 × 0.3 = 8.4`: the school wins for every
+bladder under 41. `distanceUrgencyWeight` (3) charges the walk in the currency
+the reward is paid in, `d × distanceCost × (1 + 3u²)`. **Two was not enough** —
+it leaves the worst case at 50.6 against 49.4, a coin flip at exactly the
+urgency where the answer should be least in doubt.
+
+Measured over a village day, autonomous trips where a free, usable, *identical*
+object stood at less than half the distance: **121 → 67**, and the lavatories in
+that count **42 → 5**. Mean distance walked to a chosen object 11.4 → 9.5 m.
+What is left is routines and `freeStation`'s variety dice — a retired man
+walking to the chapel and a milker taking the next stall along, both on purpose.
+
+It is keyed on `urgency²` and not on the score, so **leisure is untouched**:
+a contented sim has no urgency at all, and `leisureAppetite`'s 13 m reach still
+means 13 m. Quality decides between things you can reach; when you are
+desperate, proximity decides. [enforced: `testkit/nearestFirst.test.ts`, red on
+the old score with the sim walking 29 m]
+
+### What was verified
+
+- `pnpm check` **20/20**, testkit **34 files / 137 tests** green, uncached.
+- Playwright serially: **69 passed, 1 failed** — `m3-build > delete tool`, the
+  documented camera canary, which was already red.
+- A headless town day is **14.4 s** for 52 sims (arm A 15.6 s, arm B 15.4 s):
+  this stage costs nothing.
+- Played in a real browser against a frozen dev server on :5197
+  (`tools/screenshots/inner-life.mjs`, which does not touch the owner's 5173 and
+  kills its own process tree). Shots: `vida-charla-antes/charla/charla-despues`,
+  `vida-tele-lleno/tele-despues`, `vida-pueblo-siesta`, `vida-noche`, and the
+  whole day in `vida-log.txt`.
+- **A conversation is a negotiation.** Ramón Álvarez was walking somewhere; the
+  player asked for a word; he stopped inside one sim-minute, talked for twelve,
+  and at +13 was back on the errand he had been on. Nobody was followed
+  anywhere.
+
+### Still open
+
+- **The companion is invisible everywhere a player can see it.** `getQueue`,
+  `getSims().doing`, the store and the HUD's own action queue all report
+  `queue.current` only, so a sim watching television shows a chip reading
+  *"Sentarse"*. Pre-existing since E6 and outside this stage's territory
+  (`apps/game`, `packages/ui`), but it is now the main thing hiding this
+  feature from the person who asked for it.
+- **`idle at 16:00` is 9 against a ceiling of 10** in `innerLife.test.ts`. The
+  evening is BACKLOG's own thinnest hour and this did not make it thinner (13
+  before any of this), but there is no margin there.
+- **`lint` was red on the branch** for `tools/screenshots/hud.mjs` and
+  `night.mjs` — four browser globals a `page.evaluate` callback legitimately
+  uses. Fixed in `eslint.config.js`; it was nobody's stage and nobody's fault.
 
 ---
 

@@ -1,0 +1,85 @@
+── asking a busy neighbour for a word ───────────────────────────────
+  Ramón Álvarez is on her way somewhere: __go_here/moving
+      · docs/shots/vida-charla-antes.png
+  queueSocialByName('Ramón', 'chat') → true
+  + 1 min  me: chat/performing                them: __social_partner/performing walking=false
+      · docs/shots/vida-charla.png
+      ↑ she stopped, and the two of them are talking
+  + 2 min  me: chat/performing                them: __social_partner/performing walking=false
+  + 3 min  me: chat/performing                them: __social_partner/performing walking=false
+  + 4 min  me: chat/performing                them: __social_partner/performing walking=false
+  + 5 min  me: chat/performing                them: __social_partner/performing walking=false
+  + 6 min  me: chat/performing                them: __social_partner/performing walking=false
+  + 7 min  me: chat/performing                them: __social_partner/performing walking=false
+  + 8 min  me: chat/performing                them: __social_partner/performing walking=false
+  + 9 min  me: chat/performing                them: __social_partner/performing walking=false
+  +10 min  me: chat/performing                them: __social_partner/performing walking=false
+  +11 min  me: chat/performing                them: __social_partner/performing walking=false
+  +12 min  me: chat/performing                them: __social_partner/performing walking=false
+  +13 min  me: (nothing)                      them: __go_here/moving         walking=true
+      · docs/shots/vida-charla-despues.png
+      ↑ and she is back on her errand: __go_here/moving
+
+── the television, once the bar is full ─────────────────────────────
+  fun set to 12 — the owner's exact set-up: "se puso a ver la tele solo"
+  08:43  (nothing)                    hands=null       fun  12
+  08:48  watch-stream/moving          hands=null       fun  11
+  08:53  watch-stream/moving          hands=null       fun  11
+  08:58  watch-stream/moving          hands=null       fun  10
+  09:03  watch-stream/moving          hands=null       fun  10
+  09:08  watch-stream/performing      hands=null       fun  13
+  09:13  watch-stream/performing      hands=null       fun  22
+  09:18  watch-stream/performing      hands=null       fun  32
+  09:23  watch-stream/performing      hands=null       fun  41
+  09:28  watch-stream/performing      hands=null       fun  51
+  09:33  watch-stream/performing      hands=null       fun  60
+  09:38  watch-stream/performing      hands=null       fun  70
+  09:43  watch-stream/performing      hands=null       fun  79
+  09:48  watch-stream/performing      hands=null       fun  89
+  09:53  watch-stream/performing      hands=null       fun  98
+      · docs/shots/vida-tele-lleno.png
+      ↑ 09:54: fun is 100, hands are "null" — and they are still there
+  09:58  watch-stream/performing      hands=null       fun 100
+  10:03  watch-stream/performing      hands=null       fun 100
+  10:08  watch-stream/performing      hands=null       fun 100
+      · docs/shots/vida-tele-despues.png
+      ↑ a quarter of an hour past full and still "null"
+  10:13  watch-stream/performing      hands=null       fun 100
+  10:14  (nothing)                    hands=null       fun 100
+  they stayed **19 sim-minutes** after the bar filled, then got up
+
+── the rest of the day, no orders ───────────────────────────────────
+  10:24  watch-tv/performing ← enjoying it            fun 100  energy  77
+  10:44  (nothing)                                    fun 100  energy  75
+  10:54  cook-meal/performing                         fun  99  energy  74
+  11:14  sit/performing                               fun 100  energy  71
+  11:34  use-toilet/queued                            fun 100  energy  69
+  11:44  watch-stream/queued                          fun  99  energy  68
+  11:54  play-games/moving                            fun  99  energy  67
+  12:14  play-games/performing ← enjoying it          fun  98  energy  65
+  12:24  (nothing)                                    fun  99  energy  64
+  12:34  sit/moving                                   fun  98  energy  63
+  13:04  sit/performing                               fun  96  energy  60
+      · docs/shots/vida-pueblo-siesta.png
+  13:24  sit-relax/moving                             fun  95  energy  58
+  13:34  sit-relax/performing ← enjoying it           fun 100  energy  57
+  14:14  (nothing)                                    fun 100  energy  53
+  14:24  sit/performing                               fun 100  energy  51
+  15:54  use-toilet/moving                            fun  99  energy  42
+  16:04  (nothing)                                    fun  98  energy  41
+  16:14  sit-relax/performing ← enjoying it           fun 100  energy  40
+  17:54  sit/performing                               fun 100  energy  29
+      · docs/shots/vida-noche.png
+  19:24  (nothing)                                    fun 100  energy  20
+  19:34  use-toilet/performing                        fun  99  energy  19
+  19:44  sit-relax/moving                             fun  98  energy  18
+  19:54  sit-relax/performing ← enjoying it           fun 100  energy  17
+  20:34  (nothing)                                    fun 100  energy  13
+  20:44  sit/performing                               fun 100  energy  12
+  21:24  (nothing)                                    fun 100  energy   7
+  21:34  chat/moving                                  fun  99  energy   6
+  21:54  (nothing)                                    fun  97  energy   4
+  22:04  __go_here/moving                             fun  96  energy   3
+
+  29 things started after 10:14; "Ir acá" 1 of them (3%)
+  watch-tv ×1, (nothing) ×8, cook-meal ×1, sit ×6, use-toilet ×3, watch-stream ×1, play-games ×2, sit-relax ×5, chat ×1, __go_here ×1

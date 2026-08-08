@@ -359,6 +359,63 @@ Prefer throwing over `??` when the fallback is not a real answer.
   measured, **52 s of a 67 s run**. The two lists are gathered once per pass and
   an idle sim reconsiders once per sim-minute, staggered by entity id — except
   the player's sim, which is the one being watched.
+- **The reward half of the score scales with `urgency²`; the distance half must
+  too.** `score = Σ urgency² × advertised − distance × distanceCost` looks
+  balanced and is not: the *gap* between a good object and a poor one grows as
+  `urgency²` while the walk between them stays the same price, so **a sim who
+  needs something badly walks further for a marginally better one of it** —
+  exactly backwards. A child at her own front door turned round and walked 34 m
+  back to the school's lavatory past a free one of her own at 6 m, and a
+  snapshot at 14:00 read as a pupil who was never dismissed. Her two options are
+  a reward gap of `24 × u²` against a travel gap of a flat `28 × 0.3 = 8.4`, so
+  the far one wins for every bladder under 41. `distanceUrgencyWeight` (3)
+  charges the walk as `d × distanceCost × (1 + 3u²)`. Two is not enough — it
+  leaves the worst case a coin flip. Keyed on urgency and not on the score on
+  purpose: leisure has no urgency, so `leisureAppetite`'s 13 m reach is
+  untouched. Measured over a village day, trips where a free identical object
+  stood at under half the distance: **121 → 67, lavatories 42 → 5.** [enforced:
+  `testkit/nearestFirst.test.ts`]
+- **A pastime lives on `queue.companion`, and almost nothing looks there.**
+  `tryAutoSeat` sits a sim down first, so `queue.current` holds the *posture*
+  (`sit`, `sit-relax`) and the television, the book, the stereo and the console
+  run as the companion beside it. Three consequences, and the first cost a
+  session: a guard written against `queue.current` — `stopLingering` was —
+  touches the one action in the pair that has no `completeWhenFull` and is
+  therefore a no-op; `getQueue`, `getSims().doing`, the store and the HUD's own
+  action queue all report `current` only, so a sim watching television shows a
+  chip reading *"Sentarse"*; and `getAnimation().hands` is the only thing in the
+  debug API that knows, because the hands come from the companion.
+- **"Do not end early" is a licence; staying is a length.** `completeWhenFull`
+  ends a pastime the tick its bar fills, and the owner asked for the opposite —
+  *"¿si se pudiera quedar viendo igual?"*. The first version of `lingers`
+  suppressed the exit outright and defended it in writing: *nothing can outlast
+  its own `durationMinutes`, so the worst case is the full ninety minutes of
+  television the definition allows.* True, and the bug: `watch-tv` and
+  `watch-stream` **are** ninety minutes and fill `fun` in twenty-five, so that
+  is an hour and a half of somebody's morning. Measured, the median session went
+  50 → **90** minutes and four residents missed a shift, two of them in front of
+  a television when the whistle went. `lingerMinutes` is the length,
+  `leisureBudget` is the cap, and the duration is only the ceiling.
+- **Anything that fires on an *empty queue* is competing with everything else
+  that does.** `tickCareers` queues the commute, `tickNpcs` walks a child to
+  school, `tickRoutine` claims a pew — all of them only when nothing else is
+  running. So a sim who is enjoying themselves is *busy*, and the timetable
+  never reaches them. `leisureBudget` is the one ladder that answers "may they
+  please themselves right now, and for how long", and both the appetite and the
+  linger go through it. **If you add a commitment, add it there** — the school
+  clause was missing for exactly this reason, because a child has no `Career`
+  for the career clause to catch.
+- **A shift's fallback was written to find a worker a chair, and leisure was
+  switched off for exactly them.** Autonomy only ever sees a worker on a shift
+  when `tickShift` has already had its turn and found them nothing — every bench
+  taken, or a need low enough to hand the tick back. Measured minute by minute
+  from 09:30 to 10:30, between 3 and 15 of fifty-two had an empty queue at any
+  instant and **almost every one was a worker standing in their own workshop**:
+  the schoolmaster idle 50 minutes of 60, four milkers 27–35. `leisureBudget`
+  returns `SHIFT_LEISURE_MINUTES` (45) while confined rather than zero — the
+  staff-room sofa and the stereo, not a book or the television. A free bench
+  still wins, because `tickShift` runs first. A **linger** still gets nothing on
+  the firm's time.
 
 ## A test that samples an instant is a stopwatch, and the village moves
 
