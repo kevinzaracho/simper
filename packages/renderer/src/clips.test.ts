@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest'
-import { ACTIVITIES, POSTURES, STEP_LENGTH, gaitBob, postureBlend, simVariation } from './clips'
+import {
+  ACTIVITIES,
+  POSTURES,
+  STEP_LENGTH,
+  STUB_LEG_LENGTH,
+  gaitBob,
+  postureBlend,
+  simVariation,
+  stubHipDrop,
+  stubStride,
+} from './clips'
 
 /**
  * The animation tables, checked as numbers.
@@ -171,6 +181,29 @@ describe('weight and timing', () => {
       `a ${POSTURES.walking.stride} rad swing reaches ${reach.toFixed(2)} m ` +
         `and the gait spends ${STEP_LENGTH} m on it`,
     ).toBeLessThan(0.1)
+  })
+
+  it('walks the stand-in on its feet rather than through them', () => {
+    // The far body has no knee, so its legs are a compass: the foot spread is
+    // 2·L·sin θ and the hips have to fall by L(1 − cos θ) or the planted foot
+    // leaves the ground. Both halves are held here because a stand-in that
+    // skates is the bug this replaced, and a stand-in that floats is the same
+    // bug with the sign flipped.
+    for (const scale of [0.88, 1, 1.14]) {
+      const theta = stubStride(scale)
+      const reach = 2 * STUB_LEG_LENGTH * Math.sin(theta)
+      expect(
+        Math.abs(reach - STEP_LENGTH * scale) / STEP_LENGTH,
+        `a ${theta.toFixed(2)} rad swing reaches ${reach.toFixed(2)} m and the gait ` +
+          `spends ${(STEP_LENGTH * scale).toFixed(2)} m on it`,
+      ).toBeLessThan(0.02)
+      // the foot, in the body's own frame: down L·cos θ, and the hips make up
+      // the rest — so its height above the ground is zero at every angle
+      const foot = STUB_LEG_LENGTH - STUB_LEG_LENGTH * Math.cos(theta) + stubHipDrop(theta)
+      expect(Math.abs(foot), `the foot is ${foot.toFixed(3)} m off the ground`).toBeLessThan(1e-9)
+    }
+    // and standing still is standing still, not a body sunk into the pavement
+    expect(Math.abs(stubHipDrop(0))).toBe(0)
   })
 
   it('gives a gesture beats, and a saw none', () => {

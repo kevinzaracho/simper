@@ -215,8 +215,15 @@ async function main() {
    * cropped to a rectangle of the viewport by CSS rather than by an image
    * library — no dependency, and the crop can be moved after the fact.
    */
-  async function sheet(name, frames, caption, crop, tiles = 16) {
+  async function sheet(name, frames, caption, crop, tiles = 16, opts = {}) {
     if (frames.length === 0) throw new Error(`${name}: the screencast produced nothing`)
+    // A stand-in is thirty pixels tall on purpose, and a contact sheet of
+    // thirty-pixel figures is unreadable by anybody — including whoever has to
+    // judge it. `mag` blows the crop up with nearest-neighbour sampling, so
+    // every pixel on the sheet is a pixel the player was actually shown; it is
+    // a magnifying glass, not a re-render at a different size.
+    const mag = opts.mag ?? 1
+    const cols = opts.cols ?? 4
     const t0 = frames[0].at
     const pick = []
     const step = Math.max(1, frames.length / tiles)
@@ -230,19 +237,22 @@ async function main() {
       cells.push(
         `<figure><div class="c" style="background-image:url(${
           pathToFileURL(framesDir + file).href
-        });background-position:${-crop.x}px ${-crop.y}px"></div>` +
+        });background-size:${VIEW.width * mag}px ${VIEW.height * mag}px;background-position:${
+          -crop.x * mag
+        }px ${-crop.y * mag}px"></div>` +
           `<figcaption>${Math.round(f.at - t0)} ms</figcaption></figure>`,
       )
     }
     const fps = Math.round((1000 * (frames.length - 1)) / Math.max(1, frames.at(-1).at - t0))
-    const cols = 4
+    const cw = crop.width * mag
+    const ch = crop.height * mag
     const html = `<!doctype html><meta charset="utf-8"><style>
       body{margin:0;background:#14161a;color:#c9d1d9;font:13px/1.45 system-ui,sans-serif}
       h1{font-size:15px;margin:12px 14px 2px;font-weight:600}
       p{margin:0 14px 10px;color:#8b949e;max-width:1100px}
-      .grid{display:grid;grid-template-columns:repeat(${cols},${crop.width}px);gap:6px;padding:0 12px 14px}
+      .grid{display:grid;grid-template-columns:repeat(${cols},${cw}px);gap:6px;padding:0 12px 14px}
       figure{margin:0}
-      .c{width:${crop.width}px;height:${crop.height}px;background-repeat:no-repeat;border-radius:3px}
+      .c{width:${cw}px;height:${ch}px;background-repeat:no-repeat;border-radius:3px;image-rendering:pixelated}
       figcaption{font-size:10px;color:#6e7681;padding:2px 0 0 2px}
     </style><h1>${name}</h1><p>${caption} <b>${frames.length} frames recorded at ~${fps} fps; ${
       pick.length
@@ -250,7 +260,7 @@ async function main() {
     const sheetPath = `${framesDir}${name}.html`
     await writeFile(sheetPath, html)
     const view = await browser.newPage({
-      viewport: { width: cols * (crop.width + 6) + 30, height: 900 },
+      viewport: { width: cols * (cw + 6) + 30, height: 900 },
     })
     await view.goto(pathToFileURL(sheetPath).href)
     await view.waitForTimeout(500)
@@ -446,6 +456,109 @@ async function main() {
     )
   }
 
+  /**
+   * The far stand-in — the three-box body everyone past `MIN_PIXELS` is drawn as.
+   *
+   * Two recordings of the same walkers, at the two zooms that matter: just past
+   * the hand-over (~35 px of sim, which is the street-level zoom a player pans
+   * around in) and the town-wide postcard (~8 px). Magnified with
+   * nearest-neighbour on the sheet, so every pixel shown is a pixel the player
+   * was given — the question is what reads at that size, and a 35 px figure
+   * printed at 35 px cannot be judged by anybody.
+   *
+   * The sim speed is dropped for the near pass for the same reason `walk` does
+   * it: the gait is driven by ground covered, so slow motion samples the same
+   * pose sequence more finely and keeps the walker inside a fixed crop.
+   */
+  scenes.stub = async () => {
+    await speed(1)
+    await tod(10)
+    await unfollow()
+
+    /** Wherever the most people are actually *walking*. A statue test needs motion. */
+    const walkers = async () =>
+      page.evaluate(() => globalThis.__simper.getSims().filter((s) => s.walking))
+    let crowd = await walkers()
+    for (let i = 0; i < 20 && crowd.length < 6; i++) {
+      await sleep(1000)
+      crowd = await walkers()
+    }
+    let best = crowd[0]
+    let bestCount = 0
+    for (const s of crowd) {
+      const n = crowd.filter((o) => Math.hypot(o.x - s.x, o.z - s.z) < 22).length
+      if (n > bestCount) {
+        bestCount = n
+        best = s
+      }
+    }
+    console.log(`stub: ${bestCount} walkers within 22 m of (${best.x.toFixed(0)}, ${best.z.toFixed(0)})`)
+
+    // t is 0 at 190 m and 1 at 6 m. 0.78 is 46.5 m out: at this viewport the
+    // stand-in takes over at 39 m, so every body in frame is three boxes.
+    await aim(best.x, best.z, 0.78)
+    let stats = await page.evaluate(() => globalThis.__simper.getRenderStats())
+    const nearCrop = await cropOn(best.x, best.z, 250, 180, 0.85)
+    const where = async () =>
+      page.evaluate((n) => globalThis.__simper.getSims().find((s) => s.name === n), best.name)
+    await speed(0.3)
+    const from = await where()
+    const near = await record(5000)
+    const to = await where()
+    await speed(1)
+    await sheet(
+      'stub',
+      near,
+      `Walkers at the far side of the hand-over — camera 46 m out, a sim about 35 px tall, ` +
+        `${stats.drawn.sims ?? 0} sim meshes drawn. Magnified 3× with nearest-neighbour: every ` +
+        `pixel here is a pixel the player was shown. Sim speed 0.3× so the same pose sequence ` +
+        `is sampled finely and the walker stays inside a fixed crop.`,
+      nearCrop,
+      9,
+      { mag: 3, cols: 3 },
+    )
+
+    // …and the same recording again, tight and at six times, because nine tiles
+    // of a thirty-pixel figure show that *something* moves and not what. The
+    // crop is derived from where that walker actually went — projected before
+    // and after, with the camera untouched in between — rather than from the
+    // follow lock, which frames the player's own sim and photographed a bedroom.
+    const a = await project(from.x, 0.85, from.z)
+    const b = await project(to.x, 0.85, to.z)
+    const span = Math.hypot(b.x - a.x, b.y - a.y)
+    const w = Math.round(Math.min(300, Math.max(150, span + 110)))
+    const closeCrop = {
+      width: w,
+      height: Math.round(w * 0.8),
+      x: Math.max(0, Math.min(VIEW.width - w, Math.round((a.x + b.x) / 2 - w / 2))),
+      y: Math.max(0, Math.min(VIEW.height - w * 0.8, Math.round((a.y + b.y) / 2 - w * 0.4))),
+    }
+    await sheet(
+      'stub-close',
+      near,
+      `The same walker, ${w} px of frame magnified ${Math.round(760 / w) || 3}× — the same ` +
+        'pixels, larger. The legs are a compass: no knee, the foot spread is the step the gait ' +
+        'is counting, and the hips fall by exactly enough to keep the planted foot on the ground.',
+      closeCrop,
+      6,
+      { mag: Math.max(3, Math.round(760 / w)), cols: 2 },
+    )
+
+    await aim(best.x, best.z, 0)
+    stats = await page.evaluate(() => globalThis.__simper.getRenderStats())
+    const farCrop = await cropOn(best.x, best.z, 300, 200, 0.85)
+    const far = await record(4000)
+    await sheet(
+      'stub-town',
+      far,
+      `The same corner at the town-wide stop — camera 190 m out, a sim about 8 px tall, ` +
+        `${stats.drawn.sims ?? 0} sim meshes drawn. This is the postcard view. Magnified 3×.`,
+      farCrop,
+      8,
+      { mag: 3, cols: 2 },
+    )
+  }
+
   /** The crowd, at the zoom the LOD hands over — is anybody a statue? */
   scenes.crowd = async () => {
     await speed(1)
@@ -483,7 +596,7 @@ async function main() {
     )
   }
 
-  const order = ['walk', 'sit', 'stand', 'idle', 'talk', 'crowd']
+  const order = ['walk', 'sit', 'stand', 'idle', 'talk', 'crowd', 'stub']
   for (const name of order) {
     if (wanted.length && !wanted.includes(name)) continue
     console.log(`— ${name}`)

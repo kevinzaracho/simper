@@ -2,9 +2,19 @@ import { Billboard } from '@react-three/drei'
 import { useFrame } from '@react-three/fiber'
 import { useMemo, useRef } from 'react'
 import type { SimActivity, SimPosture } from '@simper/core'
-import { Vector3 } from 'three'
+import { BoxGeometry, Vector3 } from 'three'
 import type * as THREE from 'three'
-import { ACTIVITIES, POSTURES, STEP_LENGTH, gaitBob, postureBlend, simVariation } from './clips'
+import {
+  ACTIVITIES,
+  POSTURES,
+  STEP_LENGTH,
+  STUB_LEG_LENGTH,
+  gaitBob,
+  postureBlend,
+  simVariation,
+  stubHipDrop,
+  stubStride,
+} from './clips'
 import { PALETTE } from './palette'
 
 /**
@@ -41,6 +51,24 @@ const FAR_CAP_METRES = 70
 
 /** Reused across every sim and every frame; allocating here would be 52/frame. */
 const scratch = new Vector3()
+
+/**
+ * The stand-in's three shapes, shared by every sim in the village.
+ *
+ * A `<boxGeometry>` element is a buffer of its own per sim: fifty-two
+ * neighbours were carrying a hundred and fifty-six copies of three boxes. The
+ * leg is translated so the mesh's own origin is the **hip**, which is what lets
+ * a leg swing without a `<group>` wrapped round it — and a group is a matrix
+ * composed per sim per frame, which is precisely the cost this file exists to
+ * avoid. Materials stay per-sim: the colours are the whole point of them.
+ */
+const STUB_LEG_GEOM = new BoxGeometry(0.14, STUB_LEG_LENGTH, 0.2).translate(
+  0,
+  -STUB_LEG_LENGTH / 2,
+  0,
+)
+const STUB_TORSO_GEOM = new BoxGeometry(0.36, 0.52, 0.2)
+const STUB_HEAD_GEOM = new BoxGeometry(0.24, 0.34, 0.22)
 
 const TAU = Math.PI * 2
 const clamp1 = (n: number): number => (n > 1 ? 1 : n < -1 ? -1 : n)
@@ -192,6 +220,8 @@ export function Character({
   const kneeR = useRef<THREE.Group>(null)
   const detailed = useRef<THREE.Group>(null)
   const stub = useRef<THREE.Group>(null)
+  const stubLegL = useRef<THREE.Mesh>(null)
+  const stubLegR = useRef<THREE.Mesh>(null)
 
   // ── the bits of motion that have to remember something ──────────────────
   /** Where the body was last frame, in world space, so it can have a speed. */
@@ -225,6 +255,8 @@ export function Character({
 
   // Once per sim, not once per frame: it is three hashes and it never changes.
   const vary = useMemo(() => simVariation(seed), [seed])
+  /** The stand-in's straight-leg swing. One `asin` per sim, ever. */
+  const stubSwing = useMemo(() => stubStride(vary.stride), [vary])
 
   useFrame((state, dt) => {
     const g = root.current
@@ -315,21 +347,6 @@ export function Character({
     // turned them onto it — see `rootZ`.
     g.position.z = from.rootZ + (legs.rootZ - from.rootZ) * blend
 
-    // Swap in the stand-in and then do no joint work at all. Visibility rather
-    // than unmounting: a React re-render per sim per frame would cost more than
-    // the meshes it saved. Everything above this line still runs, because a sim
-    // has to be able to lie down on the far side of the village.
-    if (detailed.current && stub.current) {
-      const camera = state.camera as THREE.PerspectiveCamera
-      const limitSq = farLimitSq(state.size.height, camera.isPerspectiveCamera ? camera.fov : 45)
-      const far = scratch.distanceToSquared(camera.position) > limitSq
-      if (detailed.current.visible === far) {
-        detailed.current.visible = !far
-        stub.current.visible = far
-      }
-      if (far) return
-    }
-
     const t = state.clock.elapsedTime + vary.phase
 
     // ── the gait, in metres rather than in seconds ────────────────────────
@@ -365,6 +382,50 @@ export function Character({
     // …but only somebody on their feet can take the weight off one of them.
     const load = onFoot ? shift : 0
 
+    // ── the activity cycle ────────────────────────────────────────────────
+    // Hoisted above the level-of-detail gate on purpose: the stand-in uses it
+    // too, and a near sim pays exactly what it paid before — the same two sines
+    // in a different place. Bursts: `sin` gated at zero, so the sim gestures,
+    // listens, gestures.
+    const env =
+      hands.burst === undefined ? 1 : 0.25 + 0.75 * Math.max(0, Math.sin(t * hands.burst * TAU))
+    const cyc = hands.motion === 'none' ? 0 : Math.sin(t * hands.rate) * env
+
+    // ── the stand-in, for anybody smaller than `MIN_PIXELS` ───────────────
+    // Visibility rather than unmounting: a React re-render per sim per frame
+    // would cost more than the meshes it saves.
+    //
+    // It used to be three boxes sliding along the ground with nothing moving at
+    // all, on the grounds that at thirty pixels nobody could tell. Photographed
+    // at the hand-over — 46 m out, 35 px of sim — they could: a rigid stack of
+    // blocks skating past a hedge is the model-railway failure stage Y took out
+    // of the near rig, and 46 m is an ordinary street zoom rather than the
+    // postcard. What survives at that size is the **outline**, so what it gets
+    // is a compass gait (legs, and the hip drop that keeps the feet planted), a
+    // lean into the walk, the roll, the idle weight shift and the body turn
+    // that carries a trade. What it does not get is anything the near rig
+    // needs a forearm for.
+    if (detailed.current && stub.current && stubLegL.current && stubLegR.current) {
+      const camera = state.camera as THREE.PerspectiveCamera
+      const limitSq = farLimitSq(state.size.height, camera.isPerspectiveCamera ? camera.fov : 45)
+      const far = scratch.distanceToSquared(camera.position) > limitSq
+      if (detailed.current.visible === far) {
+        detailed.current.visible = !far
+        stub.current.visible = far
+      }
+      if (far) {
+        const legAngle = onFoot ? stubSwing * pace * gs : 0
+        stubLegL.current.rotation.x = legAngle
+        stubLegR.current.rotation.x = -legAngle
+        const s = stub.current
+        s.position.y = stubHipDrop(legAngle)
+        s.rotation.x = pace * 0.07
+        s.rotation.y = (hands.twist ?? 0) * cyc * 3
+        s.rotation.z = gc * 0.035 * pace + shift * 0.05
+        return
+      }
+    }
+
     // ── legs ──────────────────────────────────────────────────────────────
     // The knee only bends on the leg swinging back, which is what stops the
     // walk reading as a pair of scissors; standing still, the *unloaded* leg
@@ -385,10 +446,6 @@ export function Character({
     // Walking swings the arms; an activity that wants the hands overrides it.
     const walkArm = activeActivity === 'none' ? -swing * 0.8 * vary.swing : 0
     const armBend = walkArm < 0 ? walkArm * 0.3 : -walkArm * 0.3
-    // Bursts: `sin` gated at zero, so the sim gestures, listens, gestures.
-    const env =
-      hands.burst === undefined ? 1 : 0.25 + 0.75 * Math.max(0, Math.sin(t * hands.burst * TAU))
-    const cyc = hands.motion === 'none' ? 0 : Math.sin(t * hands.rate) * env
     const wave = cyc * hands.amount * vary.scale
     let cycleL = 0
     let cycleR = 0
@@ -530,21 +587,36 @@ export function Character({
         </Billboard>
       )}
       {/*
-        The stand-in for anyone smaller than `MIN_PIXELS` on screen: three boxes, one
-        shadow, no joints. It reads as a person from across the town square,
-        which is the only place it is ever shown.
+        The stand-in for anyone smaller than `MIN_PIXELS` on screen: four boxes,
+        no knees, no elbows, no neck. The one box that became two is the legs —
+        a single block is a person who cannot walk, and walking is nearly
+        everything a sim does at this distance.
+
+        Both legs cast; the torso and the head deliberately do not. A shadow at
+        the feet is what puts a body on the ground, and a second one thrown from
+        the chest lands a metre away from it and reads as a smudge.
       */}
       <group ref={stub} visible={false}>
-        <mesh position={[0, 0.28, 0]} castShadow>
-          <boxGeometry args={[0.3, 0.56, 0.2]} />
+        <mesh
+          ref={stubLegL}
+          geometry={STUB_LEG_GEOM}
+          position={[-0.078, STUB_LEG_LENGTH, 0]}
+          castShadow
+        >
           <meshStandardMaterial color={colors.pants} roughness={0.9} flatShading />
         </mesh>
-        <mesh position={[0, 0.82, 0]}>
-          <boxGeometry args={[0.36, 0.52, 0.2]} />
+        <mesh
+          ref={stubLegR}
+          geometry={STUB_LEG_GEOM}
+          position={[0.078, STUB_LEG_LENGTH, 0]}
+          castShadow
+        >
+          <meshStandardMaterial color={colors.pants} roughness={0.9} flatShading />
+        </mesh>
+        <mesh geometry={STUB_TORSO_GEOM} position={[0, 0.82, 0]}>
           <meshStandardMaterial color={colors.shirt} roughness={0.9} flatShading />
         </mesh>
-        <mesh position={[0, 1.26, 0]}>
-          <boxGeometry args={[0.24, 0.34, 0.22]} />
+        <mesh geometry={STUB_HEAD_GEOM} position={[0, 1.26, 0]}>
           <meshStandardMaterial color={colors.skin} roughness={0.9} flatShading />
         </mesh>
       </group>

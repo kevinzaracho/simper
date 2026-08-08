@@ -148,6 +148,116 @@ annex` was really doing) is further down under "What was verified".
 
 ---
 
+## Stage AC — the far body walks (2026-08-08)
+
+Stage Y closed with a sentence it was honest enough to leave open: *"the
+stand-in does not move at all. Town-wide a walking sim is three static boxes
+sliding along the ground. It is under 42 px, so this may well be right; nobody
+has looked at it with the question in mind."* Somebody has looked.
+
+### Look at both ends of the band, because it is a band
+
+The hand-over is a **size**, not a distance (`MIN_PIXELS` 42), so the stand-in
+is shown at every size from 42 px down to nothing. `tools/anim/strip.mjs stub`
+photographs the two ends of that, with real walkers, before anything was
+changed:
+
+| camera | a sim is | what the frames show |
+| --- | --- | --- |
+| **46 m** — an ordinary street zoom | ~35 px | head, torso and legs each separately legible |
+| **190 m** — the town-wide stop | ~8 px | two or three pixels of colour |
+
+At 190 m nothing about a body reads and nothing ever will: `anim-stub-town.png`
+and `-antes` are the same picture, and **that half of the backlog note was
+correct**. At 46 m the control is not ambiguous at all —
+`anim-stub-close-antes.png` is six tiles of two neighbours whose lower halves
+are the **identical solid rectangle in every frame**, sliding past a hedge.
+That is the model-railway failure stage Y took out of the near rig, at a zoom a
+player spends most of their time in. So: not the postcard, and not "leave it
+alone" either.
+
+**A 35-pixel figure cannot be judged printed at 35 pixels.** `sheet()` grew a
+`mag` that blows the crop up with `image-rendering: pixelated`, so every pixel
+on the contact sheet is a pixel the player was given, larger. It is a
+magnifying glass and not a re-render, which is the only version of this that
+proves anything.
+
+### The legs are a compass, and that is a model rather than a fudge
+
+The stand-in has no knee and is not getting one — a knee is a joint nobody can
+see at thirty pixels and a second matrix per leg per frame for fifty-two
+people. What it gets is the *consequence* of not having one. A straight leg is
+a compass, so two facts fall out and neither is a constant anybody picked:
+
+- **`stubStride`** — the foot spread of a compass gait is `2·L·sin θ`, so the
+  swing is whatever makes that one `STEP_LENGTH`. Borrowing the articulated
+  rig's 0.72 rad instead is 5% short, and 5% short is the walker creeping
+  forward through its own feet — the exact skate stage Y removed from the near
+  rig. One `asin` per sim, ever.
+- **`stubHipDrop`** — `L(1 − cos θ)`. Not a bob amplitude: it is where the
+  pelvis has to be for the planted foot to stay planted. It comes out at 14 cm
+  at full stride against the articulated rig's 4.5, and that is correct rather
+  than exaggerated — a body on stiff legs really does heave. It is in the right
+  phase for free (lowest at the widest stride) and it is the most legible thing
+  the stand-in does. Both are held by `clips.test.ts`, which checks the foot is
+  on the ground at every angle.
+
+On top of that, all of it free from numbers the near rig had already computed:
+the lean into the walk, the roll, the idle weight shift, and `rotation.y` from
+the activity's own `twist` — at this size a torso turning and a body turning
+are the same picture, so a sawyer at 45 m visibly works.
+
+**The near rig is untouched in behaviour.** The only change on that path is
+that `env`/`cyc` are computed a few lines earlier, because the stand-in wants
+them too; a near sim pays exactly what it paid before, in a different place.
+The gait phase now advances for far sims as well, which it did not, so nobody
+comes back into detail range mid-stride any more.
+
+### What it costs: nothing measurable, two paired runs
+
+`tools/anim/cost.mjs`, vsync off, `low`, hide-the-`sims`-group-and-subtract —
+the same instrument and method as stage Y's table, arms alternated in one
+session by stashing **only** these three files:
+
+| | control | after |
+| --- | --- | --- |
+| town-wide, sim meshes | 163 | **215** (+52 — one leg apiece) |
+| town-wide, draw calls | 411 | **462** |
+| town-wide, the rig's share | 2.60 / 2.40 ms | **2.30 / 2.10 ms** |
+| crowd (343 → 380 meshes), the rig's share | 0.90 / 1.00 ms | **0.90 / 0.90 ms** |
+
+Read that as "no difference", not as a win: the *control's own* two samples of
+the identical arm moved by 0.7 ms on the `no sims` row, which is larger than
+any gap in the table. The honest statement is that fifty-one extra draw calls
+and a fifth trigonometric term per far sim are **inside the noise** — which is
+consistent with everything else this file records about draw calls on this
+card. Part of it is probably paid back in kind: the stand-in's three boxes were
+a `<boxGeometry>` element each, i.e. 156 buffers for three shapes, and they are
+three module-level geometries now.
+
+`m8-perf --workers=1` green alone: **59 and 60 fps** town-wide, 793 calls, 239
+sim meshes. `m13-animation` + `m2-simper` 7/7. `pnpm check` uncached **19/20**
+and `eslint .` clean; the one red is `testkit > social.test.ts` **timing out**
+with no assertion failing, which passes alone in 60 s against its own 120 s
+budget and cannot see the renderer anyway (lint-enforced).
+
+### Still open
+
+- **A seated stand-in is not seated.** It is the box stack dropped 20 cm, and
+  it always was. The posture blend's `hip`/`knee` are right there above the gate
+  and unusable, because folding one straight leg forward sticks it out
+  horizontally. The classroom of fifteen and the chapel of twelve are the two
+  biggest crowds in the village and both of them are sitting down, so this is
+  worth somebody's afternoon — it wants a knee, or a second leg segment shown
+  only when `posture === 'sitting'`.
+- **The town-wide postcard is unchanged and that is the finding, not a
+  shortfall.** If the streets there ever want to read as inhabited, the lever is
+  a bigger sim below some size, or a marker — not more articulation.
+- **The `-antes` sheets carry the tool's own caption**, which describes the fix.
+  They are the control; the wording is the tool's and not a claim about them.
+
+---
+
 ## Stage AB — the two that were left, and both are the same sentence (2026-08-08)
 
 Stage AA built the surface for telling a player that an order of theirs is not
@@ -285,116 +395,6 @@ refusal passes the target now.
   sides of the bridge, by a testkit test on the event and by a photograph; a
   `g1-ui` case asserting the alert band still fits with two rows in it would be
   the honest addition, and it was not made.
-
----
-
-## Stage AC — the far body walks (2026-08-08)
-
-Stage Y closed with a sentence it was honest enough to leave open: *"the
-stand-in does not move at all. Town-wide a walking sim is three static boxes
-sliding along the ground. It is under 42 px, so this may well be right; nobody
-has looked at it with the question in mind."* Somebody has looked.
-
-### Look at both ends of the band, because it is a band
-
-The hand-over is a **size**, not a distance (`MIN_PIXELS` 42), so the stand-in
-is shown at every size from 42 px down to nothing. `tools/anim/strip.mjs stub`
-photographs the two ends of that, with real walkers, before anything was
-changed:
-
-| camera | a sim is | what the frames show |
-| --- | --- | --- |
-| **46 m** — an ordinary street zoom | ~35 px | head, torso and legs each separately legible |
-| **190 m** — the town-wide stop | ~8 px | two or three pixels of colour |
-
-At 190 m nothing about a body reads and nothing ever will: `anim-stub-town.png`
-and `-antes` are the same picture, and **that half of the backlog note was
-correct**. At 46 m the control is not ambiguous at all —
-`anim-stub-close-antes.png` is six tiles of two neighbours whose lower halves
-are the **identical solid rectangle in every frame**, sliding past a hedge.
-That is the model-railway failure stage Y took out of the near rig, at a zoom a
-player spends most of their time in. So: not the postcard, and not "leave it
-alone" either.
-
-**A 35-pixel figure cannot be judged printed at 35 pixels.** `sheet()` grew a
-`mag` that blows the crop up with `image-rendering: pixelated`, so every pixel
-on the contact sheet is a pixel the player was given, larger. It is a
-magnifying glass and not a re-render, which is the only version of this that
-proves anything.
-
-### The legs are a compass, and that is a model rather than a fudge
-
-The stand-in has no knee and is not getting one — a knee is a joint nobody can
-see at thirty pixels and a second matrix per leg per frame for fifty-two
-people. What it gets is the *consequence* of not having one. A straight leg is
-a compass, so two facts fall out and neither is a constant anybody picked:
-
-- **`stubStride`** — the foot spread of a compass gait is `2·L·sin θ`, so the
-  swing is whatever makes that one `STEP_LENGTH`. Borrowing the articulated
-  rig's 0.72 rad instead is 5% short, and 5% short is the walker creeping
-  forward through its own feet — the exact skate stage Y removed from the near
-  rig. One `asin` per sim, ever.
-- **`stubHipDrop`** — `L(1 − cos θ)`. Not a bob amplitude: it is where the
-  pelvis has to be for the planted foot to stay planted. It comes out at 14 cm
-  at full stride against the articulated rig's 4.5, and that is correct rather
-  than exaggerated — a body on stiff legs really does heave. It is in the right
-  phase for free (lowest at the widest stride) and it is the most legible thing
-  the stand-in does. Both are held by `clips.test.ts`, which checks the foot is
-  on the ground at every angle.
-
-On top of that, all of it free from numbers the near rig had already computed:
-the lean into the walk, the roll, the idle weight shift, and `rotation.y` from
-the activity's own `twist` — at this size a torso turning and a body turning
-are the same picture, so a sawyer at 45 m visibly works.
-
-**The near rig is untouched in behaviour.** The only change on that path is
-that `env`/`cyc` are computed a few lines earlier, because the stand-in wants
-them too; a near sim pays exactly what it paid before, in a different place.
-The gait phase now advances for far sims as well, which it did not, so nobody
-comes back into detail range mid-stride any more.
-
-### What it costs: nothing measurable, two paired runs
-
-`tools/anim/cost.mjs`, vsync off, `low`, hide-the-`sims`-group-and-subtract —
-the same instrument and method as stage Y's table, arms alternated in one
-session by stashing **only** these three files:
-
-| | control | after |
-| --- | --- | --- |
-| town-wide, sim meshes | 163 | **215** (+52 — one leg apiece) |
-| town-wide, draw calls | 411 | **462** |
-| town-wide, the rig's share | 2.60 / 2.40 ms | **2.30 / 2.10 ms** |
-| crowd (343 → 380 meshes), the rig's share | 0.90 / 1.00 ms | **0.90 / 0.90 ms** |
-
-Read that as "no difference", not as a win: the *control's own* two samples of
-the identical arm moved by 0.7 ms on the `no sims` row, which is larger than
-any gap in the table. The honest statement is that fifty-one extra draw calls
-and a fifth trigonometric term per far sim are **inside the noise** — which is
-consistent with everything else this file records about draw calls on this
-card. Part of it is probably paid back in kind: the stand-in's three boxes were
-a `<boxGeometry>` element each, i.e. 156 buffers for three shapes, and they are
-three module-level geometries now.
-
-`m8-perf --workers=1` green alone: **59 and 60 fps** town-wide, 793 calls, 239
-sim meshes. `m13-animation` + `m2-simper` 7/7. `pnpm check` uncached **19/20**
-and `eslint .` clean; the one red is `testkit > social.test.ts` **timing out**
-with no assertion failing, which passes alone in 60 s against its own 120 s
-budget and cannot see the renderer anyway (lint-enforced).
-
-### Still open
-
-- **A seated stand-in is not seated.** It is the box stack dropped 20 cm, and
-  it always was. The posture blend's `hip`/`knee` are right there above the gate
-  and unusable, because folding one straight leg forward sticks it out
-  horizontally. The classroom of fifteen and the chapel of twelve are the two
-  biggest crowds in the village and both of them are sitting down, so this is
-  worth somebody's afternoon — it wants a knee, or a second leg segment shown
-  only when `posture === 'sitting'`.
-- **The town-wide postcard is unchanged and that is the finding, not a
-  shortfall.** If the streets there ever want to read as inhabited, the lever is
-  a bigger sim below some size, or a marker — not more articulation.
-- **The `-antes` sheets carry the tool's own caption**, which describes the fix.
-  They are the control; the wording is the tool's and not a claim about them.
 
 ---
 

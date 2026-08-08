@@ -135,6 +135,44 @@ export const POSTURES: Record<SimPosture, PostureClip> = {
  */
 export const STEP_LENGTH = 0.78
 
+/**
+ * Hip to sole on the far stand-in, in metres.
+ *
+ * The stand-in is three boxes and a pair of legs — no knee, because a knee is
+ * a joint nobody can see at thirty pixels and a second matrix per leg per
+ * frame for fifty-two people. What it does have is the consequence of not
+ * having one: a straight leg is a **compass**, so the body must rise and fall
+ * with the stride or the feet leave the ground. See `stubHipDrop`.
+ */
+export const STUB_LEG_LENGTH = 0.56
+
+/**
+ * The swing that covers one `STEP_LENGTH` of ground on a straight leg.
+ *
+ * Same fact as `STEP_LENGTH` ↔ `POSTURES.walking.stride`, restated for a leg
+ * that cannot bend: the foot spread of a compass gait is `2 · L · sin θ`, so
+ * the angle is whatever makes that the step. Borrowing the articulated rig's
+ * 0.72 instead would be 5% short and the stand-in would creep forward through
+ * its own feet — the exact skate stage Y took out of the near rig.
+ */
+export function stubStride(strideScale: number): number {
+  return Math.asin(Math.min(0.99, (STEP_LENGTH * strideScale) / (2 * STUB_LEG_LENGTH)))
+}
+
+/**
+ * How far the hips drop at a given leg angle, in metres.
+ *
+ * `L(1 − cos θ)`, which is not a bob amplitude anybody chose — it is where the
+ * pelvis has to be for the planted foot to stay planted. It comes out at about
+ * 14 cm at full stride against the articulated rig's 4.5 cm, and that is
+ * correct rather than exaggerated: a body walking on stiff legs really does
+ * heave. At thirty pixels it is the single most legible thing the stand-in
+ * does, and it is in the right phase for free (lowest at the widest stride).
+ */
+export function stubHipDrop(legAngle: number): number {
+  return -STUB_LEG_LENGTH * (1 - Math.cos(legAngle))
+}
+
 /** What the hands and head do. */
 export interface ActivityClip {
   /** Shoulder angle, left and right. */
