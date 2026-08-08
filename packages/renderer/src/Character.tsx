@@ -1,10 +1,10 @@
 import { Billboard } from '@react-three/drei'
 import { useFrame } from '@react-three/fiber'
-import { useRef } from 'react'
+import { useMemo, useRef } from 'react'
 import type { SimActivity, SimPosture } from '@simper/core'
 import { Vector3 } from 'three'
 import type * as THREE from 'three'
-import { ACTIVITIES, POSTURES, simVariation } from './clips'
+import { ACTIVITIES, POSTURES, STEP_LENGTH, gaitBob, postureBlend, simVariation } from './clips'
 import { PALETTE } from './palette'
 
 /**
@@ -41,6 +41,58 @@ const FAR_CAP_METRES = 70
 
 /** Reused across every sim and every frame; allocating here would be 52/frame. */
 const scratch = new Vector3()
+
+const TAU = Math.PI * 2
+const clamp1 = (n: number): number => (n > 1 ? 1 : n < -1 ? -1 : n)
+
+/**
+ * The exponential blend factors, computed once a frame for the whole village.
+ *
+ * `1 - exp(-speed * dt)` depends on nothing but the speed and the frame's own
+ * delta, and both are identical for every sim on screen — so the old code paid
+ * for twelve `Math.exp` calls per sim per frame to compute four distinct
+ * numbers. Two hundred sim meshes is 2,400 exponentials a frame for four
+ * answers. The bottleneck here is main-thread JavaScript, and this is the
+ * cheapest thing in the file to stop doing.
+ */
+let blendDt = -1
+const BLEND = { mid: 0, slow: 0, gaze: 0 }
+function blends(dt: number): typeof BLEND {
+  if (dt !== blendDt) {
+    blendDt = dt
+    BLEND.mid = 1 - Math.exp(-10 * dt)
+    BLEND.slow = 1 - Math.exp(-6 * dt)
+    BLEND.gaze = 1 - Math.exp(-2.5 * dt)
+  }
+  return BLEND
+}
+
+/**
+ * Speed at which the walk clip runs at full stride — `balance.walkSpeed`.
+ *
+ * Not imported: `renderer` may not depend on `content`, and this is a display
+ * number (how fast is "flat out" for the purposes of amplitude) rather than the
+ * simulation's own. If walking ever gets much faster, sims here simply run out
+ * of amplitude, which is the safe direction to be wrong in.
+ */
+const FULL_SPEED = 2.4
+
+/** Anything faster than this is a teleport — a debug `moveSim`, or a load. */
+const TELEPORT_SPEED = 8
+
+/** An under-damped spring: ~12.6 rad/s at ζ 0.63, so one visible dip. */
+const SETTLE_STIFFNESS = 160
+const SETTLE_DAMPING = 16
+
+/** What a posture blend carries. Mutated in place — one object per sim, ever. */
+interface PoseSnapshot {
+  rootY: number
+  rootZ: number
+  rootPitch: number
+  hip: number
+  knee: number
+  lean: number
+}
 
 /**
  * The distance, squared, at which a sim shrinks past `MIN_PIXELS`.
@@ -103,8 +155,8 @@ export interface CharacterProps {
   colors?: CharacterColors
 }
 
-const damp = (current: number, target: number, dt: number, speed = 10) =>
-  current + (target - current) * (1 - Math.exp(-speed * dt))
+/** Blend towards a target by a factor already computed for this frame. */
+const mix = (current: number, target: number, k: number) => current + (target - current) * k
 
 /**
  * Procedural low-poly humanoid.
@@ -141,6 +193,28 @@ export function Character({
   const detailed = useRef<THREE.Group>(null)
   const stub = useRef<THREE.Group>(null)
 
+  // ── the bits of motion that have to remember something ──────────────────
+  /** Where the body was last frame, in world space, so it can have a speed. */
+  const tracked = useRef({ x: 0, z: 0, known: false })
+  /** Ground speed, smoothed. Drives the gait, the bob, the lean and the roll. */
+  const speed = useRef(0)
+  /** The gait cycle, advanced by ground covered rather than by the clock. */
+  const gait = useRef(0)
+  /** Seconds since the posture last changed, and where the body was then. */
+  const poseAge = useRef(1e3)
+  const poseFrom = useRef<PoseSnapshot>({
+    rootY: 0,
+    rootZ: 0,
+    rootPitch: 0,
+    hip: 0,
+    knee: 0,
+    lean: 0,
+  })
+  const held = useRef<SimPosture>('standing')
+  /** The settle spring: a body that stops moving keeps a little momentum. */
+  const settle = useRef(0)
+  const settleVel = useRef(0)
+
   const legacy = pose ? LEGACY[pose] : undefined
   const activePosture = legacy?.posture ?? posture ?? 'standing'
   const wanted = legacy?.activity ?? activity ?? 'none'
@@ -148,6 +222,9 @@ export function Character({
   // doing something better. Overriding unconditionally drew a sim eating
   // dinner as a sim ferrying a plate — arms out level, no hand to the mouth.
   const activeActivity = carrying !== undefined && wanted === 'none' ? 'carrying' : wanted
+
+  // Once per sim, not once per frame: it is three hashes and it never changes.
+  const vary = useMemo(() => simVariation(seed), [seed])
 
   useFrame((state, dt) => {
     const g = root.current
@@ -168,11 +245,81 @@ export function Character({
       return
     }
 
-    // Swap in the stand-in before doing any joint work, and then do none.
-    // Visibility rather than unmounting: a React re-render per sim per frame
-    // would cost more than the meshes it saved.
+    const k = blends(dt)
+    const legs = POSTURES[activePosture]
+    const hands = ACTIVITIES[activeActivity]
+
+    // ── how fast is this body actually moving over the ground? ────────────
+    // The one thing the rig never knew about itself. Core owns positions and
+    // the parent group glides towards them, so the honest answer is the world
+    // position's own derivative — which is also the only reading that stays
+    // true when a sim is being shoved sideways by `tickPersonalSpace` or
+    // carried along in a car. Rendering reads; it does not ask the store.
+    g.getWorldPosition(scratch)
+    const seen = tracked.current
+    let ground = 0
+    if (seen.known && dt > 0) {
+      const dx = scratch.x - seen.x
+      const dz = scratch.z - seen.z
+      ground = Math.sqrt(dx * dx + dz * dz) / dt
+      // a debug `moveSim`, a save load or a tab coming back is not a sprint
+      if (ground > TELEPORT_SPEED) ground = 0
+    }
+    seen.x = scratch.x
+    seen.z = scratch.z
+    seen.known = true
+    const wasMoving = speed.current
+    speed.current = mix(speed.current, ground, k.slow)
+    const pace = speed.current > FULL_SPEED ? 1 : speed.current / FULL_SPEED
+
+    // ── the posture transition ────────────────────────────────────────────
+    // A pose change is a movement with a beginning, a middle and an end, not a
+    // new target for a damp. Snapshot where the body *is* — so an interrupted
+    // change carries on from the interruption rather than snapping — then wind
+    // up, swing through, and overshoot a little on the way in.
+    if (held.current !== activePosture) {
+      const snap = poseFrom.current
+      snap.rootY = g.position.y - settle.current
+      snap.rootZ = g.position.z
+      snap.rootPitch = g.rotation.x
+      snap.hip = hipL.current.rotation.x
+      snap.knee = kneeL.current.rotation.x
+      snap.lean = torso.current.rotation.x
+      held.current = activePosture
+      poseAge.current = 0
+    }
+    poseAge.current += dt
+    const { blend, antic } = postureBlend(poseAge.current, legs)
+    const from = poseFrom.current
+    const baseHip = from.hip + (legs.hip - from.hip) * blend
+    const baseKnee = from.knee + (legs.knee - from.knee) * blend
+    const baseLean = from.lean + (legs.lean - from.lean) * blend
+
+    // ── the settle spring ─────────────────────────────────────────────────
+    // Weight. A body that stops walking does not stop moving: it drops onto
+    // the leading foot and comes back up. Kicked by deceleration and by
+    // committing to a new posture, and worth about four centimetres.
+    const sdt = dt > 0.05 ? 0.05 : dt
+    const brake = wasMoving - speed.current
+    if (brake > 0.35) settleVel.current -= brake * 0.06
+    if (antic > 0) settleVel.current -= antic * dt * 1.4
+    settleVel.current +=
+      (-SETTLE_STIFFNESS * settle.current - SETTLE_DAMPING * settleVel.current) * sdt
+    settle.current += settleVel.current * sdt
+    if (settle.current > 0.05) settle.current = 0.05
+    else if (settle.current < -0.05) settle.current = -0.05
+
+    g.rotation.x = from.rootPitch + (legs.rootPitch - from.rootPitch) * blend
+    g.position.y = from.rootY + (legs.rootY - from.rootY) * blend + settle.current
+    // Along the sim's own facing, which is the bed's own axis once core has
+    // turned them onto it — see `rootZ`.
+    g.position.z = from.rootZ + (legs.rootZ - from.rootZ) * blend
+
+    // Swap in the stand-in and then do no joint work at all. Visibility rather
+    // than unmounting: a React re-render per sim per frame would cost more than
+    // the meshes it saved. Everything above this line still runs, because a sim
+    // has to be able to lie down on the far side of the village.
     if (detailed.current && stub.current) {
-      g.getWorldPosition(scratch)
       const camera = state.camera as THREE.PerspectiveCamera
       const limitSq = farLimitSq(state.size.height, camera.isPerspectiveCamera ? camera.fov : 45)
       const far = scratch.distanceToSquared(camera.position) > limitSq
@@ -180,49 +327,71 @@ export function Character({
         detailed.current.visible = !far
         stub.current.visible = far
       }
-      if (far) {
-        // the body still has to stand up, sit down and lie on a bed
-        g.rotation.x = damp(g.rotation.x, POSTURES[activePosture].rootPitch, dt)
-        g.position.y = damp(g.position.y, POSTURES[activePosture].rootY, dt)
-        g.position.z = damp(g.position.z, POSTURES[activePosture].rootZ, dt)
-        return
-      }
+      if (far) return
     }
 
-    const { phase, scale } = simVariation(seed)
-    const t = state.clock.elapsedTime + phase
-    const legs = POSTURES[activePosture]
-    const hands = ACTIVITIES[activeActivity]
+    const t = state.clock.elapsedTime + vary.phase
 
-    g.rotation.x = damp(g.rotation.x, legs.rootPitch, dt)
-    g.position.y = damp(g.position.y, legs.rootY, dt)
-    // Along the sim's own facing, which is the bed's own axis once core has
-    // turned them onto it — see `rootZ`.
-    g.position.z = damp(g.position.z, legs.rootZ, dt)
+    // ── the gait, in metres rather than in seconds ────────────────────────
+    // `sin(t * 9)` was a cadence with no relationship to the ground, so a sim
+    // walking slowly skated and a sim being shoved stood still and pedalled.
+    // The phase advances π per step *of ground covered*, and the swing that
+    // reaches that far is `STEP_LENGTH`'s other half.
+    const onFoot = activePosture === 'standing' || activePosture === 'walking'
+    if (onFoot && speed.current > 0.05) {
+      gait.current += ((Math.PI * speed.current) / (STEP_LENGTH * vary.stride)) * dt
+      if (gait.current > TAU) gait.current -= TAU
+    }
+    const gp = onFoot ? gait.current : 0
+    const gs = Math.sin(gp)
+    const gc = Math.cos(gp)
+    // Amplitude comes off the speed and not off the posture, which is what
+    // makes stopping a deceleration rather than a cut: core says `standing`
+    // the instant the last waypoint lands, and the body is still gliding.
+    const swing = onFoot ? POSTURES.walking.stride * vary.stride * pace * gs : 0
+
+    // ── idle life ─────────────────────────────────────────────────────────
+    // Clamping a slow sine to ±1 gives long holds with a quick change between
+    // them, which is what shifting your weight looks like; the bare sine is a
+    // metronome and reads as a screensaver. The rate was measured off a contact
+    // sheet — at 0.17 rad/s the wave holds for thirteen seconds a side, and a
+    // sim who shifts their weight twice a minute is a sim standing still.
+    //
+    // Seated counts, and it is not a detail: a chapel of twelve on their pews
+    // and a classroom of fifteen at their desks are the two biggest crowds in
+    // the village, and both of them are sitting down.
+    const still = hands.motion === 'none' && (onFoot || activePosture === 'sitting') ? 1 - pace : 0
+    const shift = still > 0 ? clamp1(Math.sin(t * 0.45 * vary.fidget) * 2.6) * still : 0
+    // …but only somebody on their feet can take the weight off one of them.
+    const load = onFoot ? shift : 0
 
     // ── legs ──────────────────────────────────────────────────────────────
-    const stride = Math.sin(t * 9) * legs.stride * scale
     // The knee only bends on the leg swinging back, which is what stops the
-    // walk reading as a pair of scissors.
-    const bendL = legs.stride > 0 ? Math.max(0, -stride) * 1.1 : 0
-    const bendR = legs.stride > 0 ? Math.max(0, stride) * 1.1 : 0
-    hipL.current.rotation.x = damp(hipL.current.rotation.x, legs.hip + stride, dt)
-    hipR.current.rotation.x = damp(hipR.current.rotation.x, legs.hip - stride, dt)
-    kneeL.current.rotation.x = damp(kneeL.current.rotation.x, legs.knee + bendL, dt)
-    kneeR.current.rotation.x = damp(kneeR.current.rotation.x, legs.knee + bendR, dt)
+    // walk reading as a pair of scissors; standing still, the *unloaded* leg
+    // is the one that softens.
+    const bendL = swing < 0 ? -swing * 1.1 : 0
+    const bendR = swing > 0 ? swing * 1.1 : 0
+    hipL.current.rotation.x = baseHip + swing
+    hipR.current.rotation.x = baseHip - swing
+    kneeL.current.rotation.x = baseKnee + bendL + (load < 0 ? -load * 0.17 : 0)
+    kneeR.current.rotation.x = baseKnee + bendR + (load > 0 ? load * 0.17 : 0)
 
     // ── torso ─────────────────────────────────────────────────────────────
-    const breath = Math.sin(t * 1.7) * 0.01
-    const bobbing = legs.stride > 0 ? Math.abs(Math.sin(t * 9)) * legs.bob : breath
-    torso.current.position.y = damp(torso.current.position.y, bobbing, dt, 6)
-    torso.current.rotation.x = damp(torso.current.rotation.x, legs.lean, dt, 6)
+    const breath = Math.sin(t * 1.7) * 0.012
+    torso.current.position.y = POSTURES.walking.bob * pace * gaitBob(gs) + breath * (1 - pace)
+    torso.current.rotation.x = baseLean + pace * 0.05 + vary.lean + antic * 0.1
 
-    // ── arms ──────────────────────────────────────────────────────────────
+    // ── arms and the trade in the hands ───────────────────────────────────
     // Walking swings the arms; an activity that wants the hands overrides it.
-    const walkArm = activeActivity === 'none' ? -stride * 0.8 : 0
+    const walkArm = activeActivity === 'none' ? -swing * 0.8 * vary.swing : 0
+    const armBend = walkArm < 0 ? walkArm * 0.3 : -walkArm * 0.3
+    // Bursts: `sin` gated at zero, so the sim gestures, listens, gestures.
+    const env =
+      hands.burst === undefined ? 1 : 0.25 + 0.75 * Math.max(0, Math.sin(t * hands.burst * TAU))
+    const cyc = hands.motion === 'none' ? 0 : Math.sin(t * hands.rate) * env
+    const wave = cyc * hands.amount * vary.scale
     let cycleL = 0
     let cycleR = 0
-    const wave = Math.sin(t * hands.rate) * hands.amount * scale
     if (hands.motion === 'swing') {
       cycleL = wave
       cycleR = -wave
@@ -230,8 +399,8 @@ export function Character({
       cycleL = wave
       cycleR = wave
     } else if (hands.motion === 'twitch') {
-      cycleL = Math.abs(wave)
-      cycleR = Math.abs(Math.sin(t * hands.rate + 1.1)) * hands.amount * scale
+      cycleL = wave < 0 ? -wave : wave
+      cycleR = Math.abs(Math.sin(t * hands.rate + 1.1)) * hands.amount * vary.scale * env
     } else if (hands.motion === 'reach') {
       // hand to mouth and back down, which needs the elbow, not the shoulder
       cycleR = (Math.sin(t * hands.rate) * 0.5 + 0.5) * hands.amount
@@ -247,26 +416,49 @@ export function Character({
     const shoulderCycleL = hands.motion === 'swing' ? cycleL : 0
     const shoulderCycleR = hands.motion === 'swing' ? cycleR : 0
 
-    shoulderL.current.rotation.x = damp(
+    shoulderL.current.rotation.x = mix(
       shoulderL.current.rotation.x,
       hands.shoulderL + walkArm + shoulderCycleL,
-      dt,
+      k.mid,
     )
-    shoulderR.current.rotation.x = damp(
+    shoulderR.current.rotation.x = mix(
       shoulderR.current.rotation.x,
       hands.shoulderR - walkArm + shoulderCycleR,
-      dt,
+      k.mid,
     )
-    elbowL.current.rotation.x = damp(elbowL.current.rotation.x, hands.elbowL + elbowCycleL, dt)
-    elbowR.current.rotation.x = damp(elbowR.current.rotation.x, hands.elbowR + elbowCycleR, dt)
+    elbowL.current.rotation.x = mix(
+      elbowL.current.rotation.x,
+      hands.elbowL + elbowCycleL + armBend,
+      k.mid,
+    )
+    elbowR.current.rotation.x = mix(
+      elbowR.current.rotation.x,
+      hands.elbowR + elbowCycleR + armBend,
+      k.mid,
+    )
+
+    // ── the whole body's weight ───────────────────────────────────────────
+    // Roll on the outer group so the legs come with it, and turn the shoulders
+    // against the pelvis on the inner one. Between them these are most of what
+    // reads as a trade from across the street: a saw bench is a torso turning,
+    // and a torso is a hundred times the silhouette of a forearm.
+    if (detailed.current) detailed.current.rotation.z = gc * 0.03 * pace + shift * 0.045
+    hips.current.rotation.y = -gs * 0.08 * pace + (hands.twist ?? 0) * cyc
+    hips.current.position.x = shift * 0.03
+    hips.current.position.z = (hands.push ?? 0) * cyc
 
     // ── head ──────────────────────────────────────────────────────────────
-    // Idle micro-gestures: a slow look around, only when they are not busy.
-    const idle = activeActivity === 'none' && legs.stride === 0
-    const glance = idle ? Math.sin(t * 0.31) * 0.42 : 0
-    const nod = hands.motion === 'twitch' ? Math.sin(t * 1.3) * 0.03 : 0
-    head.current.rotation.x = damp(head.current.rotation.x, hands.headPitch + nod, dt, 5)
-    head.current.rotation.y = damp(head.current.rotation.y, glance, dt, 2.5)
+    // Look around while there is nothing to do, and nod along with whatever
+    // the hands are at. Held gaze rather than a sweep, for the same reason the
+    // weight shift is clamped: a head panning back and forth for ever is an
+    // oscillating fan, not a person waiting for a bus.
+    const glance = still > 0 ? clamp1(Math.sin(t * 0.29) * 2.4) * 0.55 * still : 0
+    head.current.rotation.x = mix(
+      head.current.rotation.x,
+      hands.headPitch + (hands.nod ?? 0) * Math.sin(t * hands.rate * 0.5) * env - pace * 0.06,
+      k.slow,
+    )
+    head.current.rotation.y = mix(head.current.rotation.y, glance, k.gaze)
   })
 
   const arm = (
@@ -357,32 +549,34 @@ export function Character({
         </mesh>
       </group>
       <group ref={detailed}>
-      <group ref={hips}>
-        <group ref={torso}>
-          {/* torso */}
-          <mesh position={[0, 0.82, 0]} castShadow>
-            <boxGeometry args={[0.36, 0.52, 0.2]} />
-            <meshStandardMaterial color={colors.shirt} roughness={0.9} flatShading />
-          </mesh>
-          {/* head, on its own pivot at the neck so it can nod and look about */}
-          <group ref={head} position={[0, 1.11, 0]}>
-            <mesh position={[0, 0.13, 0]} castShadow>
-              <boxGeometry args={[0.24, 0.26, 0.22]} />
-              <meshStandardMaterial color={colors.skin} roughness={0.9} flatShading />
+        <group ref={hips}>
+          <group ref={torso}>
+            {/* torso */}
+            <mesh position={[0, 0.82, 0]} castShadow>
+              <boxGeometry args={[0.36, 0.52, 0.2]} />
+              <meshStandardMaterial color={colors.shirt} roughness={0.9} flatShading />
             </mesh>
-            <mesh position={[0, 0.25, -0.02]} castShadow>
-              <boxGeometry args={[0.26, 0.1, 0.24]} />
-              <meshStandardMaterial color={colors.hair} roughness={1} flatShading />
-            </mesh>
+            {/* head, on its own pivot at the neck so it can nod and look about */}
+            <group ref={head} position={[0, 1.11, 0]}>
+              <mesh position={[0, 0.13, 0]} castShadow>
+                <boxGeometry args={[0.24, 0.26, 0.22]} />
+                <meshStandardMaterial color={colors.skin} roughness={0.9} flatShading />
+              </mesh>
+              <mesh position={[0, 0.25, -0.02]} castShadow>
+                <boxGeometry args={[0.26, 0.1, 0.24]} />
+                <meshStandardMaterial color={colors.hair} roughness={1} flatShading />
+              </mesh>
+            </group>
+            {arm(shoulderL, elbowL, -1)}
+            {arm(shoulderR, elbowR, 1)}
+            {/* What they are carrying, held between the hands. */}
+            {carrying !== undefined && (
+              <HeldProp kind={carrying} seated={activePosture === 'sitting'} />
+            )}
           </group>
-          {arm(shoulderL, elbowL, -1)}
-          {arm(shoulderR, elbowR, 1)}
-          {/* What they are carrying, held between the hands. */}
-          {carrying !== undefined && <HeldProp kind={carrying} seated={activePosture === 'sitting'} />}
         </group>
-      </group>
-      {leg(hipL, kneeL, -1)}
-      {leg(hipR, kneeR, 1)}
+        {leg(hipL, kneeL, -1)}
+        {leg(hipR, kneeR, 1)}
       </group>
     </group>
   )

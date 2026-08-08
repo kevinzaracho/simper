@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ACTIVITIES, POSTURES, simVariation } from './clips'
+import { ACTIVITIES, POSTURES, STEP_LENGTH, gaitBob, postureBlend, simVariation } from './clips'
 
 /**
  * The animation tables, checked as numbers.
@@ -74,5 +74,132 @@ describe('animation clips', () => {
       expect(v.scale).toBeGreaterThan(0.5)
       expect(v.scale).toBeLessThan(1.5)
     }
+  })
+
+  it('varies the gait per sim without ever varying it much', () => {
+    // Fifty-two people walking on the same beat is uncanny; fifty-two people
+    // walking at visibly different speeds in the same village is worse, and
+    // it is what an unbounded multiplier buys. Every trait is a nudge.
+    const seeds = Array.from({ length: 60 }, (_, i) => i * 7 + 3)
+    const strides = seeds.map((s) => simVariation(s).stride)
+    for (const v of seeds.map(simVariation)) {
+      expect(v.stride).toBeGreaterThan(0.8)
+      expect(v.stride).toBeLessThan(1.2)
+      expect(v.swing).toBeGreaterThan(0.7)
+      expect(v.swing).toBeLessThan(1.3)
+      expect(v.fidget).toBeGreaterThan(0.4)
+      expect(v.fidget).toBeLessThan(1.6)
+      expect(Math.abs(v.lean)).toBeLessThan(0.06)
+    }
+    // …and it has to actually vary: a hash that collapses is a village in
+    // lockstep that passes every range check above.
+    expect(new Set(strides.map((s) => s.toFixed(3))).size).toBeGreaterThan(30)
+  })
+})
+
+/**
+ * The two curves that carry the timing.
+ *
+ * Both used to be one exponential damp at speed 10 for everything, which is
+ * the shape with no beginning and no end — and the bob was in the wrong phase
+ * on top of it. Numbers, so a screenshot is not the only instrument.
+ */
+describe('weight and timing', () => {
+  it('winds up, swings through, overshoots and then stops exactly on the pose', () => {
+    const sit = POSTURES.sitting
+    // the wind-up: nothing has moved yet, and the anticipation is at its peak
+    const early = postureBlend(sit.enter * sit.antic * 0.5, sit)
+    expect(early.blend, 'the sit starts moving before the body gathers itself').toBe(0)
+    expect(early.antic).toBeGreaterThan(0.5)
+
+    // the follow-through: somewhere past the wind-up it goes past the target
+    const samples = Array.from({ length: 40 }, (_, i) =>
+      postureBlend((sit.enter * (i + 1)) / 40, sit),
+    )
+    expect(Math.max(...samples.map((s) => s.blend)), 'the sit has no overshoot').toBeGreaterThan(
+      1.02,
+    )
+
+    // and it lands, exactly. `rootPitch` and `rootZ` lay a sleeper along their
+    // own bed; a curve that only approaches 1 leaves every sleeper a few
+    // centimetres off their own pillow, for ever.
+    for (const clip of Object.values(POSTURES)) {
+      expect(postureBlend(clip.enter, clip)).toEqual({ blend: 1, antic: 0 })
+      expect(postureBlend(clip.enter * 100, clip).blend).toBe(1)
+      expect(postureBlend(0, clip).blend, 'a posture change starts somewhere else').toBe(0)
+    }
+  })
+
+  it('takes longer to lie down than to sit down than to take a step', () => {
+    expect(POSTURES.lying.enter).toBeGreaterThan(POSTURES.sitting.enter)
+    expect(POSTURES.sitting.enter).toBeGreaterThan(POSTURES.standing.enter)
+    expect(POSTURES.standing.enter).toBeGreaterThan(POSTURES.walking.enter)
+    for (const [name, clip] of Object.entries(POSTURES)) {
+      expect(clip.enter, `${name} changes posture instantly`).toBeGreaterThan(0)
+      expect(clip.antic, `${name} spends most of the move winding up`).toBeLessThan(0.4)
+      expect(clip.antic).toBeGreaterThanOrEqual(0)
+    }
+  })
+
+  it('drops the body at double support and lifts it at mid-stance', () => {
+    // The hips swing ±stride·sin φ, so φ = 0 and π are legs-together (one
+    // straight leg holding everything up: the high point) and φ = ±π/2 is the
+    // widest part of the stride (the low point). `|sin|` had it exactly the
+    // wrong way round and never went below standing height at all.
+    expect(gaitBob(Math.sin(0))).toBeGreaterThan(0)
+    expect(gaitBob(Math.sin(Math.PI))).toBeGreaterThan(0)
+    expect(gaitBob(Math.sin(Math.PI / 2))).toBeLessThan(0)
+    expect(gaitBob(Math.sin(-Math.PI / 2))).toBeLessThan(0)
+    // symmetric about zero, so a walk does not drift upwards over a street
+    const mean =
+      Array.from({ length: 64 }, (_, i) => gaitBob(Math.sin((i * Math.PI * 2) / 64))).reduce(
+        (a, b) => a + b,
+        0,
+      ) / 64
+    expect(Math.abs(mean)).toBeLessThan(1e-9)
+  })
+
+  it('takes a step exactly as long as the leg swinging it can reach', () => {
+    // The gait phase advances π per step *of ground covered*, so the swing
+    // amplitude and `STEP_LENGTH` are one fact stated twice. Get them out of
+    // step and the feet slide — which is what a fixed `sin(t · 9)` did at
+    // every speed but one.
+    const HIP_TO_ANKLE = 0.59 // the rig: hip pivot 0.56, ankle −0.03
+    const reach = 2 * HIP_TO_ANKLE * Math.sin(POSTURES.walking.stride)
+    expect(
+      Math.abs(reach - STEP_LENGTH) / STEP_LENGTH,
+      `a ${POSTURES.walking.stride} rad swing reaches ${reach.toFixed(2)} m ` +
+        `and the gait spends ${STEP_LENGTH} m on it`,
+    ).toBeLessThan(0.1)
+  })
+
+  it('gives a gesture beats, and a saw none', () => {
+    // A metronome is not a gesture: conversation pauses and resumes, and a
+    // burst envelope is how the hands say so. A machine tool does not pause.
+    expect(ACTIVITIES.talking.burst ?? 0).toBeGreaterThan(0)
+    expect(ACTIVITIES.working.burst ?? 0).toBe(0)
+    // …and a trade is legible from across the street because the torso turns,
+    // not because a forearm does — at forty pixels a forearm is not there.
+    expect(ACTIVITIES.working.twist ?? 0).toBeGreaterThan(0.1)
+    for (const [name, clip] of Object.entries(ACTIVITIES)) {
+      expect(Math.abs(clip.twist ?? 0), `${name} wrings its own spine`).toBeLessThan(0.35)
+      expect(Math.abs(clip.push ?? 0), `${name} walks about while standing still`).toBeLessThan(0.2)
+      expect(Math.abs(clip.nod ?? 0), `${name} nods its head off`).toBeLessThan(0.25)
+      if (clip.burst !== undefined) {
+        expect(clip.burst, `${name} bursts faster than it cycles`).toBeLessThan(clip.rate)
+      }
+    }
+  })
+
+  it('leaves nobody in the village perfectly still', () => {
+    // The mannequin test. This village has a classroom of fifteen and a dairy
+    // with six, and a crowd of statues is what makes a place read as a model
+    // railway. Every clip either cycles or is a posture the body breathes in.
+    const frozen = Object.entries(ACTIVITIES).filter(
+      ([, c]) => c.motion === 'none' && !c.nod && !c.twist,
+    )
+    // `none` is idle — the component gives it the weight shift and the glance
+    // — and a sleeper, a driver and a pair of full hands are meant to hold.
+    expect(frozen.map(([name]) => name).sort()).toEqual(['carrying', 'driving', 'none', 'sleeping'])
   })
 })
