@@ -2002,14 +2002,13 @@ export class SimWorld {
       // on the one lavatory the building had, which is the crowd the owner
       // reported. Only fires while they are still inside the school: they go
       // home, and the rest of the afternoon is their own.
-      if (
-        !night &&
-        !busy &&
-        resident?.role === 'student' &&
-        this.school &&
-        hour >= this.school.endHour &&
-        this.inSchool(pos)
-      ) {
+      const dayOver =
+        !night && resident?.role === 'student' && this.school && hour >= this.school.endHour
+      // The bell un-lingers before it dismisses: see `stopLingering`. Without
+      // this the branch below never fires for the one pupil who is enjoying
+      // themselves, because enjoying yourself counts as busy.
+      if (dayOver && busy && this.inSchool(pos)) this.stopLingering(e)
+      if (dayOver && !busy && this.inSchool(pos)) {
         this.queueGoHere(e, npc.homeSpot, 'autonomy')
         continue
       }
@@ -3151,6 +3150,27 @@ export class SimWorld {
    *   early. So the worst case is a sim watching the full ninety minutes of
    *   television the definition already allows.
    */
+  /**
+   * Stop an enjoyable thing outstaying an obligation.
+   *
+   * A fourth rule, and it cost a school day to learn: **duty un-lingers.** The
+   * bell, and the branches like it, only speak to a sim with an empty queue —
+   * and a sim who is lingering is *busy*, so the dismissal never reached them.
+   * One pupil was still among the desks an hour after the bell for exactly that
+   * reason, and one adult never clocked in.
+   *
+   * This clears the flag rather than the queue. Force-clearing a queue skips
+   * `releaseObject`, which leaves the sim standing inside the furniture, where
+   * recast's erosion leaves no polygon and `findPath` answers null to
+   * everywhere — that is a bug this project has already shipped once. Cleared
+   * here, the action simply ends the next time its need is full, which is what
+   * would have happened if it had never rolled to linger at all.
+   */
+  private stopLingering(sim: Entity): void {
+    const action = this.world.getComponent(sim, ActionQueue)?.current
+    if (action?.linger === true) action.linger = false
+  }
+
   private lingers(
     sim: Entity,
     action: ActionInstance,
@@ -3752,7 +3772,12 @@ export class SimWorld {
           career.lastWorkedDay = day
           this.clearQueue(sim, queue)
           this.world.removeComponent(sim, Movement)
-        } else if (!queue.current && queue.queue.length === 0) {
+        } else if (queue.current || queue.queue.length > 0) {
+          // A shift un-lingers, for the same reason the bell does: the commute
+          // below only fires on an empty queue, and enjoying yourself counts as
+          // busy. One adult never clocked in at all. See `stopLingering`.
+          this.stopLingering(sim)
+        } else {
           // a shift gets you out of bed: an NPC resting at home wakes for it
           const npc = this.world.getComponent(sim, Npc)
           if (npc) npc.dormant = false
