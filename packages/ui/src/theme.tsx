@@ -411,6 +411,16 @@ export const UI_CSS = `
 }
 .simper-ui .ui-seg--fill { display: flex; width: 100%; }
 .simper-ui .ui-seg--fill > .ui-seg__item { flex: 1; justify-content: center; }
+/* A group that would rather take a second row than clip a word.
+   flex:1 is flex-basis:0, which lets an item shrink past its own text — fine
+   for three three-letter presets, not fine for four style names: measured at
+   700 px the dock is 240 px and "Clásico" was drawn over the panel's edge.
+   max-content is the floor, and what does not fit wraps. (No backticks in
+   here: this whole stylesheet is one template literal.) */
+.simper-ui .ui-seg--wrap { flex-wrap: wrap; justify-content: center; }
+/* max-width so the leftover on the last row is a button and not a banner: it
+   grows to fill like every other segment, up to half the row. */
+.simper-ui .ui-seg--wrap > .ui-seg__item { min-width: max-content; max-width: 50%; }
 .simper-ui .ui-seg__item {
   display: inline-flex;
   align-items: center;

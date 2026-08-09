@@ -153,10 +153,14 @@ export function SettingsPanel({
               {t('Art style')}
             </div>
             {/* Four segments where every other group in this panel has three,
-                so this one is allowed to wrap rather than squeezing each label
-                to three letters — `ui-seg--fill` shares the row evenly and the
-                dock is narrower at small widths. */}
-            <div className="ui-seg ui-seg--fill" role="group" aria-label={t('Art style')}>
+                and the dock is 240 px on a narrow window. `--wrap` is what
+                stops "Clásico" being drawn over the panel's edge: a widget
+                gives ground by wrapping, never by clipping a word. */}
+            <div
+              className="ui-seg ui-seg--fill ui-seg--wrap"
+              role="group"
+              aria-label={t('Art style')}
+            >
               {ART_STYLES.map((option) => (
                 <button
                   key={option.id}
