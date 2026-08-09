@@ -887,10 +887,35 @@ lastAutosaveDay(ref, starts 0)` — after loading a day-N save it autosaves
   mounted.** So with the post chain on, this game had *no* tone mapping at all,
   and `low` — which mounts no composer — kept R3F's ACES default: two presets of
   the same game graded differently, for its whole life, with nothing in the repo
-  saying so. Both paths now come from one token (`ART.post.toneMapping`), and
-  **the two libraries number the modes differently** — three's ACES is 4,
-  postprocessing's is 7, because postprocessing carries a `CINEON` three does
-  not. `TONE_MAPPING` holds both columns. Never write an integer.
+  saying so. Both paths now come from one token (`ART.post.toneMapping`) and
+  `TONE_MAPPING` holds both columns. **Never write an integer**, and read the
+  next bullet before you touch the table.
+- **`CINEON` and `OPTIMIZED_CINEON` are the same value in `postprocessing`, and
+  an out-of-range tone-mapping mode is silent.** The enum is
+  `… UNCHARTED2: 4, OPTIMIZED_CINEON: 5, CINEON: 5, ACES_FILMIC: 6, AGX: 7,
+  NEUTRAL: 8` — an alias for one slot, not two. Counting them as two is what put
+  `TONE_MAPPING`'s `post` column one too high in every row for the whole of stage
+  Z, one line under the comment written to prevent exactly this. It did not
+  throw, because `ToneMappingEffect`'s `mode` setter has **no error path**: it
+  falls through to `default: defines.set('toneMapping(texel)', 'texel')`, i.e. a
+  straight copy. So `voxel` and `flat` shipped with *no tone mapping at all* on
+  `medium` and `high`, and `diorama` was graded with Neutral there and AgX on
+  `low` — which is what the owner was reporting as *"en bajo pierde color"*. He
+  was comparing two different film curves and had been since the treatments were
+  written. `packages/renderer/src/toneMapping.test.ts` asserts both columns
+  against the installed `three` and `postprocessing`; **this bug is bump-shaped,
+  so a hand-written table is not a guard.** The general rule: a table of magic
+  integers copied out of a dependency can only be held by asserting it against
+  that dependency, and a library that degrades silently rather than throwing will
+  never tell you the table is wrong.
+- **Neutral and "no tone mapping" look nearly identical, which is why nobody
+  caught it.** Khronos Neutral is close to a straight copy below about 0.8 and
+  only rolls the highlights, so `voxel` and `flat` — which ask for Neutral —
+  barely moved when the table was fixed. **ACES and AgX are the loud ones**: both
+  desaturate as they roll up, so on a palette authored at full saturation they
+  arrive chalky, and town-wide, where the fog already carries most of the frame,
+  they read as a wash. If a treatment looks washed out, check its curve before
+  you touch its palette.
 - **A screen-space pass whose radius is in metres is invisible at the zoom people
   play at.** N8AO's `aoRadius` was 0.9 m, which town-wide is a fraction of a
   pixel — so the most expensive thing the renderer does was doing nothing in the

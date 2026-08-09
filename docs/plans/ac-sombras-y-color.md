@@ -1,5 +1,27 @@
 # Plan — las sombras y el color (`diorama`)
 
+> **Track C is SHIPPED (stage AE, 2026-08-08) — C1, C2 and C3 are done.**
+> The off-by-one was confirmed against `node_modules` before anything changed and
+> is now in GOTCHAS; the table is corrected and guarded by
+> `packages/renderer/src/toneMapping.test.ts`. Two things came out differently
+> from what this plan expected and are worth reading before you start A or B:
+>
+> - **C2's decision is still open and it is the owner's.** The sheet he chose
+>   `diorama` from was graded Neutral by the bug, so fixing it *changed the
+>   picture he approved*. `tools/screenshots/out/art/curva.html` is the
+>   comparison; nothing was picked. `?tone=aces|agx|neutral` now exists so a
+>   curve can be judged without editing a token in a shared tree.
+> - **C3's answer is not the one the options anticipated.** After the curve
+>   agrees, what `low` still lacks is **shadows**, not colour — and the composer
+>   (`App.tsx:545`) and the shadows (`App.tsx:523`) are two independent switches,
+>   so a grade-only composer would not fix what the eye sees. No frame time was
+>   measured; the machine was not idle.
+>
+> **Tracks A and B below are untouched and this file is still their
+> specification.** Sequencing note from "Couplings and risks" is now satisfied:
+> fault 3 has landed, so `high` can be re-photographed and the AO tuned against
+> the curve it will actually ship with.
+
 Line numbers are against the **working tree of 2026-08-08** with three agents'
 uncommitted work in it. Anchor on symbol names; re-check the numbers after they
 land.

@@ -1348,6 +1348,57 @@ measured number in `docs/HANDOFF.md`, stage G7.
   master/sfx/ambience and `packages/ui` was another agent's; the new cues ride
   sfx.
 
+## Stage AE — the curve was off by one (2026-08-08)
+
+Track C of `docs/plans/ac-sombras-y-color.md`, shipped. The owner's *"en bajo
+básicamente pierde color"* was `TONE_MAPPING`'s `post` column being one too high
+in every row, because `CINEON` and `OPTIMIZED_CINEON` are the **same value** in
+`postprocessing` and the comment counted them as two. Consequence: `diorama` was
+graded Neutral on `medium`/`high` and AgX on `low`, and `voxel`/`flat` asked for
+an out-of-range mode that `ToneMappingEffect` resolves **silently** to a straight
+copy — no tone mapping at all. Full account in `docs/HANDOFF.md` stage AE; the
+finding is in GOTCHAS under "Rendering". Commits `825aba4` (the guard; the table
+itself landed swept into `49f6ade`), `f2290a1`, `79bbfe8`.
+
+### OPEN — the owner has to choose, and `diorama` is worse for him until he does
+
+**`tools/screenshots/out/art/curva.html`**, five rows, one variable. The sheet he
+picked `diorama` from was shot at `high`, where the bug graded it **Neutral** —
+so what he approved was Neutral, and the corrected token says AgX. Recommendation
+on the table, deliberately not applied: **`DIORAMA.post.toneMapping` →
+`'neutral'`**, one word in `packages/renderer/src/artDirection.ts`. He can judge
+it himself with `?art=diorama&tone=neutral` against `?art=diorama` before anyone
+edits anything.
+
+Until it is decided, `medium` on `diorama` is a *visible regression* for him:
+correcting the table took away the grade he liked. That is the price of a
+correctness fix and it is one word to reverse.
+
+### OPEN — what `low` still lacks is shadows, not colour
+
+Measured by looking, same treatment/camera/clock: with both arms now on the same
+curve, the remaining difference is that **nothing casts a shadow at `low`**
+(`apps/game/src/App.tsx:523`). The colour gap left is the grade chain
+(`HueSaturation` +0.06, `BrightnessContrast`, the vignette), and it is small.
+**So the plan's "give `low` a grade-only composer" does not fix what the eye
+sees** — the composer (line 545) and the shadows (line 523) are two independent
+switches. Whichever is done, `low` keeps `effectsOn === false` under software GL
+and `disableAdaptiveQuality` must still fire.
+
+No frame time was taken: another agent was committing and running Playwright in
+the same worktree throughout. When somebody measures it — paired, alternating
+arms in one page, camera asserted at (117.6, 92.4, 117.6), `gl.getPixelRatio()`
+printed per arm, idle machine — **do not assume stage K's "`low` is not faster
+than `medium`" still holds**; that predates the sky dome, the subdivided ground
+and a town-wide shadow volume.
+
+### Still open from the same plan — tracks A and B, untouched
+
+`docs/plans/ac-sombras-y-color.md` remains the specification for both.
+**B1 first if anyone touches the light**: `shadow.radius` and `shadow.intensity`
+are written every frame in `aimSun`, so nothing poked from a console survives to
+the next frame.
+
 ## Stage AD — the ground the game is played on (2026-08-08)
 
 The two items stage Z left open about the largest surface in every screenshot.

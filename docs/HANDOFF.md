@@ -3,7 +3,20 @@
 Updated: 2026-08-08. Branch `feat/camera-world-ux`, ~59 commits on top of
 `adcf944`, fourteen agents.
 
-**Latest first:** stage **AD** (immediately below) is the ground the game is
+**Latest first:** stage **AE** (immediately below) is the answer to *"en bajo
+básicamente pierde color"* and it is **one integer, wrong by one, in every row of
+a three-row table** — with a decision for the owner attached that he has to make
+by looking. Read its first section before you copy any constant out of a
+dependency: `CINEON` and `OPTIMIZED_CINEON` are the **same value** in
+`postprocessing`, the comment that set the table counted them as two, and
+`ToneMappingEffect` answers an out-of-range mode with **a straight copy instead
+of an error** — so two of the four treatments have been shipping with *no tone
+mapping at all* since stage Z wrote the token that exists to prevent exactly
+that. Read its second section before you switch a treatment on: fixing the table
+**changes the picture the owner approved**, because the sheet he chose `diorama`
+from was graded with the curve the bug happened to select, and `tools/
+screenshots/out/art/curva.html` is the five-row comparison that settles it.
+Then stage **AD** is the ground the game is
 played on — **the village's own lawns were one flat colour each, and every one
 of them was noon-green at half past nine at night.** Read its second section
 before you write any colour transform that runs before the palette: three of the
@@ -154,6 +167,166 @@ answer is that **the frame is paid per pixel and barely at all per object**.
 Two of this file's own performance claims were wrong and are corrected in
 place. Stage **H** (the camera snapping back, and what `m3-build > 2-floor
 annex` was really doing) is further down under "What was verified".
+
+---
+
+## Stage AE — the curve, off by one, and a decision for the owner (2026-08-08)
+
+The owner played all three treatments and reported two things: *"en bajo
+básicamente pierde color, todo se ve como que le falta el color"*, and that
+`medium` is the best-looking. Both are true, both are the same bug, and the bug
+is **one integer per row in a three-row table**. Track C of
+`docs/plans/ac-sombras-y-color.md`; tracks A (`high` too dark) and B (jagged
+shadow edges) are still open and are somebody else's.
+
+### `CINEON` and `OPTIMIZED_CINEON` are the same value
+
+`TONE_MAPPING` (`packages/renderer/src/artDirection.ts`) turns a curve's *name*
+into two integers, because three and `postprocessing` number their curves
+differently. The `three` column was right. The `post` column was **one too high
+in all three rows**, and the comment above it said why: *"postprocessing carries
+a `CINEON` the renderer does not"*. It carries the **name**. Read off
+`node_modules/.pnpm/postprocessing@6.39.3_three@0.185.1/…/build/index.js:8201`:
+
+```
+LINEAR 0 · REINHARD 1 · REINHARD2 2 · REINHARD2_ADAPTIVE 3 · UNCHARTED2 4
+OPTIMIZED_CINEON 5 · CINEON 5      ← one slot, two names
+ACES_FILMIC 6 · AGX 7 · NEUTRAL 8
+```
+
+Confirmed against the shipped source before anything was changed, as the brief
+asked, because this project has been wrong about a cause six times. Both halves
+check out: three r185 is `ACESFilmic 4, AgX 6, Neutral 7`
+(`three/src/constants.js:454,472,482`), and `ToneMappingEffect`'s `mode` setter
+(`index.js:13452`) has **no error path** — it ends
+`default: this.defines.set('toneMapping(texel)', 'texel')`, i.e. **a straight
+copy**. An out-of-range mode is not a crash and not a warning; it is a pass that
+does nothing.
+
+So what every treatment was actually being graded with:
+
+| treatment | asks for | `medium` / `high` (composer) | `low` (no composer) |
+| --- | --- | --- | --- |
+| `base` | aces | 7 = **AgX** | 4 = ACES ✓ |
+| `voxel` | neutral | 9 = **nothing at all** | 7 = Neutral ✓ |
+| **`diorama`** | agx | 8 = **Neutral** | 6 = AgX ✓ |
+| `flat` | neutral | 9 = **nothing at all** | 7 = Neutral ✓ |
+
+**That table is the owner's sentence, mechanically.** He plays `diorama`. On
+`medium` it was Neutral, which holds hue and saturation; on `low` it was AgX,
+which desaturates as it rolls up. He was comparing two different film curves and
+had been since the treatments were written. `low` was never the arm that
+changed — it was right all along.
+
+`toneMapping.test.ts` asserts both columns against the installed `three` and
+`postprocessing` (`postprocessing` is a devDependency of `packages/renderer` for
+exactly that; it was already in the tree, so the install is a link and no
+download). **Five of its seven tests are red on the values that shipped.** A
+hand-written table would not have been a guard: this bug is bump-shaped, and the
+only thing that survives a bump is asking the dependency.
+
+### The fix changes the picture the owner approved. That is his call, not ours.
+
+Stage Z's contact sheet was shot at `high` (`art.mjs`,
+`SIMPER_ART_PRESET ?? 'high'`), where `diorama` was graded **Neutral**. So *what
+he chose was Neutral-graded diorama* — and correcting the table moves it to AgX,
+which is the direction he complained about. **Nothing has been picked.** The
+token still says `agx`; the comparison is
+`tools/screenshots/out/art/curva.html` (and `.png`), five rows, five views each,
+one variable:
+
+| | what it looks like |
+| --- | --- |
+| `medium` · **Neutral** | the palette intact — real greens, distinct roofs, dark roads, a night with proper blacks and warm lamp pools |
+| `medium` · AgX | a pastel wash; the far half of the village disappears into the haze, the night goes milky grey-blue |
+| `high` · **Neutral** | the sheet he chose from. The best town-wide frame of the five |
+| `high` · AgX | same direction as medium, smaller gap — the AO pass is already taking colour out |
+| `low` · AgX | see below |
+
+**Recommendation, offered and not applied: set `DIORAMA.post.toneMapping` to
+`'neutral'`.** It is literally the curve he approved, it is the one the file's
+own note argues for (*"Neutral is built to preserve hue and saturation… which is
+what a stylised palette wants"*), and it makes every preset agree on the picture
+he liked rather than on the one he complained about. One word. He can look at it
+himself first without anyone editing anything: **`?art=diorama&tone=neutral`
+against `?art=diorama`** — `?tone=` is new, reads per render, never writes to
+storage, and only reaches the presets that mount a composer.
+
+The other three, reported separately because two of them had no curve at all
+before this (`contact-sheet-medium.html`, four treatments at `medium`):
+
+- **`voxel` and `flat` barely moved**, and that is the finding rather than an
+  anticlimax: **Neutral is close to a straight copy below ~0.8** and only rolls
+  the highlights, so "no tone mapping" and "Neutral" look nearly the same on an
+  unclipped SDR palette. It is exactly why nobody caught this by looking.
+  `voxel` gains a little contrast and now has the strongest town-wide frame of
+  the four. `flat`'s night is still the failure stage Z documented.
+- **`base` moved the most of the three** — AgX → ACES — and it is the control,
+  so it is meant to be the game's own numbers; ACES is what the game had before
+  any of this. Town-wide it is hazy, which is `base`'s fog and not the curve.
+
+### `low` after the curve agrees: what is left is not colour, it is shadows
+
+Same treatment, same camera, same clock, `low` beside `medium`
+(`diorama-low-*.png` against `diorama-med-*.png`, and the last row of
+`curva.html`). With both arms now on AgX, the remaining difference at street
+level and indoors is **that nothing casts a shadow**: at `low` the general store
+sits on the grass with no contact under it and the classroom's twenty desks
+float. The colour gap that is left — `HueSaturation` +0.06, `BrightnessContrast`
++0.08/+0.012, the vignette — is real and small, visible mainly as a lifted black
+in the night frames.
+
+That reframes the option the plan offered. **A grade-only composer for `low`
+would not fix what the eye is actually seeing**, because the composer is not
+where the shadows live: `apps/game/src/App.tsx:523` is
+`shadows={graphics === 'low' ? false : 'percentage'}`, and line 545 is the
+composer. They are two independent switches and the plan's option (a) only
+touches the second one. Left as a decision with the evidence attached rather
+than taken; whichever way it goes, `low` must keep `effectsOn === false` under
+software GL.
+
+**No frame time was measured and none is quoted.** Another agent was committing
+into this worktree and running its own Playwright throughout — screenshots are
+fine under load, frame times are not, and the house rule is that a number taken
+under load is labelled or thrown away. The measurement, when somebody takes it:
+paired, alternating arms **inside one page**, camera asserted at
+(117.6, 92.4, 117.6), `gl.getPixelRatio()` printed per arm, idle machine. And
+**do not assume stage K's "`low` is not faster than `medium`" still holds** —
+that was measured before stage Z added the sky dome, the subdivided ground and a
+town-wide shadow volume (594 → 690 draw calls).
+
+### What was verified
+
+- `pnpm check --force`: `@simper/renderer` **8 files / 57 tests green**,
+  `toneMapping.test.ts` among them, and **5 of its 7 red** on the shipped values,
+  each failing with the number in the message (*"neutral asks for mode 9, which
+  is not in ToneMappingMode"*). The one red task in the run was
+  `@simper/renderer#typecheck` on `GROUND_VARIED`, which is another agent's
+  rename in flight in the same working tree — HEAD is self-consistent and the
+  package typechecks clean on the settled tree.
+- **Forty screenshots, all looked at**, on a frozen vite of one tree (port 5221,
+  never 5173 — the owner was playing through a tunnel throughout). Eight arms:
+  four treatments at `medium`, `diorama` at `high`, and `diorama` at
+  `medium`/`high`/`low` with the curve flipped. Two contact sheets built from
+  them.
+- The pre-fix shots are kept in `tools/screenshots/out/art/pre-c1/` — **they are
+  not a controlled A/B** (they were taken at `high`, on an earlier tree, by
+  another stage) and are only quotable for "voxel/flat hardly moved".
+
+### Still open
+
+- **The decision above.** Until it is made, `diorama` on `medium` is *worse for
+  the owner than it was before this stage* — correcting the table took away the
+  Neutral grade he liked. It is one word in `DIORAMA.post`.
+- **`low` and shadows**, above.
+- Tracks **A** (`high`'s occlusion too dark) and **B** (jagged shadow edges) of
+  `docs/plans/ac-sombras-y-color.md` are untouched and the plan is still the
+  specification for them. **Track B's B1 is a prerequisite for experimenting on
+  the light at all**: `shadow.radius` and `shadow.intensity` are written 60 times
+  a second in `aimSun`, so anything poked from a console is gone next frame.
+- **Three commits of this stage landed inside another agent's**
+  (`49f6ade`, `869f035`) because we were editing the same files minutes apart.
+  The code is all present and correct; the commit messages do not mention it.
 
 ---
 
