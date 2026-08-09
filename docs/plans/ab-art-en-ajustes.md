@@ -1,5 +1,18 @@
 # Art direction in the settings panel — `ab-art-en-ajustes`
 
+> **Steps 1-5 shipped** (`49f6ade`, `869f035`, `19661eb`, `5effb0b`, `bc3a214`,
+> `bdcc804`); the account is `docs/HANDOFF.md` stage AF. **This file survives
+> only for step 6**, the default flip to `diorama`, which is queued behind the
+> owner looking at the corrected grade — see stage AE. Delete it once step 6 is
+> either shipped or abandoned.
+>
+> Four corrections to what the planning agent could not settle: the cache list
+> was **nine**, not ten (`ART` itself is not a cache); `getArt()` has to filter
+> on `vertexColors`, because the first mesh under `objects` is an ungraded venue
+> sign; four segments **do not** fit the dock at 700 px and the fallback (wrap)
+> was needed; and the lawns agent had already landed, so `ground.ts` and
+> `TownView.tsx` rebased cleanly.
+
 **Task:** let the player switch art treatment from the settings panel, persisted
 like the graphics preset, and make `diorama` the game's default. BACKLOG entry:
 extend "Stage Z — art direction" (`docs/BACKLOG.md:1328-1385`), whose "the choice

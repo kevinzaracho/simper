@@ -916,6 +916,54 @@ lastAutosaveDay(ref, starts 0)` — after loading a day-N save it autosaves
   arrive chalky, and town-wide, where the fog already carries most of the frame,
   they read as a wash. If a treatment looks washed out, check its curve before
   you touch its palette.
+- **A module-level cache derived from `ART` must have the treatment in its
+  key.** The art treatment is switchable at runtime now (settings panel →
+  `applyTreatment` → the `<Canvas key>` remount), and a remount rebuilds
+  everything React owns and **nothing a module owns**. Half a look lives in
+  module state: `parts.ts` bakes `ART.color(...)` into vertices, and
+  `surfaceMaterial` bakes the palette, Lambert-or-standard, the roughness and
+  `flatShading` into a material. A cache that forgets the look keeps handing out
+  the old one, and the symptom is *"the houses changed and the sofas did not"* —
+  which reads as a fussy rendering detail rather than as a stale cache. The
+  complete list, swept and exhaustive as of this tree:
+
+  | where | what |
+  | --- | --- |
+  | `parts.ts` `cache` | ~70 merged furniture geometries |
+  | `surface.ts` `shared` | every material shared across hundreds of meshes |
+  | `TownView.tsx` `villageMaterials` | one per colour in the village |
+  | `TownView.tsx` `merged()` | the merged shells / roads / fences / gardens |
+  | `BuildView.tsx` `houseMaterials` | the player's own house |
+  | `ObjectMesh.tsx` `solid()` | all 677 pieces of furniture |
+  | `TestLot.tsx` `trunk()` / `canopy()` | the trees |
+  | `ground.ts` `planeCache` | the patched ground planes |
+  | `ground.ts` `groundVaried()` | **a function, not a constant** |
+
+  Two rules fall out. **Put a shared material in `sharedMaterial(id, build)`**
+  rather than in a `const` at module scope — that is the one place the key is
+  written correctly. And **key on `ART.name`, not on the token you happen to
+  read**: `planeCache` keyed on `groundVariation`, whose four values are
+  distinct today, so it was *accidentally* right and would have collided
+  silently the day two looks agreed about the ground. `groundVaried` was a
+  frozen `true` for the same reason and is now evaluated per call.
+- **`applyTreatment` runs before the `set()`, never after.** The `set()` is what
+  schedules the Canvas remount, and the remount's render must already see the
+  new tokens. Reversed, the village is rebuilt in the old look and then never
+  rebuilt again — a bug with no error and no second chance. `store.ts`
+  `setArtStyle` is the one caller.
+- **`?art=` wins over the stored choice for one page load and never writes to
+  storage.** It is the screenshot tools' way in (`art.mjs` builds one page per
+  treatment); a tool photographing `voxel` must not change what the player next
+  opens the game in. The store is the **only** writer of `simper-art`, and the
+  store seeds itself from `currentTreatment()` rather than reading storage a
+  second time — a second reader is a second copy of the fact, free to disagree
+  with the picture.
+- **Caches are keyed and kept, never disposed on a switch.** R3F's frame loop is
+  rAF-driven and independent of React's commit, so a frame can be drawn between
+  `applyTreatment` and the remount; disposing on the way out would draw it with
+  a material that no longer has a program. Four looks' worth of geometry is a
+  bounded ~18 MB. If VRAM ever becomes the constraint, evict **after** the
+  remount has committed, not before.
 - **A screen-space pass whose radius is in metres is invisible at the zoom people
   play at.** N8AO's `aoRadius` was 0.9 m, which town-wide is a fraction of a
   pixel — so the most expensive thing the renderer does was doing nothing in the
@@ -1267,6 +1315,15 @@ lastAutosaveDay(ref, starts 0)` — after loading a day-N save it autosaves
   there.
 - **`pnpm check`** = turbo typecheck+test then root `eslint .` — it's the
   single gate; run it after every change.
+- **The whole of `packages/ui/src/theme.tsx` is one template literal, so a
+  backtick in a CSS comment ends the stylesheet.** Writing ``/* `flex: 1` is
+  flex-basis: 0 */`` in there — the ordinary way this repo quotes an identifier
+  in prose — produced a parse error a hundred lines further down, a 500 from
+  vite, a blank page and a sixty-second Playwright timeout on
+  `creation-screen`, i.e. a failure that reads as "the game did not boot".
+  Quote identifiers bare inside that file. And **a screenshot tool should log
+  `console`/`pageerror`** for exactly this reason: without it the diagnosis is a
+  guess.
 
 ## Performance
 

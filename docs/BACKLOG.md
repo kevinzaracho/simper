@@ -1348,6 +1348,64 @@ measured number in `docs/HANDOFF.md`, stage G7.
   master/sfx/ambience and `packages/ui` was another agent's; the new cues ride
   sfx.
 
+## Stage AF — the art treatment in the settings panel (2026-08-08)
+
+The owner picked `diorama` off the contact sheet and asked for the obvious next
+thing: *"estaría bueno que lo de estilos al final se incorpore como una sección
+en ajustes… sería un bonus enorme, gigante."* Steps 1-5 of
+`docs/plans/ab-art-en-ajustes.md`, shipped. Full account in `docs/HANDOFF.md`
+stage AF. Commits `49f6ade`, `869f035`, `19661eb`, `5effb0b`, `bc3a214`,
+`bdcc804`.
+
+- [x] **`ART` is mutable in place and `applyTreatment` swaps it.** Every
+      `ART.x` call site is untouched; the table `ALL` stays pristine and a test
+      says so.
+- [x] **Nine module-level caches got the treatment in their key** — the
+      furniture geometry, four material caches, the trees, the ground planes,
+      and `GROUND_VARIED` became a function. This is the whole of the risk and
+      it is now a GOTCHAS rule with the list in it.
+- [x] **A section under Graphics**: Pintado · Bloques · Plano · Clásico, four
+      Spanish strings, read off `ART_STYLES` by the i18n coverage test so a
+      fifth look cannot ship in English. `store.test.ts` holds the two mirrored
+      lists (`Treatment` / `ArtStyle`) to each other.
+- [x] **`getArt()`**, which reads the material class off the merged shells and
+      off the 677 pieces of furniture *in the scene* — the setting changing and
+      the caches turning over are two different facts.
+- [x] **The camera does not move**, asserted in `m11-settings` town-wide and
+      looked at in a browser. It rides stage H's `lastView`; `CameraRig.tsx` is
+      untouched.
+- [x] **Four segments in a dock sized for three.** At 700 px the dock is 240 and
+      "Clásico" was drawn over the panel's edge; `ui-seg--wrap` gives it a
+      second row rather than clipping a word.
+
+**Deliberately not done — step 6, the default flip to `diorama`.** Two reasons.
+It is the only step that can cost frames (`diorama` puts physically-based
+shading on the shells, the house, all 677 objects and the tree trunks), so it
+needs a paired measurement on an idle machine. And **the owner's choice was made
+on a mis-graded picture**: the sheet was shot at `high`, where stage AE's
+off-by-one meant `diorama` was graded with a curve it does not ask for. He
+should look again before it ships. The flip itself is two lines —
+`DEFAULT_TREATMENT` in `artDirection.ts` and `ART_DEFAULT` in `e2e/helpers.ts`,
+which must move together or the suite stops rendering what ships.
+
+**Also open:**
+
+- **`m5-social > AC: the full social loop` is red, and it is not this stage's.**
+  The spec asserts `Chat (Ramón Álvarez)`; the chip reads
+  `⋯Chat · Ramón Álvarez✕`. `ACTION_WITH_NAME = '{what} · {name}'` was
+  introduced by `16115ef` — which is exactly the *"`labelFor` composes a social
+  order's label as `` `${label} (${name})` ``"* item stage AA left open, fixed
+  in the UI and not in the spec. The spec wants the new format.
+- **Sims and venue signs are ungraded in every treatment.** `Character.tsx` and
+  `VenueSigns.tsx` build inline `meshStandardMaterial` and never import `ART`,
+  so fifty-two wardrobes and thirteen signs look identical in all four looks.
+  Found while writing `getArt()` — the first mesh under the `objects` group is a
+  sign, which is why that call filters on `vertexColors`.
+- **The screenshot tools will start shooting whatever the default is.** Every
+  one of them writes `simper-graphics` in an init script and none writes
+  `simper-art`. That is right — they should photograph what ships — but any tool
+  used for a **before/after** must pin `simper-art` the way it pins the preset.
+
 ## Stage AE — the curve was off by one (2026-08-08)
 
 Track C of `docs/plans/ac-sombras-y-color.md`, shipped. The owner's *"en bajo
@@ -1458,11 +1516,13 @@ barato"*, then **"QUIERO UN JUEGAZO CON GRÁFICOS HERMOSOS"**. Full account with
 the measured table in `docs/HANDOFF.md` stage Z. Territory: the renderer's
 lighting, palette, materials and post chain plus `tools/screenshots/**`.
 
-**The choice is waiting for him: `tools/screenshots/out/art/contact-sheet.html`
-(and `.png`).** Four rows — the game as it stands, hard voxel, painted diorama,
-flat illustration — four views each. `?art=voxel|diorama|flat` on the URL runs
-the game in one. **Nothing is switched on**; the default is still the game's own
-numbers, and `packages/renderer/src/artDirection.ts` is where a choice is made.
+~~**The choice is waiting for him**~~ — **he chose `diorama`, and it is
+switchable from the settings panel now** (stage AF below). The contact sheet
+(`tools/screenshots/out/art/contact-sheet.html`) is still the way to compare
+four rows side by side, and `?art=voxel|diorama|flat` still runs one look for
+one page load. **The default is still `base`**: the sheet he chose from was
+graded with the wrong film curve (stage AE), so flipping the default is queued
+behind him looking again.
 
 - [x] **Half the village cast no shadows** (the open J-stage item). The volume
       was 160 × 160 m on the world origin and the town is ±130. It is fitted to
@@ -1504,7 +1564,9 @@ village instead of a box round the origin. `m8-perf --workers=1` green at 59.
   blocks. It needs its own level, or quantisation in a perceptual space.
 - **The diorama's "softened edges" do not happen.** `flatShading: false` on the
   merged town geometry changes nothing; there are no shared normals to average.
-  Softening a box means bevelling it.
+  Softening a box means bevelling it. **Re-ranked up by stage AF**: this is the
+  look the owner picked, so its unmet promise stops being experimental the day
+  the default flips.
 - ~~The village's **own lawns** (`grounds`, `gardens`) are still flat~~ — closed
   by stage AD below.
 - **`m3-build > delete tool` is red and it is red on the control too** — verified

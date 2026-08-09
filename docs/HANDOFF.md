@@ -1,9 +1,17 @@
 # HANDOFF — to the next session
 
-Updated: 2026-08-08. Branch `feat/camera-world-ux`, ~59 commits on top of
-`adcf944`, fourteen agents.
+Updated: 2026-08-08. Branch `feat/camera-world-ux`, ~65 commits on top of
+`adcf944`, fifteen agents.
 
-**Latest first:** stage **AE** (immediately below) is the answer to *"en bajo
+**Latest first:** stage **AF** (immediately below) is the owner's *"un bonus
+enorme, gigante"* — **the art treatment moved into the settings panel**, live,
+without losing the session. Read its second section before you cache anything
+derived from `ART`: the blocker was never that `ART` could not change, it was
+**nine pieces of module-level state that a React remount does not clear**, and a
+cache that forgets the look produces a village where the houses changed and the
+sofas did not. Read its last section before you touch `DEFAULT_TREATMENT`: the
+flip to `diorama` is **deliberately not done**, because the picture the owner
+chose from was graded with the wrong curve. Then stage **AE** is the answer to *"en bajo
 básicamente pierde color"* and it is **one integer, wrong by one, in every row of
 a three-row table** — with a decision for the owner attached that he has to make
 by looking. Read its first section before you copy any constant out of a
@@ -167,6 +175,187 @@ answer is that **the frame is paid per pixel and barely at all per object**.
 Two of this file's own performance claims were wrong and are corrected in
 place. Stage **H** (the camera snapping back, and what `m3-build > 2-floor
 annex` was really doing) is further down under "What was verified".
+
+---
+
+## Stage AF — the look, in the settings panel (2026-08-08)
+
+The owner looked at the contact sheet, picked **`diorama`**, and asked for the
+thing that was obviously missing: *"estaría bueno que lo de estilos al final se
+incorpore como una sección en ajustes, tipo estaría bueno cambiar desde ahí…
+sería un bonus enorme, gigante."* Steps 1-5 of
+`docs/plans/ab-art-en-ajustes.md`. Step 6 — making `diorama` the default — is
+deliberately not done; the last section says why.
+
+### "It cannot be a runtime toggle" was true of the caches, not of `ART`
+
+Stage Z wrote, in the file's own header, that a treatment is read once at module
+load *"deliberately not a runtime toggle: half of a treatment lives in geometry
+that is built at import and cached for the life of the page, so a live switch
+would show a mixture of two looks."* That sentence is **exactly right about the
+caches and wrong about `ART`**. Every consumer but a handful reads `ART.x` at
+*call* time — `surfaceMaterial`, `paint`, `MeshBuilder.tint`, `mergeParts`,
+`patchTint`, and everything inside a component or a frame loop. So `ART` became
+one mutable object that `applyTreatment` overwrites in place (`Object.assign`
+from a pristine `ALL`), and not one of the several hundred `ART.x` call sites
+had to change.
+
+**The mechanism for the rest is the one the graphics preset already uses**: the
+treatment is half of the `<Canvas key>`, so switching tears the scene down and
+rebuilds it. That is the only way a look baked into *vertices* can change at
+all. What survives it is the view — stage H's module-level `lastView` in
+`CameraRig`, which is untouched here and is the reason this feature is
+acceptable at all.
+
+**A reload was the other option and it was rejected on evidence, not taste.** A
+reload sidesteps every cache below. It also puts the player back on the
+character-creation screen (`m11-settings` waits for exactly that after
+`page.reload()`) and costs them up to four sim-hours, because the rolling
+autosave is every four. That is not a price to charge for a cosmetic setting.
+
+### Nine caches, and the rule is now in GOTCHAS with the list
+
+This is the whole of the risk and it is worth stating as a rule, because it will
+catch the next person who adds a shared material: **a module-level cache derived
+from `ART` must have the treatment in its key.** A React remount rebuilds
+everything React owns and *nothing a module owns*.
+
+| where | what it holds |
+| --- | --- |
+| `parts.ts` `cache` | ~70 merged furniture geometries, with `ART.color` **in the vertices** |
+| `surface.ts` `shared` | every material shared across hundreds of meshes (new) |
+| `TownView.tsx` `villageMaterials` | one per colour in the village |
+| `TownView.tsx` `merged()` | the merged shells, roads, fences, gardens, props |
+| `BuildView.tsx` `houseMaterials` | the player's own house |
+| `ObjectMesh.tsx` `solid()` | all 677 pieces of furniture |
+| `TestLot.tsx` `trunk()` / `canopy()` | the trees |
+| `ground.ts` `planeCache` | the patched ground planes |
+| `ground.ts` `groundVaried()` | **was a `const`, is a function** |
+
+Two of them are worth reading twice. **`planeCache` was accidentally safe**: its
+key named `ART.atmosphere.groundVariation`, and the four values happen to be
+distinct (0.06 / 0.13 / 0.10 / 0.11), so it would have collided silently the day
+two looks agreed about the ground. Key on the *treatment*, not on the token you
+happened to read. And **`GROUND_VARIED` was a frozen `true`** — harmless while
+all four looks vary the ground, and the day one sets 0 every lawn in the village
+would ask for a vertex attribute the plane no longer carries, which WebGL
+answers with black. Four module-level `const … = surfaceMaterial(…)` are now
+lazy lookups through **`sharedMaterial(id, build)`**, which is the one place the
+key is written correctly.
+
+The caches are **keyed and kept, never disposed on a switch**: R3F's frame loop
+is rAF-driven and independent of React's commit, so a frame can be drawn between
+`applyTreatment` and the remount, and disposing on the way out would draw it
+with a material that no longer has a program. Four looks is a bounded ~18 MB.
+
+**The ordering is the other landmine.** `applyTreatment` runs *before* the
+`set()`, because the `set()` is what schedules the remount and the remount's
+render must already see the new tokens. Reversed, the village is rebuilt in the
+old look and then never rebuilt again — no error, no second chance.
+
+### `getArt()`, because "the store changed" is not "the village changed"
+
+The two are different facts and only the second can break. `window.__simper
+.getArt()` reads the material class and `flatShading` off the **merged shells**
+and off the **677 pieces of furniture** in the live scene — the two ends of the
+cache problem — and `diorama` is the one treatment that changes the shading
+model, so it is the one that proves a merge was rebuilt rather than reused.
+
+It filters on `vertexColors`, and the reason is a finding: **the first mesh
+under the `objects` group is a venue sign**, which builds its own
+`meshStandardMaterial` and is ungraded in every treatment. Taking the first mesh
+answered `MeshStandardMaterial` under `base` — a true fact about the signs and
+no evidence at all about the palette. Sims are the same (`Character.tsx` never
+imports `ART`); both are in BACKLOG.
+
+### What was verified
+
+- `pnpm check` **20/20, uncached** (`turbo … --force`), testkit 35 files /
+  146 tests, plus root `eslint .` clean.
+- **The whole Playwright suite at `--workers=1`, against a frozen server, 9.8
+  minutes: 69 passed, 2 failed.** Both reds are the control's:
+  - `m3-build > delete tool`, the documented camera canary, red since stage H;
+  - `m5-social > the full social loop`, which asserts `Chat (Ramón Álvarez)`
+    while the chip now reads `⋯Chat · Ramón Álvarez✕`. `ACTION_WITH_NAME =
+    '{what} · {name}'` was introduced by **`16115ef`**, three commits before
+    any of this stage's, and `m5-social.spec.ts` has not been touched since
+    `d1ba971`. It is stage AA's own *"`labelFor` composes `${label} (${name})`"*
+    item, fixed in the UI and not in the spec.
+- **Played in a real browser, in Spanish, switching from the panel and never
+  from the URL** (`tools/screenshots/art-panel.mjs`, its own frozen server on
+  5307, killed by pid tree). Town-wide and on the lot, all four looks:
+
+  | | shells | muebles | camera |
+  | --- | --- | --- | --- |
+  | base | Lambert, flat | Lambert | (117.6, 92.4, 117.6) |
+  | diorama | **Standard, smooth** | **Standard** | unmoved |
+  | voxel | Lambert, flat | Lambert | unmoved |
+  | flat | Lambert, flat | Lambert | unmoved |
+
+  Shots: `docs/shots/estilo-pueblo-{base,diorama,voxel,flat}.png` and
+  `estilo-lote-*.png`. Looked at: the walls, the furniture *inside* the cutaway
+  house, the hedge, the front path, the trees and the ground all change
+  together — voxel's saturated green and hard steps, diorama's knocked-back warm
+  palette and tilt-shift, flat's quantised patches. The camera does not move,
+  measured at the town-wide position where it would be most obvious.
+
+### One thing that was ugly and is a general rule
+
+Four segments in a dock sized for three. At 700 px the dock is 240 px and
+**"Clásico" was drawn over the panel's edge** — `flex: 1` is `flex-basis: 0`,
+which lets a segment shrink past its own text, which is fine for three
+three-letter presets and not for four style names. `ui-seg--wrap` puts
+`max-content` under each item so nothing can clip, and a `max-width: 50%` so the
+leftover on the second row is a button and not a banner. **A widget gives ground
+by wrapping, never by clipping a word** — the same rule stage U wrote for the
+zoom rail, in the other direction. Photographed in both locales at 700 and 1440
+(`docs/shots/estilo-panel-{es,en}-{700,1440}.png`).
+
+A landmine found on the way, in GOTCHAS now: **the whole of `theme.tsx` is one
+template literal**, so a backtick in a CSS comment ends the stylesheet. The
+symptom was a 500 from vite, a blank page, and a sixty-second Playwright timeout
+waiting for `creation-screen` — a parse error that reads as "the game did not
+boot". `art-panel.mjs` logs `console` and `pageerror` for that reason.
+
+### Step 6 — the default flip — is queued behind the owner
+
+`DEFAULT_TREATMENT` is still **`base`**, and it is two lines to change it
+(`artDirection.ts`, and `ART_DEFAULT` in `e2e/helpers.ts`, which must move in
+the same commit or the suite stops rendering what ships). Not done here, for two
+reasons and the second is the real one:
+
+1. **It is the only step that can cost frames.** `diorama` is
+   `lit: 'standard'`, i.e. physically-based shading on every merged shell, the
+   player's house, all 677 pieces of furniture and the tree trunks. Stage Z's
+   *"costs nothing"* was measured town-wide at `medium`, which mounts **no**
+   `<N8AO>`, so diorama's `aoIntensity: 3.4` at `aoPixelRadius: 42` was never in
+   that number. It needs a paired measurement on an **idle** machine, and
+   another agent was working. The two terrain planes stay Lambert
+   (`TestLot.tsx` writes them inline) which bounds it, and they are the two most
+   expensive objects in the game.
+2. **The owner's choice was made on a mis-graded picture.** The contact sheet
+   was shot at `high`, where stage AE's off-by-one meant `diorama` was graded
+   with a curve it does not ask for. Making it the default now would ship him a
+   look he has not actually approved. `tools/screenshots/out/art/curva.html` is
+   the comparison; he should look before it flips.
+
+`base` stays selectable in one click whatever happens — it is the control every
+measurement in stages K and Z was taken against.
+
+### Also open
+
+- **Sims and venue signs are ungraded in every treatment.** `Character.tsx` and
+  `VenueSigns.tsx` build inline `meshStandardMaterial` and never import `ART`,
+  so fifty-two wardrobes and thirteen signs look identical in all four looks.
+  Pre-existing; found by `getArt()` picking one up.
+- **Every screenshot tool will start shooting whatever the default is.** They
+  all write `simper-graphics` in an init script and none writes `simper-art`.
+  That is correct — they should photograph what ships — but any tool used for a
+  **before/after** must pin `simper-art` the way it pins the preset.
+- **`?art=` and the panel disagree by design.** With `?art=voxel` in the URL a
+  click in the panel still switches and still persists, but the next load of
+  that same URL is voxel again. Right for a tool affordance, confusing for a
+  player, so the parameter stays undocumented in-game.
 
 ---
 
