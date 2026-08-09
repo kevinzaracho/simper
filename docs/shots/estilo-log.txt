@@ -1,0 +1,13 @@
+town-wide camera: {"x":117.6,"y":92.4,"z":117.6}
+base     shells=MeshLambertMaterial flat=true muebles=MeshLambertMaterial · cámara quieta
+diorama  shells=MeshStandardMaterial flat=false muebles=MeshStandardMaterial · cámara quieta
+voxel    shells=MeshLambertMaterial flat=true muebles=MeshLambertMaterial · cámara quieta
+flat     shells=MeshLambertMaterial flat=true muebles=MeshLambertMaterial · cámara quieta
+lote base: {"style":"base","shellMaterial":"MeshLambertMaterial","shellFlatShading":true,"furnitureMaterial":"MeshLambertMaterial"}
+lote diorama: {"style":"diorama","shellMaterial":"MeshStandardMaterial","shellFlatShading":false,"furnitureMaterial":"MeshStandardMaterial"}
+lote voxel: {"style":"voxel","shellMaterial":"MeshLambertMaterial","shellFlatShading":true,"furnitureMaterial":"MeshLambertMaterial"}
+lote flat: {"style":"flat","shellMaterial":"MeshLambertMaterial","shellFlatShading":true,"furnitureMaterial":"MeshLambertMaterial"}
+panel es @1440: caja 320x684 · base=71x22 diorama=71x22 voxel=71x22 flat=71x22
+panel es @700: caja 240x730 · base=104x22 diorama=68x22 voxel=68x22 flat=68x22
+panel en @1440: caja 320x684 · base=71x22 diorama=71x22 voxel=71x22 flat=71x22
+panel en @700: caja 240x730 · base=104x22 diorama=68x22 voxel=68x22 flat=68x22

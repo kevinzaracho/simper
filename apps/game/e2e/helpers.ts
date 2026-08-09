@@ -26,6 +26,23 @@ import type { Page } from '@playwright/test'
  */
 const GRAPHICS_KEY = 'simper-graphics'
 
+/**
+ * …and hold the art treatment still for the same reason.
+ *
+ * A treatment change is a `<Canvas key>` change, i.e. the identical remount
+ * hazard: a world point projected before it is aimed at a camera that no longer
+ * exists. Nothing in the suite switches look by itself today, but pinning it
+ * also means the suite renders **what ships** rather than whatever the default
+ * happens to be on the day, which is the point of a pin.
+ *
+ * Written **outside** the `adaptiveGraphics` guard on purpose: the perf specs
+ * opt out of the graphics pin because the step-down is what they assert about,
+ * and the treatment is not — they should measure the shipped look.
+ */
+const ART_KEY = 'simper-art'
+/** The app's own default. Move both together or the suite stops shooting it. */
+const ART_DEFAULT = 'base'
+
 export interface BootOptions {
   /** Leave `adaptQuality` free to step the preset down. Perf specs only. */
   adaptiveGraphics?: boolean
@@ -48,6 +65,14 @@ export async function bootGame(
       [GRAPHICS_KEY, 'medium'] as const,
     )
   }
+  // Only if unset, like the preset: `m11-settings` picks a treatment and
+  // reloads to prove it stuck.
+  await page.addInitScript(
+    ([key, style]) => {
+      if (!window.localStorage.getItem(key!)) window.localStorage.setItem(key!, style!)
+    },
+    [ART_KEY, ART_DEFAULT] as const,
+  )
   await page.goto('/')
   await expect(page.getByTestId('creation-screen')).toBeVisible({ timeout: 30_000 })
   await page.getByTestId('first-name-input').fill(firstName)

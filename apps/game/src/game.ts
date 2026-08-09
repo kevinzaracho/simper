@@ -39,6 +39,7 @@ import type { SlotRecord } from '@simper/save'
 import { scatterPoints } from '@simper/procgen'
 import type { ScatterPoint } from '@simper/procgen'
 import { Vector3 } from 'three'
+import { currentTreatment } from '@simper/renderer'
 import { audio } from '@simper/audio'
 import * as cameraHolderModule from './cameraHolder'
 
@@ -548,6 +549,30 @@ declare global {
          */
         cost: { frames: number; simMs: number; syncMs: number; deltaMs: number }
       } | null
+      /**
+       * What the picture is actually wearing, read off the live scene rather
+       * than off the setting.
+       *
+       * The setting changing and the *caches* turning over are two different
+       * facts, and the second is the one that can break: half a treatment lives
+       * in module-level geometry and materials that outlive a React remount, so
+       * a store that says `voxel` over a village still made of `base` sofas is
+       * exactly the failure mode. `shellMaterial` and `furnitureMaterial` are
+       * the two ends of that — the merged village and the 677 pieces of
+       * furniture — and they are read off the meshes themselves.
+       *
+       * Both are `null` if the group holds nothing shared yet (the scene is
+       * still mounting); poll rather than sample.
+       */
+      getArt: () => {
+        /** `ART.name`: what the renderer thinks it is wearing. */
+        style: string
+        /** The `shells` group's material class and shading, from the scene. */
+        shellMaterial: string | null
+        shellFlatShading: boolean | null
+        /** The same for the `objects` group. */
+        furnitureMaterial: string | null
+      } | null
       queueByDefId: (defId: string, interactionId: string) => boolean
       setNeed: (need: NeedId, value: number) => void
       setAutonomy: (enabled: boolean) => void
@@ -766,6 +791,46 @@ function installDebugApi(runtime: AppRuntime): void {
         drawn,
         camera,
         cost: { ...cameraHolderModule.cameraHolder.cost },
+      }
+    },
+    getArt: () => {
+      const scene = cameraHolderModule.cameraHolder.scene
+      /**
+       * The shared, vertex-coloured material under a named group.
+       *
+       * `vertexColors` is what picks it out, and it is the right filter rather
+       * than a convenient one: the merged village and the merged furniture are
+       * precisely the surfaces that carry their colour in their vertices, so
+       * they are the two `sharedMaterial` caches this call exists to watch.
+       * Taking the *first* mesh instead answers with a venue sign, which builds
+       * its own `meshStandardMaterial` and is ungraded in every treatment — a
+       * true fact about the signs and no evidence at all about the palette.
+       */
+      const materialUnder = (group: string) => {
+        let found: { type: string; flatShading: boolean } | null = null
+        scene?.traverse((o) => {
+          if (found || !(o as { isMesh?: boolean }).isMesh) return
+          let named = false
+          for (let n: typeof o | null = o; n; n = n.parent) if (n.name === group) named = true
+          if (!named) return
+          const material = (
+            o as unknown as {
+              material?: { type?: string; flatShading?: boolean; vertexColors?: boolean }
+            }
+          ).material
+          if (material?.type && material.vertexColors) {
+            found = { type: material.type, flatShading: !!material.flatShading }
+          }
+        })
+        return found as { type: string; flatShading: boolean } | null
+      }
+      const shell = materialUnder('shells')
+      const furniture = materialUnder('objects')
+      return {
+        style: currentTreatment(),
+        shellMaterial: shell?.type ?? null,
+        shellFlatShading: shell?.flatShading ?? null,
+        furnitureMaterial: furniture?.type ?? null,
       }
     },
     queueByDefId: (defId, interactionId) => {
