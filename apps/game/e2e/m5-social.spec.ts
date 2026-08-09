@@ -41,7 +41,11 @@ test('AC: the full social loop — meet, chat, relationship and memories update'
   // gated socials hidden at friendship 0
   await expect(page.getByTestId('interaction-deep-talk')).toHaveCount(0)
   await page.getByTestId('interaction-chat').click()
-  await expect(page.getByTestId('action-queue')).toContainText(`Chat (${neighbour.fullName})`)
+  // `Chat (Name)` until stage AA: `labelFor` glued the catalogue term to the
+  // proper noun, making one string no dictionary could hold, so a conversation
+  // printed in English inside the Spanish game. The join now lives in
+  // `ACTION_WITH_NAME` in `packages/ui/src/i18n.tsx` — change it there, not here.
+  await expect(page.getByTestId('action-queue')).toContainText(`Chat · ${neighbour.fullName}`)
 
   // let the conversation play out
   await page.getByTestId('speed-3').click()
