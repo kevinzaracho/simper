@@ -1362,7 +1362,8 @@ itself landed swept into `49f6ade`), `f2290a1`, `79bbfe8`.
 
 ### OPEN — the owner has to choose, and `diorama` is worse for him until he does
 
-**`tools/screenshots/out/art/curva.html`**, five rows, one variable. The sheet he
+**`docs/shots/curva-diorama-agx-vs-neutral.png`** (full resolution:
+`tools/screenshots/out/art/curva.html`), five rows, one variable. The sheet he
 picked `diorama` from was shot at `high`, where the bug graded it **Neutral** —
 so what he approved was Neutral, and the corrected token says AgX. Recommendation
 on the table, deliberately not applied: **`DIORAMA.post.toneMapping` →

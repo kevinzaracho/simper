@@ -232,8 +232,11 @@ Stage Z's contact sheet was shot at `high` (`art.mjs`,
 he chose was Neutral-graded diorama* — and correcting the table moves it to AgX,
 which is the direction he complained about. **Nothing has been picked.** The
 token still says `agx`; the comparison is
-`tools/screenshots/out/art/curva.html` (and `.png`), five rows, five views each,
-one variable:
+**`docs/shots/curva-diorama-agx-vs-neutral.png`** — five rows, five views each,
+one variable — and `tools/screenshots/out/art/curva.html` is the same page at
+full resolution, which is the one to actually open (`out/` is gitignored, so the
+sheets that matter are copied into `docs/shots/curva-*.png`). The town-wide pair
+on its own is `curva-diorama-med-agx.png` against `curva-diorama-med-neutral.png`:
 
 | | what it looks like |
 | --- | --- |
@@ -253,7 +256,7 @@ against `?art=diorama`** — `?tone=` is new, reads per render, never writes to
 storage, and only reaches the presets that mount a composer.
 
 The other three, reported separately because two of them had no curve at all
-before this (`contact-sheet-medium.html`, four treatments at `medium`):
+before this (`docs/shots/curva-cuatro-medium.png`, four treatments at `medium`):
 
 - **`voxel` and `flat` barely moved**, and that is the finding rather than an
   anticlimax: **Neutral is close to a straight copy below ~0.8** and only rolls
@@ -268,8 +271,8 @@ before this (`contact-sheet-medium.html`, four treatments at `medium`):
 ### `low` after the curve agrees: what is left is not colour, it is shadows
 
 Same treatment, same camera, same clock, `low` beside `medium`
-(`diorama-low-*.png` against `diorama-med-*.png`, and the last row of
-`curva.html`). With both arms now on AgX, the remaining difference at street
+(`docs/shots/curva-diorama-low-calle.png` against `curva-diorama-med-calle.png`,
+and the last row of the sheet). With both arms now on AgX, the difference at street
 level and indoors is **that nothing casts a shadow**: at `low` the general store
 sits on the grass with no contact under it and the classroom's twenty desks
 float. The colour gap that is left — `HueSaturation` +0.06, `BrightnessContrast`
