@@ -48,6 +48,28 @@
         background: linear-gradient(160deg, #1b2440, #2b3140);
         color: #f4f2ec;
         font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        opacity: 1;
+        visibility: visible;
+        transition: opacity 220ms ease;
+      }
+
+      /* Hidden, not removed: the bar has to come back when the player starts a
+         game and the world is built. The delayed `visibility` is what stops a
+         faded-out screen from still swallowing clicks — it flips only after the
+         fade has finished, which a plain `display: none` cannot express. */
+      .simper-boot[data-hidden='true'] {
+        opacity: 0;
+        visibility: hidden;
+        transition:
+          opacity 220ms ease,
+          visibility 0s linear 220ms;
+      }
+
+      .simper-boot__caption {
+        font-size: 13px;
+        min-height: 1em;
+        opacity: 0.72;
+        /* empty until something with a locale fills it — see bootScreen.ts */
       }
 
       .simper-boot__wordmark {
@@ -113,6 +135,7 @@
     <div id="boot" class="simper-boot" data-testid="loading-screen">
       <div class="simper-boot__wordmark">SIMPER</div>
       <div class="simper-boot__track"></div>
+      <div class="simper-boot__caption" id="boot-caption"></div>
     </div>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>

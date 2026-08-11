@@ -47,6 +47,7 @@ import { buyableCatalog } from './catalog'
 import { connectAudio } from './audioBridge'
 import { connectCancellations, connectRefusals } from './refusalBridge'
 import { ACTION_SOUNDS, SimDriver } from './SimDriver'
+import { bootScreen } from './bootScreen'
 import { loadRuntime, rt } from './game'
 import { isSoftwareRenderer } from './softwareGl'
 import { useGameStore } from './store'
@@ -144,9 +145,12 @@ export function App() {
    * screen stays up, one continuous bar from the first byte. The effect below
    * takes it away. `main.tsx`'s error boundary takes it away too, because
    * `#boot` sits at `z-index: 100` and a crash during boot must show the crash.
+   *
+   * It is *hidden*, never removed — `bootScreen` owns that distinction and the
+   * reason is that the bar has to come back when the player starts a game.
    */
   useEffect(() => {
-    if (ready) document.getElementById('boot')?.remove()
+    if (ready) bootScreen.hide()
   }, [ready])
 
   if (!ready) return null

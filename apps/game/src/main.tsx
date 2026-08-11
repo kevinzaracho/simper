@@ -3,6 +3,7 @@ import type { ErrorInfo, ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { storedLocale, translate } from '@simper/ui'
 import { App } from './App'
+import { bootScreen } from './bootScreen'
 
 class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | null }> {
   override state = { error: null as Error | null }
@@ -16,7 +17,7 @@ class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | 
     // `index.html`'s boot screen sits at `z-index: 100` and `App` is what
     // normally takes it away — which it will never do now. A crash during boot
     // must show the crash, not a loading bar that runs for ever.
-    document.getElementById('boot')?.remove()
+    bootScreen.hide()
   }
 
   override render() {
