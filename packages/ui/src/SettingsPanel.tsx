@@ -49,14 +49,23 @@ export interface SettingsPanelProps {
   uiTheme: UiTheme
   onUiTheme: (theme: UiTheme) => void
   volumes: { master: number; sfx: number; ambience: number }
-  cameraMode: string
-  cutaway: string
   locale: Locale
   onLocale: (locale: Locale) => void
   onGraphics: (preset: GraphicsPreset) => void
   onVolume: (channel: 'master' | 'sfx' | 'ambience', value: number) => void
-  onCameraToggle: () => void
-  onCycleCutaway: () => void
+  /**
+   * The camera and the walls, which only exist while a game does.
+   *
+   * This panel is also the front door's Configuración, and on the front door
+   * there is no camera to flip and no walls to cut down. Both rows are
+   * therefore optional and are drawn only when their handler is given —
+   * a control that does nothing is worse than no control, and this game has
+   * already shipped a screenful of them.
+   */
+  cameraMode?: string
+  onCameraToggle?: () => void
+  cutaway?: string
+  onCycleCutaway?: () => void
 }
 
 /** A little air above each section label, none below it. */
@@ -89,6 +98,11 @@ export function SettingsPanel({
   onCycleCutaway,
 }: SettingsPanelProps) {
   const t = useT()
+  // A row needs both halves to be a control: the thing it does, and the thing
+  // it currently says. Half of either is a caller mistake, and it costs the row
+  // rather than a `??` that would quietly print somebody else's default.
+  const showCamera = onCameraToggle !== undefined && cameraMode !== undefined
+  const showWalls = onCycleCutaway !== undefined && cutaway !== undefined
   return (
     <>
       {open && (
@@ -197,29 +211,41 @@ export function SettingsPanel({
               </label>
             ))}
 
-            <div className="ui-caps" style={section}>
-              {t('Camera')} &amp; {t('Walls')}
-            </div>
-            <div style={{ display: 'flex', gap: 6 }}>
-              <button
-                type="button"
-                className="ui-btn"
-                style={{ flex: 1, justifyContent: 'center' }}
-                data-testid="settings-camera"
-                onClick={onCameraToggle}
-              >
-                {t('Camera')}: {cameraMode === 'perspective' ? t('persp') : t('ortho')}
-              </button>
-              <button
-                type="button"
-                className="ui-btn"
-                style={{ flex: 1, justifyContent: 'center' }}
-                data-testid="settings-cutaway"
-                onClick={onCycleCutaway}
-              >
-                {t('Walls')}: {t(cutaway)}
-              </button>
-            </div>
+            {(showCamera || showWalls) && (
+              <>
+                <div className="ui-caps" style={section}>
+                  {showCamera && showWalls ? (
+                    <>
+                      {t('Camera')} &amp; {t('Walls')}
+                    </>
+                  ) : (
+                    t(showCamera ? 'Camera' : 'Walls')
+                  )}
+                </div>
+                <div className="ui-btnrow">
+                  {showCamera && (
+                    <button
+                      type="button"
+                      className="ui-btn"
+                      data-testid="settings-camera"
+                      onClick={onCameraToggle}
+                    >
+                      {t('Camera')}: {cameraMode === 'perspective' ? t('persp') : t('ortho')}
+                    </button>
+                  )}
+                  {showWalls && (
+                    <button
+                      type="button"
+                      className="ui-btn"
+                      data-testid="settings-cutaway"
+                      onClick={onCycleCutaway}
+                    >
+                      {t('Walls')}: {t(cutaway!)}
+                    </button>
+                  )}
+                </div>
+              </>
+            )}
 
             <div className="ui-caps" style={section}>
               {t('keybinds')}
