@@ -989,24 +989,57 @@ lastAutosaveDay(ref, starts 0)` — after loading a day-N save it autosaves
   half-extent floor bites). Steps that keep the same size *in metres* as you zoom
   are texels; a band a fixed few *pixels* wide is the kernel. Photograph both
   ends before choosing.
-- **`<N8AO>` produces no occlusion in this game.** Measured, not inferred: the
-  occlusion term rendered alone on white (`?ao=1`, N8AO's own `renderMode`) is a
-  blank field at every zoom, and the combined frame is **byte-identical** to the
-  same frame with the pass bypassed inside a furnished classroom — 0.09–0.19% of
-  pixels elsewhere, and those are isolated near-black specks, not shading. Radius
-  200, intensity 12, `halfRes` off and `multisampling` 0 are all still blank; the
-  pass *is* mounted and running, because `renderMode` changes its output. So
-  **`high` is `medium` plus black specks**, and every AO token in
-  `artDirection.ts` has been tuned against a pass that does nothing. Two earlier
-  stages walked past this: stage K's *"`high` and `medium` differ by a vignette"*
-  was literally true and was read as "subtle" rather than as "absent", and stage Z
-  changed the radius from metres to pixels and re-measured its **cost** rather
-  than photographing its **output**. **Before tuning any screen-space pass, render
-  it on its own.** The suspect is the depth: the compositor's half-res branch
-  opens `if (depth == 1.0) { texel = vec4(1.0, …) }` — no occlusion — and
-  `postprocessing` 6.39 populates N8AO's `stableDepthTexture` only via
-  `blitDepthBuffer`, a raw `gl.blitFramebuffer` after a pass with
-  `needsDepthBlit`. Unproven; dump `sceneDepth` before believing it.
+- **A fix and the measurement it invalidates have to travel together, or the
+  retraction ships as the finding.** This entry used to say *"`<N8AO>` produces
+  no occlusion in this game"*, with a table of byte-identical frames behind it.
+  It was **wrong**: the pass changes **39–53% of the pixels** in every view
+  (`medium` against `high`, `diorama`, three cameras). What produced the finding
+  was the `Number(null)` reader further down this file — the tool had switched
+  the pass off from inside its own instrument, radius 0 and intensity 0, and
+  `pow(texel.r, 0)` is exactly 1.0, which is N8AO's word for *no occlusion*. The
+  same commit found that bug, fixed it, said the pictures had been retaken, and
+  they had not been. **After changing an instrument, re-run every measurement it
+  produced, from the top, as a separate act.** (The unexplained *"isolated
+  near-black specks"* in that table were `pow(0, 0)`, which is undefined in
+  GLSL.)
+- **Before tuning any screen-space pass, render it on its own and diff it against
+  itself bypassed.** `?ao=1` is N8AO's occlusion term alone, `?ao=2` bypasses the
+  pass, and `tools/screenshots/ao.mjs` + `diff.mjs` is the two-command form of
+  the question. Two stages walked past this: stage K's *"`high` and `medium`
+  differ by a vignette"* was literally true and was read as "subtle", and stage Z
+  re-measured the pass's **cost** rather than photographing its **output**.
+  `tools/screenshots/ao-probe.mjs` now **fails** if the shipped arm's on/off pair
+  is identical — run it after any change to the composer, to `three` or to
+  `postprocessing`.
+- **N8AO's internal state is only readable off the running pass, and every
+  suspect anybody has reasoned out of the shipped shader has been wrong.**
+  `?ao-debug=1` publishes the `N8AOPostPass` on `window.__simperAo`. Measured
+  there, against the theories: the depth texture is *fine*
+  (`EffectComposer.StableDepth`, sampled `min 0.9879 max 0.9964`, so
+  `blitDepthBuffer` works); `transparencyAware` is auto-detected **on** in this
+  village (it traverses for any `material.transparent`, and there is water, glass
+  and glow) but both its buffers are empty, so its `mix(finalAo, 1.0, …)` does
+  nothing and turning it off changes **0 pixels**; `depthAwareUpsampling` off
+  changes 0; and `capabilities.reverseDepthBuffer` **does not exist in three
+  0.185.1** at all.
+- **Reading a render target back needs a buffer of the target's own type.**
+  `gl.readRenderTargetPixels` on a `HalfFloatType` target with a `Uint8Array`
+  makes `readPixels` refuse the view and leave it untouched — which reads as
+  *"the whole buffer is zero"*, i.e. exactly like a broken pass, in the middle of
+  an investigation into a broken pass. HalfFloat comes back as `Uint16Array` and
+  has to be decoded; `FloatType` as `Float32Array`.
+- **`distanceFalloff: 1` on a screen-space occlusion pass is a wash, not contact
+  shading.** The shipped shader is
+  `distanceFalloffToUse = radiusToUse * distanceFalloff` under
+  `screenSpaceRadius`, so 1 means *a sample a whole radius away still occludes at
+  full weight*: at `diorama`'s 42 px that is one building shading the next, and
+  the darkening ran across the road and into the far half of the village. It was
+  the owner's *"en gráficos altos las sombras están muy oscuras"*. Two more
+  things compound with it and are easy to under-rate: `intensity` is an
+  **exponent** (`pow(texel.r, intensity)`), and with `colorMultiply: true` full
+  occlusion **multiplies** the pixel by `aoColor` — so a black `aoColor` removes
+  all the light, and `base`'s `#000000` makes it the heaviest of the three
+  treatments despite the lowest intensity.
 - **A screen-space pass whose radius is in metres is invisible at the zoom people
   play at.** N8AO's `aoRadius` was 0.9 m, which town-wide is a fraction of a
   pixel — so the most expensive thing the renderer does was doing nothing in the
@@ -1208,11 +1241,17 @@ lastAutosaveDay(ref, starts 0)` — after loading a day-N save it autosaves
   occlusion pass a URL override, it handed `aoRadius: 0` and `intensity: 0` to
   `<N8AO>` on every ordinary page load, i.e. it switched the pass off from inside
   its own reader, and produced an afternoon of photographs of a blank occlusion
-  buffer that no parameter could change. **`URLSearchParams.get` answers `null`
-  for absent, and absent has to be tested before the cast, never after it.** The
-  string-valued readers in the same file (`?art=`, `?tone=`) were never at risk,
-  because `includes()` on a `null` is simply false — it is the numeric ones that
-  bite.
+  buffer that no parameter could change — **and then a whole stage's conclusion,
+  because the fix and the re-measurement did not travel together.**
+  **`URLSearchParams.get` answers `null` for absent, and absent has to be tested
+  before the cast, never after it.** `?ao-radius=` with nothing after it is the
+  same bug one step in: `URLSearchParams` reports it *present* with a value of
+  `''`, and `Number('')` is also 0 — found by
+  `packages/renderer/src/urlOverrides.test.ts`, whose every case passes an
+  **empty query string**, because a reader is guarded by the call nobody makes
+  and not by the call it was written for. The string-valued readers in the same
+  file (`?art=`, `?tone=`) were never at risk, because `includes()` on a `null`
+  is simply false — it is the numeric ones that bite.
 - **A screenshot tool must say which module failed to load, not time out.** A
   frozen dev server serves the whole tree, three agents commit into it, and a
   half-finished rename in a package your work has never heard of arrives as *"the
@@ -1975,3 +2014,96 @@ same guard.** The three fixes that look reasonable and are not: a position
 prop (kills `memo`), a faster damp (it is smoothing real walking and cannot
 reach zero), and seeding the JSX `position` from the store (a second copy of a
 fact the ECS owns).
+
+## The front door — one WebGL context, and the world behind a button
+
+- **There is no runtime until the player presses a button.** `loadRuntime()`
+  used to run in `App`'s mount effect, so `rt()` was safe as soon as anything
+  rendered. It is not any more: the store's `phase` is `boot → menu | creating
+  → loading → playing`, and only the two paths into `playing` build a world.
+  Anything that reaches for `rt()` outside `<Game/>` must `await
+  ensureRuntime()` first. The two that already did and were broken by this are
+  `createSim` and `loadGame`.
+- **`window.__simper` does not exist on the front door.** `installDebugApi` is
+  the last statement of `buildRuntime`, so every tool and every spec that reads
+  the debug API before pressing Play throws. Two specs did. **Do not add a
+  partial shim** — a debug API that is half there is worse than one that is
+  absent; move the question to where a runtime exists.
+- **`needs-panel` is not "the game is running".** It used to be a fair proxy —
+  the village was built before the creation screen appeared, so the Canvas had
+  been drawing for seconds by the time anybody clicked Start. Now `createSim`
+  sets `created` and `phase: 'playing'` in one commit and the HUD is on screen
+  before a single frame. Three specs found it, all with **`tick 0 fps 0`** in
+  the failure snapshot: `screenPos` answered `null` because `cameraHolder` is
+  written per frame, and `funds-bar` read 0 because funds arrive on the 0.15 s
+  sync. `helpers.ts`'s `waitForRunning` polls the tick counter, which moves only
+  when a frame has been drawn *and* a sync has run.
+- **At most one WebGL context may be alive, ever.** `<Game/>` and the front door
+  are mutually exclusive branches and `loading` renders **nothing at all**, so
+  the count goes 1 → 0 → 1. This is not tidiness: `e2e/helpers.ts` and
+  `m11-settings` wait on `page.locator('canvas')`, and a second one alive for a
+  frame is a Playwright strict-mode violation that fails most of the suite at
+  once — which GOTCHAS elsewhere teaches you to misread as a reloaded page.
+  Note that `set({ phase: 'loading' })` only *schedules* the unmount: measured,
+  320 ms after the click the preview canvas was still there, because
+  `buildRuntime` blocks the main thread in the same task. `store.ts`'s
+  `painted()` yields two frames first.
+- **A dock panel rendered beside the front door is drawn and dead.**
+  `SettingsPanel` spreads `DOCK_STYLE` at `DOCK_Z = 16`; `.ui-frontdoor` is its
+  own stacking context at 30. As a *sibling* the panel is painted underneath the
+  screen and every click lands on the screen — byte for byte the failure that
+  made the whole toolbar unusable behind the old creation scrim. It goes in
+  `MainMenu`'s `children`. [enforced: `g1-ui.spec.ts` asserts `graphics-medium`
+  is the top element at its own centre]
+- **The boot screen must animate `transform` and nothing else.** Building the
+  world runs two *synchronous* WASM navmesh builds — 220 ms and 390 ms — which
+  block the main thread. A bar animated on `left` or `width` is re-laid-out on
+  that same thread, so it stands still for exactly the six tenths of a second it
+  exists to fill. A transform is handed to the compositor and keeps moving
+  through the block.
+- **`visibility: hidden` on a delay does not stop clicks; `pointer-events` does.**
+  The boot screen fades over 220 ms and flips `visibility` only when the fade
+  finishes, which is right for what is *drawn* — and for those 220 ms it was
+  still hit-testable at `z-index: 100` over the whole viewport, so everything it
+  had just uncovered was drawn and dead. It cost four E2E failures
+  (`elementFromPoint` at the language switch answered `loading-screen`) and it
+  would have eaten any click a player made in the first fifth of a second on
+  every screen the bar uncovers. **Any full-screen overlay that hides by fading
+  needs `pointer-events: none` in the hidden state, undelayed.**
+
+## A leftover dev server on your port serves a stale copy of the whole tree
+
+Every screenshot tool here starts its own frozen vite and kills it in a
+`finally`. That is not enough. `shell: true` means `child.pid` is the *shell's*,
+so a crashed run can leave the vite itself alive; `--strictPort` then makes the
+next run's server exit **silently**; and `waitForServer` connects happily to the
+old one. Because a frozen server is a snapshot of the whole tree by design, the
+symptom is that **your change is simply not there** — here, the panel the tool
+exists to photograph was missing from the DOM, three runs in a row, in a build
+where it was demonstrably present, and the same page loaded by hand on a
+different port was correct.
+
+`fetch` answering on the port proves *a* server, never *your* server. Refuse to
+start if anything already answers (`tools/screenshots/puerta.mjs`), and check
+`netstat -ano | findstr :<port>` before believing any tool that photographs
+something you cannot find.
+
+## You cannot tell this rig's front from its back by eye
+
+`Character`'s head is a plain box with no face on it, so the front and the back
+are the same two planes in a different order and the only asymmetries are a
+0.02 m offset on the hair slab and a shoe that sticks out 0.13 m. Two people
+looked at the same contact sheet of the creation-screen portrait and reached
+opposite conclusions about which way the sim was facing.
+
+The rig faces its own local **+z**: `Character.tsx`'s shoe sits at `z +0.03`
+with a depth of 0.2 (toe at +0.13), and the `hairStyle: 'long'` block is at
+`z −0.13`, down the back. A camera on +z therefore sees the face at
+`rotation-y = 0`, and a **positive** turn carries the front towards +x, which is
+the viewer's right.
+
+Settle it with a number, not a picture: `window.__simperPreview` publishes the
+subject group's world forward vector (`forwardZ > 0` is the face towards the
+viewer, `forwardX > 0` is angled right). If you must judge it by eye, shoot with
+**long hair on a dark skin** — a big pale block covering the whole head is the
+back — and shoot a ladder wide enough that a 180° error cannot hide in it.

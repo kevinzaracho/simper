@@ -6,6 +6,7 @@ import type { CharacterColors } from '@simper/renderer'
 import { Box3, Vector3 } from 'three'
 import type * as THREE from 'three'
 import { useEffect, useMemo, useRef, useState } from 'react'
+import type { RefObject } from 'react'
 
 /**
  * The sim on the front door, and nothing else in the world.
@@ -160,8 +161,14 @@ declare global {
  * on a frame because the rig's limbs are written by `Character`'s own
  * `useFrame` — a box taken during the React commit is a box around a T-pose
  * that never appears.
+ *
+ * Published **once**, on the first frame it can measure: this is a guard against
+ * a cropped body and a wrong-way-round sim, not a live readout, and a per-frame
+ * write would be a per-frame allocation for a question nobody asks twice. A
+ * later change of hair length is therefore not re-measured — it is 6 cm on the
+ * back of the head and cannot crop anything.
  */
-function FramingProbe({ subject }: { subject: React.RefObject<THREE.Group | null> }) {
+function FramingProbe({ subject }: { subject: RefObject<THREE.Group | null> }) {
   const { camera } = useThree()
   const done = useRef(false)
   useFrame(() => {

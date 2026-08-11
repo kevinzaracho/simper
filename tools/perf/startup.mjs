@@ -7,12 +7,22 @@
  * were Playwright's own actions, so the only figure about the *game* was "the
  * whole village builds in 0.7 s", which left the rest unexplained.
  *
+ * **The phases moved in stage AG and this file moved with them.** The world is
+ * no longer built before the front door: `loadRuntime()` used to run in `App`'s
+ * mount effect, so "→ creation screen" contained the whole village and the
+ * `performance.measure` entries were already on the timeline by the time the
+ * screen appeared. Now the front door costs a read of IndexedDB and the build
+ * happens behind the button that starts a game — which is why the marks are
+ * read *after* the click, and why a probe written against the old order would
+ * quietly report `null` for every one of them.
+ *
  * This walks a boot the way a player does and prints, in milliseconds:
  *
  *  - `goto` → the loading screen is on the glass (first paint),
- *  - → the creation screen (the module graph *and* `buildRuntime`), broken down
- *    by the `performance.measure` entries `game.ts` lays down,
- *  - create → the needs panel (the first frame of the game proper),
+ *  - → the front door (the module graph, and the saved lives read back),
+ *  - create → the needs panel: the world build, broken down by the
+ *    `performance.measure` entries `game.ts` lays down, plus the first Canvas
+ *    mount,
  *  - → **settled**: the first one-second window in which no frame took longer
  *    than 25 ms. This is the one that matches the complaint. A game that shows
  *    a HUD and then stutters for ten seconds has not started.
@@ -117,14 +127,6 @@ async function boot(browser) {
   await page.waitForSelector('[data-testid="creation-screen"]', { timeout: 60_000 })
   const afterCreationScreen = Date.now()
 
-  const marks = await page.evaluate(() =>
-    Object.fromEntries(
-      globalThis.performance
-        .getEntriesByType('measure')
-        .filter((m) => m.name.startsWith('simper:'))
-        .map((m) => [m.name.replace('simper:', ''), Math.round(m.duration)]),
-    ),
-  )
   const nav = await page.evaluate(() => {
     const [entry] = globalThis.performance.getEntriesByType('navigation')
     return {
@@ -140,6 +142,17 @@ async function boot(browser) {
   await page.click('[data-testid="create-sim-button"]')
   await page.waitForSelector('[data-testid="needs-panel"]', { timeout: 60_000 })
   const afterNeedsPanel = Date.now()
+
+  // Read *after* the click: this is the half of the boot that moved. Before
+  // stage AG these entries were on the timeline before the front door existed.
+  const marks = await page.evaluate(() =>
+    Object.fromEntries(
+      globalThis.performance
+        .getEntriesByType('measure')
+        .filter((m) => m.name.startsWith('simper:'))
+        .map((m) => [m.name.replace('simper:', ''), Math.round(m.duration)]),
+    ),
+  )
 
   // Let the first half-minute of play happen, which is where the complaint
   // lives: the HUD is up, and the game is still not smooth.
@@ -163,14 +176,14 @@ async function boot(browser) {
   const out = {
     'goto (ms)': afterGoto - t0,
     'first paint': afterPaint - afterGoto,
-    'creation screen': afterCreationScreen - afterPaint,
-    'runtime build': marks.runtime ?? null,
-    '  population': marks.population ?? null,
-    '  nav-home': marks['nav-home'] ?? null,
-    '  nav-town': marks['nav-town'] ?? null,
-    '  trees': marks.trees ?? null,
+    'front door': afterCreationScreen - afterPaint,
     requests: nav.requests,
     'create → needs panel': afterNeedsPanel - beforeCreate,
+    '  runtime build': marks.runtime ?? null,
+    '    population': marks.population ?? null,
+    '    nav-home': marks['nav-home'] ?? null,
+    '    nav-town': marks['nav-town'] ?? null,
+    '    trees': marks.trees ?? null,
     'needs panel → settled': after.settledMs === null ? 'never' : after.settledMs - (afterNeedsPanel - beforeCreate),
     'click → settled': after.settledMs ?? 'never',
     'late frames (>25ms)': `${after.lateFrames}/${after.frames}`,

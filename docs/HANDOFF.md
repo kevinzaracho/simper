@@ -3,18 +3,44 @@
 Updated: 2026-08-08. Branch `feat/camera-world-ux`, ~65 commits on top of
 `adcf944`, fifteen agents.
 
-**Latest first:** stage **AH** (immediately below) is the shadows and the
+**Latest first:** stage **AI** (immediately below) is **a retraction**, and it is
+the most important paragraph on this page for anybody about to trust a
+measurement here: **the occlusion pass works, and always did.** `high` changes
+39-53% of the pixels in every view. Stage AH's *"`<N8AO>` produces no occlusion
+at all"* — carried into GOTCHAS and BACKLOG and into this very list, one entry
+down — was photographed **through the reader bug the same commit fixed**, and the
+retraction shipped as the finding because nobody re-ran the pictures. Read AI's
+first section before you believe any "this pass does nothing" in this repo, and
+its third before you tune an occlusion number, because those tokens turned out to
+be meaningful after all and one of them was the owner's *"muy oscuras"*.
+Then stage **AG** is **the front door** — the
+game opens on a loading bar, then on a menu of saved lives, and the village is
+not built until somebody presses a button. Read its second section before you
+call `rt()` anywhere new: **there is no runtime until the player starts a game**,
+and the two paths that reach one both used to call `rt()` synchronously. Read its
+third before you wait on `needs-panel` in a spec or a tool: it **stopped meaning
+"the game is running"** the moment creation stopped being a scrim over a finished
+village, and the three specs that found out all failed with `tick 0 fps 0` in the
+snapshot. Read its fourth before you hide any full-screen overlay by fading it:
+`visibility` on a delay is right about what is *drawn* and says nothing about
+clicks, so for 220 ms the boot screen was **swallowing every click on the screen
+it had just uncovered** — four E2E failures, and it would have eaten a real
+player's first click on every screen this bar ever reveals. And read its fifth
+before you photograph anything: a **leftover frozen vite on your port serves a
+stale copy of the whole tree**, `--strictPort` makes the replacement exit in
+silence, and the symptom is that your change is simply not in the DOM. Its last
+section is the one that is not a bug: **you cannot tell this rig's front from its
+back by eye** — the head is a box with no face on it — and two people reading the
+same contact sheet disagreed, so the answer is a number. Then stage **AH** is the shadows and the
 occlusion — the owner's *"diente de sierra"* and his *"en gráficos altos las
 sombras están muy oscuras"*. Read its second section before you reach for a
 softer shadow: `shadowSoftness` reads like a dial and is not one, because three
 r185 spends it on **five** taps, so past ~1.5 texels it stops being a blur and
 becomes a **stipple** — and doubling `SHADOW_MAP` while holding the kernel's
-width changed *nothing*, which is what rules the texel out. Read its third
-before you tune a single occlusion number: **`<N8AO>` produces no occlusion at
-all in this game** — the term rendered alone is a blank field, and the combined
-frame is **byte-identical** to the bypassed one indoors — so `high` is `medium`
-plus a few near-black specks, and every AO token in `artDirection.ts` has been
-being tuned against a pass that does nothing. And read its last section before
+width changed *nothing*, which is what rules the texel out. Its third section
+claimed **`<N8AO>` produces no occlusion at all in this game**; that is
+**retracted — see stage AI**, and the retraction banner is in place there. And
+read its last section before
 you write any URL-parameter reader: **`Number(null)` is 0, and 0 is finite and
 non-negative**, so the obvious guard silently returns zero for every parameter
 nobody passed — it switched the occlusion pass off from inside its own reader
@@ -206,7 +232,475 @@ annex` was really doing) is further down under "What was verified".
 
 ---
 
-## Stage AH — the saw-tooth, and an occlusion pass that occludes nothing (2026-08-11)
+## Stage AI — the occlusion works, and always did (2026-08-11)
+
+Stage AH, one day old, concluded that `<N8AO>` produces no occlusion in this
+game and wrote it into HANDOFF, GOTCHAS and BACKLOG. **It is wrong.** The pass
+has been doing its job the whole time; what was broken was the instrument
+pointed at it, and stage AH found *that* bug, fixed it in the same commit, and
+published the pre-fix numbers as though they were the post-fix ones.
+
+Everything below is `packages/renderer/src/{Effects.tsx,artDirection.ts,
+urlOverrides.ts}` and `tools/screenshots/`. Nothing in `apps/game`, `core`,
+`content`, `nav`, `save` or `ui` is touched.
+
+### The measurement, first, because the last one was wrong
+
+`high` **is** `medium` plus `<N8AO>` and nothing else, and that is now proved
+rather than asserted: `medium` against `high` with the pass bypassed
+(N8AO's own `renderMode: 2`) is **0.001 mean over 0.03% of the frame** — the
+same picture. So the bypassed arm is a legitimate stand-in for `medium`, and
+the difference between the two arms is the definition of what the pass adds.
+`diorama`, preset read back off the store, camera asserted, 1280×800:
+
+| view | mean channel diff | pixels changed | worst pixel |
+| --- | --- | --- | --- |
+| classroom, 13:00 | **6.16** of 255 | **39.3%** | 349 of 765 |
+| the whole village, 13:00 | **3.31** | **33.0%** | 406 |
+| the boot zoom, 09:00 | **8.58** | **53.4%** | 404 |
+
+Taken with **stage AH's own tool**, on the same tree, at the same three cameras
+and the same two clocks it used. `docs/shots/oclusion-lote-medio.png` against
+`oclusion-lote-antes.png` is the pair by eye: the desks and the furniture are
+grounded, the wall bases go dark, the rooms read as a physical model. That is
+stage Z's *"the only one that reads as a model on a table"*, and it was there
+all along.
+
+### What actually happened, and the general rule is not about N8AO
+
+Stage AH's *"the trap that cost an afternoon"* is correct and is the whole
+story: its `?ao-*` reader tested `Number.isFinite(Number(raw))` **after** the
+cast, `URLSearchParams.get` answers `null` for absent, `Number(null)` is 0, and
+0 is finite and non-negative — so every override defaulted to zero on every page
+load. An occlusion radius of zero and an intensity of zero is a pass that
+*cannot* change a pixel: `finalAo = pow(texel.r, intensity)` with intensity 0 is
+exactly **1.0**, which is N8AO's own value for *no occlusion*.
+
+Reconstructed rather than argued — the same tool, the same cameras, with the
+five zeros passed explicitly so the fixed reader honours them:
+
+| view | mean | pixels changed | worst pixel |
+| --- | --- | --- | --- |
+| classroom, 13:00 | 0 | 0% | 0 |
+| the whole village, 13:00 | 0 | 0% | 56 |
+| the boot zoom, 09:00 | 0.001 | 0.02% | 55 |
+
+That is stage AH's published table, to the digit, including the part nobody
+could explain: **the isolated near-black specks**. `pow(0, 0)` is *undefined* in
+GLSL, so the handful of texels where the denoised AO buffer reaches exactly zero
+come out as full occlusion — a black dot — while every other pixel comes out at
+1.0. A blank field with two hundred hard specks in it is not a mysterious
+symptom; it is `pow(x, 0)` written down.
+
+**So the rule is: a fix and the measurement it invalidates travel together, or
+the retraction ships as the finding.** Stage AH wrote the fix and the diagnosis
+in the same commit as the conclusion the fix refutes, said the measurements had
+been retaken, and they had not been. Nothing about that is careless reasoning —
+the reasoning was excellent — it is a *process* failure, and the only defence
+against it is to re-run the pictures after the instrument changes, from the
+top, as a separate act.
+
+### Every suspect, refuted with a readback rather than an argument
+
+`?ao-debug=1` publishes the live `N8AOPostPass` on `window.__simperAo`, and
+`tools/screenshots/ao-probe.mjs` reads its internal buffers back. This is the
+part worth keeping: two stages in a row reasoned about this pass from the
+shipped shader and produced a plausible wrong answer, and none of the state that
+matters is visible from outside the pass.
+
+| what stage AH suspected | what the running pass says |
+| --- | --- |
+| the depth texture arrives all-far, so `if (depth == 1.0)` returns no occlusion | **refuted.** `depthDownsampleTarget.textures[0]`, the raw window depth N8AO sampled: `min 0.9879 · mean 0.9920 · max 0.9964`, **0% at 1.0**. `postprocessing`'s `blitDepthBuffer` works, and `pass.depthTexture` is `EffectComposer.StableDepth`, 1280×800 |
+| the transparency branch erases the term | **refuted.** `transparencyAware` *is* auto-detected on (this village has water, glass and glow discs) and its two buffers are **empty** — mean alpha 0, 0% covered — so `adjustmentFactor` is 0. Toggling it off changes **0 pixels** |
+| the half-res depth-aware upsample throws the AO away | **refuted.** `depthAwareUpsampling: false` changes 0.0 of the picture; `halfRes: false` changes it by 17%, which is resolution, not presence |
+| `three` r185's reverse depth buffer re-`#define`s the shader | **refuted.** `reverseDepthBuffer` does not exist in three 0.185.1 — `grep` over `src/` finds nothing — so `capabilities.reverseDepthBuffer` is `undefined` and `depthBufferType` stays `Default` |
+
+And the occlusion it computes, as it ships: after the denoise, `min 0.247 ·
+mean 0.963`, 37% of texels unoccluded. A real, well-shaped occlusion buffer.
+
+**One trap inside the probe, and it is the same shape as the bug it was hunting.**
+`accumulationRenderTarget` is `HalfFloatType`, and reading it back into a
+`Uint8Array` makes `gl.readPixels` refuse the view and leave it untouched — which
+reads as *"the whole buffer is zero"*, i.e. exactly like a broken pass. The
+buffer type has to match the target's texture type. It is in GOTCHAS.
+
+### The owner's *"muy oscuras"* was the occlusion after all, and it is retuned
+
+*"En gráficos altos es como que las sombras están muy oscuras."* With the pass
+proved to be running, the plan's Track A reasoning — which stage AH set aside as
+irrelevant — is exactly right, and its four readings all check out against
+`n8ao@1.10.3`:
+
+- `intensity` is an **exponent** (`pow(texel.r, intensity)`), so 3.4 turns a
+  gentle 0.9 into 0.70;
+- full occlusion **multiplies** by `aoColor` (`colorMultiply: true`), so
+  `#2a3352` is not a tint toward blue, it is 84% of the light removed;
+- under `screenSpaceRadius`, `distanceFalloffToUse = radius × distanceFalloff`,
+  so **a falloff of 1 means a sample a whole radius away still occludes at full
+  weight** — at 42 pixels that is one building shading the next.
+
+The last of those is the structural one and it is what the owner is looking at:
+in `oclusion-lote-antes.png` the darkening runs **across the road and into the
+far half of the village**, which is a wash, not contact shading, and the darkest
+pixel in the frame loses **404 of 765** counts against `medium`.
+
+A four-rung ladder, one variable at a time, each rung against `medium` at the
+same camera and clock (`?ao-*`, so it costs page loads and not edits to a token
+three other agents are committing around):
+
+| `intensity` / `radius` / `falloff` | boot zoom | classroom | worst pixel |
+| --- | --- | --- | --- |
+| 3.4 / 42 / 1 — as it shipped | 8.58 · 53% | 6.16 · 39% | 404 / 349 |
+| 3.4 / 42 / **0.4** | 5.97 · 48% | 4.48 · 35% | 304 / 271 |
+| **2.0** / 42 / **0.4** — **shipped** | 3.58 · 40% | 2.68 · 30% | **202 / 160** |
+| 2.0 / **26** / 0.4 | 2.70 · 35% | 1.81 · 24% | 209 / 146 |
+| **1.4** / 26 / 0.4 | 1.91 · 30% | 1.27 · 21% | 182 / 143 |
+
+`aoIntensity: 2`, `aoFalloff: 0.4`, radius unchanged. It halves the darkest
+pixel and keeps 40% of the frame changed, and the picture is the point:
+`oclusion-lote-ahora.png` has contact shading at the wall bases, under the
+shelving, the counter and the fridge, and the road, the lawn and the far village
+keep their colour. `oclusion-aula-{medio,antes,ahora}.png` is the same three-way
+in the classroom, which is where `high` earns its price. The two rungs below it
+are kept as `oclusion-escalera-solo-alcance.png` (falloff alone, still a little
+heavy) and `oclusion-escalera-demasiado-suave.png` (1.4/26, where the pass stops
+being worth mounting).
+
+**Only `diorama` moved**, and that is a decision rather than an oversight — see
+"still open".
+
+### What it costs, and whether `high` is worth it
+
+Paired and alternated **inside one page**, three A/B/A/B rounds, **vsync off**
+(with it on every arm reads 16.7 ms and the question cannot be answered at all —
+which is precisely what stage AH's *"60 fps at `high` town-wide"* was: a ceiling,
+not a measurement). Median rAF period, indoor zoom, 197 draw calls, 1280×800:
+
+| | ms |
+| --- | --- |
+| `high`, occlusion on | **10.1 / 10.1 / 12.7** |
+| the same frame, `pass.enabled = false` | **5.8 / 5.8 / 5.7** |
+
+**The pass roughly doubles the frame.** Quote the ratio and not the absolutes:
+another agent was working in this worktree throughout, so these are a shared
+machine's numbers, and the A/B alternation is what makes the ratio survive that.
+
+Read together with stage K's idle table (`high` 25.9-31.0 ms, `medium`
+13.0-14.6 town-wide at 1.30 Mpx), the direction agrees and the magnitude is
+smaller here because this is an indoor view at fewer pixels. **`high` is worth
+its price on this card at this window** — 10 ms is inside a 16.7 ms vsync budget
+— and it is still the first preset that will fall over on a weaker card or a
+larger window, which is why `medium` remains the default.
+
+### The guard, and what a guard can and cannot be here
+
+Two halves, because the two failures are different.
+
+**What `pnpm check` can hold** is the reader, and it now does:
+`packages/renderer/src/urlOverrides.test.ts`, 15 tests. The readers moved out of
+`Effects.tsx` into `urlOverrides.ts`, which imports nothing, so they are testable
+with no React, no three and no graphics card. **Every test passes an empty query
+string**, which is the case that broke — a reader is guarded by the call nobody
+makes, not by the call it was written for. It found a second live instance of
+the identical bug on the first run: **`?ao-radius=` with nothing after it** is
+reported *present* with a value of `''`, and `Number('')` is also 0. Fixed.
+
+**What it cannot hold** is a pass going inert inside WebGL: that needs a real
+GPU, a booted village and two frames of the same camera, and nothing in
+`packages/renderer`'s vitest can produce any of them. Putting it in the E2E suite
+was considered and not done — those files belong to the front-door workstream
+this week, and a Playwright case that boots the village twice at `high` is a
+minute of a suite that is already 9.7. So the guard is **`ao-probe.mjs`, which
+now throws** if the shipped arm's on/off pair differs by less than 0.5 mean
+(it measures 2.68, an order of magnitude of headroom). It is one command, it
+takes ninety seconds, and it is named in BACKLOG as the thing to run after any
+change to the composer, to `three`, or to `postprocessing`. **The threshold asks
+only "does the most expensive pass in this renderer contribute anything at all";
+it must never become a quality bar.**
+
+### What was verified
+
+- `npx turbo run typecheck test --force`: **21/21, nothing cached**;
+  `@simper/renderer` **10 files / 80 tests**. `npx eslint .` clean.
+- Every number above is a photograph or a readback taken on a **frozen vite of
+  its own** (ports 5331-5343, never 5173), with **both** the preset pinned in an
+  init script and the treatment pinned on the URL, and the preset read back off
+  the store before every shot so an `adaptQuality` step-down cannot be
+  photographed as `high`.
+- The retraction was reproduced twice, in two browsers, by two tools, before it
+  was written: `ao-probe.mjs` (channel `chromium`, same-page arms) and `ao.mjs`
+  (bundled chromium, separate page loads) agree to the digit — 6.156 / 349 /
+  39.32 for the classroom in both.
+
+### Still open
+
+- **`base` and `voxel` were measured and not changed.** At `high` their
+  occlusion contributes: `base` **5.78 · 50%** at the boot zoom and a worst pixel
+  of **433 of 765** — *the heaviest of the three*, despite a lower `aoIntensity`
+  (2.2), because its `aoColor` is pure black and full occlusion multiplies;
+  `voxel` **2.51 · 40%**, worst 301. Both still carry `aoFalloff: 1`, i.e. the
+  same wash, at smaller radii (26 and 18 px). They were left alone deliberately:
+  `base` is the control every measurement in stages K, Z and this one was taken
+  against, and the owner plays `diorama`. **But `base` is also
+  `DEFAULT_TREATMENT`**, so the player who never opens the settings panel and
+  picks `high` gets the strongest occlusion in the game.
+  `docs/shots/oclusion-base-alto.png` is what that looks like; somebody should
+  decide, with the owner, whether it wants the same treatment.
+- **The tilt-shift is in the `high`-only path by accident of ordering, not by
+  design.** Unrelated to this stage and unexamined; noted because it is the other
+  thing in that chain nobody has photographed on its own.
+- **`m11-settings` (3) and `m2-simper` (1) were red before this stage and are
+  not renderer failures** — stage AH verified that by checking the renderer files
+  out at `28f8419`. Not re-verified here, and not chased.
+
+---
+
+## Stage AG — the front door (2026-08-11)
+
+The owner asked for four things and they turned out to be one: *"una pantalla de
+carga constante… ese primer renderizado lo más rápido posible"*; *"ya empieza el
+renderizado en la pantalla de creación… da la sensación de que está mal"*;
+*"mostrar el listado de guardados… un botón grande de jugar… y otro de
+Configuración"*; and *"que al crear deje elegir el color de piel y de pelo, y si
+es hombre o mujer… que funcione"*. Steps 4-8 of
+`docs/plans/ag-puerta-de-entrada.md`, which is deleted now that it has shipped.
+Steps 1-3 (the boot markup, the appearance data, the presentational screens) are
+stages AG-1 to AG-3 and belong to three other agents.
+
+### One fact was doing the work of two, and both halves were wrong
+
+The whole of the app was `ready ? <Game/> : null`, where `ready` means *the
+runtime exists* and `loadRuntime()` ran in `App`'s mount effect. So the player
+waited 610-740 ms for a village in order to be shown a **name form** — and that
+form was a scrim (`ui-scrim`, `zIndex: 30`) over the finished village, which is
+exactly what the owner could see and could not name.
+
+`GamePhase` is `boot | menu | creating | loading | playing` and the table of who
+moves between them is in the type's own doc comment. Three of its properties are
+load-bearing rather than tidy:
+
+- **`loading` renders nothing at all.** Not a spinner component, not a dimmed
+  screen — nothing, with the document's own bar over the page. That is what keeps
+  the count of live WebGL contexts at **1 → 0 → 1 and never 2**, which matters
+  because `e2e/helpers.ts:82` and `m11-settings.spec.ts:69,99` all wait on
+  `page.locator('canvas')` and a second one alive for a frame is a strict-mode
+  violation that fails most of the suite at once.
+- **`set({ phase: 'loading' })` is not enough to make that true.** It only
+  *schedules* the unmount, and `buildRuntime` then blocks the main thread in the
+  same task, so React never gets to run. Measured: **320 ms after the click the
+  preview canvas was still on the page.** `painted()` yields two frames first —
+  32 ms against a build of 600 — and `m14-frontdoor` asserts zero canvases in
+  that window.
+- **`startNewSim` routes to `creating`, not to `menu`.** A player who has just
+  watched somebody die is making their replacement; a list of other lives is an
+  answer to a question they did not ask. It also keeps `m10-death` on its
+  original route.
+
+### There is no runtime until a button is pressed, and two paths forgot
+
+`rt()` throws before `buildRuntime` has run, and **`createSim` and `loadGame`
+both called it synchronously** — which was safe for the whole life of this game
+and is not any more. Both go through `ensureRuntime()` now, which awaits
+`loadRuntime()` (memoised, so the in-game save panel pays nothing) and seeds
+`ready` once.
+
+The consequence nobody had listed: **`window.__simper` does not exist on the
+front door**, because `installDebugApi` is the last statement of `buildRuntime`.
+Two specs read it after a reload and before pressing Play. Neither was given a
+shim — a debug API that is half there is worse than one that is absent — so both
+questions moved to where a runtime exists, and `m11-settings`'s claim is
+unchanged either way (the setting is written to `localStorage` before the reload
+and read back by the audio engine after it).
+
+**`selectedSlot` is answered by the store and by nothing else.**
+`MainMenu.onPlay` takes no argument, so the big button is *disabled* while it is
+`null` rather than the menu drawing the first row as armed. A display-only
+fallback would be a second answer to a question the store already answers, and
+the two disagree the first time somebody deletes a slot. `refreshSlots` is the
+one place that seeds and reconciles it — keep the current row if it still
+exists, else the first, else nothing — and `saveGame`/`deleteSave` route through
+it rather than writing `slots` themselves.
+
+### `needs-panel` stopped meaning "the game is running"
+
+This is the finding to carry forward, and it caught three specs at once. It used
+to be a fair proxy: the village was built before the creation screen appeared, so
+by the time anybody clicked Start the Canvas had been drawing for seconds. Now
+`createSim` sets `created` and `phase: 'playing'` in one commit and the HUD is on
+the glass **before a single frame has been drawn**.
+
+All three failures had `tick 0 fps 0` in the snapshot, and each looked like a
+different bug:
+
+| spec | what it saw |
+| --- | --- |
+| `m2-simper > clicking an object` | `screenPos('fridge-basic')` answered `null` — `cameraHolder` is written per *frame* |
+| `m10-death > player death` | `funds-bar` read 0 — funds arrive on the 0.15 s store sync |
+| `g1-ui`, four cases | see the next section; a different cause, same run |
+
+`helpers.ts` grew `waitForRunning`, which polls the **tick counter**: it moves
+only when a frame has been drawn *and* a sync has run. It is read off the DOM
+rather than off `window.__simper`, so it keeps working against a production
+build. `bootGame` also waits for the loading bar to come down, which is
+`SimDriver`'s own signal for the same thing.
+
+And `waitForAutosave`, because `SimDriver` writes the rolling autosave in the
+same sync that puts the needs panel up: a spec that reloads immediately afterwards
+beats the IndexedDB write about half the time and lands on the creation screen
+with an empty list. Half the time is the worst frequency a race can have.
+
+### A hidden overlay that fades still swallows clicks
+
+`index.html` hides the boot screen with `opacity: 0` and a `visibility: hidden`
+**delayed by the length of the fade** — which is exactly right about what is
+*drawn*, and says nothing about what is clickable. So for 220 ms after every
+hide, an element at `z-index: 100` covering the whole viewport was still
+hit-testable, and everything it had just uncovered was drawn and dead.
+
+It cost four `g1-ui` failures — `elementFromPoint` at the centre of the language
+switch answered `loading-screen` — and it is not a test artifact: it would have
+eaten a real player's first click on **every screen this bar ever reveals**,
+which is now the front door on every boot and the game on every start. One
+declaration, `pointer-events: none`, undelayed, because unlike `visibility` it
+has no bearing on what is drawn. The bar was hidden exactly once before this
+stage and had nothing interactive under it, which is why it had never bitten.
+
+### A leftover dev server on your port serves a stale copy of the whole tree
+
+An hour, and it is a hazard in every screenshot tool in this repo. A crashed run
+left its vite alive — `shell: true` means the `taskkill` in `finally` gets the
+*shell's* pid tree — `--strictPort` then made the next run's server exit in
+silence, and `waitForServer` connected happily to the old one. Because a frozen
+server is a snapshot of the whole tree by design, the symptom was that **the
+panel the tool exists to photograph was missing from the DOM**, three runs in a
+row, in a build where the same page loaded by hand on another port was correct.
+
+`fetch` answering on the port proves *a* server, never *your* server.
+`tools/screenshots/puerta.mjs` refuses to start if anything already answers.
+
+### The portrait, and a rig you cannot read by eye
+
+`SimPreview.tsx` is ~15 meshes, one material program, two lights, `dpr={1}`, no
+shadows, no post chain, mounted a frame after the front door has painted. It
+mounts **no `CameraRig`** (its `lastView` is module-level and would overwrite the
+player's town-wide view — the symptom surfaces much later as *"changing the
+graphics moved the camera"*) and **no `SimDriver`** (it writes the global
+`cameraHolder` every frame and calls `rt()`). `Character` is the one renderer
+component that imports none of the art treatment, so none of stage AF's nine
+caches is touched.
+
+**The framing is arithmetic and the numbers are measured.** The first cut put the
+camera on three numbers somebody liked and cut the sim's feet off at the bottom
+edge. `window.__simperPreview` publishes the rig's own bounding box projected
+into the panel — **1.511 m tall, its middle 0.675 m above its own origin** — and
+the distance falls out of `d = (h / FILL) / (2·tan(fov/2))`. Result, measured at
+both window sizes: the body spans 0.115 → 0.885 of the panel, centred, 12% of air
+top and bottom. `m14-frontdoor` asserts it, so a rig that grows fails a spec
+rather than waiting for somebody to open a PNG.
+
+**And the turn is 0.55 rad, decided by a number after two people disagreed about
+a picture.** `Character`'s head is a plain box with no face on it, so front and
+back are the same two planes in a different order; the only asymmetries are a
+0.02 m offset on the hair slab and a shoe. Two readers of the same contact sheet
+reached opposite conclusions. The geometry settles it — the shoe is at `z +0.03`
+with depth 0.2, and `hairStyle: 'long'` is at `z −0.13` — and so does the probe:
+`facing 0.55` gives a world forward of **(0.52, 0.85)**, i.e. the face towards the
+camera and angled to the viewer's right, which is what the owner asked for
+(*"hacia la derecha"*). `facing π` gives (0.00, −1.00). The ladder is shot over a
+full turn with **long blonde hair on cocoa skin**, because a solid pale block
+covering the head is the one unambiguous tell the rig has.
+
+0.55 rad is 31°, over the two obvious alternatives: 0.42 reads as very nearly
+head-on (which was the complaint about the first cut), and 0.79 is a literal 45°
+at which a boxy head goes corner-on and the far arm disappears behind the torso.
+
+### Boot, re-measured — and the front door costs 17-37 ms
+
+`node tools/perf/startup.mjs auto 3`, idle machine, nothing else holding a
+browser. **The probe had to move with the phases**: it read the
+`performance.measure` marks *before* the click, where they no longer are, so a
+probe written against the old order would have quietly reported `null` for every
+one of them.
+
+| phase | ms |
+| --- | --- |
+| `goto('/')` | 1,407-1,436 |
+| → first paint (the bar) | 112-117 |
+| → **the front door** | **17-37** |
+| create → needs panel | 1,513-2,142 |
+| &nbsp;&nbsp;of which the world build | **476-491** |
+| &nbsp;&nbsp;&nbsp;&nbsp;52 sims, 18 households, 677 objects | 4 |
+| &nbsp;&nbsp;&nbsp;&nbsp;home navmesh (synchronous WASM) | 141-157 |
+| &nbsp;&nbsp;&nbsp;&nbsp;town navmesh (synchronous WASM) | 324-331 |
+| &nbsp;&nbsp;&nbsp;&nbsp;tree scatter | 2 |
+| needs panel → settled | 1,026-1,037 |
+| **click → settled** | **2,545-3,168** |
+| late frames (>25 ms) | 8-9 of 83-87 |
+| preset it landed on | medium |
+
+**The row that is the whole stage is the third one.** Reading the saved lives out
+of IndexedDB and drawing a screen is 17-37 ms; it used to be the 610-740 ms of
+the entire village, paid before the player could type a name. The build has not
+got cheaper — it is still 96% two synchronous recast meshes — it has moved
+behind the bar the owner asked for, next to the ~1 s of first-Canvas-mount that
+stage Q could never attribute and that is still there in `needs panel →
+settled`.
+
+**Do not read `click → settled` against stage Q's 5.1/17.4/5.6 s as an
+improvement.** It is not a paired measurement: eight stages of renderer work
+separate the two trees, and stage Q's own runs were on `auto` from a *cold*
+preset ladder. What is comparable is the shape — one continuous bar from the
+first byte, and no phase in which the player is looking at nothing.
+
+### What was verified
+
+- `npx turbo run typecheck test --force` **20/20, nothing cached**; testkit 36
+  files / 149 tests. `npx eslint .` clean.
+- **The whole Playwright suite at `--workers=1` against a frozen vite: 76
+  passed, 1 failed, 12.9 min.** The one red is `m3-build > delete tool`, the
+  documented camera canary, red on this branch since stage H. Both perf specs
+  are green *inside* the serial run this time (59 and 60 fps, 412 and 793 draw
+  calls).
+- The first pass of that suite was **68 passed, 9 failed**, and eight of the nine
+  were two bugs: four `g1-ui` (the overlay swallowing clicks) and three
+  (`m2-simper`, `m10-death`, `m14`) the `needs-panel` proxy. After the two
+  fixes the four affected specs re-ran together **46/46**. `m8-perf`'s 42 fps in
+  that first pass did not reproduce alone (**3/3, 59-60 fps**) or in the second
+  full run — it was the run's own load.
+- **Photographed and looked at**: the creation screen and the menu, both locales,
+  1440×900 and 800×600, plus the settings panel over the front door and the bar
+  mid-build. `docs/shots/puerta-*.png`, `docs/shots/perfil-*.png`,
+  `docs/shots/puerta-log.txt`.
+- `elementFromPoint` at the centre of `graphics-medium` with Configuración open
+  on the front door answers `graphics-medium` — the dock panel is *above* the
+  screen, not under it. Asserted in `g1-ui` as well as photographed.
+
+### Still open
+
+- **Eight swatch labels have no Spanish**, so eight tooltips and accessible names
+  on the creation screen are English: `Cream`, `Amber`, `Clay`, `Cocoa`, `Jet`,
+  `Coal`, `Espresso`, `Caramel`. `packages/ui/src/i18n.tsx` was written against a
+  *guessed* list — `Fair`, `Pale`, `Olive`, `Tan`, `Bronze`, `Ebony`, `Dark`,
+  `Brown`, `Blond`, `Red`, `Gray`, `Silver`, `White` are all in the dictionary
+  and not one of them is an id `packages/content` ships. The guard belongs in
+  `apps/game/src/i18n-content.test.ts` (both i18n test files say so in comments)
+  and is **deliberately unwritten**, because it would be red on arrival: it is
+  one commit *with* the eight lines, never before them.
+- **The hair row wraps 9 + 1.** `packages/ui` was laid out against five stand-in
+  swatches and content ships ten hairs. Measured, the picker is **370 px wide at
+  both 1440 and 800**, so widening the card only helps wide screens and re-opens
+  a width that was measured for centring and for the two columns fitting at
+  800×600. The recommendation is therefore **shrink the chip** until ten fit at
+  the current width, keeping the wrap as the fallback: it is one number, a colour
+  chip has no text to clip, and it holds at every width.
+- **The two screens' `preview` is the same component and must stay so.** They
+  briefly disagreed about framing during this stage and the disagreement was two
+  builds, not two code paths.
+- `?facing=<rad>` is a tool affordance and stays undocumented in-game.
+
+---
+
+## Stage AH — the saw-tooth, and an occlusion pass that occludes fine (2026-08-11)
 
 Two sentences from the owner, both playing `diorama`: *"en ambos modos, o sea en
 medio y en alto, las sombras como que tienen mucho diente de sierra… algo del
@@ -300,7 +794,29 @@ been a lie of exactly the kind this file keeps catching. The controlled
 comparison is the ladder sheets: one run, one camera, one variable, the control
 as the first row.
 
-### Track A — the occlusion pass does not occlude. That is the finding.
+### Track A — "the occlusion pass does not occlude". **This is wrong. See stage AI.**
+
+> **RETRACTED, 2026-08-11, by measurement with this section's own tool.**
+> `<N8AO>` occludes plenty: at `high`, `diorama`, the shipped frame against the
+> same frame with the pass bypassed changes **39.3% of the pixels in the
+> classroom, 33.0% town-wide and 53.4% at the boot zoom**, mean channel
+> differences of 6.16 / 3.31 / 8.58. The depth texture is fine — read back off
+> the running pass, `min 0.9879 mean 0.9920 max 0.9964`, not a far plane in
+> sight — and so is every other suspect below.
+>
+> **Everything in this section was photographed through the very reader bug the
+> next section describes**, which the same commit fixed and which nobody
+> re-measured against. Reconstructed exactly, by passing the five zeros the
+> broken reader used to supply: classroom **0 / 0%**, town **0 / 0%**, boot zoom
+> **0.001 / 0.02%** with isolated near-black specks — the table below, to the
+> digit. `pow(texel.r, 0)` is exactly 1.0, which is N8AO's own word for *no
+> occlusion*, and `pow(0, 0)` is undefined in GLSL, which is the specks.
+>
+> The four `docs/shots/oclusion-*` images are renamed `oclusion-cero-*` and are
+> photographs of a pass its own instrument had switched off. Stage AI has the
+> real ones. **The lesson is not about N8AO: it is that a fix and the
+> measurement it invalidates have to travel together, or the retraction ships
+> as the finding.**
 
 The plan's premise is mechanically correct and its diagnosis is wrong. `high`
 **is** `medium` plus `<N8AO>` and nothing else (`App.tsx`'s
@@ -316,10 +832,11 @@ reachable from the URL). At `high`, `diorama`, camera asserted, preset read back
 off the store:
 
 - **an indoor zoom on a classroom with twenty desks: a blank field**
-  (`docs/shots/oclusion-sola-interior.png`);
-- **town-wide: a blank field** (`oclusion-sola-pueblo.png`);
+  (`docs/shots/oclusion-cero-sola-interior.png`);
+- **town-wide: a blank field** (`oclusion-cero-sola-pueblo.png`);
 - the split screen, scene against scene-with-pass, is **indistinguishable on
-  both sides** (`oclusion-partida-interior.png`, `oclusion-partida-pueblo.png`).
+  both sides** (`oclusion-cero-partida-interior.png`,
+  `oclusion-cero-partida-pueblo.png`).
 
 And in numbers rather than by eye — `tools/screenshots/diff.mjs`, the combined
 frame against the same frame with the pass bypassed (`?ao=2`), same page, same
@@ -2732,6 +3249,14 @@ late, for half a minute, while the game's own instrument reported it was fine.
 
 | phase | ms |
 | --- | --- |
+> **Superseded by stage AG — the phases below no longer exist in this order.**
+> The world is not built before the creation screen any more: `loadRuntime()`
+> moved behind the button that starts a game, so "→ creation screen" is now a
+> read of IndexedDB and the whole village has moved into "create → needs panel",
+> behind the loading bar. The **sizes** of the pieces are unchanged and still
+> worth reading — the two recast builds are still 96% of the world build — but
+> the phase boundaries are not. Stage AG's own table is the current one.
+
 | `goto('/')` | 2,200 |
 | → first paint (the loading screen) | 95 |
 | → creation screen | 610-740 |

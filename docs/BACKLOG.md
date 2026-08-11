@@ -1061,6 +1061,54 @@ tool is `tools/screenshots/apariencia.mjs` (frozen server on 5311, pins
   `setAppearance()` exist for exactly that and step 6 of the plan is where it
   belongs; today it is held by unit tests on three packages and by photographs.
 
+## Stage AG pasos 4-8 — la puerta de entrada, cableada (2026-08-11)
+
+The wiring: a phase machine in `store.ts`, the front door composed in `App.tsx`,
+the 3-D portrait (`SimPreview.tsx`), the suite, and the tools. Steps 4-8 of
+`docs/plans/ag-puerta-de-entrada.md`, which is **deleted** — everything in it
+that is still true is in `docs/HANDOFF.md` stage AG or in `docs/GOTCHAS.md`.
+Shots are `docs/shots/puerta-*.png` and `docs/shots/perfil-*.png`; the tool is
+`tools/screenshots/puerta.mjs` (frozen server on 5317, refuses to start if the
+port is taken).
+
+Delivered: the loading bar is the first paint and **comes back** for the world
+build; the creation screen has no village behind it, one canvas, inside the
+panel; a returning player lands on a list of saved lives with a big *Jugar*;
+*Configuración* opens on the front door; skin, hair and sex reach the sim and
+survive save → reload → load.
+
+### Open, and none of it is blocking
+
+- **Eight swatch labels have no Spanish**, so eight tooltips and accessible
+  names on the creation screen read in English: `Cream`, `Amber`, `Clay`,
+  `Cocoa` (skin) and `Jet`, `Coal`, `Espresso`, `Caramel` (hair).
+  `packages/ui/src/i18n.tsx` was written against a *guessed* swatch list —
+  `Fair`, `Pale`, `Olive`, `Tan`, `Bronze`, `Ebony`, `Dark`, `Brown`, `Blond`,
+  `Red`, `Gray`, `Silver`, `White` are all in the dictionary and none of them is
+  an id `packages/content` ships. **The guard for this belongs in
+  `apps/game/src/i18n-content.test.ts`** (both i18n test files say so in
+  comments) and it is deliberately **not** written yet, because it would be red
+  on arrival: writing it is one commit *with* the eight dictionary lines, not
+  before them.
+- **The hair row wraps 9 + 1.** `packages/ui` laid the swatch grid out against
+  five stand-in swatches; content ships eight skins (one row, fine) and ten
+  hairs, and a lone chip on its own line reads as a mistake rather than as a
+  wrap. Measured: the picker is 370 px wide at **both** 1440 and 800, so this is
+  not a narrow-window case. Recommendation is in HANDOFF stage AG.
+- **`?facing=<rad>` is undocumented in-game**, on purpose — a tool affordance
+  for the contact sheet, read once at module load, never persisted. Same shape
+  as `?art=` and `?tone=`.
+- **The other 14 tools under `tools/` were left alone.** They run in fresh
+  profiles, so they still land on the creation screen; what changed is that
+  their post-click wait now spans the world build. The tightest is Playwright's
+  30 s default (`capture.mjs`, `facing.mjs`, `furniture.mjs`, `measure.mjs`)
+  against a measured ~2 s, so none needed raising. Only `tools/perf/startup.mjs`
+  had to change, and it had to: it read the `performance.measure` marks *before*
+  the click, where they no longer are.
+- **A ~16 m outlier between a drawn body and its own sim around frame 80**,
+  reported by step 2 as present in **both** arms of their measurement, so it is
+  neither the mount slide nor appearance. Nobody owns it. Not seen again here.
+
 ## Stage X — the inner life, said out loud (2026-08-08)
 
 Stage W's two open interface items, closed, plus the traits and tastes that had
@@ -1514,7 +1562,7 @@ and a town-wide shadow volume.
 `docs/plans/ac-sombras-y-color.md` is folded into `docs/HANDOFF.md` stage AH and
 deleted. Track B shipped; track A turned out to be a different bug and is below.
 
-## Stage AH — the saw-tooth, and an occlusion pass that occludes nothing (2026-08-11)
+## Stage AH — the saw-tooth, and an occlusion pass that occludes fine (2026-08-11)
 
 Full account in `docs/HANDOFF.md` stage AH. Territory:
 `packages/renderer/src/{TestLot.tsx,artDirection.ts,Effects.tsx}` plus
@@ -1539,38 +1587,44 @@ Full account in `docs/HANDOFF.md` stage AH. Territory:
 - [x] **`aoFalloff` is a token**, 1 in all four treatments, replacing the literal
       `distanceFalloff={1}`. No change to the picture.
 
-**OPEN, and it is the finding — `<N8AO>` produces no occlusion at all.**
+**RETRACTED — see `docs/HANDOFF.md` stage AI. `<N8AO>` occludes fine and always
+did.**
 
-Measured three ways: the occlusion term rendered alone on white is a **blank
-field** at every zoom; the split screen is indistinguishable on both sides; and
-`tools/screenshots/diff.mjs` puts the combined frame against the bypassed frame
-at **0 mean difference and 0% of pixels changed inside a furnished classroom**,
-0.09–0.19% elsewhere — and those are isolated near-black specks, not shading.
-Radius 200, intensity 12, `halfRes` off and `multisampling` 0 are all still
-blank. The pass is mounted and running (`renderMode` changes its output).
+Everything this entry used to claim — the blank field, the byte-identical
+frames, the black specks — was photographed through the `Number(null)` reader
+bug that the *same commit* found and fixed. The pictures were never retaken.
+Measured properly, `high` against `high` with the pass bypassed changes
+**39.3% of the classroom, 33.0% town-wide and 53.4% at the boot zoom**, and
+`medium` against the bypassed arm is the same picture to 0.03%. Every suspect
+named here was refuted by reading the running pass back (`?ao-debug=1`,
+`tools/screenshots/ao-probe.mjs`): the depth texture is fine, `blitDepthBuffer`
+lands, `transparencyAware` is inert, and `three` 0.185.1 has no
+`reverseDepthBuffer` at all.
 
-So **`high` is `medium` plus black specks**, and every AO token in
-`artDirection.ts` — `aoIntensity`, `aoPixelRadius`, `aoColor`, `aoFalloff`, for
-all four treatments — has been tuned against a pass that does nothing.
-**Nothing was changed**, deliberately: tuning an inert pass is the mistake this
-repo has already made twice here (stage K's *"differ by a vignette"*, stage Z
-re-measuring its cost rather than photographing its output).
+- [x] **A2 · the AO tokens retuned against a working pass** — `diorama` goes
+      `aoIntensity` 3.4 → **2**, `aoFalloff` 1 → **0.4**, radius unchanged, off a
+      four-rung ladder photographed one variable at a time against `medium`.
+      `distanceFalloff: 1` was the owner's *"muy oscuras"*: it means a sample a
+      whole radius away still occludes at full weight, i.e. a wash across the
+      road and into the far half of the village.
+- [x] **A3 · the price, measured** — paired, alternated in one page, **vsync
+      off**: the pass roughly **doubles** the frame (10.1/10.1/12.7 ms against
+      5.8/5.8/5.7 at an indoor zoom, 1280×800, shared machine, quote the ratio).
+      `high` is worth it on this card at this window and is still the first
+      preset that will fall over elsewhere.
+- [x] **A guard** — `packages/renderer/src/urlOverrides.test.ts` (15 tests, every
+      one passing an *empty* query string) holds the reader, and found a second
+      live instance of the same bug: `?ao-radius=` present-but-empty also
+      returned 0. `ao-probe.mjs` **throws** if the shipped on/off pair is
+      identical. A vitest cannot hold the pass itself — that needs a GPU, a
+      village and two frames.
 
-The next experiment, in order:
-
-1. **Dump `sceneDepth`.** The compositor's half-res branch opens
-   `if (depth == 1.0) { texel = vec4(1.0, …) }` — the far plane, i.e. *no
-   occlusion* — so a depth texture that stays cleared produces exactly this.
-2. **Check `blitDepthBuffer`.** `postprocessing` 6.39 populates N8AO's
-   `stableDepthTexture` only from a raw `gl.blitFramebuffer` of the depth
-   attachment, run after any pass whose `needsDepthBlit` is set (`RenderPass`).
-   `n8ao` 1.10.3 declares the older `needsDepthTexture`. Whether that blit
-   actually lands under this renderer's configuration is the question.
-3. Only then decide what `high` should be. If the pass cannot be made to work,
-   `high` is a preset that costs and buys nothing, and that is the owner's call
-   with the frame-time price attached — which **has not been measured**, because
-   both arms sit at the vsync ceiling (16.7 ms / 60 fps) on this card. Re-measure
-   with vsync off, idle, before quoting a price.
+**Still open here:** `base` and `voxel` keep `aoFalloff: 1`. Measured at `high`,
+`base` is the **heaviest** of the three (worst pixel 433 of 765 at the boot zoom,
+against `diorama`'s retuned 202) because its `aoColor` is pure black and full
+occlusion multiplies — and `base` is `DEFAULT_TREATMENT`. Left alone on purpose:
+it is the control stages K, Z and AI all measured against. Somebody should decide
+with the owner. `docs/shots/oclusion-base-alto.png`.
 
 **Also open, smaller:**
 
