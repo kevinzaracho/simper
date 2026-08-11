@@ -387,4 +387,67 @@ for (const locale of ['en', 'es'] as const) {
     const expected = other === 'es' ? '¿Quién se muda a la casita?' : 'Who is moving into the little house?'
     await expect(page.getByTestId('creation-screen')).toContainText(expected)
   })
+
+  /**
+   * …and on the screen a *returning* player actually lands on.
+   *
+   * The case above is the first-ever boot, which is the one session in a
+   * player's life that meets the creation screen: `SimDriver` lays an autosave
+   * down on its first sync, so every boot after the first goes to the menu. A
+   * language switch that lived only on creation would therefore be unreachable
+   * for everybody who has already played — which is the same argument as the
+   * original bug, one screen further out.
+   *
+   * The save is made by playing rather than by seeding IndexedDB, because a
+   * hand-written record is a shape the game never writes.
+   */
+  test(`AC: the language can be chosen on the front door too (${locale})`, async ({ page }) => {
+    test.setTimeout(150_000)
+    await page.addInitScript((value) => {
+      window.localStorage.setItem('simper-locale', value)
+    }, locale)
+    await bootGame(page, 'Vuelve', 'Prueba')
+    await page.getByTestId('save-toggle').click()
+    await page.getByTestId('save-to-slot-1').click()
+    await expect(page.getByTestId('save-row-slot-1')).toBeVisible({ timeout: 30_000 })
+
+    await page.reload()
+    await expect(page.getByTestId('main-menu')).toBeVisible({ timeout: 30_000 })
+
+    const other = locale === 'en' ? 'es' : 'en'
+    const switcher = page.getByTestId(`menu-locale-${other}`)
+    await expect(switcher).toBeVisible()
+
+    // drawn is not the same as reachable — see the scrim, above
+    const box = (await switcher.boundingBox())!
+    const top = await page.evaluate(
+      ([x, y]) => document.elementFromPoint(x!, y!)?.getAttribute('data-testid') ?? null,
+      [box.x + box.width / 2, box.y + box.height / 2],
+    )
+    expect(top, 'the language switch is not the top element on the front door').toBe(
+      `menu-locale-${other}`,
+    )
+
+    await switcher.click()
+    const expected = other === 'es' ? 'Tus partidas' : 'Your saved lives'
+    await expect(page.getByTestId('main-menu')).toContainText(expected)
+
+    /*
+     * Configuración, which is the control that had nowhere to live.
+     *
+     * `SettingsPanel` is a dock panel at z-index 16 and the front door is its
+     * own stacking context at 30, so rendered as a *sibling* it would be drawn
+     * underneath and dead to every click — byte for byte the failure that made
+     * the whole toolbar unusable behind the old creation scrim. It is a child,
+     * and this is the assertion that says so.
+     */
+    await page.getByTestId('menu-settings').click()
+    await expect(page.getByTestId('settings-panel')).toBeVisible()
+    const seg = (await page.getByTestId('graphics-medium').boundingBox())!
+    const onTop = await page.evaluate(
+      ([x, y]) => document.elementFromPoint(x!, y!)?.getAttribute('data-testid') ?? null,
+      [seg.x + seg.width / 2, seg.y + seg.height / 2],
+    )
+    expect(onTop, 'the settings panel is drawn under the front door').toBe('graphics-medium')
+  })
 }

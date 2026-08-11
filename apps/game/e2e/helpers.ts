@@ -80,7 +80,45 @@ export async function bootGame(
   await page.getByTestId('create-sim-button').click()
   await expect(page.getByTestId('creation-screen')).toHaveCount(0)
   await expect(page.locator('canvas')).toBeVisible()
-  await expect(page.getByTestId('needs-panel')).toBeVisible()
+  /*
+   * Thirty seconds, and this one line is upstream of nearly every spec here.
+   *
+   * The click used to open a screen over a village that was already built. It
+   * now *starts* the build: 610-740 ms of world (52 sims, 677 objects, two
+   * synchronous WASM navmeshes) and then the first Canvas mount, which stage Q
+   * measured at another 0.7-1.0 s and could never attribute. Playwright's
+   * default 5 s covers that on an idle machine and not on a loaded one, and the
+   * failure would read as "the game did not boot" rather than as "the budget
+   * was written for a different game".
+   */
+  await expect(page.getByTestId('needs-panel')).toBeVisible({ timeout: 30_000 })
+}
+
+/**
+ * Land on the front door of a profile that already has saved lives in it.
+ *
+ * A fresh profile goes straight to `creation-screen`, which is why `bootGame`
+ * needs none of this. Anything that reloads *after* playing meets the menu
+ * instead, because `SimDriver` lays an autosave down on its first sync — so
+ * "reload and you are back on the creation screen" stopped being true the day
+ * the front door shipped, and six places in this suite said it.
+ */
+export async function reloadToMenu(page: Page) {
+  await page.reload()
+  await expect(page.getByTestId('main-menu')).toBeVisible({ timeout: 30_000 })
+}
+
+/**
+ * …and press Jugar on a named slot, which is two clicks and not one.
+ *
+ * A click on a row *arms* it; `menu-play` starts it. That split is what lets
+ * the owner's big button be one button rather than one per row, and it is why
+ * every `load-slot-*` click in this suite grew a second line.
+ */
+export async function playSlot(page: Page, slotId: string) {
+  await page.getByTestId(`load-slot-${slotId}`).click()
+  await page.getByTestId('menu-play').click()
+  await expect(page.getByTestId('needs-panel')).toBeVisible({ timeout: 30_000 })
 }
 
 /** A resident, named the four ways the specs need to name one. */

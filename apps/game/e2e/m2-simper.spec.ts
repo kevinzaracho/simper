@@ -15,7 +15,9 @@ test('creation screen requires a first and last name', async ({ page }) => {
   await page.getByTestId('last-name-input').fill('Simper')
   await expect(button).toBeEnabled()
   await button.click()
-  await expect(page.getByTestId('needs-panel')).toBeVisible()
+  // the click now starts the world build, not merely a screen change — see the
+  // note on the same wait in `helpers.ts`
+  await expect(page.getByTestId('needs-panel')).toBeVisible({ timeout: 30_000 })
 })
 
 test('click-to-move queues a go-here action that completes', async ({ page }) => {

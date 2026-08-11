@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { bootGame } from './helpers'
+import { bootGame, playSlot, reloadToMenu } from './helpers'
 
 test('AC: audio unlocks on gesture, volumes persist, weather drives ambience', async ({ page }) => {
   await bootGame(page)
@@ -24,9 +24,20 @@ test('AC: audio unlocks on gesture, volumes persist, weather drives ambience', a
     .poll(async () => page.evaluate(() => window.__simper!.getAudioState().ambienceKind))
     .toBe('clear')
 
-  // volumes survive a full refresh
-  await page.reload()
-  await expect(page.getByTestId('creation-screen')).toBeVisible({ timeout: 30_000 })
+  /*
+   * Volumes survive a full refresh — asked *after* re-entering the game.
+   *
+   * This used to read `getAudioState()` on the screen the reload landed on, and
+   * that stopped being possible: `window.__simper` is installed by the last
+   * statement of `buildRuntime`, and the front door does not build a world. A
+   * partial shim was considered and rejected — a debug API that is half there
+   * is worse than one that is absent — so the question is asked where a runtime
+   * exists. Nothing is lost: the setting is written to `localStorage` before
+   * the reload and read back by the audio engine after it, which is the whole
+   * claim.
+   */
+  await reloadToMenu(page)
+  await playSlot(page, 'autosave')
   expect(await page.evaluate(() => window.__simper!.getAudioState().volumes.master)).toBeCloseTo(
     0.3,
   )
@@ -86,8 +97,9 @@ test('art direction switches live, repaints the village and persists', async ({ 
   const after = await page.evaluate(() => window.__simper!.getRenderStats()!.camera)
   expect(after).toEqual(before)
 
-  await page.reload()
-  await expect(page.getByTestId('creation-screen')).toBeVisible({ timeout: 30_000 })
+  // The profile now holds an autosave, so a reload meets the menu and not the
+  // creation screen. The claim is unchanged: the choice outlived the page.
+  await reloadToMenu(page)
   expect(await page.evaluate(() => localStorage.getItem('simper-art'))).toBe('diorama')
 })
 
@@ -99,8 +111,8 @@ test('graphics presets switch live and persist', async ({ page }) => {
   await expect(page.locator('canvas')).toBeVisible()
   await expect(page.getByTestId('needs-panel')).toBeVisible()
 
-  await page.reload()
-  await expect(page.getByTestId('creation-screen')).toBeVisible({ timeout: 30_000 })
+  // …and the menu again, for the same reason as above
+  await reloadToMenu(page)
   const persisted = await page.evaluate(() => localStorage.getItem('simper-graphics'))
   expect(persisted).toBe('low')
 })

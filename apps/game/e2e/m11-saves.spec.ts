@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { bootGame } from './helpers'
+import { bootGame, playSlot, reloadToMenu } from './helpers'
 
 test('AC: save → refresh → load keeps the world going where it left off', async ({ page }) => {
   test.setTimeout(120_000)
@@ -18,15 +18,17 @@ test('AC: save → refresh → load keeps the world going where it left off', as
   await page.getByTestId('save-to-slot-1').click()
   await expect(page.getByTestId('save-row-slot-1')).toContainText('Salva Vidas · day 1 10:00')
 
-  // hard refresh: back to the creation screen, but the old life is offered
-  await page.reload()
-  await expect(page.getByTestId('creation-screen')).toBeVisible({ timeout: 30_000 })
+  // hard refresh: the front door, with the old life on the list
+  await reloadToMenu(page)
   await expect(page.getByTestId('load-slot-slot-1')).toContainText('Salva Vidas')
+  await playSlot(page, 'slot-1')
+  // …and only now is there a runtime to talk to. `window.__simper` is installed
+  // by the last statement of `buildRuntime`, and nothing builds a world until
+  // Jugar is pressed — so the `setSpeed(0)` that used to sit up here, between
+  // the reload and the click, now throws.
   await page.evaluate(() => window.__simper!.setSpeed(0))
-  await page.getByTestId('load-slot-slot-1').click()
 
   // continuity: same clock, same debt, same sim — and time keeps flowing
-  await expect(page.getByTestId('needs-panel')).toBeVisible({ timeout: 15_000 })
   await expect(page.getByTestId('clock-time')).toHaveText('10:00')
   await expect(page.getByTestId('bill-chip')).toContainText('777')
   await page.evaluate(() => window.__simper!.runMinutes(30))
@@ -43,9 +45,7 @@ test('autosave lands nightly and shows up as a continue option', async ({ page }
   await page.getByTestId('save-toggle').click()
   await expect(page.getByTestId('save-row-autosave')).toContainText('day 2', { timeout: 15_000 })
 
-  await page.reload()
-  await expect(page.getByTestId('creation-screen')).toBeVisible({ timeout: 30_000 })
-  await page.getByTestId('load-slot-autosave').click()
-  await expect(page.getByTestId('needs-panel')).toBeVisible({ timeout: 15_000 })
+  await reloadToMenu(page)
+  await playSlot(page, 'autosave')
   await expect(page.getByTestId('clock-day')).toContainText('day 2')
 })

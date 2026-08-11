@@ -66,12 +66,21 @@ test('AC: player death shows game over; a new sim moves into the same town', asy
   await expect(page.getByTestId('game-over')).toContainText('Mortis Prueba has died')
   await page.getByTestId('new-sim-button').click()
 
-  // back to creation — same town, same world, new household member
+  /*
+   * Back to creation — same town, same world, new household member.
+   *
+   * `startNewSim` routes to the creation *phase* rather than out to the front
+   * door's menu: a player who has just watched somebody die is making their
+   * replacement, and a list of other lives is an answer to a question they did
+   * not ask. The village is already built, so this costs a Canvas unmount and
+   * no world build — which is why the wait below is not the 30 s a cold start
+   * needs.
+   */
   await expect(page.getByTestId('creation-screen')).toBeVisible()
   await page.getByTestId('first-name-input').fill('Nueva')
   await page.getByTestId('last-name-input').fill('Vida')
   await page.getByTestId('create-sim-button').click()
-  await expect(page.getByTestId('needs-panel')).toBeVisible()
+  await expect(page.getByTestId('needs-panel')).toBeVisible({ timeout: 30_000 })
   await expect(page.getByTestId('game-over')).toHaveCount(0)
 
   // the dead sim's funeral is still on the town calendar — the world persisted
