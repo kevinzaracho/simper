@@ -727,6 +727,28 @@ function Atmosphere({ hourOfDay, weather }: { hourOfDay: number; weather?: Weath
          */
         shadow-bias={-0.00008}
         shadow-normalBias={0.04}
+        /**
+         * The two constants of the shadow, declared rather than written every
+         * frame.
+         *
+         * `radius` is the PCF kernel — three r185 spreads five Vogel-disk taps
+         * over `shadowRadius × texelSize`, rotated per pixel by interleaved
+         * gradient noise — and `intensity` is how dark the shadow is allowed to
+         * go (`getShadow` ends `mix(1.0, shadow, shadowIntensity)`). Both come
+         * from `ART` and neither depends on the camera, the clock or anything
+         * else the frame loop knows, so `aimSun` was writing two unchanging
+         * numbers sixty times a second.
+         *
+         * That is not a cost — it is that **nothing could be experimented
+         * with**: a value poked from the console, or from a screenshot tool
+         * between two shots, was overwritten on the next frame, so the light
+         * was the one part of this renderer nobody could try a number on. A
+         * treatment change remounts the Canvas (`key={graphics}` /
+         * `applyTreatment`), so a declarative prop is re-read exactly when the
+         * tokens change and never in between.
+         */
+        shadow-radius={ART.light.shadowSoftness}
+        shadow-intensity={ART.light.shadowStrength}
       />
     </>
   )
@@ -817,10 +839,10 @@ function aimSun(
   target.position.copy(focus.current)
   target.updateMatrixWorld()
   light.position.copy(focus.current).addScaledVector(direction, SUN_DISTANCE)
-  // `radius` is the PCF kernel: a model kit wants a step, painted wood wants a
-  // gradient. `intensity` is how dark the shadow goes at all.
-  light.shadow.radius = ART.light.shadowSoftness
-  light.shadow.intensity = ART.light.shadowStrength
+  // `radius` and `intensity` used to be written here, every frame, from two
+  // constants. They are declarative props on the `<directionalLight>` now — see
+  // the comment there for why that is the difference between a light you can
+  // experiment on and one you cannot.
 }
 
 /**
