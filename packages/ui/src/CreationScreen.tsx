@@ -1,7 +1,9 @@
 import { useState } from 'react'
+import { AppearancePicker } from './AppearancePicker'
 import { LOCALES, useT } from './i18n'
+import type { AppearancePickerProps } from './AppearancePicker'
 import type { Locale } from './i18n'
-import type { CSSProperties } from 'react'
+import type { ReactNode } from 'react'
 
 export interface SaveSlotInfo {
   slotId: string
@@ -14,38 +16,70 @@ export interface SaveSlotInfo {
 
 export interface CreationScreenProps {
   onCreate: (firstName: string, lastName: string) => void
-  /** Existing saves shown as a "continue" list under the name form. */
-  slots?: SaveSlotInfo[]
-  onLoadSlot?: (slotId: string) => void
   /**
-   * The language switch, on the screen the player meets first.
+   * Back to the list of saved lives — rendered **only when it is given**.
    *
-   * The game boots in English, and every chrome button — settings included —
-   * is behind this scrim: `document.elementFromPoint` at the centre of
-   * `settings-toggle` returns the scrim, not the button. So an owner who plays
-   * in Spanish had to name his sim in a language he did not choose before he
-   * could reach the control that changes it.
+   * A first-ever boot has nothing to go back to, and a control that does
+   * nothing is worse than no control: this game already shipped a toolbar,
+   * a zoom rail and a row of speed buttons drawn at full strength behind a
+   * scrim and dead to every click.
+   */
+  onBack?: () => void
+  /**
+   * Skin, hair and sex, or nothing at all.
    *
-   * Raising the whole toolbar above the scrim would have fixed the symptom and
-   * broken the screen: build, buy, save and the agenda would all become
-   * clickable before a sim exists, and every one of them would open a panel
-   * about a household that has not been created. A modal owns its own
-   * affordances. This is the one setting that has to be reachable here, so this
-   * is the one that is here.
+   * One optional object rather than four optional props, so the picker is
+   * either fully wired or absent — there is no half-configured state in which
+   * a swatch can be clicked and go nowhere. The tables live in
+   * `packages/content`; this package may not import it, so they arrive here.
+   *
+   * Controlled from outside on purpose: the 3-D preview beside this form has
+   * to redraw as the player picks, and the thing that draws it is the
+   * composition root, not this component.
+   */
+  appearance?: AppearancePickerProps
+  /**
+   * The sim being made, drawn by the composition root.
+   *
+   * A slot for the same reason as `MainMenu.preview`: no three, no R3F and no
+   * renderer in this package. Given (`null` included) the frame is drawn, so
+   * mounting the canvas a frame late does not move the form.
+   */
+  preview?: ReactNode
+  /**
+   * The language switch, on the screen a *new* player meets first.
+   *
+   * The game boots in English and every chrome button — settings included — is
+   * behind this screen, so an owner who plays in Spanish had to name his sim in
+   * a language he did not choose before he could reach the control that changes
+   * it. Raising the whole toolbar over the front door would have fixed the
+   * symptom and broken the screen: build, buy, save and the agenda would all
+   * become clickable before a sim exists, and every one of them would open a
+   * panel about a household that has not been created. A modal owns its own
+   * affordances.
+   *
+   * The same argument is written out one screen further out, on `MainMenu`,
+   * and that is where it bites hardest — a returning player never sees this
+   * screen at all.
    */
   locale?: Locale
   onLocale?: (locale: Locale) => void
+  /**
+   * @deprecated The saved lives moved to `MainMenu`, which is where the owner
+   * asked for them and where a returning player now lands. Accepted and
+   * ignored so `apps/game` keeps compiling until the front door is wired up;
+   * delete both props with that wiring.
+   */
+  slots?: SaveSlotInfo[]
+  onLoadSlot?: (slotId: string) => void
 }
 
-const overlayStyle: CSSProperties = { zIndex: 30 }
-
-const titleRow: CSSProperties = { display: 'flex', alignItems: 'center', gap: 12 }
-
-/** New-sim screen: a simper needs a real name before life can start. */
+/** New-sim screen: a simper needs a real name, and a face, before life starts. */
 export function CreationScreen({
   onCreate,
-  slots = [],
-  onLoadSlot,
+  onBack,
+  appearance,
+  preview,
   locale,
   onLocale,
 }: CreationScreenProps) {
@@ -55,18 +89,25 @@ export function CreationScreen({
   const valid = firstName.trim().length > 0 && lastName.trim().length > 0
 
   return (
-    <div className="ui-scrim" style={overlayStyle} data-testid="creation-screen">
+    <div className="ui-frontdoor" data-testid="creation-screen">
       <div className="ui-modal">
         <div className="ui-modal__body">
-          <div style={titleRow}>
+          {onBack && (
+            <div className="ui-backrow">
+              <button
+                type="button"
+                className="ui-btn ui-btn--ghost ui-btn--sm"
+                data-testid="creation-back"
+                onClick={onBack}
+              >
+                ← {t('Back')}
+              </button>
+            </div>
+          )}
+          <div className="ui-titlerow">
             <div className="ui-wordmark">SIMPER</div>
             {onLocale && (
-              <div
-                className="ui-seg"
-                role="group"
-                aria-label={t('Language')}
-                style={{ marginLeft: 'auto' }}
-              >
+              <div className="ui-seg" role="group" aria-label={t('Language')}>
                 {LOCALES.map((option) => (
                   <button
                     key={option.id}
@@ -101,41 +142,23 @@ export function CreationScreen({
             maxLength={24}
             onChange={(e) => setLastName(e.target.value)}
           />
+          {appearance && <AppearancePicker {...appearance} />}
           <button
             type="button"
-            className="ui-btn ui-btn--accent"
-            style={{ justifyContent: 'center', padding: '11px 0', fontSize: 15 }}
+            className="ui-btn ui-btn--accent ui-btn--big"
             data-testid="create-sim-button"
             disabled={!valid}
             onClick={() => valid && onCreate(firstName.trim(), lastName.trim())}
           >
             {t('Start Living')}
           </button>
-          {slots.length > 0 && onLoadSlot && (
-            <>
-              <div className="ui-caps" style={{ marginTop: 6 }}>
-                {t('or continue a life')}
-              </div>
-              {slots.map((slot) => (
-                <button
-                  key={slot.slotId}
-                  type="button"
-                  className="ui-row"
-                  data-testid={`load-slot-${slot.slotId}`}
-                  onClick={() => onLoadSlot(slot.slotId)}
-                >
-                  <span className="ui-row__grow" style={{ fontWeight: 700 }}>
-                    {slot.simName ?? slot.label}
-                  </span>
-                  <span className="ui-row__num">
-                    {t('day')} {slot.day} {slot.timeLabel} · Ƶ{slot.funds.toLocaleString('en-US')}
-                  </span>
-                </button>
-              ))}
-            </>
-          )}
         </div>
       </div>
+      {preview !== undefined && (
+        <div className="ui-preview" data-testid="sim-preview">
+          {preview}
+        </div>
+      )}
     </div>
   )
 }

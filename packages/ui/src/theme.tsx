@@ -343,6 +343,21 @@ export const UI_CSS = `
   text-align: left;
 }
 .simper-ui .ui-btn--sm { padding: var(--sp-1) var(--sp-2); font-size: var(--fs-100); }
+/* The one button a screen is about: Jugar, Empezar a vivir. Full width of the
+   card, centred, and taller than the row of secondary actions under it. It was
+   three inline numbers on the creation screen and is a role now. */
+.simper-ui .ui-btn--big {
+  width: 100%;
+  justify-content: center;
+  padding: 13px 0;
+  font-size: var(--fs-400);
+}
+/* Two or three buttons sharing a line, each taking an equal share. */
+.simper-ui .ui-btnrow { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+/* A button cannot ellipsise and must not be shrunk past its own word — the
+   art-style dock taught this once already. max-content is the floor and the
+   row takes a second line instead. */
+.simper-ui .ui-btnrow > * { flex: 1 1 auto; min-width: max-content; justify-content: center; }
 /* Destructive: quiet until you are over it, then unmistakable. */
 .simper-ui .ui-btn--danger { color: var(--text-danger); }
 .simper-ui .ui-btn--danger:hover {
@@ -507,6 +522,10 @@ export const UI_CSS = `
 .simper-ui .ui-swatch[data-paint="tile"]     { background: var(--paint-tile); }
 .simper-ui .ui-swatch[data-paint="carpet"]   { background: var(--paint-carpet); }
 .simper-ui .ui-swatch[data-paint="concrete"] { background: var(--paint-concrete); }
+/* Skin and hair on the front door: the same chip, big enough to judge a colour
+   by. It comes after the base rule on purpose — same specificity, later wins. */
+.simper-ui .ui-swatch--lg { width: 32px; height: 32px; }
+.simper-ui .ui-swatches { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
 
 /* ── range: kills the Chrome default blue ───────────────────────────── */
 /* The filled portion comes from \`--fill\`, which the component sets as a
@@ -1064,6 +1083,109 @@ export const UI_CSS = `
   font-size: var(--fs-300);
   line-height: var(--lh-body);
 }
+
+/* ── the front door ─────────────────────────────────────────────────── */
+/* The menu and the creation screen, and the reason neither is a scrim.
+ *
+ * A scrim is a wash over something you are still meant to see. There is
+ * nothing behind these two — the world is not built until the player presses
+ * Jugar — so a translucent overlay would be a window onto an empty canvas, and
+ * the owner's complaint was precisely that the village was rendering behind
+ * the name form. This is a page: opaque, its own stacking context, and every
+ * screen the front door needs renders as a child of it rather than under it.
+ *
+ * That last clause is the part with a bug behind it. The settings panel is a
+ * dock panel at z-index 16 and the old creation screen was a scrim at 30, so
+ * mounting settings on the front door would have drawn it *under* the door and
+ * left it dead to every click — byte for byte the failure that made the
+ * toolbar unusable behind the creation scrim.
+ *
+ * The card is on the left and the sim on the right, which is where the owner
+ * asked for the picture. Under 820 px there is no room for two columns, so it
+ * stacks: card first, portrait after, and the page scrolls rather than
+ * squashing either of them. */
+.simper-ui .ui-frontdoor {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: grid;
+  grid-template-columns: minmax(0, 420px) minmax(0, 460px);
+  /* Centred, except when the two of them are taller than the window — then
+     centring pushes the top of the card above the scroll origin, where it
+     cannot be reached at all. Measured at 800x600 stacked: the card and the
+     portrait are about 816 px, so a hundred pixels of the name form would be
+     unreachable. The safe keyword is what falls back to start in that case,
+     and the plain declaration above it is what a browser that has never heard
+     of it keeps. */
+  align-content: center;
+  align-content: safe center;
+  justify-content: center;
+  justify-content: safe center;
+  gap: var(--sp-6);
+  padding: var(--sp-6);
+  overflow: auto;
+  /* Semantic aliases rather than a literal, so the door is painted in whatever
+     enamel the rest of the interface is wearing. The two recessed steps, not
+     the panel steps: the card is surface-2, and a ground that ends on the same
+     value leaves it floating on its shadow alone — visibly flat in daylight,
+     which is where it was photographed. */
+  background: linear-gradient(160deg, var(--surface-0), var(--surface-1));
+}
+/* The card is the modal, minus its fixed 380 px — here the grid track decides
+   how wide it is. */
+/* align-self, because the row is as tall as the portrait and a stretched card
+   is a card with a hundred pixels of empty cream under its last button —
+   photographed at 1440 before this line existed. */
+.simper-ui .ui-frontdoor > .ui-modal { width: 100%; max-width: 100%; align-self: center; }
+.simper-ui .ui-titlerow {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--sp-3);
+}
+.simper-ui .ui-titlerow > .ui-seg { margin-left: auto; }
+/* One button hugging the left edge, above the card's title. A flex row rather
+   than a bare child, because a stretched column would make it full width. */
+.simper-ui .ui-backrow { display: flex; }
+
+/* The portrait. A frame is drawn whether or not anything is in it yet: the
+   canvas is mounted a frame after the door has painted, and a picture that
+   appears into an empty rectangle is better than a card that jumps sideways. */
+.simper-ui .ui-preview {
+  display: grid;
+  place-items: center;
+  align-self: center;
+  /* The aspect ratio decides its width once its height is capped, so it is
+     narrower than its track and has to be told where to sit in it. */
+  justify-self: center;
+  aspect-ratio: 4 / 5;
+  max-height: min(70vh, 520px);
+  min-height: 220px;
+  border: 1px solid var(--hair);
+  border-radius: var(--r-modal);
+  background: var(--surface-2);
+  background-image: linear-gradient(rgb(255 255 255 / .05), rgb(255 255 255 / 0) 34%);
+  box-shadow: var(--e-4);
+  overflow: hidden;
+}
+.simper-ui .ui-preview > * { width: 100%; height: 100%; }
+
+@media (max-width: 820px) {
+  /* One column. The portrait turns landscape and gives up most of its height,
+     so the name form and the swatches stay on screen rather than being pushed
+     under the fold by a full-length figure. */
+  .simper-ui .ui-frontdoor { grid-template-columns: minmax(0, 420px); }
+  .simper-ui .ui-preview { aspect-ratio: 3 / 2; max-height: 34vh; }
+}
+
+/* A saved life: the row that arms it, and the ✕ that deletes it. The ✕ is a
+   sibling and not a child — a button inside a button is not markup a browser
+   will keep — so the row itself stays the thing the suite clicks. */
+.simper-ui .ui-slot { display: flex; align-items: center; gap: var(--sp-2); }
+.simper-ui .ui-slot > .ui-row { flex: 1; min-width: 0; }
+
+/* Skin, hair, sex: three labelled groups with the card's own rhythm. */
+.simper-ui .ui-look { display: flex; flex-direction: column; gap: var(--sp-2); }
 
 /* ── settings rows ──────────────────────────────────────────────────── */
 .simper-ui .ui-setting {

@@ -10,6 +10,7 @@ import {
   REFUSAL,
   UNEXPLAINED,
 } from './AlertBanner'
+import { SEX_OPTIONS } from './AppearancePicker'
 import { ACTION_WITH_NAME, isTranslated, translate } from './i18n'
 import { ART_STYLES } from './SettingsPanel'
 
@@ -156,6 +157,12 @@ describe('runtime-valued keys are translated too', () => {
     // `t(option.label)` over `ART_STYLES` in the settings panel. Read off the
     // table itself, so a fifth art treatment cannot ship in English either.
     ['art styles', ART_STYLES.map((s) => s.label)],
+    // `t(option.label)` over `SEX_OPTIONS` in the appearance picker, read off
+    // that table for the same reason. The skin and hair swatch labels cannot be
+    // checked here at all — their tables live in `packages/content`, which this
+    // package may not import — so that guard belongs in
+    // `apps/game/src/i18n-content.test.ts`, next to the tables.
+    ['sim sex', SEX_OPTIONS.map((s) => s.label)],
     // `t(REFUSAL[reason] ?? UNEXPLAINED)` in the alert banner: the sentence is
     // chosen by a simulation reason at runtime, so no `t('literal')` for the
     // scanner above to find. Read off the table itself rather than copied, so a

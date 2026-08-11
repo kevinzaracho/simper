@@ -6,8 +6,10 @@ import { AlertBanner } from './AlertBanner'
 import { CreationScreen } from './CreationScreen'
 import { I18nProvider } from './i18n'
 import { InteractionMenu } from './InteractionMenu'
+import { MainMenu } from './MainMenu'
 import { NeedsPanel } from './NeedsPanel'
 import { SchedulePanel } from './SchedulePanel'
+import { SettingsPanel } from './SettingsPanel'
 import { TimeControls } from './TimeControls'
 
 describe('NeedsPanel', () => {
@@ -155,6 +157,167 @@ describe('CreationScreen', () => {
     const html = renderToStaticMarkup(<CreationScreen onCreate={() => {}} />)
     expect(html).toContain('disabled')
     expect(html).toContain('value=""')
+  })
+
+  /**
+   * A first-ever boot has no saved life to go back to, and this game has
+   * already shipped a screenful of controls drawn at full strength and dead.
+   */
+  it('offers a way back only when there is somewhere to go back to', () => {
+    const alone = renderToStaticMarkup(<CreationScreen onCreate={() => {}} />)
+    expect(alone).not.toContain('creation-back')
+    const returning = renderToStaticMarkup(
+      <CreationScreen onCreate={() => {}} onBack={() => {}} />,
+    )
+    expect(returning).toContain('data-testid="creation-back"')
+  })
+
+  it('draws the appearance picker only when the tables arrive with it', () => {
+    const bare = renderToStaticMarkup(<CreationScreen onCreate={() => {}} />)
+    expect(bare).not.toContain('appearance-picker')
+
+    const html = renderToStaticMarkup(
+      <CreationScreen
+        onCreate={() => {}}
+        appearance={{
+          skins: [{ id: 'tone-1', label: 'Fair', hex: '#e9c3a8' }],
+          hairs: [{ id: 'hair-black', label: 'Black', hex: '#2b2118' }],
+          value: { skin: 'tone-1', hair: 'hair-black', sex: 'f' },
+          onChange: () => {},
+        }}
+      />,
+    )
+    expect(html).toContain('data-testid="skin-tone-1"')
+    expect(html).toContain('data-testid="hair-hair-black"')
+    expect(html).toContain('data-testid="sex-f"')
+    // the pigment is content's, and it reaches the chip as a chip
+    expect(html).toContain('#e9c3a8')
+  })
+
+  /**
+   * The portrait frame is drawn whenever the slot is *given*, `null` included:
+   * the composition root mounts the canvas a frame after the door paints, and
+   * a card that jumps sideways on frame two is worse than an empty frame.
+   */
+  it('keeps room for the sim even before there is a sim to draw', () => {
+    expect(renderToStaticMarkup(<CreationScreen onCreate={() => {}} />)).not.toContain(
+      'sim-preview',
+    )
+    expect(
+      renderToStaticMarkup(<CreationScreen onCreate={() => {}} preview={null} />),
+    ).toContain('data-testid="sim-preview"')
+  })
+})
+
+describe('MainMenu', () => {
+  const slots = [
+    { slotId: 'slot-1', label: 'Slot 1', day: 3, timeLabel: '08:05', funds: 1200, simName: 'Salva Vidas' },
+    { slotId: 'autosave', label: 'autosave', day: 1, timeLabel: '19:40', funds: 940, simName: null },
+  ]
+  const noop = () => {}
+  const menu = (props: Partial<React.ComponentProps<typeof MainMenu>> = {}) =>
+    renderToStaticMarkup(
+      <MainMenu
+        slots={slots}
+        selectedSlot={null}
+        onSelectSlot={noop}
+        onPlay={noop}
+        onNewGame={noop}
+        onSettings={noop}
+        {...props}
+      />,
+    )
+
+  it('lists every saved life under the id the suite already drives', () => {
+    const html = menu()
+    expect(html).toContain('data-testid="load-slot-slot-1"')
+    expect(html).toContain('Salva Vidas')
+    expect(html).toContain('data-testid="load-slot-autosave"')
+    // a slot with no sim in it falls back to its own label, translated
+    expect(html).toContain('data-testid="menu-play"')
+    expect(html).toContain('data-testid="menu-new-game"')
+    expect(html).toContain('data-testid="menu-settings"')
+  })
+
+  /**
+   * `onPlay` carries no argument, so the selection is the only thing that says
+   * which life it starts. A fallback to the first row here would be a second
+   * answer to a question the store is already answering — and the two would
+   * disagree the first time somebody deleted a slot. It stays disabled instead.
+   */
+  it('will not play a life nobody has chosen', () => {
+    expect(menu()).toContain('disabled')
+    const armed = menu({ selectedSlot: 'slot-1' })
+    expect(armed).not.toContain('disabled')
+    expect(armed).toContain('aria-pressed="true"')
+  })
+
+  it('says so when there is nothing to continue, in Spanish', () => {
+    const html = renderToStaticMarkup(
+      <I18nProvider locale="es">
+        <MainMenu
+          slots={[]}
+          selectedSlot={null}
+          onSelectSlot={noop}
+          onPlay={noop}
+          onNewGame={noop}
+          onSettings={noop}
+        />
+      </I18nProvider>,
+    )
+    expect(html).toContain('Todavía no se mudó nadie.')
+    expect(html).toContain('Partida nueva')
+    expect(html).not.toContain('load-slot-')
+  })
+
+  it('grows a delete only when somebody can handle one', () => {
+    expect(menu()).not.toContain('menu-delete-')
+    expect(menu({ onDeleteSlot: noop })).toContain('data-testid="menu-delete-slot-1"')
+  })
+
+  it('offers the language switch here too, because a returning player never sees creation', () => {
+    expect(menu()).not.toContain('menu-locale-')
+    expect(menu({ locale: 'es', onLocale: noop })).toContain('data-testid="menu-locale-es"')
+  })
+})
+
+describe('SettingsPanel', () => {
+  const base = {
+    open: true as const,
+    graphics: 'medium' as const,
+    artStyle: 'base' as const,
+    onArtStyle: () => {},
+    uiTheme: 'night' as const,
+    onUiTheme: () => {},
+    volumes: { master: 0.8, sfx: 0.8, ambience: 0.5 },
+    locale: 'en' as const,
+    onLocale: () => {},
+    onGraphics: () => {},
+    onVolume: () => {},
+  }
+
+  /**
+   * The same panel is the front door's Configuración, where there is no camera
+   * to flip and no walls to cut down.
+   */
+  it('drops the camera and wall rows when there is no world to point them at', () => {
+    const inGame = renderToStaticMarkup(
+      <SettingsPanel
+        {...base}
+        cameraMode="perspective"
+        cutaway="cutaway"
+        onCameraToggle={() => {}}
+        onCycleCutaway={() => {}}
+      />,
+    )
+    expect(inGame).toContain('data-testid="settings-camera"')
+    expect(inGame).toContain('data-testid="settings-cutaway"')
+
+    const frontDoor = renderToStaticMarkup(<SettingsPanel {...base} />)
+    expect(frontDoor).not.toContain('settings-camera')
+    expect(frontDoor).not.toContain('settings-cutaway')
+    // and the rest of the panel is still there
+    expect(frontDoor).toContain('data-testid="graphics-medium"')
   })
 })
 

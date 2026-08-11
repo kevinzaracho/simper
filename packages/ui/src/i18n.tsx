@@ -41,6 +41,52 @@ const ES: Record<string, string> = {
   'building the neighborhood…': 'construyendo el barrio…',
   'New Sim': 'Nuevo sim',
 
+  // ── the front door ──────────────────────────────────────────────────────
+  // The menu a returning player lands on, before any world exists.
+  Play: 'Jugar',
+  'New game': 'Partida nueva',
+  'Your saved lives': 'Tus partidas',
+  'Nobody has moved in yet.': 'Todavía no se mudó nadie.',
+  Back: 'Volver',
+
+  // ── what a sim looks like ───────────────────────────────────────────────
+  Skin: 'Piel',
+  Hair: 'Pelo',
+  Sex: 'Sexo',
+  // `t(option.label)` over `SEX_OPTIONS`, so the source scan cannot see these:
+  // `i18n.test.ts` reads them off that table rather than off a copy.
+  female: 'mujer',
+  male: 'varón',
+  // The swatch labels. These are `t(option.label)` over tables that live in
+  // `packages/content`, which this package may not import — so nothing here can
+  // check them, and the guard that can belongs in
+  // `apps/game/src/i18n-content.test.ts`, beside the tables themselves. What is
+  // below is the set the picker was written against; a label the content
+  // package spells differently degrades to English on a tooltip rather than
+  // breaking anything, which is why a handful of near-synonyms are carried too.
+  Porcelain: 'Porcelana',
+  Fair: 'Clara',
+  Pale: 'Pálida',
+  Honey: 'Miel',
+  Olive: 'Aceituna',
+  Tan: 'Morena',
+  Bronze: 'Bronce',
+  Umber: 'Tierra',
+  Ebony: 'Ébano',
+  Dark: 'Oscura',
+  Black: 'Negro',
+  Brown: 'Castaño',
+  Chestnut: 'Castaño',
+  Blond: 'Rubio',
+  Blonde: 'Rubia',
+  Auburn: 'Cobrizo',
+  Ginger: 'Pelirrojo',
+  Red: 'Colorado',
+  Grey: 'Cano',
+  Gray: 'Cano',
+  Silver: 'Plateado',
+  White: 'Blanco',
+
   // ── HUD chrome ──────────────────────────────────────────────────────────
   settings: 'ajustes',
   save: 'guardar',

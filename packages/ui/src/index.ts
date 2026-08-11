@@ -34,6 +34,15 @@ export { InteractionMenu } from './InteractionMenu'
 export type { InteractionMenuProps, InteractionOption } from './InteractionMenu'
 export { CreationScreen } from './CreationScreen'
 export type { CreationScreenProps } from './CreationScreen'
+export { MainMenu } from './MainMenu'
+export type { MainMenuProps } from './MainMenu'
+export { AppearancePicker, SEX_OPTIONS } from './AppearancePicker'
+export type {
+  AppearanceOption,
+  AppearancePickerProps,
+  SimAppearance,
+  SimSex,
+} from './AppearancePicker'
 export { BuildBar } from './BuildBar'
 export type { BuildBarProps, BuildTool, CutawaySetting, RoofSetting } from './BuildBar'
 export { BuyCatalog, SellMenu } from './BuyCatalog'
