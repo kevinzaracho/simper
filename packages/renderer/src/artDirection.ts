@@ -120,7 +120,7 @@ export interface LightTokens {
    * soft shadow.** A soft shadow in this renderer would need many more taps
    * (a custom chunk) or a variance map, which changes what casts.
    *
-   * Photographed at four zooms, four values, magnified: see stage AB in
+   * Photographed at four zooms, four values, magnified: see stage AG in
    * HANDOFF. Doubling `SHADOW_MAP` while holding this constant in world units
    * changed **nothing**, which is what rules the texel out as the cause.
    */
@@ -220,9 +220,28 @@ export const TONE_MAPPING: Record<ToneCurve, { three: number; post: number }> = 
 
 /** The screen-space pass. */
 export interface PostTokens {
-  /** Ambient occlusion strength, and how far it reaches in *pixels*. */
+  /**
+   * Ambient occlusion strength, and how far it reaches in *pixels*.
+   *
+   * `aoIntensity` is an **exponent, not a blend**: the shipped shader is
+   * `float finalAo = pow(texel.r, intensity)` (`n8ao/dist/N8AO.js`), so 3.4
+   * turns a gentle 0.9 of occlusion into 0.70 and a mild 0.7 into 0.30. It
+   * compounds badly with `aoColor`, because full occlusion *multiplies* the
+   * pixel by that colour rather than mixing toward it.
+   */
   aoIntensity: number
   aoPixelRadius: number
+  /**
+   * How far the occlusion reaches past its own radius, as a multiple of it.
+   *
+   * With `screenSpaceRadius` the shader sets
+   * `distanceFalloffToUse = radiusToUse * distanceFalloff`, so **1 means a
+   * sample a whole radius away still occludes at full weight**. At the 42-pixel
+   * radius `diorama` was tuned to, that is one building shading the next: a
+   * broad wash rather than the crevice shading the look is actually asking for.
+   * 1 for every treatment that has not been photographed at anything else.
+   */
+  aoFalloff: number
   /** What colour the crevices go. Not black in any treatment worth having. */
   aoColor: string
   /** Saturation and contrast, applied after tone mapping. */
@@ -467,6 +486,7 @@ const BASE: ArtTokens = {
   post: {
     aoIntensity: 2.2,
     aoPixelRadius: 26,
+    aoFalloff: 1,
     aoColor: '#000000',
     saturation: 0.12,
     contrast: 0.05,
@@ -527,6 +547,7 @@ const VOXEL: ArtTokens = {
   post: {
     aoIntensity: 1.5,
     aoPixelRadius: 18,
+    aoFalloff: 1,
     aoColor: '#1c2436',
     saturation: 0.16,
     contrast: 0.16,
@@ -598,6 +619,7 @@ const DIORAMA: ArtTokens = {
     // the number that makes this look: occlusion you can actually see
     aoIntensity: 3.4,
     aoPixelRadius: 42,
+    aoFalloff: 1,
     // occlusion is not black — a crevice is lit by the sky, and a warm scene
     // with cool shadows is most of what "painted" means
     aoColor: '#2a3352',
@@ -666,6 +688,7 @@ const FLAT: ArtTokens = {
     // has no soft gradients in it — quantised, it is speckle across the lawn.
     aoIntensity: 0,
     aoPixelRadius: 30,
+    aoFalloff: 1,
     aoColor: '#2c2a46',
     saturation: 0.12,
     contrast: 0.1,

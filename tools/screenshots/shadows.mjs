@@ -380,7 +380,23 @@ async function shootArm(browser, arm) {
    * a thirty-second timeout. Asking for the curtain is one line and removes a
    * failure that looks like a layout bug.
    */
-  await page.waitForFunction(() => !document.getElementById('boot'), null, { timeout: 60_000 })
+  /**
+   * Wait for the document's own curtain, **gone or marked hidden**.
+   *
+   * It used to be removed on React's first commit and is now hidden with
+   * `data-hidden`, because it learned to come back for a save load — so a probe
+   * written against `getElementById('boot') === null` quietly turned into a
+   * sixty-second wait for something that will never happen again, with the
+   * symptom "the Start Living button is not clickable".
+   */
+  await page.waitForFunction(
+    () => {
+      const boot = document.getElementById('boot')
+      return !boot || boot.dataset.hidden === 'true'
+    },
+    null,
+    { timeout: 60_000 },
+  )
   await page.fill('[data-testid="first-name-input"]', 'Sombra')
   await page.fill('[data-testid="last-name-input"]', 'Dura')
   await page.click('[data-testid="create-sim-button"]')
@@ -447,6 +463,7 @@ async function shootArm(browser, arm) {
 }
 
 let server = null
+let browser = null
 try {
   if (!(await serverUp(BASE))) {
     server = spawn(
@@ -467,7 +484,7 @@ try {
   }
   await waitForServer(BASE)
   await mkdir(outDir, { recursive: true })
-  const browser = await chromium.launch({ headless: false })
+  browser = await chromium.launch({ headless: false })
   const all = {}
   for (const arm of ARMS) all[arm.name] = await shootArm(browser, arm)
   await browser.close()
@@ -475,5 +492,8 @@ try {
   await writeFile(`${outDir}report${TAG ? `-${TAG}` : ''}.json`, json)
   console.log(json)
 } finally {
+  // a headed Chromium left running is this repo's own eleven-hour mistake,
+  // and every throw above skipped the close() further down
+  await browser?.close().catch(() => {})
   killTree(server)
 }

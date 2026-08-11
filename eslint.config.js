@@ -36,6 +36,9 @@ export default tseslint.config(
         getComputedStyle: 'readonly',
         performance: 'readonly',
         requestAnimationFrame: 'readonly',
+        // `diff.mjs` decodes two PNGs in a page, because Node has no image
+        // decoder and this repo has no image dependency to add one
+        Image: 'readonly',
       },
     },
   },
