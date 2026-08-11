@@ -102,15 +102,49 @@ export interface LightTokens {
   /** Flat, directionless fill. Kept small in every treatment on purpose. */
   ambientScale: number
   /**
-   * Shadow map edge: `basic` is a hard step, `percentage` is filtered.
+   * The PCF kernel, **in shadow-map texels** — and it has a hard ceiling.
    *
-   * The renderer's `shadows` prop lives in `App.tsx` and is not ours to set, so
-   * this is applied to the map itself.
+   * This is `light.shadow.radius`, and three r185 spends it in a very specific
+   * way (`shadowmap_pars_fragment.glsl.js`, `SHADOWMAP_TYPE_PCF`): **five**
+   * Vogel-disk taps over `shadowRadius × texelSize`, rotated per pixel by
+   * interleaved gradient noise keyed on `gl_FragCoord.xy`. Each tap is a
+   * hardware `sampler2DShadow` fetch, so it is bilinear over about one texel.
+   *
+   * So five ~1-texel footprints have to cover a disk of radius R, and past
+   * about `SHADOW_SOFTNESS_CEILING` they no longer touch: what you get is not a
+   * blur, it is a **dither** — a stochastic stipple that, because the noise is
+   * keyed on the screen, sticks to the glass while the shadow slides under it.
+   * That is precisely what the owner reported as *"las sombras tienen mucho
+   * diente de sierra"*, and it is a property of the sampler rather than of any
+   * number in this file: **there is no value of this token that buys a genuinely
+   * soft shadow.** A soft shadow in this renderer would need many more taps
+   * (a custom chunk) or a variance map, which changes what casts.
+   *
+   * Photographed at four zooms, four values, magnified: see stage AB in
+   * HANDOFF. Doubling `SHADOW_MAP` while holding this constant in world units
+   * changed **nothing**, which is what rules the texel out as the cause.
    */
   shadowSoftness: number
   /** Shadow darkness, as an opacity of the un-lit surface. */
   shadowStrength: number
 }
+
+/**
+ * The widest PCF kernel that is still a blur rather than a stipple.
+ *
+ * Derived, not chosen. three r185 lays **five** taps on a Vogel disk of radius
+ * `R` texels, at radii `sqrt((i + 0.5) / 5) · R` — 0.32, 0.55, 0.71, 0.84,
+ * 0.95 — each one a hardware `sampler2DShadow` fetch, i.e. bilinear over about
+ * one texel. Five footprints of radius ~1 tile a disk only while the gaps
+ * between adjacent taps stay under ~2 texels, which puts the ceiling at about
+ * 1.5. Above it the taps stop touching and the edge becomes a stochastic
+ * stipple that reads as a saw-tooth.
+ *
+ * Held by `shadowSoftness.test.ts` for every treatment, because this is a
+ * *taste*-shaped bug: the number that dithered was set by somebody reaching for
+ * a softer shadow, which is exactly what the token appears to offer.
+ */
+export const SHADOW_SOFTNESS_CEILING = 1.5
 
 /** Sky, haze and the horizon. */
 export interface AtmosphereTokens {
@@ -541,8 +575,12 @@ const DIORAMA: ArtTokens = {
     sunScale: 1.12,
     hemiScale: 0.95,
     ambientScale: 0.7,
-    // painted wood under a soft sky: the terminator is a gradient, not a step
-    shadowSoftness: 2.4,
+    /**
+     * Painted wood under a soft sky — but 2.4 was not a softer shadow, it was
+     * a *dithered* one. See `SHADOW_SOFTNESS_CEILING`; this is as soft as five
+     * taps go, and the owner's "diente de sierra" was this number.
+     */
+    shadowSoftness: 1.2,
     shadowStrength: 0.82,
   },
   atmosphere: {
