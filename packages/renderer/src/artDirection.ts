@@ -616,10 +616,24 @@ const DIORAMA: ArtTokens = {
     nightDesaturation: 0.62,
   },
   post: {
-    // the number that makes this look: occlusion you can actually see
-    aoIntensity: 3.4,
+    /**
+     * Occlusion you can see, and no longer occlusion you can see *everywhere*.
+     *
+     * 3.4 and a falloff of 1 were the owner's *"en gráficos altos las sombras
+     * están muy oscuras"*, measured: at that pair the darkest pixel in the frame
+     * loses **404 of 765** counts against `medium`, and the darkening reaches
+     * right across the road and into the far half of the village — a wash, not
+     * contact shading. Photographed as a four-rung ladder, one variable at a
+     * time, against `medium` at the same camera and clock
+     * (`docs/shots/oclusion-escalera-*.png`).
+     *
+     * The reach is the structural half and it is `aoFalloff`. The exponent is
+     * the depth of the darkest values, and 2.0 halves them (204 of 765) while
+     * keeping 40% of the frame changed.
+     */
+    aoIntensity: 2,
     aoPixelRadius: 42,
-    aoFalloff: 1,
+    aoFalloff: 0.4,
     // occlusion is not black — a crevice is lit by the sky, and a warm scene
     // with cool shadows is most of what "painted" means
     aoColor: '#2a3352',

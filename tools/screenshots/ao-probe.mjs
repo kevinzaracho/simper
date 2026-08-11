@@ -263,7 +263,13 @@ try {
   }
   await waitForServer(BASE)
   await mkdir(outDir, { recursive: true })
-  browser = await chromium.launch({ headless: false, channel: 'chromium' })
+  browser = await chromium.launch({
+    headless: false,
+    channel: 'chromium',
+    // see cost() below: with vsync on every arm reads 16.7 ms and the question
+    // cannot be answered
+    args: ['--disable-gpu-vsync', '--disable-frame-rate-limit'],
+  })
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } })
 
   let fatal = null
@@ -349,6 +355,53 @@ try {
     await sleep(600)
     arms.push(name)
   }
+
+  /**
+   * What the pass costs, paired and alternated inside one page.
+   *
+   * The browser is launched with vsync off, because with it on every arm reads
+   * 16.7 ms and the question cannot be answered at all — which is exactly what
+   * stage AH's *"60 fps at high town-wide"* was: a ceiling, not a measurement.
+   * Arms alternate A/B/A/B so a background job arriving mid-run hurts both
+   * halves of every pair equally, and the answer quoted is the **ratio**, never
+   * an absolute. This machine is shared; read it as such.
+   */
+  const cost = async (view) => {
+    const period = () =>
+      page.evaluate(
+        (ms) =>
+          new Promise((resolve) => {
+            const periods = []
+            const t0 = performance.now()
+            let last = t0
+            const step = () => {
+              const now = performance.now()
+              periods.push(now - last)
+              last = now
+              if (now - t0 < ms) return void requestAnimationFrame(step)
+              periods.shift()
+              periods.sort((a, b) => a - b)
+              resolve(Math.round(periods[Math.floor(periods.length / 2)] * 100) / 100)
+            }
+            requestAnimationFrame(step)
+          }),
+        2500,
+      )
+    const on = []
+    const off = []
+    for (let i = 0; i < 3; i++) {
+      await page.evaluate(() => void (globalThis.__simperAo.enabled = true))
+      await sleep(500)
+      on.push(await period())
+      await page.evaluate(() => void (globalThis.__simperAo.enabled = false))
+      await sleep(500)
+      off.push(await period())
+    }
+    await page.evaluate(() => void (globalThis.__simperAo.enabled = true))
+    say(`costo ${view}: con oclusión ${on.join('/')} ms · sin ella ${off.join('/')} ms`)
+  }
+
+  await cost('interior')
 
   await shootPair('01-ships', async () => {})
   // does the transparency branch erase the term? (the buffers say it cannot)
