@@ -136,6 +136,19 @@ declare global {
       worldHeight: number
       /** …and where its middle sits relative to the camera's axis. 0 is centred. */
       worldOffsetY: number
+      /**
+       * Which way the sim is actually facing, in world space — the rig's own
+       * local +z after every rotation above it.
+       *
+       * This exists because the sign of the turn is **not** something anybody
+       * can read off a picture of this rig: the head is a plain box with no
+       * face on it, so front and back are the same two planes in a different
+       * order, and two people looking at the same PNG disagreed. The camera
+       * sits on +z looking towards −z, so `z > 0` means the face is towards the
+       * viewer and `x > 0` means it is angled to the viewer's right.
+       */
+      forwardX: number
+      forwardZ: number
     }
   }
 }
@@ -172,6 +185,7 @@ function FramingProbe({ subject }: { subject: React.RefObject<THREE.Group | null
       left = Math.min(left, x)
       right = Math.max(right, x)
     }
+    const forward = subject.current.getWorldDirection(new Vector3())
     done.current = true
     window.__simperPreview = {
       top,
@@ -180,6 +194,8 @@ function FramingProbe({ subject }: { subject: React.RefObject<THREE.Group | null
       right,
       worldHeight: box.max.y - box.min.y,
       worldOffsetY: (box.max.y + box.min.y) / 2,
+      forwardX: forward.x,
+      forwardZ: forward.z,
     }
   })
   return null

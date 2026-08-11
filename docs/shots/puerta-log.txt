@@ -1,23 +1,22 @@
-facing -0.55: caja arriba 0.121 abajo 0.879 izq 0.306 der 0.686 — alto 0.758 del panel, rig 1.511 m, centro -0.000 m del eje
-facing -0.42: caja arriba 0.124 abajo 0.876 izq 0.300 der 0.692 — alto 0.752 del panel, rig 1.511 m, centro -0.000 m del eje
-facing 0: caja arriba 0.128 abajo 0.872 izq 0.299 der 0.692 — alto 0.745 del panel, rig 1.511 m, centro -0.000 m del eje
-facing 0.42: caja arriba 0.122 abajo 0.878 izq 0.296 der 0.692 — alto 0.756 del panel, rig 1.511 m, centro -0.000 m del eje
-facing 0.55: caja arriba 0.120 abajo 0.880 izq 0.303 der 0.685 — alto 0.760 del panel, rig 1.511 m, centro -0.000 m del eje
-facing 0.7: caja arriba 0.117 abajo 0.883 izq 0.314 der 0.674 — alto 0.767 del panel, rig 1.511 m, centro -0.000 m del eje
-facing 0.79: caja arriba 0.115 abajo 0.885 izq 0.323 der 0.665 — alto 0.770 del panel, rig 1.511 m, centro -0.000 m del eje
+facing -2.7: caja arriba 0.123 abajo 0.878 izq 0.309 der 0.703 — alto 0.755 del panel, rig 1.511 m, centro -0.000 m del eje, frente (-0.43, -0.90) → ESPALDA hacia la izquierda
+facing -0.55: caja arriba 0.121 abajo 0.879 izq 0.306 der 0.686 — alto 0.758 del panel, rig 1.511 m, centro -0.000 m del eje, frente (-0.52, 0.85) → CARA hacia la izquierda
+facing 0: caja arriba 0.128 abajo 0.872 izq 0.299 der 0.692 — alto 0.745 del panel, rig 1.511 m, centro -0.000 m del eje, frente (0.00, 1.00) → CARA hacia la izquierda
+facing 0.55: caja arriba 0.120 abajo 0.880 izq 0.303 der 0.685 — alto 0.760 del panel, rig 1.511 m, centro -0.000 m del eje, frente (0.52, 0.85) → CARA hacia la derecha
+facing 2.7: caja arriba 0.121 abajo 0.880 izq 0.307 der 0.701 — alto 0.759 del panel, rig 1.511 m, centro -0.000 m del eje, frente (0.43, -0.90) → ESPALDA hacia la derecha
+facing 3.141592653589793: caja arriba 0.126 abajo 0.874 izq 0.307 der 0.702 — alto 0.748 del panel, rig 1.511 m, centro -0.000 m del eje, frente (0.00, -1.00) → ESPALDA hacia la derecha
 creación es 1440: filas de muestras 370×220
 creación es 800: filas de muestras 370×220
 creación en 1440: filas de muestras 370×220
 creación en 800: filas de muestras 370×220
-al construir: pantalla de carga visible, 1 canvas
+al construir (+320 ms): barra visible, 1 canvas, leyenda "construyendo el barrio…"
 menú es 1440: 2 partidas listadas
 ajustes es 1440: al centro de graphics-medium responde graphics-medium
-al construir: pantalla de carga visible, 1 canvas
+al construir (+320 ms): barra visible, 1 canvas, leyenda "construyendo el barrio…"
 menú es 800: 2 partidas listadas
 ajustes es 800: al centro de graphics-medium responde graphics-medium
-al construir: pantalla de carga visible, 1 canvas
+al construir (+320 ms): barra visible, 1 canvas, leyenda "building the neighborhood…"
 menú en 1440: 2 partidas listadas
 ajustes en 1440: al centro de graphics-medium responde graphics-medium
-al construir: pantalla de carga visible, 1 canvas
+al construir (+320 ms): barra visible, 1 canvas, leyenda "building the neighborhood…"
 menú en 800: 2 partidas listadas
 ajustes en 800: al centro de graphics-medium responde graphics-medium
