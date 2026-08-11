@@ -5,6 +5,14 @@ import type { AppearancePickerProps } from './AppearancePicker'
 import type { Locale } from './i18n'
 import type { ReactNode } from 'react'
 
+/**
+ * A saved life, as a row.
+ *
+ * Declared here for historical reasons and read by `MainMenu` and `SaveMenu`,
+ * which are the two screens that list saves; this one no longer does. Left
+ * where it is rather than moved, because a type is imported by name and the
+ * move would be churn in four files to change nothing.
+ */
 export interface SaveSlotInfo {
   slotId: string
   label: string
@@ -64,14 +72,6 @@ export interface CreationScreenProps {
    */
   locale?: Locale
   onLocale?: (locale: Locale) => void
-  /**
-   * @deprecated The saved lives moved to `MainMenu`, which is where the owner
-   * asked for them and where a returning player now lands. Accepted and
-   * ignored so `apps/game` keeps compiling until the front door is wired up;
-   * delete both props with that wiring.
-   */
-  slots?: SaveSlotInfo[]
-  onLoadSlot?: (slotId: string) => void
 }
 
 /** New-sim screen: a simper needs a real name, and a face, before life starts. */
