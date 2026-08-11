@@ -56,10 +56,21 @@
       /* Hidden, not removed: the bar has to come back when the player starts a
          game and the world is built. The delayed `visibility` is what stops a
          faded-out screen from still swallowing clicks — it flips only after the
-         fade has finished, which a plain `display: none` cannot express. */
+         fade has finished, which a plain `display: none` cannot express.
+
+         `pointer-events: none` is the other half of that and it is **not**
+         belt-and-braces: `visibility` is delayed by the length of the fade, so
+         for 220 ms this element is still hit-testable at `z-index: 100` over
+         the whole viewport, and everything under it is drawn and dead. It cost
+         four E2E failures — `elementFromPoint` at the centre of the language
+         switch answered `loading-screen`, on a front door that had just
+         appeared — and it would have cost a player any click made in the first
+         fifth of a second on every screen this bar ever uncovers. Undelayed,
+         because unlike `visibility` it has no bearing on what is drawn. */
       .simper-boot[data-hidden='true'] {
         opacity: 0;
         visibility: hidden;
+        pointer-events: none;
         transition:
           opacity 220ms ease,
           visibility 0s linear 220ms;

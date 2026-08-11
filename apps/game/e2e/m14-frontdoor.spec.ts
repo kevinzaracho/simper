@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { playSlot, reloadToMenu } from './helpers'
+import { playSlot, reloadToMenu, waitForAutosave, waitForRunning } from './helpers'
 
 /**
  * The front door — the four things the owner asked for, asserted rather than
@@ -169,8 +169,12 @@ test('AC: a first-ever boot creates, and every boot after that offers the list',
   await page.getByTestId('last-name-input').fill('Prueba')
   await page.getByTestId('create-sim-button').click()
   await expect(page.getByTestId('needs-panel')).toBeVisible({ timeout: 60_000 })
+  await waitForRunning(page)
 
-  // `SimDriver` writes an autosave on its first sync, so there is now a life
+  // `SimDriver` writes an autosave on its first sync — and the write has to
+  // have landed in IndexedDB before the reload, or this races it and lands back
+  // on the creation screen with an empty list
+  await waitForAutosave(page)
   await reloadToMenu(page)
   await expect(page.getByTestId('load-slot-autosave')).toBeVisible()
 

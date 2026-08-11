@@ -92,6 +92,35 @@ export async function bootGame(
    * was written for a different game".
    */
   await expect(page.getByTestId('needs-panel')).toBeVisible({ timeout: 30_000 })
+  await expect(page.getByTestId('loading-screen')).toBeHidden({ timeout: 30_000 })
+  await waitForRunning(page)
+}
+
+/**
+ * Wait for the game to be *running*, which is a different fact from drawn.
+ *
+ * `needs-panel` used to be a fair proxy for it: the world was built before the
+ * creation screen appeared, so by the time anybody clicked Start the Canvas had
+ * been drawing for seconds. It is not one any more. `createSim` sets `created`
+ * and `phase: 'playing'` in one commit, so the HUD is on screen before a single
+ * frame has been drawn — and three specs found that out the hard way, all with
+ * `tick 0 fps 0` in the failure snapshot: `screenPos` answered `null` because
+ * `cameraHolder` is written per frame, and `funds-bar` read 0 because funds
+ * arrive on the 0.15 s store sync.
+ *
+ * The tick counter is the honest gate — it moves only when a frame has been
+ * drawn *and* a sync has run — and it is read off the DOM rather than off
+ * `window.__simper`, so this keeps working against a production build where the
+ * debug API does not exist.
+ */
+export async function waitForRunning(page: Page) {
+  await expect
+    .poll(
+      async () =>
+        Number(((await page.getByTestId('tick-counter').textContent()) ?? '').replace(/\D+/g, '')),
+      { timeout: 30_000 },
+    )
+    .toBeGreaterThan(0)
 }
 
 /**
@@ -119,6 +148,22 @@ export async function playSlot(page: Page, slotId: string) {
   await page.getByTestId(`load-slot-${slotId}`).click()
   await page.getByTestId('menu-play').click()
   await expect(page.getByTestId('needs-panel')).toBeVisible({ timeout: 30_000 })
+  await waitForRunning(page)
+}
+
+/**
+ * Wait until the rolling autosave has actually reached IndexedDB.
+ *
+ * `SimDriver` writes one on its first sync, which is also roughly when
+ * `needs-panel` appears — so a spec that reloads straight after booting can beat
+ * the write and land on the creation screen with an empty list. That is a race
+ * and it fails about as often as it passes. The save panel is the only place
+ * that reads the slot list back, so it is the only honest way to ask.
+ */
+export async function waitForAutosave(page: Page) {
+  await page.getByTestId('save-toggle').click()
+  await expect(page.getByTestId('save-row-autosave')).toBeVisible({ timeout: 30_000 })
+  await page.getByTestId('save-toggle').click()
 }
 
 /** A resident, named the four ways the specs need to name one. */
