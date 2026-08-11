@@ -1,4 +1,14 @@
-import { BALANCE, CAREERS, MOODLETS, OBJECTS, SOCIALS, TOWN, VENUE_DEFS } from '@simper/content'
+import {
+  BALANCE,
+  CAREERS,
+  HAIR_COLORS,
+  MOODLETS,
+  OBJECTS,
+  SKIN_TONES,
+  SOCIALS,
+  TOWN,
+  VENUE_DEFS,
+} from '@simper/content'
 import { isTranslated, translateName } from '@simper/ui'
 import { describe, expect, it } from 'vitest'
 import { NEED_LABELS } from './game'
@@ -79,6 +89,24 @@ describe('Spanish covers the catalogue', () => {
     const ids = Object.keys(BALANCE.autonomy.traits ?? {})
     expect(ids.length).toBeGreaterThan(5)
     const missing = ids.filter((id) => !isTranslated('es', id))
+    expect(missing, report(missing)).toEqual([])
+  })
+
+  // `AppearancePicker` puts `t(option.label)` on every chip as its accessible
+  // name and its tooltip, so a swatch the dictionary has not caught up with
+  // reaches a Spanish player in English. Read off the tables themselves rather
+  // than off a copy — a ninth skin tone has to fail here rather than ship — and
+  // for the same reason as the traits check above: `packages/ui` may not import
+  // `@simper/content`, so this is the only place both halves are visible.
+  //
+  // Skin and hair only, because those are the two the creation screen offers.
+  // `SHIRT_COLORS` and `PANTS_COLORS` are stored on every sim and drawn by
+  // nobody; the day a picker offers them, this list is what has to grow with
+  // them, and until then Spanish for a word no screen can show is clutter.
+  it('skin and hair swatches, straight off the tables', () => {
+    const labels = [...SKIN_TONES, ...HAIR_COLORS].map((s) => s.label)
+    expect(labels.length).toBeGreaterThan(12)
+    const missing = labels.filter((l) => !isTranslated('es', l))
     expect(missing, report(missing)).toEqual([])
   })
 

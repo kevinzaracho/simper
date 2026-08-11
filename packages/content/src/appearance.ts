@@ -16,12 +16,19 @@ import type { AppearanceData } from '@simper/core'
  *    tables are a *superset* of what the village wears rather than a tidier
  *    list the village would have to be repainted to match. `padron.test.ts`
  *    holds it: every id on the roll must resolve, to the hex it always was.
- * 2. **`label` is not for display.** It is English, and an English word on a
- *    screen is a word missing from the other language. `packages/ui` is
- *    lint-banned from importing this package at all, so a swatch reaches it as
- *    a prop from the composition root and is translated **by `id`** — the
- *    `ART_STYLES` precedent in `packages/ui/src/i18n.tsx`. The label is for
- *    tools, tests and the person reading this file.
+ * 2. **`label` is not for display — it is the translation key.** It is English,
+ *    and an English word on a screen is a word missing from the other language.
+ *    `packages/ui` is lint-banned from importing this package at all, so a
+ *    swatch reaches it as a prop from the composition root and the picker puts
+ *    `t(option.label)` on the chip: this dictionary is keyed on the English
+ *    source, gettext-style, which is the `ART_STYLES` precedent in
+ *    `packages/ui/src/i18n.tsx` and is why an untranslated swatch degrades to a
+ *    readable word rather than to a raw id. Adding a swatch here therefore
+ *    means adding a word to `ES` — enforced by
+ *    `apps/game/src/i18n-content.test.ts`, which reads these tables directly.
+ *
+ *    (An earlier draft of this comment said the UI translated **by `id`**. It
+ *    never did, and the precedent it cited does not either.)
  */
 export interface Swatch {
   id: string

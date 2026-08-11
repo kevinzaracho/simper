@@ -57,35 +57,40 @@ const ES: Record<string, string> = {
   // `i18n.test.ts` reads them off that table rather than off a copy.
   female: 'mujer',
   male: 'varón',
-  // The swatch labels. These are `t(option.label)` over tables that live in
-  // `packages/content`, which this package may not import — so nothing here can
-  // check them, and the guard that can belongs in
-  // `apps/game/src/i18n-content.test.ts`, beside the tables themselves. What is
-  // below is the set the picker was written against; a label the content
-  // package spells differently degrades to English on a tooltip rather than
-  // breaking anything, which is why a handful of near-synonyms are carried too.
+  // The swatch labels. These are `t(option.label)` over `SKIN_TONES` and
+  // `HAIR_COLORS` in `packages/content`, which this package may not import — so
+  // nothing here can check them, and the guard that can lives in
+  // `apps/game/src/i18n-content.test.ts`, beside the tables themselves. It
+  // reads the labels off the tables, so a ninth skin tone fails a test rather
+  // than shipping in English.
+  //
+  // What was here before this comment was a *guess*: thirteen near-synonyms
+  // written against an imagined table, of which not one was a shipped swatch
+  // id — and the nine words the tables actually use, `Sand` (the default skin)
+  // among them, had no Spanish at all. Add a word when you add a swatch, not
+  // when you imagine one.
+  //
+  // Two grammars, on purpose. A skin is `la piel`, so those are colour *nouns*
+  // and carry no gender to get wrong; hair is `el pelo`, so those are the
+  // masculine forms a person would actually say — `pelo rubio`, never `rubia`.
   Porcelain: 'Porcelana',
-  Fair: 'Clara',
-  Pale: 'Pálida',
+  Cream: 'Crema',
+  Sand: 'Arena',
   Honey: 'Miel',
-  Olive: 'Aceituna',
-  Tan: 'Morena',
-  Bronze: 'Bronce',
+  Amber: 'Ámbar',
+  Clay: 'Arcilla',
   Umber: 'Tierra',
-  Ebony: 'Ébano',
-  Dark: 'Oscura',
+  Cocoa: 'Cacao',
+  Jet: 'Azabache',
   Black: 'Negro',
-  Brown: 'Castaño',
+  Coal: 'Carbón',
+  Espresso: 'Chocolate',
   Chestnut: 'Castaño',
-  Blond: 'Rubio',
-  Blonde: 'Rubia',
   Auburn: 'Cobrizo',
+  Caramel: 'Caramelo',
   Ginger: 'Pelirrojo',
-  Red: 'Colorado',
-  Grey: 'Cano',
-  Gray: 'Cano',
-  Silver: 'Plateado',
-  White: 'Blanco',
+  Blonde: 'Rubio',
+  Grey: 'Canoso',
 
   // ── HUD chrome ──────────────────────────────────────────────────────────
   settings: 'ajustes',
