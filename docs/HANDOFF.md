@@ -290,6 +290,15 @@ Both of the plan's gates pass on every arm. The origin is photographed first on
 every run now (`sombras-origen.png` — house, hedge, furniture and the sim all
 casting), and the shadow pass's draw-call delta is unmoved: 43 / 77 / 184 / 237
 at the four cameras, byte-identical before and after.
+`sombras-enviado-arranque.png` is the shipped picture at the boot zoom.
+
+**There is deliberately no `-antes` full frame beside it.** The tool's aim point
+changed mid-stage (it derives the subject from the sun now, so that it
+photographs a shadow *edge* rather than a building), so the two full frames I
+had were of two different places and calling them before-and-after would have
+been a lie of exactly the kind this file keeps catching. The controlled
+comparison is the ladder sheets: one run, one camera, one variable, the control
+as the first row.
 
 ### Track A — the occlusion pass does not occlude. That is the finding.
 
