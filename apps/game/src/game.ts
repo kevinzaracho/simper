@@ -25,8 +25,17 @@ import {
   townNavObstacles,
 } from '@simper/content'
 import type { LotDefinition, LotObjectPlacement } from '@simper/content'
-import { ActionQueue, Carrying, FixedLoop, Movement, Position, SimWorld } from '@simper/core'
+import {
+  ActionQueue,
+  Carrying,
+  FixedLoop,
+  Identity,
+  Movement,
+  Position,
+  SimWorld,
+} from '@simper/core'
 import type {
+  AppearanceData,
   BuildState,
   Entity,
   GameSpeed,
@@ -594,6 +603,30 @@ declare global {
       }>
       /** One taste and one temper, the ids the needs panel draws as chips. */
       getTraits: () => string[]
+      /**
+       * What the player's sim looks like — the swatch ids they were created
+       * with, the hexes those resolve to, and their sex.
+       *
+       * "The store changed" is not "the sim changed", and "the sim changed" is
+       * not "the picture changed": this reads the *component*, which is what
+       * survives a save, and the hexes are what `views.tsx` hands the rig.
+       * Null before a sim exists.
+       */
+      getAppearance: () => {
+        sex: Sex | null
+        ids: AppearanceData
+        colors: CharacterColors
+        hairStyle: 'short' | 'long'
+      } | null
+      /**
+       * Repaint the player's sim, for tools and for the E2E suite.
+       *
+       * The creation screen is what a player uses; this is how a screenshot
+       * of a *chosen* face gets taken without one, and how a spec asserts
+       * that a choice reaches the picture. It writes the same component
+       * `startSim` writes, so a save taken afterwards carries it.
+       */
+      setAppearance: (look: { sex?: Sex; skin?: string; hair?: string }) => boolean
       getPosition: () => { x: number; y: number; z: number } | null
       getBuildCounts: () => { walls: number; tiles: number; stairs: number }
       getBuildStyles: () => {
@@ -808,6 +841,29 @@ function installDebugApi(runtime: AppRuntime): void {
       return chips
     },
     getTraits: () => (runtime.player === null ? [] : simWorld.getTraits(runtime.player)),
+    getAppearance: () => {
+      if (runtime.player === null) return null
+      const ids = simWorld.getAppearance(runtime.player)
+      const colors = simColors(runtime.player)
+      if (!ids || !colors) return null
+      return {
+        sex: simWorld.getSex(runtime.player) ?? null,
+        ids,
+        colors,
+        hairStyle: simHairStyle(runtime.player),
+      }
+    },
+    setAppearance: (look) => {
+      if (runtime.player === null) return false
+      const identity = simWorld.world.getComponent(runtime.player, Identity)
+      if (!identity) return false
+      identity.appearance = appearanceFrom({
+        skin: look.skin ?? identity.appearance?.skin,
+        hair: look.hair ?? identity.appearance?.hair,
+      })
+      if (look.sex) identity.sex = look.sex
+      return true
+    },
     getPosition: () => {
       if (runtime.player === null) return null
       const pos = runtime.simWorld.world.getComponent(runtime.player, Position)

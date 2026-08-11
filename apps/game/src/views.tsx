@@ -3,7 +3,7 @@ import type { ThreeEvent } from '@react-three/fiber'
 import { Position } from '@simper/core'
 import type { SimAnimation } from '@simper/core'
 import { Character, MoodHalo, ObjectMesh } from '@simper/renderer'
-import { memo, useRef } from 'react'
+import { memo, useReducer, useRef } from 'react'
 import * as THREE from 'three'
 import { rt, simColors, simHairStyle } from './game'
 import { composedName, useGameStore } from './store'
@@ -53,8 +53,7 @@ const SimView = memo(function SimView({
   activity,
   carrying,
   driving,
-  colors,
-  hairStyle,
+  criminal,
   talkable,
   mood,
 }: {
@@ -64,8 +63,8 @@ const SimView = memo(function SimView({
   carrying: SimAnimation['carrying']
   /** Riding: sit them in the car rather than running them along beside it. */
   driving: boolean
-  colors?: Parameters<typeof Character>[0]['colors']
-  hairStyle?: Parameters<typeof Character>[0]['hairStyle']
+  /** Wanted: drawn in the criminal's palette rather than their own. */
+  criminal: boolean
   /** Somebody the player may strike up a conversation with. */
   talkable: boolean
   /** Set only for the player's sim — draws the mood halo above their head. */
@@ -75,11 +74,39 @@ const SimView = memo(function SimView({
   const openSocialMenu = useGameStore((s) => s.openSocialMenu)
   const setCursor = useGameStore((s) => s.setCursor)
 
+  /**
+   * A face is read off the sim rather than pushed through the store, and this
+   * is what makes a *change* of face reach the picture.
+   *
+   * The colours cannot be props: a resolved object built in `SimsView`'s `map`
+   * would be a new reference on every render and would kill the `memo` that
+   * protects fifty-two skeletons (`views.tsx`'s header, GOTCHAS). Reading them
+   * off the ECS instead is free and stable — but nothing then tells React that
+   * anything happened, and a sim repainted mid-session kept the old face until
+   * something unrelated re-rendered them. Measured, with the debug setter: the
+   * component said cocoa-and-blonde and the frame stayed sand-and-chestnut.
+   *
+   * So the frame loop watches for it, by **reference**: `Identity.appearance`
+   * is replaced wholesale when somebody is repainted, and comparing one
+   * pointer per sim per frame costs nothing. **Repaint by replacing the
+   * object, never by mutating a field of it** — an in-place edit is invisible
+   * here, on purpose, because it is also invisible to `stable()` everywhere
+   * else in this app.
+   */
+  const [, repaint] = useReducer((n: number) => n + 1, 0)
+  const shownLook = useRef(rt().simWorld.getAppearance(entity))
+  const colors = criminal ? CRIMINAL_COLORS : simColors(entity)
+
   useFrame((_, dt) => {
     const g = group.current
     if (!g) return
     const pos = rt().simWorld.world.getComponent(entity, Position)
     if (!pos) return
+    const look = rt().simWorld.getAppearance(entity)
+    if (look !== shownLook.current) {
+      shownLook.current = look
+      repaint()
+    }
     g.position.x = damp(g.position.x, pos.x, dt)
     g.position.y = damp(g.position.y, pos.y + 0.1 + (driving ? SEAT_HEIGHT : 0), dt)
     g.position.z = damp(g.position.z, pos.z, dt)
@@ -108,7 +135,7 @@ const SimView = memo(function SimView({
         // stop fifty-two neighbours breathing on the same beat
         seed={entity}
         colors={colors}
-        hairStyle={hairStyle}
+        hairStyle={simHairStyle(entity)}
       />
       {mood !== undefined && <MoodHalo mood={mood} />}
     </group>
@@ -155,13 +182,7 @@ export const SimsView = memo(function SimsView() {
           // name — which is what this used to be, and why the player's own sim
           // (who is in no roll) was passed `undefined` and every
           // player-created sim in this game's history looked the same.
-          //
-          // `simColors` returns a cached object per entity **on purpose**:
-          // `SimView` is memoised on its props, so resolving the four swatch
-          // ids into a fresh object here would be a new reference every render
-          // and would re-render fifty-two skeletons at every store sync.
-          colors={sim.criminal ? CRIMINAL_COLORS : simColors(sim.entity)}
-          hairStyle={simHairStyle(sim.entity)}
+          criminal={sim.criminal}
         />
       ))}
     </group>

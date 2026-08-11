@@ -1,0 +1,7 @@
+por defecto: {"sex":null,"ids":{"skin":"sand","hair":"chestnut","shirt":"coral","pants":"denim"},"colors":{"skin":"#e8b48f","shirt":"#f08a75","pants":"#5a7ea6","hair":"#5b4632"},"hairStyle":"short"}
+grupo 1: 5 sims cerca de (15.7, 38.7)
+grupo 2: 5 sims cerca de (-12.6, 86.6)
+grupo 3: 4 sims cerca de (80.2, 41.9)
+jugador-defecto: {"sex":null,"ids":{"skin":"sand","hair":"chestnut","shirt":"coral","pants":"denim"},"colors":{"skin":"#e8b48f","shirt":"#f08a75","pants":"#5a7ea6","hair":"#5b4632"},"hairStyle":"short"}
+jugador-elegido: {"sex":"female","ids":{"skin":"cocoa","hair":"blonde","shirt":"coral","pants":"denim"},"colors":{"skin":"#7a4a2c","shirt":"#f08a75","pants":"#5a7ea6","hair":"#d9b877"},"hairStyle":"long"}
+jugador-elegido-2: {"sex":"male","ids":{"skin":"porcelain","hair":"ginger","shirt":"coral","pants":"denim"},"colors":{"skin":"#efd0b4","shirt":"#f08a75","pants":"#5a7ea6","hair":"#a8502c"},"hairStyle":"short"}
