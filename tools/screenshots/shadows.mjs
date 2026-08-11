@@ -339,6 +339,18 @@ const shadowDelta = (page) =>
  * widest and a step ought to be invisible.
  */
 const VIEWS = [
+  /**
+   * The origin, and it is a **gate**, not a view.
+   *
+   * GOTCHAS and stage Z both record that the previous attempt at this light
+   * removed every shadow in the game — at the origin included — while every
+   * piece of introspection reported a correct shadow camera, because
+   * `shadow.camera.far` no longer reached. Introspection cannot catch that; a
+   * photograph of the player's own doorstep can, and it is the first thing shot
+   * on every run so a failed gate is at the top of the log rather than the
+   * bottom. Aimed at the world origin regardless of where the subject is.
+   */
+  { name: 'origin', distance: 26, elevation: 28, heading: 200, at: { x: 0, z: 0 } },
   { name: 'close', distance: 7, elevation: 22, heading: 200 },
   { name: 'home', distance: 26, elevation: 28, heading: 200 },
   { name: 'mid', distance: 60, elevation: 30, heading: 200 },
@@ -398,7 +410,8 @@ async function shootArm(browser, arm) {
 
   const report = {}
   for (const view of VIEWS) {
-    await aim(page, where.x, where.z, view.distance, view.elevation, view.heading)
+    const subject = view.at ?? where
+    await aim(page, subject.x, subject.z, view.distance, view.elevation, view.heading)
     // the arm is re-applied *after* the aim, because `aimSun` re-derives the
     // ortho box from the camera and would undo a `floor` override
     await run(page, APPLY, arm)
