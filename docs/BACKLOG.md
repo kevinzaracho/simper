@@ -1509,12 +1509,80 @@ printed per arm, idle machine — **do not assume stage K's "`low` is not faster
 than `medium`" still holds**; that predates the sky dome, the subdivided ground
 and a town-wide shadow volume.
 
-### Still open from the same plan — tracks A and B, untouched
+### Closed: tracks A and B — stage AH, 2026-08-11
 
-`docs/plans/ac-sombras-y-color.md` remains the specification for both.
-**B1 first if anyone touches the light**: `shadow.radius` and `shadow.intensity`
-are written every frame in `aimSun`, so nothing poked from a console survives to
-the next frame.
+`docs/plans/ac-sombras-y-color.md` is folded into `docs/HANDOFF.md` stage AH and
+deleted. Track B shipped; track A turned out to be a different bug and is below.
+
+## Stage AH — the saw-tooth, and an occlusion pass that occludes nothing (2026-08-11)
+
+Full account in `docs/HANDOFF.md` stage AH. Territory:
+`packages/renderer/src/{TestLot.tsx,artDirection.ts,Effects.tsx}` plus
+`tools/screenshots/{shadows,shadow-sheet,ao,diff}.mjs`. Sheets:
+`docs/shots/sombras-*.png` and `docs/shots/oclusion-*.png`.
+
+- [x] **B1 · `shadow.radius`/`shadow.intensity` out of the frame loop**
+      (`54d48d6`). Declarative props on the `<directionalLight>`. Pure refactor,
+      and it is what makes the light experimentable at all — a value poked from a
+      tool used to be gone on the next frame.
+- [x] **B3 · `diorama`'s `shadowSoftness` 2.4 → 1.2** (`5e4e06f`). three r185
+      lays **five** Vogel-disk taps over `shadowRadius × texelSize`, rotated per
+      pixel by screen-keyed noise, so past ~1.5 texels the taps stop touching and
+      the "blur" is a stipple. Photographed at four zooms against a ladder, and
+      against an arm that **doubles `SHADOW_MAP` while holding the kernel's world
+      width — indistinguishable**, which rules the texel out. Guarded for all four
+      treatments by `SHADOW_SOFTNESS_CEILING` + `shadowSoftness.test.ts`, red on
+      the shipped 2.4 with the arithmetic in the message.
+- [x] **A1 · the occlusion photographed on its own** (`68cab8f`). `?ao=0..4`
+      exposes N8AO's `renderMode`; `?ao-radius/intensity/falloff/color/halfres/msaa`
+      run a ladder without editing a token in a shared tree.
+- [x] **`aoFalloff` is a token**, 1 in all four treatments, replacing the literal
+      `distanceFalloff={1}`. No change to the picture.
+
+**OPEN, and it is the finding — `<N8AO>` produces no occlusion at all.**
+
+Measured three ways: the occlusion term rendered alone on white is a **blank
+field** at every zoom; the split screen is indistinguishable on both sides; and
+`tools/screenshots/diff.mjs` puts the combined frame against the bypassed frame
+at **0 mean difference and 0% of pixels changed inside a furnished classroom**,
+0.09–0.19% elsewhere — and those are isolated near-black specks, not shading.
+Radius 200, intensity 12, `halfRes` off and `multisampling` 0 are all still
+blank. The pass is mounted and running (`renderMode` changes its output).
+
+So **`high` is `medium` plus black specks**, and every AO token in
+`artDirection.ts` — `aoIntensity`, `aoPixelRadius`, `aoColor`, `aoFalloff`, for
+all four treatments — has been tuned against a pass that does nothing.
+**Nothing was changed**, deliberately: tuning an inert pass is the mistake this
+repo has already made twice here (stage K's *"differ by a vignette"*, stage Z
+re-measuring its cost rather than photographing its output).
+
+The next experiment, in order:
+
+1. **Dump `sceneDepth`.** The compositor's half-res branch opens
+   `if (depth == 1.0) { texel = vec4(1.0, …) }` — the far plane, i.e. *no
+   occlusion* — so a depth texture that stays cleared produces exactly this.
+2. **Check `blitDepthBuffer`.** `postprocessing` 6.39 populates N8AO's
+   `stableDepthTexture` only from a raw `gl.blitFramebuffer` of the depth
+   attachment, run after any pass whose `needsDepthBlit` is set (`RenderPass`).
+   `n8ao` 1.10.3 declares the older `needsDepthTexture`. Whether that blit
+   actually lands under this renderer's configuration is the question.
+3. Only then decide what `high` should be. If the pass cannot be made to work,
+   `high` is a preset that costs and buys nothing, and that is the owner's call
+   with the frame-time price attached — which **has not been measured**, because
+   both arms sit at the vsync ceiling (16.7 ms / 60 fps) on this card. Re-measure
+   with vsync off, idle, before quoting a price.
+
+**Also open, smaller:**
+
+- **The near stop (7 m) is the only zoom where a shadow texel is visible** —
+  2.72 screen pixels, because `aimSun` floors its half-extent at 26 m. At 1.2 the
+  kernel covers it. If a *hard* shadow treatment is ever wanted, that floor is
+  the lever, and it must still contain the casters whose shadows fall on screen.
+- **A genuinely soft shadow is not a token.** Five taps is five taps; it needs a
+  custom shader chunk or `shadows="variance"` (which also makes every
+  `receiveShadow` object a caster — a cost and a correctness change).
+- **Track C's decision is still the owner's** — AgX or Neutral for `diorama`.
+  Untouched by this stage; see stage AE's entry above.
 
 ## Stage AD — the ground the game is played on (2026-08-08)
 

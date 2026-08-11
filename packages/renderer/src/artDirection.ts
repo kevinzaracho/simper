@@ -120,7 +120,7 @@ export interface LightTokens {
    * soft shadow.** A soft shadow in this renderer would need many more taps
    * (a custom chunk) or a variance map, which changes what casts.
    *
-   * Photographed at four zooms, four values, magnified: see stage AG in
+   * Photographed at four zooms, four values, magnified: see stage AH in
    * HANDOFF. Doubling `SHADOW_MAP` while holding this constant in world units
    * changed **nothing**, which is what rules the texel out as the cause.
    */

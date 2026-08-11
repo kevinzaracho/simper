@@ -3,7 +3,22 @@
 Updated: 2026-08-08. Branch `feat/camera-world-ux`, ~65 commits on top of
 `adcf944`, fifteen agents.
 
-**Latest first:** stage **AG-2** (immediately below) is **a sim's face becoming
+**Latest first:** stage **AH** (immediately below) is the shadows and the
+occlusion — the owner's *"diente de sierra"* and his *"en gráficos altos las
+sombras están muy oscuras"*. Read its second section before you reach for a
+softer shadow: `shadowSoftness` reads like a dial and is not one, because three
+r185 spends it on **five** taps, so past ~1.5 texels it stops being a blur and
+becomes a **stipple** — and doubling `SHADOW_MAP` while holding the kernel's
+width changed *nothing*, which is what rules the texel out. Read its third
+before you tune a single occlusion number: **`<N8AO>` produces no occlusion at
+all in this game** — the term rendered alone is a blank field, and the combined
+frame is **byte-identical** to the bypassed one indoors — so `high` is `medium`
+plus a few near-black specks, and every AO token in `artDirection.ts` has been
+being tuned against a pass that does nothing. And read its last section before
+you write any URL-parameter reader: **`Number(null)` is 0, and 0 is finite and
+non-negative**, so the obvious guard silently returns zero for every parameter
+nobody passed — it switched the occlusion pass off from inside its own reader
+and cost an afternoon of photographs of it. Then stage **AG-2** is **a sim's face becoming
 a property of the sim** — the data end of the creation screen the owner asked
 for. Read its third section before you store a colour anywhere: appearance is
 four *swatch ids* and `packages/content` owns the pigment, because a hex written
@@ -188,6 +203,233 @@ answer is that **the frame is paid per pixel and barely at all per object**.
 Two of this file's own performance claims were wrong and are corrected in
 place. Stage **H** (the camera snapping back, and what `m3-build > 2-floor
 annex` was really doing) is further down under "What was verified".
+
+---
+
+## Stage AH — the saw-tooth, and an occlusion pass that occludes nothing (2026-08-11)
+
+Two sentences from the owner, both playing `diorama`: *"en ambos modos, o sea en
+medio y en alto, las sombras como que tienen mucho diente de sierra… algo del
+aliasing o no sé"*, and *"en gráficos altos es como que las sombras están muy
+oscuras"*. Tracks B and A of `docs/plans/ac-sombras-y-color.md`, which is folded
+into this section and deleted. One of the two is a one-token fix; the other is
+**not the bug the plan described**, and that finding is the more valuable half.
+
+### B1 — the light was the one thing in this renderer nobody could try a number on
+
+`aimSun` wrote `light.shadow.radius` and `light.shadow.intensity` sixty times a
+second, from two constants that depend on nothing the frame loop knows
+(`TestLot.tsx`, the last two lines of the function). The cost is nil and the
+cost was never the point: **anything poked from a console, or from a screenshot
+tool between two shots, was gone on the next frame.** They are declarative props
+on the `<directionalLight>` now, beside `shadow-bias`, re-read exactly when the
+tokens change — a treatment switch remounts the Canvas.
+
+That is what made the rest of this stage possible, and it is proved by the
+experiment rather than by the diff: a radius poked to 0.6 survived four camera
+moves and hundreds of `aimSun` calls, which on the old code it could not have.
+
+### B2/B3 — a wide PCF radius in three r185 is a dither, not a blur
+
+Two candidates, and the plan was right that they look alike in a sentence.
+Read off the shipped shader before anything was changed
+(`three/src/renderers/shaders/ShaderChunk/shadowmap_pars_fragment.glsl.js`, the
+`SHADOWMAP_TYPE_PCF` branch):
+
+```glsl
+float phi = interleavedGradientNoise( gl_FragCoord.xy ) * PI2;
+shadow = ( texture( shadowMap, … vogelDiskSample( 0, 5, phi ) * radius … ) + … ) * 0.2;
+```
+
+**Five taps.** Each is a hardware `sampler2DShadow` fetch — bilinear, about one
+texel wide — laid on a Vogel disk of `shadowRadius × texelSize` and rotated per
+pixel by noise keyed on `gl_FragCoord`. Five footprints of radius ~1 tile a disk
+only while the gaps between adjacent taps stay under about two texels. Past that
+they stop touching and the "blur" is a **stipple**; and because the noise is
+keyed on the screen, it sticks to the glass while the shadow slides under it.
+`diorama` asked for **2.4**.
+
+The instrument is `tools/screenshots/shadows.mjs` — the same doorstep at four
+distances with the shadow line printed beside each frame — and
+`shadow-sheet.mjs`, which magnifies the crops with nearest-neighbour sampling so
+every block on the sheet is a pixel the player was actually given. The
+discriminating numbers, `diorama` at `medium`, 09:00:
+
+| camera | half-extent | texel | **texel, in screen px** | **kernel, in screen px** |
+| --- | --- | --- | --- | --- |
+| 7 m (the near stop) | 24 m | 2.34 cm | **2.72** | 6.52 |
+| 26 m (where it boots) | 24 m | 2.34 cm | **0.84** | 2.01 |
+| 60 m | 48 m | 4.69 cm | 0.74 | 1.78 |
+| 175 m (the postcard) | 152 m | 14.84 cm | 0.82 | 1.96 |
+
+A texel is **under one screen pixel everywhere except the near stop**, so it
+cannot be what anybody is looking at — and the arm that settles it is
+`map=4096,radius=4.8`, which doubles the resolution while holding the kernel's
+width in world units: **it is indistinguishable from the control**
+(`docs/shots/sombras-kernel-vs-texel-{arranque,cerca}.png`, four rows each). The
+texel is not the cause. The kernel is.
+
+`shadowSoftness` is **1.2**, which is the largest value the ladder still reads
+clean at (`sombras-escalera-{arranque,cerca}.png`: 2.4 visibly toothed, 1.8 still
+ragged, 1.4 clean at the boot zoom and faintly grainy at the near stop, 1.0
+clean, 0.6 clean but the *texel* stair appears). `base` (1.0), `voxel` (0.35) and
+`flat` (0.5) were already under the ceiling and are untouched.
+
+**The honest limitation, and it belongs in the token's doc rather than in a
+regret: there is no value of this that buys a genuinely soft shadow.** Five taps
+is five taps. A soft shadow here would need a custom shader chunk with many more
+taps, or `shadows="variance"` — which is `App.tsx` and makes every `receiveShadow`
+object render into the map as well, i.e. a cost and a correctness change, not a
+one-liner. `SHADOW_SOFTNESS_CEILING` (1.5) is derived from the tap geometry, and
+`shadowSoftness.test.ts` holds all four treatments against it **because this is a
+taste-shaped bug**: the next person who wants a softer shadow will reach for this
+exact number for this exact reason. It is red on the shipped 2.4, with the
+arithmetic in the message.
+
+Both of the plan's gates pass on every arm. The origin is photographed first on
+every run now (`sombras-origen.png` — house, hedge, furniture and the sim all
+casting), and the shadow pass's draw-call delta is unmoved: 43 / 77 / 184 / 237
+at the four cameras, byte-identical before and after.
+
+### Track A — the occlusion pass does not occlude. That is the finding.
+
+The plan's premise is mechanically correct and its diagnosis is wrong. `high`
+**is** `medium` plus `<N8AO>` and nothing else (`App.tsx`'s
+`ao={graphics === 'high'}`), so the plan reasoned from the shipped shader that
+four things compound — `intensity` is an exponent, full occlusion *multiplies*
+by `aoColor`, the falloff is as long as the radius, and it is under-sampled —
+and prescribed a ladder. All four readings check out against
+`n8ao@1.10.3/dist/N8AO.js`. **They are also irrelevant, because there is no
+occlusion for them to act on.**
+
+`?ao=1` renders N8AO's own occlusion term alone on white (its `renderMode`, now
+reachable from the URL). At `high`, `diorama`, camera asserted, preset read back
+off the store:
+
+- **an indoor zoom on a classroom with twenty desks: a blank field**
+  (`docs/shots/oclusion-sola-interior.png`);
+- **town-wide: a blank field** (`oclusion-sola-pueblo.png`);
+- the split screen, scene against scene-with-pass, is **indistinguishable on
+  both sides** (`oclusion-partida-interior.png`, `oclusion-partida-pueblo.png`).
+
+And in numbers rather than by eye — `tools/screenshots/diff.mjs`, the combined
+frame against the same frame with the pass bypassed (`?ao=2`), same page, same
+camera, same clock:
+
+| view | mean channel difference | pixels changed | worst pixel |
+| --- | --- | --- | --- |
+| classroom, 13:00 | **0** | **0%** | **0** |
+| the whole village, 13:00 | 0.015 of 255 | 0.09% | 279 of 765 |
+| the boot zoom, 09:00 | 0.024 of 255 | 0.19% | 241 of 765 |
+
+**Byte-identical indoors.** Elsewhere the pass changes one pixel in a thousand,
+and changes those *enormously* — isolated near-black specks on distant geometry.
+So the whole of what `high` adds to the picture is scattered black dots, which is
+a fair description of *"algunas sombras se ven muy oscuras"*, and it is the
+opposite of the wash the plan expected.
+
+Ruled out, each with its own page load, all still blank: `?ao-radius=200` (a
+five-metre world radius at that zoom), `?ao-intensity=12`, `?ao-halfres=0` (the
+half-res path is a *different shader* — `#define HALFRES` selects a depth-aware
+upsample), and `?ao-msaa=0`. The pass **is** mounted and running — `renderMode`
+changes its output, which nothing else could do — it simply computes an
+occlusion term of 1.0 everywhere.
+
+**The suspect, stated as a suspect.** The compositor's half-res branch opens
+`if (depth == 1.0) { texel = vec4(1.0, 0.0, 0.0, 1.0); }` — the far plane, i.e.
+*no occlusion* — and `postprocessing` 6.39 feeds N8AO a `stableDepthTexture` that
+is only populated by `blitDepthBuffer`, a raw `gl.blitFramebuffer` of the depth
+attachment run after any pass with `needsDepthBlit`. A depth texture that stays
+cleared reads as 1.0 everywhere and produces exactly this. **Not proven**, and
+the next experiment is to dump `sceneDepth` rather than to reason further; it is
+in BACKLOG with the line numbers.
+
+**Nothing about the occlusion was changed, on purpose.** Tuning the numbers of a
+pass that produces nothing is the mistake this project has now made in this file
+twice — stage Z moved the radius from metres to pixels and re-measured its
+*cost*, and stage K wrote "`high` and `medium` differ by a vignette", which was
+literally true and was read as "the effect is subtle" rather than as "the effect
+is absent". The one structural change is that `distanceFalloff` stopped being the
+literal `1` in `Effects.tsx` and became a token (`aoFalloff`), 1 in all four
+treatments, so the picture does not move.
+
+### The trap that cost an afternoon, and it is not in the renderer
+
+The first pass at track A produced a beautiful, wrong set of photographs: a blank
+occlusion field with two hundred hard black specks, unchanged by any parameter.
+The cause was the reader I had just written:
+
+```ts
+const asked = Number(new URLSearchParams(location.search).get(`ao-${name}`))
+return Number.isFinite(asked) && asked >= 0 ? asked : fallback   // ← wrong
+```
+
+**`Number(null)` is 0, and 0 is finite and non-negative.** So every `?ao-*`
+parameter nobody passed returned **zero** — an occlusion radius of zero, an
+intensity of zero, a falloff of zero — and the instrument had switched off the
+thing it was built to photograph, on every page load, while reading like a guard.
+`URLSearchParams.get` answers `null` for absent, and absent has to be tested
+*before* the cast. Every A1 measurement was taken again afterwards; the ones
+quoted above are the second set. In GOTCHAS.
+
+Two smaller ones from the same afternoon, both about a shared worktree and both
+now handled by the tools rather than by patience:
+
+- **A module that will not load is not a slow boot.** A frozen dev server serves
+  the *whole tree*; a half-finished rename in `packages/content` arrives here as
+  "the creation screen never appeared" after a two-minute timeout. Both tools
+  name the module and the export now, and a vite **500** (the `theme.tsx`
+  backtick landmine, stage AF) is caught off the console rather than off a
+  timeout — with the guard scoped to 5xx, because this game logs a benign 404
+  every boot and a guard that fires on it never lets anything run.
+- **`#boot` is hidden now, not removed.** The document's own curtain learned to
+  come back for a save load (`735f7f6`), so a probe written against
+  `getElementById('boot') === null` silently became a sixty-second wait for
+  something that will never happen again — with the symptom "the Start Living
+  button is not clickable". Both tools ask *gone or `data-hidden`*.
+
+### What was verified
+
+- `npx turbo run typecheck test --force`: **20/20, nothing cached**, testkit
+  **36 files / 149 tests**. `npx eslint .` clean.
+- **`m8-perf` and `m1-perf`, `--workers=1`, 3/3 green**: 59 fps on the lot, 60
+  town-wide at 793 draw calls, and the third test (the frame rate measured by
+  something other than the game's own counter) green with the counter agreeing.
+- Every shadow claim above is a photograph taken on a frozen vite of its own
+  (ports 5311/5313/5317, never 5173), in `diorama`, with **both** the graphics
+  preset and the art treatment pinned — the preset in an init script, the
+  treatment on the URL, which is the rule stage AF wrote and which no tool in
+  this repo followed before it.
+- **`m11-settings` (3) and `m2-simper` (1) are red, and they are not this
+  stage's.** Verified the way stage Z verified `delete tool`: checked the three
+  renderer files out at `28f8419`, deleted the new test, re-ran — **the same four
+  fail**. They are the front-door rewrite (`e34ca57`, `735f7f6`, `adf0d67`) —
+  every one of them dies on `page.reload()` expecting `creation-screen`, which is
+  now a main menu — and that workstream has those spec files open.
+- **No frame time is quoted for the occlusion**, and that is deliberate: at
+  `high`, town-wide, the frame sat at **16.7 ms / 60 fps** in both the combined
+  and the bypassed arm, i.e. at the vsync ceiling, so this instrument cannot
+  resolve what the pass costs. Worth recording anyway, because stage K measured
+  `high` town-wide at 25.9–31.0 ms on this same card and it is now at the
+  ceiling. Taken with another agent in the worktree; treat it as a floor, and
+  re-measure with vsync off (`tools/anim/cost.mjs`'s method) on a quiet machine.
+
+### Still open
+
+- **Why N8AO produces nothing**, above. Until it is answered, `high` costs
+  whatever it costs and buys black specks, and every occlusion token in
+  `artDirection.ts` is untested against reality.
+- **The near stop is the only zoom where the shadow texel is visible** (2.72
+  screen pixels, because `aimSun` floors its half-extent at 26 m). At 1.2 the
+  kernel covers it; at any smaller radius the stair appears. If somebody ever
+  wants a *hard* shadow treatment, that floor is the thing to lower — carefully,
+  because the box must contain the casters whose shadows fall on screen, not just
+  the visible ground.
+- **A genuinely soft shadow needs more than a token.** Named above.
+- Tracks A and B of `docs/plans/ac-sombras-y-color.md` are closed by this
+  section and the plan file is deleted. Track C's open decision — **AgX or
+  Neutral for `diorama`, which is the owner's to make** — is untouched and is
+  still in BACKLOG.
 
 ---
 

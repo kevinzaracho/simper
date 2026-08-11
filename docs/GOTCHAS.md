@@ -964,6 +964,49 @@ lastAutosaveDay(ref, starts 0)` — after loading a day-N save it autosaves
   a material that no longer has a program. Four looks' worth of geometry is a
   bounded ~18 MB. If VRAM ever becomes the constraint, evict **after** the
   remount has committed, not before.
+- **`shadowSoftness` is not a softness dial, and past ~1.5 it is a stipple.**
+  three r185's PCF branch spends `light.shadow.radius` on **five** taps — a Vogel
+  disk of `shadowRadius × texelSize`, rotated per pixel by interleaved gradient
+  noise keyed on `gl_FragCoord.xy` — each one a hardware `sampler2DShadow` fetch,
+  i.e. bilinear over about a texel. Five footprints of radius ~1 tile a disk only
+  while adjacent taps stay under about two texels apart; past that they stop
+  touching and the edge is a **dither that sticks to the screen while the shadow
+  slides under it**. `diorama` asked for 2.4 and the owner reported *"las sombras
+  tienen mucho diente de sierra"*. **The corollary is the part to remember: no
+  value of this token buys a genuinely soft shadow.** Five taps is five taps; a
+  real soft shadow needs a custom chunk with many more, or `shadows="variance"`,
+  which also makes every `receiveShadow` object render into the map.
+  `SHADOW_SOFTNESS_CEILING` is derived from the tap geometry and
+  `shadowSoftness.test.ts` holds all four treatments to it, because this is a
+  *taste*-shaped bug — the next person wanting a softer shadow reaches for this
+  exact number for this exact reason.
+- **…and the texel is not the suspect it looks like.** The same complaint reads
+  equally well as "the shadow map is too coarse", and it is not: photographed at
+  four zooms with an arm that **doubled `SHADOW_MAP` while holding the kernel's
+  width in world units**, the picture was indistinguishable. `aimSun` fits the
+  volume to the camera, so one shadow texel is **under one screen pixel at every
+  zoom except the near stop** (0.74–0.84 px; 2.72 px at 7 m, where the 26 m
+  half-extent floor bites). Steps that keep the same size *in metres* as you zoom
+  are texels; a band a fixed few *pixels* wide is the kernel. Photograph both
+  ends before choosing.
+- **`<N8AO>` produces no occlusion in this game.** Measured, not inferred: the
+  occlusion term rendered alone on white (`?ao=1`, N8AO's own `renderMode`) is a
+  blank field at every zoom, and the combined frame is **byte-identical** to the
+  same frame with the pass bypassed inside a furnished classroom — 0.09–0.19% of
+  pixels elsewhere, and those are isolated near-black specks, not shading. Radius
+  200, intensity 12, `halfRes` off and `multisampling` 0 are all still blank; the
+  pass *is* mounted and running, because `renderMode` changes its output. So
+  **`high` is `medium` plus black specks**, and every AO token in
+  `artDirection.ts` has been tuned against a pass that does nothing. Two earlier
+  stages walked past this: stage K's *"`high` and `medium` differ by a vignette"*
+  was literally true and was read as "subtle" rather than as "absent", and stage Z
+  changed the radius from metres to pixels and re-measured its **cost** rather
+  than photographing its **output**. **Before tuning any screen-space pass, render
+  it on its own.** The suspect is the depth: the compositor's half-res branch
+  opens `if (depth == 1.0) { texel = vec4(1.0, …) }` — no occlusion — and
+  `postprocessing` 6.39 populates N8AO's `stableDepthTexture` only via
+  `blitDepthBuffer`, a raw `gl.blitFramebuffer` after a pass with
+  `needsDepthBlit`. Unproven; dump `sceneDepth` before believing it.
 - **A screen-space pass whose radius is in metres is invisible at the zoom people
   play at.** N8AO's `aoRadius` was 0.9 m, which town-wide is a fraction of a
   pixel — so the most expensive thing the renderer does was doing nothing in the
@@ -1158,6 +1201,33 @@ lastAutosaveDay(ref, starts 0)` — after loading a day-N save it autosaves
   five *x* offsets — i.e. the same log, three times, inside itself — and had
   been since it was written. If a cylinder is turned, offset it along an axis it
   is not now lying on.
+- **`Number(null)` is 0, and 0 is finite and non-negative.** So the reader that
+  looks exactly like a guard —
+  `const n = Number(params.get(k)); return Number.isFinite(n) && n >= 0 ? n : fallback`
+  — returns **zero** for every parameter nobody passed. Written to give the
+  occlusion pass a URL override, it handed `aoRadius: 0` and `intensity: 0` to
+  `<N8AO>` on every ordinary page load, i.e. it switched the pass off from inside
+  its own reader, and produced an afternoon of photographs of a blank occlusion
+  buffer that no parameter could change. **`URLSearchParams.get` answers `null`
+  for absent, and absent has to be tested before the cast, never after it.** The
+  string-valued readers in the same file (`?art=`, `?tone=`) were never at risk,
+  because `includes()` on a `null` is simply false — it is the numeric ones that
+  bite.
+- **A screenshot tool must say which module failed to load, not time out.** A
+  frozen dev server serves the whole tree, three agents commit into it, and a
+  half-finished rename in a package your work has never heard of arrives as *"the
+  creation screen never appeared"* two minutes later. Listen to `pageerror` for
+  `does not provide an export`, and to `console` for a **5xx** — the `theme.tsx`
+  backtick landmine is a vite 500 with no exception at all. Scope the 5xx guard
+  to 5xx: this game logs a benign 404 on every boot, and a guard that fires on it
+  never lets anything run.
+- **`#boot` is hidden now, not removed.** The document's own curtain in
+  `index.html` learned to come back for a save load (`735f7f6`), so it carries
+  `data-hidden` instead of being deleted on React's first commit. A probe written
+  against `getElementById('boot') === null` — which was correct when it was
+  written — silently became a sixty-second wait for something that will never
+  happen again, and the symptom is *"the Start Living button is not clickable,
+  `<div id="boot">` intercepts pointer events"*. Ask **gone or `data-hidden`**.
 - **A frozen dev server is a snapshot of the whole tree, not of your file.**
   Two runs against two servers measure the other three agents' work as well as
   yours: a first before/after here "found" thirteen venue signs appearing and
