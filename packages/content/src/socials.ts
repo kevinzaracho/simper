@@ -1,4 +1,4 @@
-import type { SocialInteractionDefinition } from '@simper/core'
+import type { AppearanceData, SocialInteractionDefinition } from '@simper/core'
 import { PADRON } from './padron'
 import { PLANNED_HOMES } from './townDerived'
 
@@ -63,11 +63,20 @@ export const SOCIALS: SocialInteractionDefinition[] = [
 export interface NpcSpawnSpec {
   firstName: string
   lastName: string
+  /** Male or female, from the pool their name was dealt out of. */
+  sex: 'male' | 'female'
   homeSpot: { x: number; z: number }
   sleepHour: number
   wakeHour: number
-  /** Character accent colors so neighbors are tellable apart. */
-  colors: { skin: string; shirt: string; pants: string; hair: string }
+  /**
+   * Their face and their clothes, as swatch ids into `appearance.ts`.
+   *
+   * These go on the sim at spawn (`Identity.appearance`) and stay there. The
+   * renderer used to join four hexes back to a person by first name through a
+   * Map in `apps/game/src/game.ts`; a face is a property of the body, not a
+   * lookup on a name.
+   */
+  appearance: AppearanceData
   /**
    * Which house on `TOWN.npcHomes` they live in. Two names sharing an index
    * share a home, and therefore a household — they can use each other's
@@ -117,12 +126,13 @@ export interface NpcSpawnSpec {
 export const NPCS: NpcSpawnSpec[] = PADRON.map((person) => ({
   firstName: person.firstName,
   lastName: person.lastName,
+  sex: person.sex,
   homeSpot: { ...(PLANNED_HOMES[person.homeIndex]?.door ?? { x: 0, z: 0 }) },
   homeIndex: person.homeIndex,
   careerId: person.careerId,
   sleepHour: person.sleepHour,
   wakeHour: person.wakeHour,
-  colors: person.colors,
+  appearance: person.appearance,
   age: person.age,
   role: person.role,
   occupation: person.occupation,

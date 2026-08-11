@@ -26,6 +26,60 @@ export interface MovementData {
   speedFactor?: number
 }
 
+/** Male or female. Two values because the creation screen offers two. */
+export type Sex = 'male' | 'female'
+
+/**
+ * What a sim looks like — four swatch ids, and they belong to the sim.
+ *
+ * Their look used to belong to a *list*: the neighbours' colours lived in a
+ * content array and the renderer joined them back to a person **by first
+ * name**, while the player's sim passed nothing at all and every
+ * player-created sim in the history of this game therefore looked identical.
+ * A face is not a lookup on a name; it is a property of the body, so it lives
+ * here, on the sim, and rides the save with the rest of them.
+ *
+ * **Ids, not hexes.** They name a `Swatch` in `@simper/content`'s
+ * `appearance.ts`, which owns the pigment — a colour copied into an entity is
+ * a copy no retune can reach, and it would be frozen into every save. `core`
+ * does not resolve them and does not need to: nothing in the simulation reads
+ * a colour.
+ *
+ * `skin` and `hair` are the two the player chooses. `shirt` and `pants` are
+ * here because the neighbours' palette has always been four colours and a
+ * refactor that dropped two of them would repaint fifty-one people.
+ */
+export interface AppearanceData {
+  /** A `SKIN_TONES` id. */
+  skin: string
+  /** A `HAIR_COLORS` id. */
+  hair: string
+  /** A `SHIRT_COLORS` id. */
+  shirt: string
+  /** A `PANTS_COLORS` id. */
+  pants: string
+}
+
+/**
+ * Who a sim is, including what they look like.
+ *
+ * **Why appearance is two optional fields here and not an `Appearance`
+ * component.** Both shapes satisfy "no `SAVE_SCHEMA_VERSION` bump" — a new
+ * component serialises by name and is simply absent from older snapshots — and
+ * both were written down before either was built. What decided it is
+ * `PERSONAL_COMPONENTS` in `packages/save/src/index.ts`: it is the list of
+ * everything the v1→v2 replan migration *keeps*, and anything not on it is
+ * **silently dropped**. `Identity` is on it and always will be. A new component
+ * is one list edit away from a save that loads with a stranger's hair, and that
+ * failure is invisible — its symptom is "the creation screen did not save my
+ * choice", which points at the interface rather than at the save layer.
+ * `IdentityData.household` is the precedent for exactly this shape, for exactly
+ * that reason.
+ *
+ * The cost, stated honestly: identity grows fields that are not names. That is
+ * a smaller price than a silent data loss, and `SimWorld.getAppearance` /
+ * `listSims()` hide the storage decision from every caller anyway.
+ */
 export interface IdentityData {
   firstName: string
   lastName: string
@@ -36,6 +90,26 @@ export interface IdentityData {
    * player household for the player and as "no household" for NPCs.
    */
   household?: string
+  /**
+   * Male or female, as chosen at creation or dealt with the name.
+   *
+   * Optional for the same reason `household` is: a save written before this
+   * existed has no value for it, and `Identity` is in `PERSONAL_COMPONENTS`,
+   * so an optional field costs no schema bump and no migration. Undefined
+   * means "nobody ever said", which is the honest reading of an old save —
+   * it is never guessed from the name at load.
+   *
+   * Nothing in the sim or the renderer branches on it yet. It is recorded
+   * because a field that is written but never stored is a lie the day
+   * something does read it.
+   */
+  sex?: Sex
+  /**
+   * Their face and their clothes. Undefined on a save written before
+   * appearance was a property of the sim — the renderer falls back to its own
+   * default colours, which is exactly what those sims looked like.
+   */
+  appearance?: AppearanceData
 }
 
 export interface ActionQueueData {

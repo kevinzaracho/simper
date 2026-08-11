@@ -8,6 +8,19 @@ export { OBJECTS } from './objects'
 export { BASES } from './bases'
 export { NPCS, SOCIALS } from './socials'
 export type { NpcSpawnSpec } from './socials'
+export {
+  DEFAULT_APPEARANCE,
+  HAIR_COLORS,
+  PANTS_COLORS,
+  SHIRT_COLORS,
+  SKIN_TONES,
+  appearanceColors,
+  appearanceFrom,
+  hairHex,
+  skinHex,
+  swatchHex,
+} from './appearance'
+export type { Swatch } from './appearance'
 export { CAREERS } from './careers'
 export { TIERS, expandBase, expandCatalog } from './pipeline'
 export type { BaseObjectSpec, TierKey, TierSpec, TintSpec } from './pipeline'

@@ -1,3 +1,4 @@
+import type { AppearanceData, Sex } from '@simper/core'
 import type { GameSave } from './index'
 
 const DB_NAME = 'simper-saves'
@@ -13,6 +14,19 @@ export interface SlotMeta {
   timeLabel: string
   funds: number
   simName: string | null
+  /**
+   * What the sim in this save looks like, so a menu can draw a head without
+   * deserialising a world — which is the whole reason `SlotMeta` exists
+   * (ARCHITECTURE: "records carry a `SlotMeta` so menus never deserialize
+   * worlds").
+   *
+   * **Optional, and it has to be.** `SlotMeta` is not versioned and there is
+   * no migration for it: every record already sitting in a player's IndexedDB
+   * was written without these. Absent means "written before appearance
+   * existed", and a menu should draw the default sim rather than pretend.
+   */
+  appearance?: AppearanceData
+  sex?: Sex
 }
 
 export interface SlotRecord {

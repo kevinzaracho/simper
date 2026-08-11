@@ -1,3 +1,4 @@
+import type { AppearanceData } from '@simper/core'
 import { CAREERS } from './careers'
 import { HOUSEHOLDS } from './households'
 import { ROUTINE_IDS } from './routines'
@@ -18,6 +19,15 @@ import { PLANNED_HOMES } from './townDerived'
 export interface Resident {
   firstName: string
   lastName: string
+  /**
+   * Male or female — the pool their name was dealt from.
+   *
+   * The roll has always known this and always threw it away: the adults come
+   * out of `MEN` and `WOMEN` and nothing recorded which. Now it travels with
+   * the person, so the day something reads it, it is reading something true
+   * rather than a guess made from a name at load time.
+   */
+  sex: 'male' | 'female'
   age: number
   role: 'student' | 'worker' | 'homemaker' | 'retired'
   /** Household id — the lot they live on. */
@@ -46,7 +56,14 @@ export interface Resident {
   routine?: string
   sleepHour: number
   wakeHour: number
-  colors: { skin: string; shirt: string; pants: string; hair: string }
+  /**
+   * Their face and their clothes, as swatch ids into `appearance.ts`.
+   *
+   * Was `colors`, four hexes, read by the renderer through a Map keyed on the
+   * first name. It goes on the sim at spawn now — a face is a property of the
+   * body, not a lookup on a name.
+   */
+  appearance: AppearanceData
 }
 
 const SURNAMES = [
@@ -65,20 +82,46 @@ const WOMEN = [
   'Silvia', 'Gladys', 'Mabel', 'Estela', 'Rosana', 'Claudia', 'Verónica',
   'Marisa', 'Teresa', 'Dora',
 ]
-const KIDS = [
-  'Ailén', 'Bruno', 'Camila', 'Dante', 'Emilia', 'Facundo', 'Guada', 'Iván',
-  'Jazmín', 'Kevin', 'Lucía', 'Matías', 'Nahuel', 'Ornella', 'Priscila',
+/**
+ * The children, each with the sex their name carries.
+ *
+ * A pair rather than two parallel arrays: the two are dealt by one counter and
+ * two arrays that must stay in step is how a village ends up with a boy called
+ * Ornella the first time somebody inserts a name in the middle.
+ */
+const KIDS: Array<{ name: string; sex: 'male' | 'female' }> = [
+  { name: 'Ailén', sex: 'female' }, { name: 'Bruno', sex: 'male' },
+  { name: 'Camila', sex: 'female' }, { name: 'Dante', sex: 'male' },
+  { name: 'Emilia', sex: 'female' }, { name: 'Facundo', sex: 'male' },
+  { name: 'Guada', sex: 'female' }, { name: 'Iván', sex: 'male' },
+  { name: 'Jazmín', sex: 'female' }, { name: 'Kevin', sex: 'male' },
+  { name: 'Lucía', sex: 'female' }, { name: 'Matías', sex: 'male' },
+  { name: 'Nahuel', sex: 'male' }, { name: 'Ornella', sex: 'female' },
+  { name: 'Priscila', sex: 'female' },
 ]
 
-/** Skin, shirt, trousers, hair — cycled so neighbours are tellable apart. */
-const PALETTE = [
-  { skin: '#e8b48f', shirt: '#8fb8de', pants: '#4a5264', hair: '#2f2a26' },
-  { skin: '#c98d5f', shirt: '#a8c9a0', pants: '#5a7ea6', hair: '#5b4632' },
-  { skin: '#f0c9a6', shirt: '#e0a3a3', pants: '#3f4a5c', hair: '#7a4b2a' },
-  { skin: '#a9714a', shirt: '#d8c98f', pants: '#556070', hair: '#241d18' },
-  { skin: '#dda57c', shirt: '#9fb5a4', pants: '#6b5a4a', hair: '#3f3128' },
-  { skin: '#efd0b4', shirt: '#c2a8d4', pants: '#404a54', hair: '#8a6a3f' },
-  { skin: '#b8825a', shirt: '#8fa9c4', pants: '#4d4438', hair: '#1f1a16' },
+/**
+ * Skin, hair, shirt, trousers — cycled so neighbours are tellable apart.
+ *
+ * **These seven sets are the village's face and they do not move.** They are
+ * dealt round-robin below and travel on the sim itself now
+ * (`Identity.appearance`) rather than being joined back to a person by first
+ * name in the renderer, which is what `NPC_COLORS` used to do.
+ *
+ * They are **swatch ids** rather than hexes: `appearance.ts` owns the pigment,
+ * because a colour copied into an entity is a copy no retune can reach. Every
+ * id below resolves to the hex that set has always had, and `padron.test.ts`
+ * pins all fifty-one resolved faces so a rename cannot repaint the village
+ * quietly.
+ */
+const PALETTE: AppearanceData[] = [
+  { skin: 'sand', hair: 'coal', shirt: 'sky', pants: 'graphite' },
+  { skin: 'amber', hair: 'chestnut', shirt: 'sage', pants: 'denim' },
+  { skin: 'cream', hair: 'auburn', shirt: 'rose', pants: 'navy' },
+  { skin: 'umber', hair: 'black', shirt: 'wheat', pants: 'steel' },
+  { skin: 'honey', hair: 'espresso', shirt: 'eucalyptus', pants: 'bark' },
+  { skin: 'porcelain', hair: 'caramel', shirt: 'lilac', pants: 'slate' },
+  { skin: 'clay', hair: 'jet', shirt: 'chambray', pants: 'olive' },
 ]
 
 /**
@@ -185,6 +228,7 @@ function buildRoll(): Resident[] {
       out.push({
         firstName,
         lastName,
+        sex: male ? 'male' : 'female',
         age,
         role,
         household: house.lotId,
@@ -195,16 +239,18 @@ function buildRoll(): Resident[] {
         // whoever works the earliest shift is up first; nobody keeps city hours
         sleepHour: 22 + (i % 2),
         wakeHour: 6 + (a % 2),
-        colors: PALETTE[colour++ % PALETTE.length]!,
+        appearance: PALETTE[colour++ % PALETTE.length]!,
       })
     }
 
     // and the children, who go to school
     for (let c = 0; c < children; c++) {
       const routine = routineFor('student')
+      const child = KIDS[kid++ % KIDS.length]!
       out.push({
-        firstName: KIDS[kid++ % KIDS.length]!,
+        firstName: child.name,
         lastName,
+        sex: child.sex,
         age: 6 + ((i * 2 + c * 5) % 11),
         role: 'student',
         household: house.lotId,
@@ -213,7 +259,7 @@ function buildRoll(): Resident[] {
         occupation: 'Pupil',
         sleepHour: 21,
         wakeHour: 7,
-        colors: PALETTE[colour++ % PALETTE.length]!,
+        appearance: PALETTE[colour++ % PALETTE.length]!,
       })
     }
   })

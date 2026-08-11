@@ -96,6 +96,11 @@ interface PlacedObject {
 const REPLAN_SPAWN = { x: 0.5, y: 0, z: 6, facing: 0 }
 
 const PERSONAL_COMPONENTS = [
+  // What a sim looks like rides *inside* `Identity` (`sex`, `appearance`)
+  // rather than in a component of its own, and this list is the reason:
+  // anything not named here is silently dropped by the v1→v2 replan, and a
+  // face that vanishes on load reads as "the creation screen did not save my
+  // choice". `IdentityData`'s own doc carries the full argument.
   'Identity',
   'Needs',
   'Moodlets',

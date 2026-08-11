@@ -39,6 +39,7 @@ import {
 } from './components'
 import type {
   ActionQueueData,
+  AppearanceData,
   AutonomyData,
   EmergencyData,
   OnCallData,
@@ -48,6 +49,7 @@ import type {
   IdentityData,
   ResidentData,
   NpcData,
+  Sex,
   SkillsData,
   WorldObjectData,
 } from './components'
@@ -697,10 +699,19 @@ export class SimWorld {
 
   // ── Setup ────────────────────────────────────────────────────────────────
 
-  spawnSim(identity: IdentityData, position: Vec2): Entity {
+  /**
+   * Create a sim.
+   *
+   * `appearance` is a convenience for callers who hold a look separately from
+   * a name — the creation screen does. It is merged into `Identity`, which is
+   * where a sim's face lives (see `IdentityData` for why it is not a component
+   * of its own), and it wins over anything on `identity`.
+   */
+  spawnSim(identity: IdentityData, position: Vec2, appearance?: AppearanceData): Entity {
     const e = this.world.createEntity()
     this.world.addComponent(e, Identity, {
       ...identity,
+      ...(appearance ? { appearance } : {}),
       // the player's sim owns the starter home unless told otherwise
       ...(identity.household === undefined && identity.isPlayer
         ? { household: PLAYER_HOUSEHOLD }
@@ -1138,6 +1149,24 @@ export class SimWorld {
   simName(sim: Entity): string {
     const id = this.world.getComponent(sim, Identity)
     return id ? `${id.firstName} ${id.lastName}` : `sim ${sim}`
+  }
+
+  /**
+   * What this sim looks like — four swatch ids — or undefined for a sim
+   * created before anybody could choose one. The caller resolves the ids
+   * through `@simper/content`; `core` never sees a colour.
+   *
+   * Undefined is a real answer here and must not be papered over with a
+   * default: it means "this save predates appearance", and the renderer's own
+   * fallback colours are exactly what those sims looked like.
+   */
+  getAppearance(sim: Entity): AppearanceData | undefined {
+    return this.world.getComponent(sim, Identity)?.appearance
+  }
+
+  /** Male or female, or undefined when nobody ever said. Never guessed. */
+  getSex(sim: Entity): Sex | undefined {
+    return this.world.getComponent(sim, Identity)?.sex
   }
 
   /**

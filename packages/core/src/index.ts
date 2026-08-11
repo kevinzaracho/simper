@@ -39,6 +39,7 @@ export {
 } from './sim/components'
 export type {
   ActionQueueData,
+  AppearanceData,
   AutonomyData,
   CareerData,
   EmergencyData,
@@ -54,6 +55,7 @@ export type {
   MovementData,
   NpcData,
   PositionData,
+  Sex,
   SkillsData,
   TraitsData,
   HailedData,

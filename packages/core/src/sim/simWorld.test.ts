@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { CalendarConfig } from '../clock'
-import { WorldObject } from './components'
+import { Identity, WorldObject } from './components'
 import { GO_HERE, SimWorld, rotateOffset } from './simWorld'
 import type { MoodletDefinition, ObjectDefinition, SimBalance, SimWorldEvents } from './types'
 
@@ -368,6 +368,67 @@ describe('SimWorld', () => {
     const action = queue.queue[0] ?? queue.current
     expect(action?.interactionId).toBe(GO_HERE)
     expect(sw.labelFor(action!)).toEqual({ label: 'Go here' })
+  })
+})
+
+/**
+ * A face belongs to the body wearing it.
+ *
+ * It used to belong to a content array joined back to a person by first name,
+ * with the player's own sim passing nothing at all — so every player-created
+ * sim in this game's history looked identical and no choice could survive a
+ * reload. These are the two facts that has to become: the sim carries it, and
+ * the save carries the sim.
+ */
+describe('what a sim looks like', () => {
+  // Swatch ids, resolved to pigment by `@simper/content`. `core` never sees a
+  // colour, which is why these are words rather than hexes.
+  const look = {
+    sex: 'female' as const,
+    appearance: { skin: 'umber', hair: 'blonde', shirt: 'sky', pants: 'graphite' },
+  }
+
+  it('is carried by the sim, not looked up by their name', () => {
+    const sw = makeWorld()
+    const sim = sw.spawnSim(
+      { firstName: 'Ada', lastName: 'Prueba', isPlayer: true, sex: look.sex },
+      { x: 0, z: 0 },
+      look.appearance,
+    )
+    const identity = sw.world.getComponent(sim, Identity)!
+    expect(identity.appearance, 'the sim was created without a face of their own').toEqual(
+      look.appearance,
+    )
+    // …and through the accessors, which is how everything outside core asks
+    expect(sw.getAppearance(sim)).toEqual(look.appearance)
+    expect(sw.getSex(sim)).toBe('female')
+  })
+
+  it('survives a save and a reload', () => {
+    const sw = makeWorld()
+    const sim = sw.spawnSim(
+      { firstName: 'Ada', lastName: 'Prueba', isPlayer: true, ...look },
+      { x: 0, z: 0 },
+    )
+    // through JSON, because that is what a save slot actually is
+    const save = JSON.parse(JSON.stringify(sw.serialize())) as ReturnType<SimWorld['serialize']>
+    const reloaded = makeWorld()
+    reloaded.restore(save)
+    const identity = reloaded.world.getComponent(sim, Identity)!
+    expect(identity.appearance, 'the chosen face did not survive the save').toEqual(look.appearance)
+    expect(identity.sex, 'the chosen sex did not survive the save').toBe('female')
+  })
+
+  it('is undefined on a sim created before anybody could choose one', () => {
+    // An old save has no value for either field, and that is the reading the
+    // renderer wants: fall back to its own default colours, which is exactly
+    // what those sims looked like. Never guessed from the name at load.
+    const sw = makeWorld()
+    const sim = sw.spawnSim({ firstName: 'Vieja', lastName: 'Guardia', isPlayer: true }, { x: 0, z: 0 })
+    const identity = sw.world.getComponent(sim, Identity)!
+    expect(identity.appearance).toBeUndefined()
+    expect(identity.sex).toBeUndefined()
+    expect(sw.getAppearance(sim), 'undefined is the answer, not a default').toBeUndefined()
   })
 })
 
