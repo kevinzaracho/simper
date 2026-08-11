@@ -68,32 +68,42 @@
         overflow: hidden;
       }
 
+      /*
+       * It travels on `transform` and on nothing else, and that is the whole
+       * reason this bar is worth having.
+       *
+       * Building the world runs two recast navmeshes as *synchronous* WASM —
+       * 220 ms and 390 ms on the owner's machine — which block the main thread
+       * outright. A bar animated on `left` or `width` is re-laid-out on that
+       * same thread, so it would stand still for six tenths of a second at
+       * exactly the moment it exists to say "still working". A transform is
+       * handed to the compositor and keeps moving through the block.
+       */
       .simper-boot__track::after {
         content: '';
         position: absolute;
-        top: 0;
-        bottom: 0;
+        inset: 0 auto;
         width: 38%;
         border-radius: 2px;
         background: #f08a75;
-        animation: simper-bounce 1.75s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+        will-change: transform;
+        /* 163% = (100 − 38) / 38: the segment stops flush against each end of
+           the track rather than sliding out of it, so it is never off screen */
+        animation: simper-bounce 1.15s ease-in-out infinite alternate;
       }
 
       @keyframes simper-bounce {
-        0% {
-          left: -38%;
+        from {
+          transform: translateX(0);
         }
-        50% {
-          left: 100%;
-        }
-        100% {
-          left: -38%;
+        to {
+          transform: translateX(163%);
         }
       }
 
       @media (prefers-reduced-motion: reduce) {
         .simper-boot__track::after {
-          left: 31%;
+          transform: translateX(81%);
           animation: none;
         }
       }
