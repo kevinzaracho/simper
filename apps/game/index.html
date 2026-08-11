@@ -11,11 +11,99 @@
         margin: 0;
         height: 100%;
         overflow: hidden;
-        background: #aee3f5;
+        /* the boot screen's own ground, so the first paint is never a flash of
+           some other colour on its way to this one */
+        background: #1b2440;
+      }
+
+      /*
+       * The boot screen is written here, in markup, and not in React.
+       *
+       * The React loading screen (`App.tsx`) cannot draw until the whole module
+       * graph has parsed, three.js included — so until this existed the first
+       * thing a player saw was an empty page, for as long as that took. This
+       * paints on the first byte of the document, before a line of script is
+       * fetched.
+       *
+       * It is also the *only* loading screen. React does not draw a second one
+       * and hand over to it: photographed, that handover restarts the bar's
+       * animation, so the segment slides off the left edge and comes back — a
+       * visible hiccup in the one thing that is meant to be continuous. `App`
+       * renders nothing until the world is built and takes this away then.
+       *
+       * That leaves one hole worth knowing about: this sits above everything at
+       * `z-index: 100`, so anything that renders *during* boot is behind it.
+       * `main.tsx`'s error boundary removes it for exactly that reason — a crash
+       * while loading must show the crash, not this.
+       */
+      .simper-boot {
+        position: fixed;
+        inset: 0;
+        z-index: 100;
+        display: flex;
+        flex-direction: column;
+        gap: 22px;
+        align-items: center;
+        justify-content: center;
+        background: linear-gradient(160deg, #1b2440, #2b3140);
+        color: #f4f2ec;
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      }
+
+      .simper-boot__wordmark {
+        font-size: 40px;
+        font-weight: 700;
+        color: #f08a75;
+        letter-spacing: 4px;
+      }
+
+      /* An *indeterminate* bar: the work has no measurable fraction, so the bar
+         reports "still going" and never lies about how far along it is. */
+      .simper-boot__track {
+        position: relative;
+        width: 210px;
+        height: 4px;
+        border-radius: 2px;
+        background: rgba(244, 242, 236, 0.14);
+        overflow: hidden;
+      }
+
+      .simper-boot__track::after {
+        content: '';
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        width: 38%;
+        border-radius: 2px;
+        background: #f08a75;
+        animation: simper-bounce 1.75s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+      }
+
+      @keyframes simper-bounce {
+        0% {
+          left: -38%;
+        }
+        50% {
+          left: 100%;
+        }
+        100% {
+          left: -38%;
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .simper-boot__track::after {
+          left: 31%;
+          animation: none;
+        }
       }
     </style>
   </head>
   <body>
+    <div id="boot" class="simper-boot" data-testid="loading-screen">
+      <div class="simper-boot__wordmark">SIMPER</div>
+      <div class="simper-boot__track"></div>
+    </div>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

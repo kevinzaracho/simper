@@ -35,7 +35,6 @@ import {
   Toolbar,
   ToolbarButton,
   UiStyles,
-  translate,
   useT,
 } from '@simper/ui'
 import { memo, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
@@ -120,9 +119,6 @@ function useResolvedTheme(preference: UiTheme): 'night' | 'day' {
 export function App() {
   const ready = useGameStore((s) => s.ready)
   const setReady = useGameStore((s) => s.setReady)
-  // the loading screen renders before <I18nProvider> exists, so it translates
-  // against the stored locale directly rather than through the context
-  const locale = useGameStore((s) => s.locale)
 
   useEffect(() => {
     let cancelled = false
@@ -134,33 +130,26 @@ export function App() {
     }
   }, [setReady])
 
-  if (!ready) {
-    return (
-      <div
-        data-testid="loading-screen"
-        style={{
-          position: 'fixed',
-          inset: 0,
-          display: 'flex',
-          flexDirection: 'column',
-          gap: 14,
-          alignItems: 'center',
-          justifyContent: 'center',
-          background: 'linear-gradient(160deg, #1b2440, #2b3140)',
-          color: '#f4f2ec',
-          fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
-        }}
-      >
-        <style>{'@keyframes simper-pulse { 0%,100% { opacity: 0.4 } 50% { opacity: 1 } }'}</style>
-        <div style={{ fontSize: 40, fontWeight: 700, color: '#f08a75', letterSpacing: 4 }}>
-          SIMPER
-        </div>
-        <div style={{ fontSize: 13, animation: 'simper-pulse 1.4s ease-in-out infinite' }}>
-          {translate(locale, 'building the neighborhood…')}
-        </div>
-      </div>
-    )
-  }
+  /*
+   * There is no React loading screen, and that is the point.
+   *
+   * `index.html` carries one in markup — `#boot`, `data-testid="loading-screen"`
+   * — so the first paint does not wait for three.js to parse. React used to
+   * draw a second, near-identical one and hand over to it; photographed, that
+   * handover **restarts the bar's animation**, so the segment slides off the
+   * left edge and comes back. A loading screen that visibly stutters at the one
+   * moment nothing is happening is worse than no handover at all.
+   *
+   * So until the world is built this renders nothing and the document's own
+   * screen stays up, one continuous bar from the first byte. The effect below
+   * takes it away. `main.tsx`'s error boundary takes it away too, because
+   * `#boot` sits at `z-index: 100` and a crash during boot must show the crash.
+   */
+  useEffect(() => {
+    if (ready) document.getElementById('boot')?.remove()
+  }, [ready])
+
+  if (!ready) return null
 
   return <Game />
 }

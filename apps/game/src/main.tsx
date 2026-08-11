@@ -13,6 +13,10 @@ class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | 
 
   override componentDidCatch(error: Error, info: ErrorInfo) {
     console.error('SIMPER crashed:', error, info.componentStack)
+    // `index.html`'s boot screen sits at `z-index: 100` and `App` is what
+    // normally takes it away — which it will never do now. A crash during boot
+    // must show the crash, not a loading bar that runs for ever.
+    document.getElementById('boot')?.remove()
   }
 
   override render() {
