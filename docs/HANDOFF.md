@@ -1,6 +1,6 @@
 # HANDOFF — to the next session
 
-Updated: 2026-08-08. Branch `feat/camera-world-ux`, ~65 commits on top of
+Updated: 2026-08-11. Branch `feat/camera-world-ux`, ~75 commits on top of
 `adcf944`, fifteen agents.
 
 **Latest first:** stage **AI** (immediately below) is **a retraction**, and it is
@@ -431,6 +431,13 @@ it must never become a quality bar.**
   was written: `ao-probe.mjs` (channel `chromium`, same-page arms) and `ao.mjs`
   (bundled chromium, separate page loads) agree to the digit — 6.156 / 349 /
   39.32 for the classroom in both.
+- **This stage's documentation landed inside another agent's commit**
+  (`10a501e`), the same way three of stage AE's did: two of us were writing into
+  `docs/` minutes apart and their `git add docs/` took my staged hunks with it.
+  The content is present and correct; the commit message does not mention it.
+  Their own uncommitted BACKLOG section was kept out of mine by staging only my
+  hunks (`git apply --cached` over a filtered patch), which is the manoeuvre to
+  reach for when this happens the other way round.
 
 ### Still open
 

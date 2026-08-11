@@ -91,6 +91,22 @@ import { aoColourFrom, aoModeFrom, aoNumberFrom, curveFrom, pageQuery } from './
  * explanation and is not one on a display at 100% — see `GRAPHICS_DPR` in
  * `apps/game/src/App.tsx` for what that variable really costs and where.
  *
+ * Re-measured in 2026-08 the other way round — **vsync off**, the pass toggled
+ * on and off in one page, three A/B/A/B rounds, indoor zoom at 1280×800, and a
+ * machine somebody else was also using, so read the ratio and not the numbers:
+ * **10.1 / 10.1 / 12.7 ms with the occlusion against 5.8 / 5.8 / 5.7 without.**
+ * It roughly doubles the frame, which agrees in direction with the table above.
+ *
+ * **With vsync on, both arms read 16.7 ms and this question cannot be asked at
+ * all.** A stage quoted "60 fps at `high` town-wide" from exactly that and it is
+ * a ceiling, not a measurement.
+ *
+ * And it *earns* it: `high` against the same frame with the pass bypassed
+ * (`?ao=2`) changes 30-40% of the pixels, and `medium` against that bypassed
+ * arm is the same picture to 0.03% — so `high` is `medium` plus this pass, and
+ * this pass is contact shading you can see. See HANDOFF stage AI; the claim
+ * that it produces nothing is retracted.
+ *
  * `halfRes` is the single biggest lever on N8AO: the AO buffer is a soft,
  * low-frequency signal, so quarter of the pixels costs almost nothing visible
  * and roughly quarters the work.
