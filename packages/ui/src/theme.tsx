@@ -522,9 +522,29 @@ export const UI_CSS = `
 .simper-ui .ui-swatch[data-paint="tile"]     { background: var(--paint-tile); }
 .simper-ui .ui-swatch[data-paint="carpet"]   { background: var(--paint-carpet); }
 .simper-ui .ui-swatch[data-paint="concrete"] { background: var(--paint-concrete); }
-/* Skin and hair on the front door: the same chip, big enough to judge a colour
-   by. It comes after the base rule on purpose — same specificity, later wins. */
-.simper-ui .ui-swatch--lg { width: 32px; height: 32px; }
+/* Skin and hair on the front door: the same chip, bigger, because a colour has
+   to be judged by it. It comes after the base rule on purpose — same
+   specificity, later wins.
+
+   The size is arithmetic rather than taste. The longest table is the ten hair
+   colours, and the card gives the row 370 px — measured, and the same 370 at
+   1440x900 and at 800x600, because both sizes land on the full 420 px grid
+   track less its border and its 24 px of padding either side. So a chip and its
+   gap have to go into that ten times: 10 x 28 + 9 x 8 = 352, with eighteen
+   pixels spare. At the 32 px this shipped with, ten wanted 392 and the row came
+   out nine-and-one — a widow, which reads as a mistake rather than as a layout.
+
+   Widening the card was the other way and is worse: 370 is the width the two
+   columns were centred on and the width that fits two of them at 800x600, so
+   changing it re-opens a measurement taken twice, and it would only help the
+   wide window — the narrow one has no room to give.
+
+   The wrap stays, as the fallback it always was: a widget gives ground by
+   wrapping and never by clipping, and on a window narrow enough to squeeze the
+   card a second row is the right answer. Shrinking further to defend it would
+   not be — 24 px is the paint chip in build mode, and a swatch smaller than
+   that stops being something a player can aim at. */
+.simper-ui .ui-swatch--lg { width: 28px; height: 28px; }
 .simper-ui .ui-swatches { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
 
 /* ── range: kills the Chrome default blue ───────────────────────────── */

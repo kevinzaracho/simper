@@ -1,0 +1,12 @@
+es 1440 piel: 8 muestras en 1 fila(s) (8 en la primera) — chip 32 px, hueco 8 px, pide 312 px de 370 disponibles
+es 1440 pelo: 10 muestras en 2 fila(s) (9 en la primera) — chip 32 px, hueco 8 px, pide 392 px de 370 disponibles
+es 1440 etiquetas: skin-porcelain=Porcelana skin-cream=Crema skin-sand=Arena skin-honey=Miel skin-amber=Ámbar skin-clay=Arcilla skin-umber=Tierra skin-cocoa=Cacao hair-jet=Azabache hair-black=Negro hair-coal=Carbón hair-espresso=Chocolate hair-chestnut=Castaño hair-auburn=Cobrizo hair-caramel=Caramelo hair-ginger=Pelirrojo hair-blonde=Rubio hair-grey=Canoso
+es 800 piel: 8 muestras en 1 fila(s) (8 en la primera) — chip 32 px, hueco 8 px, pide 312 px de 370 disponibles
+es 800 pelo: 10 muestras en 2 fila(s) (9 en la primera) — chip 32 px, hueco 8 px, pide 392 px de 370 disponibles
+es 800 etiquetas: skin-porcelain=Porcelana skin-cream=Crema skin-sand=Arena skin-honey=Miel skin-amber=Ámbar skin-clay=Arcilla skin-umber=Tierra skin-cocoa=Cacao hair-jet=Azabache hair-black=Negro hair-coal=Carbón hair-espresso=Chocolate hair-chestnut=Castaño hair-auburn=Cobrizo hair-caramel=Caramelo hair-ginger=Pelirrojo hair-blonde=Rubio hair-grey=Canoso
+en 1440 piel: 8 muestras en 1 fila(s) (8 en la primera) — chip 32 px, hueco 8 px, pide 312 px de 370 disponibles
+en 1440 pelo: 10 muestras en 2 fila(s) (9 en la primera) — chip 32 px, hueco 8 px, pide 392 px de 370 disponibles
+en 1440 etiquetas: skin-porcelain=Porcelain skin-cream=Cream skin-sand=Sand skin-honey=Honey skin-amber=Amber skin-clay=Clay skin-umber=Umber skin-cocoa=Cocoa hair-jet=Jet hair-black=Black hair-coal=Coal hair-espresso=Espresso hair-chestnut=Chestnut hair-auburn=Auburn hair-caramel=Caramel hair-ginger=Ginger hair-blonde=Blonde hair-grey=Grey
+en 800 piel: 8 muestras en 1 fila(s) (8 en la primera) — chip 32 px, hueco 8 px, pide 312 px de 370 disponibles
+en 800 pelo: 10 muestras en 2 fila(s) (9 en la primera) — chip 32 px, hueco 8 px, pide 392 px de 370 disponibles
+en 800 etiquetas: skin-porcelain=Porcelain skin-cream=Cream skin-sand=Sand skin-honey=Honey skin-amber=Amber skin-clay=Clay skin-umber=Umber skin-cocoa=Cocoa hair-jet=Jet hair-black=Black hair-coal=Coal hair-espresso=Espresso hair-chestnut=Chestnut hair-auburn=Auburn hair-caramel=Caramel hair-ginger=Ginger hair-blonde=Blonde hair-grey=Grey
