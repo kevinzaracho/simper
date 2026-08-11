@@ -1037,13 +1037,11 @@ tool is `tools/screenshots/apariencia.mjs` (frozen server on 5311, pins
 
 ### Open, and small
 
-- **The swatch tables have no Spanish.** `SKIN_TONES` / `HAIR_COLORS` carry an
-  id, a hex and an English `label` that is explicitly *not for display*.
-  `packages/ui` is banned from importing `@simper/content`, so the swatches
-  arrive as props from the composition root and must be translated **by id**
-  (the `ART_STYLES` precedent), with the i18n coverage test reading that table
-  off the source. Nothing ships in English today because nothing draws a swatch
-  yet — the day one does, this becomes real.
+- [x] ~~**The swatch tables have no Spanish.**~~ Done in stage AG-4 (`43a5c54`),
+      and **the mechanism named here was wrong**: the picker translates by
+      `label`, not by id — gettext-style on the English source, which is what
+      `ART_STYLES` and `SEX_OPTIONS` do too. `appearance.ts`'s own doc comment
+      said "by id" and cited a precedent that does not. Corrected in place.
 - **`sex` is `'male' | 'female'`, not the `'f' | 'm'` §3.4 of the plan wrote.**
   Deliberate: it is stored data and an abbreviation buys nothing. The wiring
   step has to know, and it is one map if the picker emits the short form.
@@ -1079,22 +1077,22 @@ survive save → reload → load.
 
 ### Open, and none of it is blocking
 
-- **Eight swatch labels have no Spanish**, so eight tooltips and accessible
-  names on the creation screen read in English: `Cream`, `Amber`, `Clay`,
-  `Cocoa` (skin) and `Jet`, `Coal`, `Espresso`, `Caramel` (hair).
-  `packages/ui/src/i18n.tsx` was written against a *guessed* swatch list —
-  `Fair`, `Pale`, `Olive`, `Tan`, `Bronze`, `Ebony`, `Dark`, `Brown`, `Blond`,
-  `Red`, `Gray`, `Silver`, `White` are all in the dictionary and none of them is
-  an id `packages/content` ships. **The guard for this belongs in
-  `apps/game/src/i18n-content.test.ts`** (both i18n test files say so in
-  comments) and it is deliberately **not** written yet, because it would be red
-  on arrival: writing it is one commit *with* the eight dictionary lines, not
-  before them.
-- **The hair row wraps 9 + 1.** `packages/ui` laid the swatch grid out against
-  five stand-in swatches; content ships eight skins (one row, fine) and ten
-  hairs, and a lone chip on its own line reads as a mistake rather than as a
-  wrap. Measured: the picker is 370 px wide at **both** 1440 and 800, so this is
-  not a narrow-window case. Recommendation is in HANDOFF stage AG.
+- [x] ~~**Eight swatch labels have no Spanish.**~~ **Nine** — `Sand`, the
+      *default* skin and therefore the most-shown chip in the game, was not on
+      the list. Done in `43a5c54`, with the guard in
+      `apps/game/src/i18n-content.test.ts` reading the labels off `SKIN_TONES`
+      and `HAIR_COLORS` themselves; proved red first, with the nine named in the
+      failure. The thirteen guessed entries were dead and are deleted — one,
+      `Fair`, survives only as a made-up fixture in `panels.test.tsx`, and
+      `Olive` is a real `PANTS_COLORS` label that no screen draws.
+- [x] ~~**The hair row wraps 9 + 1.**~~ Done in `8b39d18`: the chip is 28 px,
+      so ten and their nine gaps are 352 of the row's 370. The 370 in this
+      entry was confirmed at both widths. Fallback wrap kept.
+- [x] ~~**`CreationScreenProps.slots` / `onLoadSlot` are accepted and
+      ignored**~~ — kept so `apps/game` compiled before the wiring landed.
+      Deleted in `5b4f277`; verified first that nothing anywhere passes either.
+      `SaveSlotInfo` stays where it is declared: `MainMenu` and `SaveMenu` both
+      import it from there.
 - **`?facing=<rad>` is undocumented in-game**, on purpose — a tool affordance
   for the contact sheet, read once at module load, never persisted. Same shape
   as `?art=` and `?tone=`.

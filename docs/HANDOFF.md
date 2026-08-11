@@ -3,7 +3,15 @@
 Updated: 2026-08-11. Branch `feat/camera-world-ux`, ~75 commits on top of
 `adcf944`, fifteen agents.
 
-**Latest first:** stage **AI** (immediately below) is **a retraction**, and it is
+**Latest first:** stage **AG-4** (immediately below) is the front door's three
+loose ends, and the one worth reading is the smallest: **the dictionary had
+thirteen Spanish words for swatches that do not exist and none for nine that
+do** — `Sand` among them, which is the *default* skin and therefore the most-
+shown chip in the game. Read its first section before you write a translation
+for content you have not opened, and its second before you trust a layout
+measurement: this stage's own instrument reported the ten hair colours as three
+rows, which is not something flexbox can produce, because the pointer was
+resting on a chip that lifts by one pixel on hover. Then stage **AI** is **a retraction**, and it is
 the most important paragraph on this page for anybody about to trust a
 measurement here: **the occlusion pass works, and always did.** `high` changes
 39-53% of the pixels in every view. Stage AH's *"`<N8AO>` produces no occlusion
@@ -229,6 +237,114 @@ answer is that **the frame is paid per pixel and barely at all per object**.
 Two of this file's own performance claims were wrong and are corrected in
 place. Stage **H** (the camera snapping back, and what `m3-build > 2-floor
 annex` was really doing) is further down under "What was verified".
+
+---
+
+## Stage AG-4 — the front door's three loose ends (2026-08-11)
+
+Everything stage AG found in `packages/ui` and correctly left alone because the
+package was somebody else's. All of it is small; two of the three carry a
+finding. Shots are `docs/shots/muestras-*.png` and the instrument is
+`tools/screenshots/muestras.mjs` (own frozen vite on 5321, refuses to start if
+anything answers there, killed by pid tree).
+
+### Thirteen words for swatches that do not exist, and none for nine that do
+
+`packages/ui/src/i18n.tsx` carried Spanish for `Fair`, `Pale`, `Olive`, `Tan`,
+`Bronze`, `Ebony`, `Dark`, `Brown`, `Blond`, `Red`, `Gray`, `Silver` and
+`White` — a list written before `packages/content/src/appearance.ts` existed,
+against an imagined table. **Not one of them is a label the content package
+ships**, and the tables' own words went untranslated. BACKLOG said eight;
+measured off the tables it is **nine**, and the ninth is the one that matters:
+**`Sand` is `DEFAULT_APPEARANCE.skin`**, so the chip every player sees selected
+before they touch anything was in English.
+
+The guard is `apps/game/src/i18n-content.test.ts > skin and hair swatches,
+straight off the tables`, which is where both i18n test files already said it
+had to live: `packages/ui` may not import `@simper/content`, so the app is the
+only place that can see a table and a dictionary at once. **It was red before
+the words and green after, and the red named all nine** — that is the proof,
+not the claim. It reads the labels off `SKIN_TONES` and `HAIR_COLORS`, so a
+ninth skin tone fails a test rather than shipping.
+
+**Two things about it that the next person should not re-derive.**
+
+The picker translates by **`label`**, not by id. BACKLOG and `appearance.ts`'s
+own doc comment both said "by id", and both cited `ART_STYLES` as the
+precedent — which translates `t(option.label)`, as does `SEX_OPTIONS`, as does
+every string in this dictionary, which is keyed on the English source
+gettext-style. Nothing was broken by the confusion (the label was reaching
+`t()` all along); the comment is corrected in place, because the next person to
+add a swatch will read it before they read the picker.
+
+And **the two tables want two different grammars.** A skin is *la piel* and a
+hair colour is *el pelo*, so the skin words are colour **nouns** — Porcelana,
+Crema, Arena, Miel, Ámbar, Arcilla, Tierra, Cacao — which carry no gender to
+get wrong, and the hair words are the masculine forms a person actually says:
+Azabache, Negro, Carbón, Chocolate, Castaño, Cobrizo, Caramelo, Pelirrojo,
+Rubio, Canoso. Two shipped entries were fixed on the way: `Blonde` was **Rubia**
+(a feminine adjective on a masculine noun) and `Grey` was *Cano*, which is
+correct and literary where *Canoso* is what somebody would say out loud.
+
+### A measurement that reports an impossible answer is measuring the instrument
+
+Ten hair chips on a row that fits nine. The first run of the new tool reported
+the hair group as **three rows, of eight and one and one** — which flexbox
+cannot produce, and that is the tell. `.ui-swatch:hover` lifts a chip by one
+pixel, the last click had left the pointer on the ninth chip, and the row
+counter was clustering on an exact `top`. Parking the pointer and clustering
+with a 3 px tolerance gives the real answer, **nine and one**, which is what
+BACKLOG said. The tool documents it, because every layout tool in this repo
+clicks something before it measures.
+
+With that fixed, the control is unambiguous and the brief's other number holds:
+the row is **370 px at 1440×900 and at 800×600 alike** (a 420 px grid track,
+less its border and its 24 px of padding either side), and ten 32 px chips with
+eight-pixel gaps want **392**.
+
+So the chip is **28 px**: `10 × 28 + 9 × 8 = 352`, eighteen pixels spare, and
+the arithmetic is in the stylesheet rather than the number alone. Widening the
+card was the alternative and is worse — 370 is the width the two columns were
+centred on and the width that fits both of them at 800×600, so it re-opens a
+measurement taken twice and only helps the window that was not the problem. The
+wrap stays as the fallback it always was (*a widget gives ground by wrapping,
+never by clipping*), and 28 is the floor: 24 px is the paint chip in build mode
+and a swatch under that stops being something a player can aim at.
+
+Measured after, all four arms: **ten on one row, one row, at both sizes in both
+languages.** `docs/shots/muestras-antes-picker-es-1440.png` against
+`muestras-despues-picker-es-1440.png` is the A/B; the four
+`muestras-despues-puerta-{es,en}-{1440,800}.png` are the whole screen.
+
+### Two props that were accepted and ignored
+
+`CreationScreenProps.slots` and `onLoadSlot` were kept so `apps/game` compiled
+while the front door was half wired. It is wired; **nothing anywhere passes
+either** (checked before deleting, not assumed). Gone. `SaveSlotInfo` stays
+where it is declared — `MainMenu` and `SaveMenu` both import it from
+`CreationScreen`, which is odd and is a rename in four files to fix, so it is
+documented instead.
+
+### Verified
+
+- `npx turbo run typecheck test --force` **20/20, nothing cached**; testkit 36
+  files / 149 tests; `packages/ui` 3 files / 127 tests. `npx eslint .` clean.
+- `m14-frontdoor --workers=1`, **4/4**, on an otherwise idle machine — it is the
+  spec that clicks `skin-cocoa` and `hair-blonde` and asserts the portrait's
+  framing, i.e. the one a chip resize could plausibly break.
+- Photographed in **both locales at both sizes**, before and after, with the
+  accessible name of all eighteen chips printed beside the geometry
+  (`docs/shots/muestras-{antes,despues}-log.txt`).
+
+### Still open
+
+- **The skin row is eight chips in a 370 px row and stops short.** It is not a
+  widow and it looks fine; but if a ninth skin tone is ever added the same
+  arithmetic covers it (ten fit), and a tenth does not.
+- **`SHIRT_COLORS` and `PANTS_COLORS` have no Spanish**, deliberately: nothing
+  draws them, and the guard is scoped to the two tables the creation screen
+  offers. The day a wardrobe ships, that list is what has to grow with it — the
+  test says so in a comment.
 
 ---
 

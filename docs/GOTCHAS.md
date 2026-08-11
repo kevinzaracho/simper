@@ -2107,3 +2107,42 @@ subject group's world forward vector (`forwardZ > 0` is the face towards the
 viewer, `forwardX > 0` is angled right). If you must judge it by eye, shoot with
 **long hair on a dark skin** — a big pale block covering the whole head is the
 back — and shoot a ladder wide enough that a 180° error cannot hide in it.
+
+## A widget you just clicked is a widget under the pointer, and hover moves it
+
+Every layout tool in this repo clicks something before it measures, and this
+interface has hover states that change geometry: `.ui-swatch:hover` is
+`transform: translateY(-1px)`.
+
+Measured consequence, stage AG-4: a row counter that clustered the chips on an
+exact `top` reported the ten hair colours as **three rows, of eight and one and
+one** — which flexbox cannot produce, and the impossible answer was the only
+tell. Playwright leaves the mouse wherever the last `click()` put it, so the
+ninth chip was one pixel high.
+
+So, for anything measured off a bounding box after a click: `await
+page.mouse.move(2, 2)` first, and cluster with a few pixels of tolerance rather
+than on an exact coordinate. And treat a geometrically impossible reading as an
+instrument fault before you treat it as a layout bug.
+
+## A swatch's English `label` is its translation key, not documentation
+
+`SKIN_TONES` / `HAIR_COLORS` in `packages/content/src/appearance.ts` carry an
+`id` (what the sim stores), a `hex` (the pigment) and a `label`. The picker puts
+`t(option.label)` on the chip as its accessible name and its tooltip, so **the
+label is a dictionary key** — same as `ART_STYLES` and `SEX_OPTIONS`, and same
+as every other string in `packages/ui/src/i18n.tsx`, which is keyed on the
+English source gettext-style.
+
+Adding a swatch therefore means adding a word to `ES`. The guard is
+`apps/game/src/i18n-content.test.ts`, which reads the labels off the tables —
+it cannot live in `packages/ui`, which is lint-banned from importing
+`@simper/content`. It covers skin and hair only, because those are the two the
+creation screen offers; `SHIRT_COLORS` and `PANTS_COLORS` are stored on every
+sim and drawn by nobody, and the day a wardrobe ships that list has to grow.
+
+Two shapes to keep in mind when you write the Spanish. A skin is *la piel* and
+a hair colour is *el pelo*, so skin words are colour **nouns** (Arena, Ámbar,
+Arcilla) and hair words are **masculine** (Rubio, never Rubia — that one
+shipped). And an untranslated label degrades to a readable English word, which
+is exactly why the key is the label and not the id.
