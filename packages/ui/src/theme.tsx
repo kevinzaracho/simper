@@ -1101,15 +1101,36 @@ export const UI_CSS = `
  * toolbar unusable behind the creation scrim.
  *
  * The card is on the left and the sim on the right, which is where the owner
- * asked for the picture. Under 820 px there is no room for two columns, so it
+ * asked for the picture. Under 720 px there is no room for two columns, so it
  * stacks: card first, portrait after, and the page scrolls rather than
- * squashing either of them. */
+ * squashing either of them.
+ *
+ * The portrait is sized first and the grid track is sized *from* it, which is
+ * the opposite of the obvious way round and is the only version that centres.
+ * Measured at 1440x900 with a 460 px track holding a 415 px picture: the pair
+ * sat 268 px from the left edge and 313 from the right, because centring
+ * centres the tracks and the picture was 45 px narrower than its own track.
+ * A track declared as the picture's own width cannot disagree with it.
+ *
+ * And the picture is the thing the player came to look at — the owner asked
+ * for a rendering of nothing but the character — so it is as tall as the
+ * screen will give it rather than a tile beside a form. 78vh plus the two
+ * 24 px paddings is 84% of the window, so it can never push the card past the
+ * fold; the 640 px ceiling is what stops a tall monitor from drawing a
+ * two-metre sim. */
 .simper-ui .ui-frontdoor {
   position: fixed;
   inset: 0;
   z-index: 30;
   display: grid;
-  grid-template-columns: minmax(0, 420px) minmax(0, 460px);
+  /* A standing figure wants a portrait frame, so the ratio is fixed at 3:4 and
+     stated once: the width is derived from the height, and the height back
+     from the width, so no cap can quietly turn it square. The second term is
+     what makes it shrink on a narrow window instead of stacking — 500 px is
+     the card, the gap and the padding. */
+  --preview-h: min(78vh, 640px);
+  --preview-w: min(calc(var(--preview-h) * 0.75), calc(100vw - 500px));
+  grid-template-columns: minmax(0, 420px) var(--preview-w);
   /* Centred, except when the two of them are taller than the window — then
      centring pushes the top of the card above the scroll origin, where it
      cannot be reached at all. Measured at 800x600 stacked: the card and the
@@ -1155,12 +1176,12 @@ export const UI_CSS = `
   display: grid;
   place-items: center;
   align-self: center;
-  /* The aspect ratio decides its width once its height is capped, so it is
-     narrower than its track and has to be told where to sit in it. */
-  justify-self: center;
-  aspect-ratio: 4 / 5;
-  max-height: min(70vh, 520px);
-  min-height: 220px;
+  /* Both dimensions from the one variable, so the box is exactly its own track
+     and 3:4 at every window size. Deliberately not aspect-ratio plus a
+     max-height: that pair silently gives the ratio up the moment the cap
+     bites, and then the box is narrower than the track it is centred in. */
+  width: var(--preview-w);
+  height: calc(var(--preview-w) / 0.75);
   border: 1px solid var(--hair);
   border-radius: var(--r-modal);
   background: var(--surface-2);
@@ -1170,12 +1191,17 @@ export const UI_CSS = `
 }
 .simper-ui .ui-preview > * { width: 100%; height: 100%; }
 
-@media (max-width: 820px) {
-  /* One column. The portrait turns landscape and gives up most of its height,
-     so the name form and the swatches stay on screen rather than being pushed
-     under the fold by a full-length figure. */
-  .simper-ui .ui-frontdoor { grid-template-columns: minmax(0, 420px); }
-  .simper-ui .ui-preview { aspect-ratio: 3 / 2; max-height: 34vh; }
+@media (max-width: 720px) {
+  /* One column at last. The portrait keeps its 3:4 — a standing figure in a
+     landscape strip is a small figure with air either side of it, which is a
+     worse answer than scrolling to a real one — and gives up its size instead.
+     Below this width the card and a usable picture genuinely do not both fit,
+     and 800x600 is not this case: there the two still sit side by side, at
+     300 x 400. */
+  .simper-ui .ui-frontdoor {
+    --preview-w: min(240px, calc(100vw - 96px));
+    grid-template-columns: minmax(0, 420px);
+  }
 }
 
 /* A saved life: the row that arms it, and the ✕ that deletes it. The ✕ is a
