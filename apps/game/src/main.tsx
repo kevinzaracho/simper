@@ -72,6 +72,10 @@ class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | 
   }
 }
 
+// the module graph loaded, so the boot did not stall — whatever the world build
+// then costs. `index.html`'s watchdog is about never arriving, not about slow.
+bootScreen.alive()
+
 const container = document.getElementById('root')
 if (!container) throw new Error('missing #root')
 createRoot(container).render(

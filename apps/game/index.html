@@ -72,6 +72,38 @@
         /* empty until something with a locale fills it — see bootScreen.ts */
       }
 
+      /*
+       * The watchdog's face. See the script at the bottom of the document.
+       *
+       * A bar that runs for ever is a worse failure than a blank page, because
+       * it looks like it is working. If nothing has taken this screen away
+       * after long enough that nothing ever will, it has to stop claiming to
+       * be busy and say so.
+       */
+      .simper-boot[data-stalled='true'] .simper-boot__track::after {
+        animation: none;
+        background: #6b7180;
+        transform: translateX(0);
+        width: 100%;
+      }
+
+      .simper-boot__retry {
+        display: none;
+        padding: 9px 18px;
+        border: none;
+        border-radius: 10px;
+        background: #f08a75;
+        color: #2b3140;
+        font-family: inherit;
+        font-weight: 700;
+        font-size: 13px;
+        cursor: pointer;
+      }
+
+      .simper-boot[data-stalled='true'] .simper-boot__retry {
+        display: block;
+      }
+
       .simper-boot__wordmark {
         font-size: 40px;
         font-weight: 700;
@@ -136,8 +168,56 @@
       <div class="simper-boot__wordmark">SIMPER</div>
       <div class="simper-boot__track"></div>
       <div class="simper-boot__caption" id="boot-caption"></div>
+      <button type="button" class="simper-boot__retry" id="boot-retry"></button>
     </div>
     <div id="root"></div>
+    <script>
+      /*
+       * The watchdog, and it is inline and classic on purpose.
+       *
+       * This screen is taken away by `App`, which requires the module graph to
+       * have loaded. If that fails — a bad chunk, a dead network, a 500 from
+       * the dev server while somebody is saving a file — nothing ever hides it
+       * and the player is left with a bar that runs for ever, which reads as
+       * "working" rather than as "broken". That is a worse failure than the
+       * blank page this screen replaced.
+       *
+       * It cannot be a module (a module that fails to load cannot report that
+       * it failed to load) and it cannot use the app's translator (there is no
+       * app). It reads the same `localStorage` key `storedLocale()` does, which
+       * is available synchronously, so the sentence is in the player's own
+       * language without waiting for anything.
+       */
+      ;(function () {
+        var STALL_MS = 20000
+        var COPY = {
+          es: ['El juego está tardando más de lo normal.', 'Reintentar'],
+          en: ['This is taking longer than it should.', 'Try again'],
+        }
+        var lang = 'en'
+        try {
+          lang = localStorage.getItem('simper-locale') === 'es' ? 'es' : 'en'
+        } catch (e) {
+          /* a browser with storage blocked still gets a working game */
+        }
+        var timer = setTimeout(function () {
+          var el = document.getElementById('boot')
+          if (!el || el.getAttribute('data-hidden') === 'true') return
+          document.getElementById('boot-caption').textContent = COPY[lang][0]
+          var retry = document.getElementById('boot-retry')
+          retry.textContent = COPY[lang][1]
+          retry.onclick = function () {
+            location.reload()
+          }
+          el.setAttribute('data-stalled', 'true')
+        }, STALL_MS)
+        // the app calls this the moment it is alive, so a slow-but-working boot
+        // never accuses itself
+        window.__simperBooted = function () {
+          clearTimeout(timer)
+        }
+      })()
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

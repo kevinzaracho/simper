@@ -33,7 +33,23 @@ const boot = (): HTMLElement | null =>
 const caption = (): HTMLElement | null =>
   typeof document === 'undefined' ? null : document.getElementById('boot-caption')
 
+declare global {
+  interface Window {
+    /** Installed by the watchdog script in `index.html`. */
+    __simperBooted?: () => void
+  }
+}
+
 export const bootScreen = {
+  /**
+   * Call it off. `index.html` starts a timer that accuses the boot of having
+   * stalled; the module graph having loaded at all is proof that it has not,
+   * however long the world then takes to build.
+   */
+  alive() {
+    if (typeof window !== 'undefined') window.__simperBooted?.()
+  },
+
   /**
    * Put it back up. Pass a caption when there is a locale to write one in —
    * on the very first boot there is not, and no sentence is better than an
