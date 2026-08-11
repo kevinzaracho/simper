@@ -207,6 +207,9 @@ export async function createTownScenario(
         firstName: spec.firstName,
         lastName: spec.lastName,
         household: TOWN.npcHomes[spec.homeIndex]?.id ?? `home-${spec.homeIndex}`,
+        // who they are and what they look like, exactly as the app spawns them
+        sex: spec.sex,
+        appearance: { ...spec.appearance },
       },
       { ...home },
       {

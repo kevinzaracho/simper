@@ -5,7 +5,7 @@ import type { SimAnimation } from '@simper/core'
 import { Character, MoodHalo, ObjectMesh } from '@simper/renderer'
 import { memo, useRef } from 'react'
 import * as THREE from 'three'
-import { NPC_COLORS, rt } from './game'
+import { rt, simColors, simHairStyle } from './game'
 import { composedName, useGameStore } from './store'
 
 const damp = (a: number, b: number, dt: number, speed = 14) =>
@@ -54,6 +54,7 @@ const SimView = memo(function SimView({
   carrying,
   driving,
   colors,
+  hairStyle,
   talkable,
   mood,
 }: {
@@ -64,6 +65,7 @@ const SimView = memo(function SimView({
   /** Riding: sit them in the car rather than running them along beside it. */
   driving: boolean
   colors?: Parameters<typeof Character>[0]['colors']
+  hairStyle?: Parameters<typeof Character>[0]['hairStyle']
   /** Somebody the player may strike up a conversation with. */
   talkable: boolean
   /** Set only for the player's sim — draws the mood halo above their head. */
@@ -106,6 +108,7 @@ const SimView = memo(function SimView({
         // stop fifty-two neighbours breathing on the same beat
         seed={entity}
         colors={colors}
+        hairStyle={hairStyle}
       />
       {mood !== undefined && <MoodHalo mood={mood} />}
     </group>
@@ -148,13 +151,17 @@ export const SimsView = memo(function SimsView() {
           driving={sim.driving}
           talkable={!sim.isPlayer && !buildMode && !buyMode}
           mood={sim.isPlayer ? mood : undefined}
-          colors={
-            sim.criminal
-              ? CRIMINAL_COLORS
-              : sim.isPlayer
-                ? undefined
-                : NPC_COLORS.get(sim.firstName)
-          }
+          // A face is read off the sim, not off a Map keyed on their first
+          // name — which is what this used to be, and why the player's own sim
+          // (who is in no roll) was passed `undefined` and every
+          // player-created sim in this game's history looked the same.
+          //
+          // `simColors` returns a cached object per entity **on purpose**:
+          // `SimView` is memoised on its props, so resolving the four swatch
+          // ids into a fresh object here would be a new reference every render
+          // and would re-render fifty-two skeletons at every store sync.
+          colors={sim.criminal ? CRIMINAL_COLORS : simColors(sim.entity)}
+          hairStyle={simHairStyle(sim.entity)}
         />
       ))}
     </group>

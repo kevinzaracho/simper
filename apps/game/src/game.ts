@@ -20,6 +20,8 @@ import {
   routines,
   workplaces,
   TOWN_FURNITURE,
+  appearanceColors,
+  appearanceFrom,
   townNavObstacles,
 } from '@simper/content'
 import type { LotDefinition, LotObjectPlacement } from '@simper/content'
@@ -30,6 +32,7 @@ import type {
   GameSpeed,
   NeedId,
   Needs,
+  Sex,
   SimAnimation,
   SimPose,
 } from '@simper/core'
@@ -40,6 +43,7 @@ import { scatterPoints } from '@simper/procgen'
 import type { ScatterPoint } from '@simper/procgen'
 import { Vector3 } from 'three'
 import { currentTreatment } from '@simper/renderer'
+import type { CharacterColors } from '@simper/renderer'
 import { audio } from '@simper/audio'
 import * as cameraHolderModule from './cameraHolder'
 
@@ -61,7 +65,7 @@ export interface AppRuntime {
   /** Venue anchor entities by venue id. */
   venueEntities: Map<string, Entity>
   player: Entity | null
-  startSim(firstName: string, lastName: string): Entity
+  startSim(firstName: string, lastName: string, look?: SimLook): Entity
   captureSlot(slotId: string, label?: string): SlotRecord
   applySlot(record: SlotRecord): void
   /** Debounced live navmesh rebuild after build-mode edits. */
@@ -70,8 +74,59 @@ export interface AppRuntime {
 
 export const MOODLET_LABELS = new Map(MOODLETS.map((m) => [m.id, m.label]))
 
-/** Distinct outfit colors per starter NPC, keyed by first name. */
-export const NPC_COLORS = new Map(NPCS.map((n) => [n.firstName, n.colors]))
+/**
+ * What the player chose about themselves on the creation screen.
+ *
+ * **Swatch ids**, not hexes — `SKIN_TONES` / `HAIR_COLORS` in
+ * `@simper/content` own the pigment, and the sim stores the id. Every field is
+ * optional and omitting the lot is exactly the game as it shipped: the
+ * historical player colours (`DEFAULT_APPEARANCE`), and no sex recorded,
+ * because nobody stated one.
+ */
+export interface SimLook {
+  sex?: Sex
+  /** A `SKIN_TONES` id, e.g. `'sand'`. */
+  skin?: string
+  /** A `HAIR_COLORS` id, e.g. `'chestnut'`. */
+  hair?: string
+}
+
+/**
+ * A sim's four hexes, resolved from the four swatch ids the sim carries.
+ *
+ * This replaces `NPC_COLORS`, a module-level Map that joined a person to their
+ * own face **by first name** — which is why the player's sim, who is not in
+ * the padrón, passed nothing at all and every player-created sim in this
+ * game's history looked identical.
+ *
+ * **The cache is not an optimisation; it is what makes `memo` work.**
+ * `SimView` is memoised on its props and a resolved object built per render is
+ * a new reference per render, so without this the clock ticking would
+ * re-render fifty-two skeletons 6.7 times a second (GOTCHAS: "an object
+ * written inline is a new object every render"). It is keyed on the ids, so a
+ * load — which rebuilds every entity — heals itself on the next frame rather
+ * than handing out a dead sim's face.
+ */
+const resolvedLooks = new Map<Entity, { ids: string; colors: CharacterColors }>()
+
+export function simColors(entity: Entity): CharacterColors | undefined {
+  const appearance = rt().simWorld.getAppearance(entity)
+  // Undefined is a real answer: a sim from a save written before appearance
+  // existed. `Character` then draws its own defaults, which is exactly what
+  // that sim always looked like.
+  if (!appearance) return undefined
+  const ids = `${appearance.skin}|${appearance.hair}|${appearance.shirt}|${appearance.pants}`
+  const hit = resolvedLooks.get(entity)
+  if (hit && hit.ids === ids) return hit.colors
+  const colors = appearanceColors(appearance)
+  resolvedLooks.set(entity, { ids, colors })
+  return colors
+}
+
+/** How this sim's hair is cut — the one visible consequence of their sex. */
+export function simHairStyle(entity: Entity): 'short' | 'long' {
+  return rt().simWorld.getSex(entity) === 'female' ? 'long' : 'short'
+}
 
 export const NEED_LABELS: Record<NeedId, string> = {
   hunger: 'Hunger',
@@ -240,6 +295,12 @@ async function buildRuntime(): Promise<AppRuntime> {
         // housemates share a household, so their things are theirs and not
         // the whole town's — the same rule that keeps them out of your kitchen
         household: house?.id ?? `home-${spec.homeIndex}`,
+        sex: spec.sex,
+        // Their face travels with them. It is copied because the roll deals
+        // seven sets round-robin, so seven or eight neighbours would otherwise
+        // share one object — harmless while nobody writes to it, and a
+        // village-wide repaint the day somebody does.
+        appearance: { ...spec.appearance },
       },
       { ...home },
       {
@@ -434,10 +495,13 @@ async function buildRuntime(): Promise<AppRuntime> {
     treePoints,
     venueEntities,
     player: null,
-    startSim(firstName, lastName) {
+    startSim(firstName, lastName, look = {}) {
       const player = simWorld.spawnSim(
-        { firstName, lastName, isPlayer: true },
+        // `sex` is spread conditionally rather than written as `undefined`:
+        // a save should say "nobody stated one" by not carrying the key.
+        { firstName, lastName, isPlayer: true, ...(look.sex ? { sex: look.sex } : {}) },
         { ...STARTER_LOT.spawn },
+        appearanceFrom(look),
       )
       runtime.player = player
       return player
@@ -462,6 +526,14 @@ async function buildRuntime(): Promise<AppRuntime> {
           simName: playerSim
             ? `${playerSim.identity.firstName} ${playerSim.identity.lastName}`
             : null,
+          // So a load menu can draw the sim in this save without
+          // deserialising a world, which is what `SlotMeta` is for. Both are
+          // omitted rather than written as `undefined` when the sim predates
+          // appearance — the menu draws the default head and says nothing.
+          ...(playerSim?.identity.appearance
+            ? { appearance: { ...playerSim.identity.appearance } }
+            : {}),
+          ...(playerSim?.identity.sex ? { sex: playerSim.identity.sex } : {}),
         },
         save: captureSave(simWorld, runtime.player),
       }
@@ -469,6 +541,11 @@ async function buildRuntime(): Promise<AppRuntime> {
     applySlot(record) {
       const refurnish = needsRefurnish(record.save)
       runtime.player = applySave(simWorld, record.save)
+      // Every entity in the world was just replaced, so any face cached
+      // against an entity id belongs to somebody who no longer exists. The
+      // cache heals itself on the ids anyway; clearing it means the first
+      // frame after a load is right rather than right-on-the-second-frame.
+      resolvedLooks.clear()
       if (refurnish) refurnishTown(simWorld)
       // The anchors are entities of the *restored* world, so the ids the venue
       // menu holds are the old world's until this runs. Refreshed on every

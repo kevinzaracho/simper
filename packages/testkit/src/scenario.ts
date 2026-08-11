@@ -92,7 +92,13 @@ export async function createStarterScenario(
         const angle = (i / NPCS.length) * Math.PI * 2
         const spot = { x: Math.cos(angle) * edge * 0.7, z: Math.sin(angle) * edge * 0.7 }
         return simWorld.spawnNpc(
-          { firstName: spec.firstName, lastName: spec.lastName },
+          {
+            firstName: spec.firstName,
+            lastName: spec.lastName,
+            // who they are and what they look like, as the app spawns them
+            sex: spec.sex,
+            appearance: { ...spec.appearance },
+          },
           { ...spot },
           { homeSpot: spot, sleepHour: spec.sleepHour, wakeHour: spec.wakeHour },
           { age: spec.age, role: spec.role, household: spec.household },

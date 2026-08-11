@@ -181,6 +181,16 @@ export interface CharacterProps {
   /** Entity id, so two neighbours do not breathe in lockstep. */
   seed?: number
   colors?: CharacterColors
+  /**
+   * How the hair is cut. `'short'` is the rig as it has always been.
+   *
+   * This exists so that the creation screen's third control has a visible
+   * consequence — a control that does nothing beside two that do reads as
+   * broken, and this repo's rule is that nothing that does nothing is drawn.
+   * It is one extra box: no joint, no clip, no change to the far stand-in,
+   * which has no head to cut hair on.
+   */
+  hairStyle?: 'short' | 'long'
 }
 
 /** Blend towards a target by a factor already computed for this frame. */
@@ -205,6 +215,7 @@ export function Character({
   carrying,
   seed = 0,
   colors = DEFAULT_COLORS,
+  hairStyle = 'short',
 }: CharacterProps) {
   const root = useRef<THREE.Group>(null)
   const hips = useRef<THREE.Group>(null)
@@ -638,6 +649,17 @@ export function Character({
                 <boxGeometry args={[0.26, 0.1, 0.24]} />
                 <meshStandardMaterial color={colors.hair} roughness={1} flatShading />
               </mesh>
+              {/* One box down the back of the head and neck. It is the whole
+                  of what `hairStyle` means, and deliberately so: a body shape
+                  is a parameter threaded through the rig's fixed geometry
+                  *and* through `clips.ts`' stride and hip constants, which are
+                  tuned numbers with a stage of HANDOFF behind them. */}
+              {hairStyle === 'long' && (
+                <mesh position={[0, 0.11, -0.13]} castShadow>
+                  <boxGeometry args={[0.24, 0.3, 0.06]} />
+                  <meshStandardMaterial color={colors.hair} roughness={1} flatShading />
+                </mesh>
+              )}
             </group>
             {arm(shoulderL, elbowL, -1)}
             {arm(shoulderR, elbowR, 1)}
