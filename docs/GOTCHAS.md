@@ -1840,3 +1840,68 @@ And note that **`frame-budget.mjs` measures the one view a character change
 cannot affect**: town-wide, every sim in the village is past the pixel LOD and
 drawn as three boxes. The rig has to be priced with a crowd close enough to
 have elbows.
+
+## A face is a property of the sim, and it is stored as an id
+
+`Identity.appearance` is four **swatch ids** (`{ skin, hair, shirt, pants }`)
+into `packages/content/src/appearance.ts`, plus `Identity.sex`. Three rules
+come with it and each one has a bug behind it:
+
+- **Never write a hex into an entity.** A colour copied into a component is
+  frozen into every save that ever holds it, and no retune can reach it.
+  `appearanceColors(ids)` resolves; `swatchHex` **warns and falls back** rather
+  than throwing, because it is on a render path — so the guard against a
+  retired id is `padron.test.ts`, which walks every field of every resident,
+  and not the console.
+- **Both fields are optional and undefined is a real answer.** It means "this
+  save predates appearance", and `Character`'s own `DEFAULT_COLORS` is exactly
+  what those sims looked like. Never guess a sex from a first name at load.
+- **They live on `Identity` rather than in an `Appearance` component**, and the
+  reason is `PERSONAL_COMPONENTS` in `packages/save/src/index.ts`: it is the
+  list of what the v1→v2 replan migration *keeps*, everything else is silently
+  dropped, and `Identity` is already on it. A new component is one forgotten
+  list edit away from a save that loads with a stranger's hair — a failure
+  whose symptom is "the creation screen did not save my choice".
+
+## Reading a per-sim fact off the ECS in a view does not re-render the view
+
+`SimView` cannot take its colours as a prop: an object resolved inside
+`SimsView`'s `map` is a new reference every render and kills the `memo` that
+protects fifty-two skeletons (stage O). So it reads them off the ECS — which is
+free and stable, and means **nothing tells React when they change**. Measured:
+`__simper.setAppearance()` repainted the component and the frame kept the old
+face indefinitely, because with the sim standing still nothing else in `sims`
+moved.
+
+`SimView`'s frame loop therefore watches `Identity.appearance` **by reference**
+and bumps a `useReducer` when it changes. Two consequences: **repaint by
+replacing the object, never by mutating a field of it** (an in-place edit is
+invisible to this, exactly as it is invisible to `stable()` everywhere else in
+the bridge), and any *other* per-sim fact read this way needs the same watch or
+it will be stale in the same silent way.
+
+## A `<group>` that is only ever damped is born at the world origin
+
+`SimView`'s `useFrame` eased toward the ECS position and never wrote it, so
+every resident mounted at a fresh `THREE.Group`'s default transform — the
+origin, which is the player's own lawn — and travelled to their address with a
+1/14 s time constant: 0.49 s to close 99.9% of it. Measured, worst distance
+between a drawn body and its sim over the first ten frames: **6.45 → 0.76 m,
+falling by exp(-14/60) per frame**, against 0.06–0.25 m with the fix (ordinary
+lag behind a walker). Objects and cars never had it — they write their
+transform in the JSX.
+
+It fired on **every `<Canvas key>` remount**, i.e. every graphics preset and
+every art style, and it came with two riders: `dampAngle` is the same bug on
+the other axis, and the tail of the slide runs at ~2.5 m/s — under
+`TELEPORT_SPEED`, over `FULL_SPEED` — so the rig played a full walk cycle over
+it and the village marched into place.
+
+The fix is a `placed` ref written inside `useFrame` (never during render): the
+first frame of a body is *written*, with the `SEAT_HEIGHT` lift included, or a
+sim who was in a car when the canvas remounted lands on the tarmac and then
+rises 42 cm. **Anything else that damps toward a simulation quantity needs the
+same guard.** The three fixes that look reasonable and are not: a position
+prop (kills `memo`), a faster damp (it is smoothing real walking and cannot
+reach zero), and seeding the JSX `position` from the store (a second copy of a
+fact the ECS owns).

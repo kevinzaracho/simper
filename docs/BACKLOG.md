@@ -1003,6 +1003,64 @@ four tests it knew were red. It was six. Full account with the tables in
   evening is already this backlog's thinnest hour (it was 13 before any of this)
   and there is no margin left there.
 
+## Stage AG paso 2 — la apariencia, del lado de los datos (2026-08-11)
+
+The owner asked that creating a character let you choose skin colour, hair
+colour and male/female, *"y que funcione de verdad"*. Step 2 of
+`docs/plans/ag-puerta-de-entrada.md` — the data end. The interface that will
+call it is steps 3 and 4 and belongs to somebody else. Full account in
+`docs/HANDOFF.md` stage AG-2; shots are `docs/shots/apariencia-*.png` and the
+tool is `tools/screenshots/apariencia.mjs` (frozen server on 5311, pins
+`simper-art` beside the preset, kills its own tree).
+
+- [x] **A sim's face is a property of the sim.** `Identity` gained optional
+      `sex` and `appearance` (four swatch ids), so it rides the save with no
+      `SAVE_SCHEMA_VERSION` bump and no migration — and it is on `Identity`
+      rather than in a new `Appearance` component because `PERSONAL_COMPONENTS`
+      is what the v1→v2 replan keeps and silently drops everything else.
+      `40f7320`
+- [x] **`NPC_COLORS` is gone.** The module-level Map that joined a person to
+      their own face **by first name**, and the reason the player's sim was
+      passed `undefined` and every player-created sim in this game's history
+      looked identical. `3f2cd50`
+- [x] **The village's fifty-one faces are unchanged, and pinned.**
+      `padron.test.ts` asserts all fifty-one *resolved* hexes plus three
+      neighbours by name, so a rename cannot repaint anybody quietly.
+- [x] **A chosen face reaches the picture, not only the component.** Proved by
+      photograph and by `__simper.getAppearance()`. `2403edf`
+- [x] **`sex` is real data on day one**, dealt for the padrón from the pool
+      each name came out of, with exactly one visible consequence:
+      `Character`'s new `hairStyle`.
+- [x] **The sims no longer slide in from the origin on boot.** Unrelated to
+      appearance, reported separately by the owner, fixed in the same file.
+      `9afd593`
+
+### Open, and small
+
+- **The swatch tables have no Spanish.** `SKIN_TONES` / `HAIR_COLORS` carry an
+  id, a hex and an English `label` that is explicitly *not for display*.
+  `packages/ui` is banned from importing `@simper/content`, so the swatches
+  arrive as props from the composition root and must be translated **by id**
+  (the `ART_STYLES` precedent), with the i18n coverage test reading that table
+  off the source. Nothing ships in English today because nothing draws a swatch
+  yet — the day one does, this becomes real.
+- **`sex` is `'male' | 'female'`, not the `'f' | 'm'` §3.4 of the plan wrote.**
+  Deliberate: it is stored data and an abbreviation buys nothing. The wiring
+  step has to know, and it is one map if the picker emits the short form.
+- **Shirt and trousers are stored and not offered.** The tables exist because
+  the padrón wears them. A wardrobe is two more swatch lists and one more pair
+  of ids — no schema change, no migration.
+- **Nothing reads `sex` but the haircut.** No pronouns, no names, no body
+  shape. A body shape means the rig's fixed geometry *and* `clips.ts`' tuned
+  stride and hip constants (stage Y), which is a session of its own.
+- **Every neighbour who is female now has long hair.** New, deliberate, and one
+  line in `views.tsx` to revert if the owner dislikes it. Photographed with the
+  one variable isolated in `docs/shots/apariencia-despues-pelo-{male,female}.png`
+  — same skin, same hair colour, same camera, one extra mesh (1019 → 1020).
+- **No E2E covers any of this.** `__simper.getAppearance()` and
+  `setAppearance()` exist for exactly that and step 6 of the plan is where it
+  belongs; today it is held by unit tests on three packages and by photographs.
+
 ## Stage X — the inner life, said out loud (2026-08-08)
 
 Stage W's two open interface items, closed, plus the traits and tastes that had

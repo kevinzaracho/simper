@@ -3,7 +3,20 @@
 Updated: 2026-08-08. Branch `feat/camera-world-ux`, ~65 commits on top of
 `adcf944`, fifteen agents.
 
-**Latest first:** stage **AF** (immediately below) is the owner's *"un bonus
+**Latest first:** stage **AG-2** (immediately below) is **a sim's face becoming
+a property of the sim** — the data end of the creation screen the owner asked
+for. Read its third section before you store a colour anywhere: appearance is
+four *swatch ids* and `packages/content` owns the pigment, because a hex written
+into an entity is frozen into every save that holds it. Read its second before
+you add a component: both shapes clear the schema bump, and what settles it is
+`PERSONAL_COMPONENTS`, which **silently drops anything not on its list**. And
+read its fourth before you read any per-sim fact off the ECS in a view: it is
+free, it is reference-stable, and **nothing tells React when it changes** — a
+sim repainted mid-session kept the old face indefinitely. Its last section is
+not about appearance at all: **every sim in the village was born at the world
+origin and walked to their address over half a second**, on every boot and every
+Canvas remount, marching, because `useFrame` only ever damped toward the ECS
+position and never once wrote it. Then stage **AF** is the owner's *"un bonus
 enorme, gigante"* — **the art treatment moved into the settings panel**, live,
 without losing the session. Read its second section before you cache anything
 derived from `ART`: the blocker was never that `ART` could not change, it was
@@ -175,6 +188,191 @@ answer is that **the frame is paid per pixel and barely at all per object**.
 Two of this file's own performance claims were wrong and are corrected in
 place. Stage **H** (the camera snapping back, and what `m3-build > 2-floor
 annex` was really doing) is further down under "What was verified".
+
+---
+
+## Stage AG-2 — a face that belongs to the sim (2026-08-11)
+
+The owner asked for skin colour, hair colour and male/female on the creation
+screen, said nothing else needs to change yet, and added the only requirement
+that mattered: **it has to actually work.** This is step 2 of
+`docs/plans/ag-puerta-de-entrada.md` — the data end. The front door that will
+call it is steps 3 and 4 and is somebody else's.
+
+**The signature the wiring step must call**, and it is the one sentence to take
+away from this section:
+
+```ts
+rt().startSim(firstName, lastName, { sex?, skin?, hair? })
+```
+
+`sex` is **`'male' | 'female'`** and `skin` / `hair` are **swatch ids** —
+`'sand'`, `'chestnut'` — not hexes. Every field is optional and omitting the
+third argument entirely is byte-for-byte the game as it shipped.
+
+### It was never a colour problem: appearance was not a property of a sim
+
+`views.tsx` passed `colors={undefined}` for the player, so `Character` fell back
+to `DEFAULT_COLORS` and **every player-created sim in this game's history looked
+identical.** The neighbours' colours lived in a content array and were joined
+back to a person by `NPC_COLORS`, a module-level Map **keyed on their first
+name** (`game.ts:74`). Nothing about a face reached `packages/core`: it was not
+saved, not serialised and not per-entity, and there was no `sex` anywhere in the
+codebase.
+
+So `Identity` gained two optional fields, `sex` and `appearance`, and
+`NPC_COLORS` is gone.
+
+### `Identity` fields, not an `Appearance` component — and the reason is one list
+
+The plan argued for a new component and left the choice to whoever had the code
+open. Both satisfy "no `SAVE_SCHEMA_VERSION` bump": `World.serialize` writes
+every non-empty store by name and `hydrate` skips names it does not know, so a
+new component is simply absent from older snapshots. What decides it is
+**`PERSONAL_COMPONENTS` in `packages/save/src/index.ts:98`** — the list of what
+the v1→v2 replan migration *keeps*, with everything else silently dropped.
+`Identity` is on it and always will be. A new component is one forgotten list
+edit away from a save that loads with a stranger's hair, and **that failure is
+invisible: its symptom is "the creation screen did not save my choice", which
+points at the interface rather than at the save layer.** `IdentityData.household`
+is the precedent for exactly this shape, for exactly that reason.
+
+The cost, stated plainly: identity grows two fields that are not names.
+`SimWorld.getAppearance` / `getSex` hide the storage decision from every caller,
+so the day somebody wants it as its own component it is a refactor with a
+compiler behind it.
+
+### Ids on the sim, hex in content — and the padrón moved with it
+
+`appearance` is four **swatch ids** into `packages/content/src/appearance.ts`,
+which owns the pigment. A colour written into an entity is a copy frozen into
+every save that holds it and no retune can reach it. `core` never sees a colour
+and does not need to: nothing in the simulation reads one.
+
+That forced the interesting half of this stage. The padrón's seven colour sets
+carry a **shirt and trousers** as well, so tables of skin and hair alone would
+have repainted fifty-one people in the same breath as letting one person choose.
+There are four tables (`SKIN_TONES` 8, `HAIR_COLORS` 10, `SHIRT_COLORS` 8,
+`PANTS_COLORS` 7), they are a **superset** of what the village already wears
+rather than a tidier list the village would be repainted to match, and the roll
+now deals ids. Three near-blacks in the hair table read as redundant and are
+not: they are three different neighbours' hair.
+
+`swatchHex` **warns and falls back** on an unknown id rather than throwing —
+GOTCHAS is explicit that a default which hides a failed lookup hides it for
+months, but this is a render path and a white screen is a worse answer than the
+wrong brown. The guard is therefore a test: `padron.test.ts` walks every field
+of every resident against the tables, and pins **all fifty-one resolved hexes**
+plus three neighbours by name. Mutating one hex by a digit turns two tests red
+with the neighbour's name in the message.
+
+### Reading a fact off the ECS in a view does not re-render the view
+
+This is the trap worth the reading, and it cost a round of screenshots.
+
+`SimView` cannot take its colours as a prop: an object resolved in `SimsView`'s
+`map` is a new reference every render and kills the `memo` that protects
+fifty-two skeletons — stage O measured that exact shape as *the entire frame
+budget*, 17.5 fps against 60.1. So the colours are read off the ECS through
+`simColors(entity)`, which caches one resolved object per entity keyed on the
+ids, and is therefore reference-stable.
+
+Free and stable, and **nothing then tells React that anything happened.**
+Measured with the new debug setter: the component said cocoa-and-blonde and the
+frame stayed sand-and-chestnut, indefinitely, because with the sim standing
+still nothing else in `sims` moved. The bridge was not an option — the store's
+`sims` type lives in `store.ts`, which belongs to a later step, and pushing the
+resolved colours through it would have re-introduced the prop problem anyway.
+
+`SimView`'s frame loop now watches `Identity.appearance` **by reference** and
+bumps a `useReducer` when it changes: one pointer comparison per sim per frame.
+Two things follow and both are in GOTCHAS: **repaint by replacing the object,
+never by mutating a field of it**, and any other per-sim fact read this way
+needs the same watch or it will be stale in the same silent way.
+
+### `sex` is stored honestly, and has exactly one visible consequence
+
+The roll has always dealt adults out of `MEN` and `WOMEN` and thrown the fact
+away; it is recorded now, for all fifty-one, with the children's carried on the
+name in one table (a pair per child, not two parallel arrays — that is how a
+village ends up with a boy called Ornella).
+
+A control that does nothing beside two that do reads as broken, so `Character`
+gained `hairStyle?: 'short' | 'long'`: one extra box behind the head, no joint,
+no clip, nothing in the far stand-in, which has no head to cut hair on. **A body
+shape was deliberately not attempted** — it means the rig's fixed geometry *and*
+`clips.ts`' stride and hip constants, which have a stage of HANDOFF behind them
+(stage Y), and nobody should start that on this ticket.
+
+`sex` is `'male' | 'female'` and **not** the `'f' | 'm'` §3.4 of the plan wrote.
+It is stored data; the abbreviation buys nothing and costs a reader. If the
+picker emits the short form it is one map in the wiring step.
+
+### What was verified
+
+- **`npx turbo run typecheck test --force`, 20/20 uncached**, testkit **36
+  files / 149 tests** (was 35/146). `npx eslint` clean on every file touched.
+- **Tests that bite, proved by mutation rather than asserted:** removing the
+  appearance from the scenario's NPC spawn turns
+  `appearance.test.ts > gives every neighbour their own face` red with *"Ramón
+  was spawned without a face"*; moving one hex by a digit turns two padrón tests
+  red with *"Ramón Álvarez (#0) changed colour"*. New tests: three in
+  `core/simWorld.test.ts` (carried, saved-and-reloaded, undefined on an old
+  sim), four in `content/padron.test.ts`, three in `testkit/appearance.test.ts`
+  — including the **v0 fixture**, which loads with no appearance and no sex and
+  is not guessed at.
+- **Played in a real browser, in Spanish**, `tools/screenshots/apariencia.mjs`
+  (own frozen vite on 5311, `simper-art` pinned beside the preset, killed by pid
+  tree). The default sim resolves to `#e8b48f / #f08a75 / #5a7ea6 / #5b4632` —
+  hex for hex the `DEFAULT_COLORS` the player used to get by passing nothing.
+  Two chosen faces reach the picture (`apariencia-despues-jugador-elegido*.png`),
+  the village reads as a village of different people
+  (`apariencia-despues-grupo{1,2,3}.png`, `-pueblo.png`), and the haircut is
+  photographed with the one variable isolated —
+  `apariencia-despues-pelo-{male,female}.png`, same colours, same camera, 1019
+  meshes against 1020.
+- The tool **looks for the crowds** (`getSims`, densest knots) rather than aiming
+  at typed coordinates: the first two takes were an empty classroom, because at
+  11:04 on day one nobody has walked to school yet and at 14:00 the bell has
+  gone. A clock jump is not a played morning, again.
+
+### Also fixed here, and it is not about appearance
+
+**Every sim was born at the world origin and travelled to their address over
+half a second.** `SimView`'s `useFrame` only ever damped toward the ECS position
+and never wrote it, so each resident mounted at a fresh `THREE.Group`'s default
+transform — the player's own lawn — with a 1/14 s time constant. It fired on
+every boot *and every `<Canvas key>` remount*, i.e. every graphics preset and
+every art style, and it came with two riders: `dampAngle` is the same bug on the
+other axis, and the tail of the slide runs at ~2.5 m/s — under `TELEPORT_SPEED`,
+over `FULL_SPEED` — so the rig played a full walk cycle over it and the village
+*marched* into place.
+
+Measured, worst distance between a drawn body and its own sim over the first ten
+frames: **6.45 → 0.76 m before, falling by exactly `exp(-14/60)` per frame**
+(which is the mechanism, not a coincidence), against **0.06–0.25 m after**,
+which is ordinary lag behind somebody walking. The guard writes the first frame
+of a body instead of interpolating it, **with the `SEAT_HEIGHT` lift included** —
+without that, a sim who was in a car when the canvas remounted lands on the
+tarmac and then rises 42 cm, which is the same bug, smaller.
+
+### Still open
+
+- **The swatch tables have no Spanish.** They carry an English `label` that is
+  explicitly *not for display*; `packages/ui` is banned from importing
+  `@simper/content`, so swatches arrive as props from the composition root and
+  are translated **by id** (`ART_STYLES` precedent). Nothing ships in English
+  today only because nothing draws a swatch yet.
+- **Shirt and trousers are stored and not offered**, and **nothing reads `sex`
+  but the haircut**.
+- **Every female neighbour now has long hair.** New, deliberate, one line in
+  `views.tsx` to revert; the owner should look before it is called settled.
+- **No E2E covers any of it.** `__simper.getAppearance()` / `setAppearance()`
+  exist for exactly that, and step 6 of the plan is where it belongs.
+- **A late-frame outlier of ~16 m appears in the mount measurement in *both*
+  arms**, at frame 80-odd, at a point far from any sim. It is not the mount
+  slide and it is not this change; somebody measuring sim motion should find out
+  what it is before trusting a worst-case number over a long window.
 
 ---
 
