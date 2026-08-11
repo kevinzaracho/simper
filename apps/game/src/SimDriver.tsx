@@ -8,6 +8,7 @@ import { roomToneFor } from '@simper/audio'
 import type { ActivityKind, Cue, RoomTone, Season } from '@simper/audio'
 import type { MoodletInfo, QueueChip } from '@simper/ui'
 import { useEffect, useRef, useState } from 'react'
+import { bootScreen } from './bootScreen'
 import { cameraHolder } from './cameraHolder'
 import { MOODLET_LABELS, NEED_LABELS, rt } from './game'
 import { occupancyBoxes, occupiedBuildings } from './occupancy'
@@ -380,6 +381,8 @@ export function SimDriver() {
   const sinceSlow = useRef(0)
   /** Seconds since this Canvas mounted — see `QUALITY_WARMUP`. */
   const sinceMount = useRef(0)
+  /** Frames this Canvas has begun, so the loading bar can wait for a real one. */
+  const drawnFrames = useRef(0)
   const sinceSync = useRef(0)
   const lastBuildVersion = useRef(-1)
   /** -1 = never saved this session, so the first sync always lays one down. */
@@ -429,6 +432,23 @@ export function SimDriver() {
     cameraHolder.gl = state.gl
     cameraHolder.size = { width: state.size.width, height: state.size.height }
     cameraHolder.controls = state.controls as typeof cameraHolder.controls
+    /*
+     * Take the loading bar away, once the village is genuinely on the glass.
+     *
+     * **Not on the React commit**, which is the obvious place and the wrong
+     * one: the commit happens before three.js compiles a shader or uploads a
+     * geometry, and that is the 0.7-1.0 s of first-Canvas-mount stage Q
+     * measured and could never attribute. Hiding there shows the player a black
+     * rectangle for a second — which is precisely the "blank page while it
+     * loads" this screen exists to replace, moved later in the boot.
+     *
+     * The count is 2 and not 1 because `useFrame` runs *before* the render it
+     * belongs to: at the top of frame two, frame one has been drawn and
+     * presented. One extra integer per frame, and it is what makes the bar
+     * honest about what it was covering.
+     */
+    drawnFrames.current += 1
+    if (drawnFrames.current === 2) bootScreen.hide()
     const runtime = rt()
     // Two `performance.now()` calls a frame, always on: the alternative is
     // another session arguing about whether the sim or the picture owns the

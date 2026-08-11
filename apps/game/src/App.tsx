@@ -1,5 +1,12 @@
 import { Canvas } from '@react-three/fiber'
-import { TOWN, WEEKDAYS } from '@simper/content'
+import {
+  DEFAULT_APPEARANCE,
+  HAIR_COLORS,
+  SKIN_TONES,
+  TOWN,
+  WEEKDAYS,
+  appearanceFrom,
+} from '@simper/content'
 import {
   Beacon,
   BuildView,
@@ -25,6 +32,7 @@ import {
   InteractionMenu,
   DutyPanel,
   HudFrame,
+  MainMenu,
   SchedulePanel,
   NeedsPanel,
   RelationshipPanel,
@@ -39,16 +47,17 @@ import {
 } from '@simper/ui'
 import { memo, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import type { ThreeEvent } from '@react-three/fiber'
-import type { StairData, WallData } from '@simper/core'
-import type { UiTheme } from '@simper/ui'
+import type { Sex, StairData, WallData } from '@simper/core'
+import type { AppearanceOption, SimAppearance, SimSex, UiTheme } from '@simper/ui'
 import { audio } from '@simper/audio'
 import { BuildController } from './BuildController'
 import { buyableCatalog } from './catalog'
 import { connectAudio } from './audioBridge'
 import { connectCancellations, connectRefusals } from './refusalBridge'
 import { ACTION_SOUNDS, SimDriver } from './SimDriver'
+import { SimPreview } from './SimPreview'
 import { bootScreen } from './bootScreen'
-import { loadRuntime, rt } from './game'
+import { rt } from './game'
 import { isSoftwareRenderer } from './softwareGl'
 import { useGameStore } from './store'
 import { BuyController, GroundClickCatcher, ObjectsView, SimsView } from './views'
@@ -117,19 +126,35 @@ function useResolvedTheme(preference: UiTheme): 'night' | 'day' {
   return systemLight ? 'day' : 'night'
 }
 
+/**
+ * The whole application, which is a front door and a game and never both.
+ *
+ * This used to be `ready ? <Game/> : null` with `loadRuntime()` in a mount
+ * effect, so the player waited 610-740 ms for a village before they could name
+ * a sim — and then the creation screen was drawn as a scrim *over that
+ * village*. Both are gone. The runtime is built behind whichever button starts
+ * a game, and until then there is no world, no `<Canvas>` and no `rt()`.
+ *
+ * The two branches are mutually exclusive on purpose and not for tidiness: at
+ * most one WebGL context may be alive, because `e2e/helpers.ts` and
+ * `m11-settings` both wait on `page.locator('canvas')` and a second one alive
+ * for a frame fails most of the suite at once.
+ *
+ * `I18nProvider`, `UiStyles` and the `.simper-ui` wrapper moved up here from
+ * `Game`, because the front door needs all three. The **cursor** deliberately
+ * did not: it changes on every hover, and a subscription to it up here would
+ * re-render the branch. It stays on an inner div inside `Game`, which is the
+ * only screen that has a scene to point at.
+ */
 export function App() {
-  const ready = useGameStore((s) => s.ready)
-  const setReady = useGameStore((s) => s.setReady)
+  const phase = useGameStore((s) => s.phase)
+  const locale = useGameStore((s) => s.locale)
+  const uiTheme = useGameStore((s) => s.uiTheme)
+  const resolvedTheme = useResolvedTheme(uiTheme)
 
   useEffect(() => {
-    let cancelled = false
-    void loadRuntime().then(() => {
-      if (!cancelled) setReady()
-    })
-    return () => {
-      cancelled = true
-    }
-  }, [setReady])
+    void useGameStore.getState().openFrontDoor()
+  }, [])
 
   /*
    * There is no React loading screen, and that is the point.
@@ -141,21 +166,213 @@ export function App() {
    * left edge and comes back. A loading screen that visibly stutters at the one
    * moment nothing is happening is worse than no handover at all.
    *
-   * So until the world is built this renders nothing and the document's own
-   * screen stays up, one continuous bar from the first byte. The effect below
-   * takes it away. `main.tsx`'s error boundary takes it away too, because
-   * `#boot` sits at `z-index: 100` and a crash during boot must show the crash.
+   * It is taken away as soon as there is a screen to show, which is now the
+   * front door rather than the village — reading the saved lives is a few
+   * milliseconds of IndexedDB. It comes **back** when the player presses a
+   * button that builds a world (`createSim` / `beginLoad` put it up), and
+   * `SimDriver` takes it away again on the first frame it has actually drawn.
+   * That is why `bootScreen.hide()` hides rather than removes.
    *
-   * It is *hidden*, never removed — `bootScreen` owns that distinction and the
-   * reason is that the bar has to come back when the player starts a game.
+   * `main.tsx`'s error boundary hides it too, because `#boot` sits at
+   * `z-index: 100` and a crash during boot must show the crash.
    */
   useEffect(() => {
-    if (ready) bootScreen.hide()
-  }, [ready])
+    if (phase !== 'boot' && phase !== 'loading') bootScreen.hide()
+  }, [phase])
 
-  if (!ready) return null
+  /*
+   * Unlocking the audio context on the first pointer down anywhere.
+   *
+   * Up here rather than in `Game` since the front door exists: the first thing
+   * a player now clicks is Jugar, and a browser will not start an
+   * `AudioContext` outside a gesture. Held in `Game` it would have missed that
+   * click and waited for the next one.
+   */
+  useEffect(() => {
+    const unlock = () => audio.unlock()
+    window.addEventListener('pointerdown', unlock, { once: true })
+    return () => window.removeEventListener('pointerdown', unlock)
+  }, [])
 
-  return <Game />
+  return (
+    <I18nProvider locale={locale}>
+      {/* one <style> element for the whole design system; every token and
+          every prefers-* query is scoped to `.simper-ui` below, so nothing
+          leaks onto the canvas */}
+      <UiStyles />
+      <div className="simper-ui" data-ui-theme={resolvedTheme} style={{ position: 'fixed', inset: 0 }}>
+        {/* `boot` and `loading` render nothing at all: the document's own bar is
+            over the page, and mounting a screen underneath it would only be a
+            screen nobody can see — with a WebGL context in it. */}
+        {phase === 'playing' && <Game />}
+        {phase === 'menu' && <MenuScreen />}
+        {phase === 'creating' && <CreateScreen />}
+      </div>
+    </I18nProvider>
+  )
+}
+
+/* ── the front door ──────────────────────────────────────────────────────── */
+
+/**
+ * What the player picked about themselves, in the shape the picker speaks.
+ *
+ * `'m'` rather than `'f'` as the opening state for one reason that is not a
+ * preference: short hair *is* the sim every player-created character in this
+ * game has had, because the player used to pass no colours at all and take
+ * `Character`'s own defaults. Together with `DEFAULT_APPEARANCE` — which is
+ * those defaults, hex for hex — it means a player who touches nothing on this
+ * screen gets exactly the game as it shipped.
+ */
+const OPENING_LOOK: SimAppearance = {
+  skin: DEFAULT_APPEARANCE.skin,
+  hair: DEFAULT_APPEARANCE.hair,
+  sex: 'm',
+}
+
+/**
+ * The picker speaks `f`/`m`; the simulation speaks `female`/`male`.
+ *
+ * **Both spellings are deliberate and neither package is going to change** —
+ * this map is the whole of the seam, and deleting it as redundant is how one
+ * of the two sides silently starts storing the other's word. `packages/ui`
+ * cannot import `@simper/core` at all (lint-enforced), so it has no way to
+ * spell `Sex`; `@simper/core` writes the long form because that is what a save
+ * carries and `'f'` is not a word. The composition root is where every other
+ * cross-package translation in this app already happens.
+ *
+ * The `sex-f` / `sex-m` test ids belong to the picker and stay as they are:
+ * they name a button, not a saved value.
+ */
+const SEX_OF: Record<SimSex, Sex> = { f: 'female', m: 'male' }
+
+/** …and the one visible consequence of it, which is how the hair is cut. */
+const hairStyleOf = (sex: Sex | undefined): 'short' | 'long' =>
+  sex === 'female' ? 'long' : 'short'
+
+/**
+ * The swatch rows, built once from the content tables.
+ *
+ * `packages/ui` may not import `@simper/content`, so the tables arrive as
+ * props — and they are module constants rather than a `useMemo` because they
+ * never change and a new array per render would re-render the picker on every
+ * keystroke in the name field.
+ */
+const SKIN_OPTIONS: AppearanceOption[] = SKIN_TONES.map((s) => ({ ...s }))
+const HAIR_OPTIONS: AppearanceOption[] = HAIR_COLORS.map((s) => ({ ...s }))
+
+/**
+ * Configuración, on the front door.
+ *
+ * Rendered as a **child** of the menu and never as a sibling. `SettingsPanel`
+ * spreads `DOCK_STYLE`, which sits at z-index 16; the front door is its own
+ * stacking context at 30. Beside it the panel is drawn *underneath* the screen
+ * and dead to every click — which is byte for byte the failure that made the
+ * whole toolbar unusable behind the old creation scrim.
+ *
+ * `onCameraToggle` and `onCycleCutaway` are deliberately not passed: there is
+ * no camera and no house to cut away, and the panel omits both rows when they
+ * are absent. Nothing that does nothing is drawn.
+ */
+const FrontDoorSettings = memo(function FrontDoorSettings() {
+  const open = useGameStore((s) => s.rightPanel === 'settings')
+  const graphics = useGameStore((s) => s.graphics)
+  const artStyle = useGameStore((s) => s.artStyle)
+  const onArtStyle = useGameStore((s) => s.setArtStyle)
+  const uiTheme = useGameStore((s) => s.uiTheme)
+  const onUiTheme = useGameStore((s) => s.setUiTheme)
+  const volumes = useGameStore((s) => s.volumes)
+  const cameraMode = useGameStore((s) => s.cameraMode)
+  const cutaway = useGameStore((s) => s.cutaway)
+  const locale = useGameStore((s) => s.locale)
+  const onLocale = useGameStore((s) => s.setLocale)
+  const onGraphics = useGameStore((s) => s.setGraphics)
+  const onVolume = useGameStore((s) => s.setVolume)
+  return (
+    <SettingsPanel
+      open={open}
+      graphics={graphics}
+      artStyle={artStyle}
+      onArtStyle={onArtStyle}
+      uiTheme={uiTheme}
+      onUiTheme={onUiTheme}
+      volumes={volumes}
+      cameraMode={cameraMode}
+      cutaway={cutaway}
+      locale={locale}
+      onLocale={onLocale}
+      onGraphics={onGraphics}
+      onVolume={onVolume}
+    />
+  )
+})
+
+/** The list of saved lives, and the big button the owner asked for. */
+function MenuScreen() {
+  const slots = useGameStore((s) => s.slots)
+  const selectedSlot = useGameStore((s) => s.selectedSlot)
+  const locale = useGameStore((s) => s.locale)
+  const onLocale = useGameStore((s) => s.setLocale)
+
+  // The sim in the *selected* save, which is the whole reason `SlotMeta` carries
+  // an appearance: the menu draws a head without deserialising a world. A slot
+  // written before appearance existed carries none, and the preview then draws
+  // the default sim rather than inventing one.
+  const chosen = slots.find((s) => s.slotId === selectedSlot)
+
+  return (
+    <MainMenu
+      slots={slots}
+      selectedSlot={selectedSlot}
+      onSelectSlot={(slotId) => useGameStore.getState().selectSlot(slotId)}
+      onPlay={() => void useGameStore.getState().beginLoad()}
+      onNewGame={() => useGameStore.getState().openCreation()}
+      onSettings={() => useGameStore.getState().toggleSettings()}
+      onDeleteSlot={(slotId) => void useGameStore.getState().deleteSave(slotId)}
+      locale={locale}
+      onLocale={onLocale}
+      preview={
+        <SimPreview
+          {...(chosen?.appearance ? { appearance: chosen.appearance } : {})}
+          hairStyle={hairStyleOf(chosen?.sex)}
+        />
+      }
+    >
+      <FrontDoorSettings />
+    </MainMenu>
+  )
+}
+
+/** Naming a sim and choosing a face, with that face drawn beside the form. */
+function CreateScreen() {
+  const locale = useGameStore((s) => s.locale)
+  const onLocale = useGameStore((s) => s.setLocale)
+  // Going back only exists when there is a list to go back to — a first-ever
+  // boot has nothing behind this screen.
+  const hasSaves = useGameStore((s) => s.slots.length > 0)
+  const [look, setLook] = useState<SimAppearance>(OPENING_LOOK)
+
+  const appearance = useMemo(
+    () => appearanceFrom({ skin: look.skin, hair: look.hair }),
+    [look.skin, look.hair],
+  )
+
+  return (
+    <CreationScreen
+      onCreate={(firstName, lastName) =>
+        void useGameStore.getState().createSim(firstName, lastName, {
+          sex: SEX_OF[look.sex],
+          skin: look.skin,
+          hair: look.hair,
+        })
+      }
+      {...(hasSaves ? { onBack: () => useGameStore.getState().openMainMenu() } : {})}
+      appearance={{ skins: SKIN_OPTIONS, hairs: HAIR_OPTIONS, value: look, onChange: setLook }}
+      preview={<SimPreview appearance={appearance} hairStyle={hairStyleOf(SEX_OF[look.sex])} />}
+      locale={locale}
+      onLocale={onLocale}
+    />
+  )
 }
 
 /*
@@ -748,23 +965,16 @@ const SaveMenuBridge = memo(function SaveMenuBridge() {
   )
 })
 
-const CreationBridge = memo(function CreationBridge() {
-  const onCreate = useGameStore((s) => s.createSim)
-  const slots = useGameStore((s) => s.slots)
-  const locale = useGameStore((s) => s.locale)
-  const onLocale = useGameStore((s) => s.setLocale)
-  return (
-    <CreationScreen
-      onCreate={onCreate}
-      slots={slots}
-      onLoadSlot={(slotId) => void useGameStore.getState().loadGame(slotId)}
-      // the scrim owns the screen, so the one setting you might need
-      // before naming a sim has to be on the scrim
-      locale={locale}
-      onLocale={onLocale}
-    />
-  )
-})
+/*
+ * `CreationBridge` was here, and it is gone rather than moved.
+ *
+ * It rendered `CreationScreen` *inside the HUD*, i.e. as a scrim over a fully
+ * rendered village — which is the thing the owner reported ("ya empieza el
+ * renderizado en la pantalla de creación… da la sensación de que está mal") and
+ * the reason every chrome button behind it had to be conditioned on `created`.
+ * Creation is a phase of its own now (`CreateScreen`, above), the world does not
+ * exist while it is up, and `startNewSim` routes a bereaved player back to it.
+ */
 
 const GameOverBridge = memo(function GameOverBridge() {
   const gameOver = useGameStore((s) => s.gameOver)
@@ -905,7 +1115,6 @@ const Hud = memo(function Hud() {
 
   return (
     <>
-      {!created && <CreationBridge />}
       <SettingsBridge />
       {created && <SaveMenuBridge />}
       <GameOverBridge />
@@ -952,25 +1161,11 @@ const Hud = memo(function Hud() {
 })
 
 function Game() {
-  const locale = useGameStore((s) => s.locale)
-  const uiTheme = useGameStore((s) => s.uiTheme)
   const cursor = useGameStore((s) => s.cursor)
   // Build and placement own the pointer outright; otherwise whatever the last
   // hovered thing asked for stands, so the cursor never flickers back to arrow.
   const placing = useGameStore((s) => s.buildMode || (s.buyMode && s.selectedBuyItem !== null))
-  const resolvedTheme = useResolvedTheme(uiTheme)
-  const refreshSlots = useGameStore((s) => s.refreshSlots)
   const runtime = rt()
-
-  useEffect(() => {
-    void refreshSlots()
-  }, [refreshSlots])
-
-  useEffect(() => {
-    const unlock = () => audio.unlock()
-    window.addEventListener('pointerdown', unlock, { once: true })
-    return () => window.removeEventListener('pointerdown', unlock)
-  }, [])
 
   // one-shot cues ride the sim's event bus, not the 0.15 s snapshot: a flush
   // is an instant, and polling would miss it or fire it twice
@@ -1020,20 +1215,23 @@ function Game() {
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
+  /*
+   * The provider, the stylesheet and `.simper-ui` are `App`'s now — the front
+   * door needs all three. What stays here is the **cursor**, and only because
+   * it changes on every hover: read up in `App` it would re-render the branch
+   * on every mouse-move, which is the exact shape of the bug the map at the top
+   * of this file exists to prevent.
+   */
   return (
-    <I18nProvider locale={locale}>
-      {/* one <style> element for the whole design system; every token and
-          every prefers-* query is scoped to `.simper-ui` below, so nothing
-          leaks onto the canvas */}
-      <UiStyles />
-      <div
-        className="simper-ui"
-        data-ui-theme={resolvedTheme}
-        style={{ position: 'fixed', inset: 0, cursor: cursorFor(placing ? 'place' : cursor) }}
-      >
-        <GameCanvas />
-        <Hud />
-      </div>
-    </I18nProvider>
+    <div
+      style={{
+        position: 'absolute',
+        inset: 0,
+        cursor: cursorFor(placing ? 'place' : cursor),
+      }}
+    >
+      <GameCanvas />
+      <Hud />
+    </div>
   )
 }

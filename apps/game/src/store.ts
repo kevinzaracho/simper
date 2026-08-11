@@ -38,11 +38,13 @@ import type {
   QueueChip,
   UiTheme,
 } from '@simper/ui'
-import { LOCALE_STORAGE_KEY, storedLocale } from '@simper/ui'
+import { LOCALE_STORAGE_KEY, storedLocale, translate } from '@simper/ui'
 import { create } from 'zustand'
 import type { Schedule } from './schedule'
 import { audio } from '@simper/audio'
-import { rt } from './game'
+import { bootScreen } from './bootScreen'
+import { loadRuntime, rt } from './game'
+import type { AppRuntime, SimLook } from './game'
 
 const GRAPHICS_KEY = 'simper-graphics'
 /**
@@ -61,8 +63,74 @@ function loadUiTheme(): UiTheme {
 /** Nothing claims your time until you have a job or a bell to answer. */
 const EMPTY_SCHEDULE: Schedule = { commitments: [], conflicts: [], freeHoursToday: 16 }
 
+/**
+ * What the loading bar says while the village is being built.
+ *
+ * Translated here rather than in the document, because `index.html` paints
+ * before any script has run and cannot know the player's language — which is
+ * why the boot screen's caption starts empty and is only ever written from
+ * JavaScript. It goes through `translate(locale, …)` and not `t(…)`, so
+ * `i18n.test.ts`'s source scan cannot see it; the key is an old one that has
+ * been in the dictionary since the React loading screen this replaced.
+ */
+const BUILDING_CAPTION = 'building the neighborhood…'
+
+/**
+ * Let the browser draw the loading screen before the main thread is taken away.
+ *
+ * `set({ phase: 'loading' })` only *schedules* a React render; `buildRuntime`
+ * then runs two synchronous WASM navmesh builds in the same task, so without
+ * this the front door is still mounted — WebGL context and all — for the whole
+ * six tenths of a second it is meant to be gone for. Measured before it went
+ * in: 320 ms after the click, the preview canvas was still on the page.
+ *
+ * Two frames, because one only guarantees the next frame is scheduled. It is
+ * ~32 ms against a build of 600, and it is what makes "at most one live
+ * context" true at every instant rather than at every settled instant.
+ */
+const painted = (): Promise<void> =>
+  typeof requestAnimationFrame === 'undefined'
+    ? Promise.resolve()
+    : new Promise((done) => {
+        requestAnimationFrame(() => requestAnimationFrame(() => done()))
+      })
+
 /** The five panels that share the right-hand dock. One at a time. */
 export type RightPanel = 'buy' | 'saves' | 'settings' | 'relationships' | 'schedule' | null
+
+/**
+ * Which screen the player is on. The village exists in exactly one of them.
+ *
+ * This used to be `ready` alone — "the runtime exists" — and the whole of the
+ * app was `ready ? <Game/> : null`, so `loadRuntime()` ran from `App`'s mount
+ * effect and the creation screen was a scrim *over a fully rendered village*.
+ * Both halves of that were wrong: the front door waited 610-740 ms for a world
+ * it does not need, and then showed it anyway behind itself.
+ *
+ * The five states, and who moves between them:
+ *
+ * | from → to | mover |
+ * | --- | --- |
+ * | `boot` → `menu` / `creating` | `openFrontDoor()`, from `App`'s one mount effect — the menu when there is something to continue, creation when there is not |
+ * | `menu` → `creating` | `openCreation()`, the *Partida nueva* button |
+ * | `creating` → `menu` | `openMainMenu()`, the *Volver* button — which only exists when there is a list to go back to |
+ * | `menu` → `loading` → `playing` | `beginLoad()`, the big *Jugar* button |
+ * | `creating` → `loading` → `playing` | `createSim()`, *Empezar a vivir* |
+ * | `playing` → `creating` | `startNewSim()`, after a death |
+ *
+ * **`loading` renders nothing at all**, which is the point: `#boot` is back up
+ * over the page, and the two synchronous WASM navmesh builds happen behind a
+ * bar that keeps moving because it travels on the compositor. Nothing is
+ * mounted during that transition, so the count of live WebGL contexts goes
+ * 1 → 0 → 1 and never 2. That is not tidiness — `e2e/helpers.ts` waits on
+ * `page.locator('canvas')`, and a second canvas alive for one frame is a
+ * Playwright strict-mode violation that reads as "the page reloaded".
+ *
+ * `ready` survives beside this and still means only "the runtime exists". It is
+ * what the two paths into `playing` await, and it is why `startNewSim` can go
+ * straight back to `creating` without rebuilding a world.
+ */
+export type GamePhase = 'boot' | 'menu' | 'creating' | 'loading' | 'playing'
 
 /**
  * Open a dock panel, or close it if it is the one already showing.
@@ -248,6 +316,8 @@ export interface SocialMenuState {
  * snapshots in; UI reads state and dispatches intents back through actions.
  */
 interface GameUiState {
+  /** Which screen is up — see `GamePhase`, which carries the whole table. */
+  phase: GamePhase
   ready: boolean
   created: boolean
   ticks: number
@@ -340,6 +410,17 @@ interface GameUiState {
   duty: { taskLabel: string; score: number; target: { x: number; z: number } | null } | null
   gameOver: { name: string; cause: string; day: number } | null
   slots: SlotMeta[]
+  /**
+   * Which saved life the menu's *Jugar* button would start.
+   *
+   * The store is the only thing that answers this. `MainMenu.onPlay` takes no
+   * argument and the button is *disabled* while this is `null`, rather than the
+   * menu falling back to drawing the first row as armed — a display-only
+   * fallback is a second answer to a question this already answers, and the two
+   * disagree the moment somebody deletes a slot. So this is seeded, and
+   * re-seeded, in exactly one place: `refreshSlots`.
+   */
+  selectedSlot: string | null
   graphics: GraphicsPreset
   /** Which of the four art treatments the village is wearing. */
   artStyle: ArtStyle
@@ -363,7 +444,37 @@ interface GameUiState {
   setLocale: (locale: Locale) => void
   setUiTheme: (theme: UiTheme) => void
   setVolume: (channel: 'master' | 'sfx' | 'ambience', value: number) => void
-  createSim: (firstName: string, lastName: string) => void
+  /**
+   * Read the saved lives and open whichever front-door screen fits.
+   *
+   * `App` calls this once, on mount, and it is the only thing that leaves
+   * `boot`. It deliberately does **not** touch `loadRuntime()`: reading
+   * IndexedDB is milliseconds, building the village is 610-740 ms, and the
+   * whole point of this stage is that the menu does not pay for a world the
+   * player may be about to load over anyway.
+   */
+  openFrontDoor: () => Promise<void>
+  /**
+   * Back to the list of saved lives.
+   *
+   * `openMainMenu` and not `openMenu` because `openMenu(menu: MenuState)` has
+   * meant "pop up the interaction menu at these coordinates" since the first
+   * right-click, and two things called the same name in one store is how a
+   * screen ends up opening a context menu.
+   */
+  openMainMenu: () => void
+  openCreation: () => void
+  selectSlot: (slotId: string) => void
+  /**
+   * Build the world, then start a brand-new life in it.
+   *
+   * Asynchronous now, and that is the change: it used to call `rt()` outright,
+   * which throws unless something else has already awaited `loadRuntime()`.
+   * Nothing has, any more.
+   */
+  createSim: (firstName: string, lastName: string, look?: SimLook) => Promise<void>
+  /** Build the world, then load `selectedSlot` into it. The *Jugar* button. */
+  beginLoad: () => Promise<void>
   startNewSim: () => void
   toggleSaveMenu: () => void
   refreshSlots: () => Promise<void>
@@ -581,7 +692,26 @@ function afterBuildEdit(set: (partial: Partial<GameUiState>) => void, buildMode:
   set({ buildSnapshot: runtime.build.snapshot() })
 }
 
+/**
+ * The village, built if it is not built yet, and the store told about it.
+ *
+ * Both ways into `playing` go through here, because both used to call `rt()`
+ * synchronously and `rt()` throws before the runtime exists. It is idempotent:
+ * `loadRuntime` memoises, so a second caller awaits the same promise, and the
+ * `ready` guard means the build snapshot is taken once rather than on every
+ * load.
+ */
+async function ensureRuntime(
+  set: (partial: Partial<GameUiState>) => void,
+  ready: boolean,
+): Promise<AppRuntime> {
+  const runtime = await loadRuntime()
+  if (!ready) set({ ready: true, buildSnapshot: runtime.build.snapshot() })
+  return runtime
+}
+
 export const useGameStore = create<GameUiState>()((set, get) => ({
+  phase: 'boot',
   ready: false,
   created: false,
   ticks: 0,
@@ -642,6 +772,7 @@ export const useGameStore = create<GameUiState>()((set, get) => ({
   today: 0,
   gameOver: null,
   slots: [],
+  selectedSlot: null,
   graphics: loadGraphics(),
   // Not a second read of localStorage: the renderer resolved this at import
   // (`?art=` beats the stored choice beats the default) and a second reader
@@ -662,9 +793,46 @@ export const useGameStore = create<GameUiState>()((set, get) => ({
   duty: null,
 
   setReady: () => set({ ready: true, buildSnapshot: rt().build.snapshot() }),
-  createSim: (firstName, lastName) => {
-    rt().startSim(firstName, lastName)
-    set({ created: true })
+  openFrontDoor: async () => {
+    await get().refreshSlots()
+    // A first-ever boot has nothing to continue, so it goes where the owner
+    // asked: *"solamente crear si no hay ninguno"*. Everybody else lands on the
+    // list. There is always something to continue after one session, because
+    // `SimDriver` writes an `autosave` on its first sync.
+    set({ phase: get().slots.length > 0 ? 'menu' : 'creating' })
+  },
+  openMainMenu: () => set({ phase: 'menu' }),
+  openCreation: () => set({ phase: 'creating' }),
+  selectSlot: (slotId) => set({ selectedSlot: slotId }),
+  createSim: async (firstName, lastName, look) => {
+    if (get().phase === 'loading') return
+    set({ phase: 'loading' })
+    // The bar comes back, and this is the moment it was kept alive for: what
+    // follows is the 610-740 ms world build and then the ~0.7-1.0 s first
+    // Canvas mount. `SimDriver` takes it away on the first frame it has
+    // actually drawn — see the comment there for why not on the React commit.
+    bootScreen.show(translate(get().locale, BUILDING_CAPTION))
+    await painted()
+    const runtime = await ensureRuntime(set, get().ready)
+    runtime.startSim(firstName, lastName, look)
+    set({ created: true, phase: 'playing' })
+  },
+  beginLoad: async () => {
+    const slotId = get().selectedSlot
+    if (slotId === null || get().phase === 'loading') return
+    set({ phase: 'loading' })
+    bootScreen.show(translate(get().locale, BUILDING_CAPTION))
+    await painted()
+    const ok = await get().loadGame(slotId)
+    // A slot that has gone missing between the list being drawn and the button
+    // being pressed puts the player back on the list, with the bar taken away
+    // — never on a loading screen that will never end.
+    if (!ok) {
+      bootScreen.hide()
+      set({ phase: 'menu' })
+      return
+    }
+    set({ phase: 'playing' })
   },
   // The town persists — only the household starts over with a fresh sim.
   startNewSim: () => {
@@ -674,6 +842,12 @@ export const useGameStore = create<GameUiState>()((set, get) => ({
     set({
       gameOver: null,
       created: false,
+      // Straight back to the creation screen rather than out to the menu: the
+      // player has just watched somebody die and is making their replacement,
+      // and offering them a list of other lives at that moment is answering a
+      // question they did not ask. The world is already built, so this costs
+      // nothing but a Canvas unmount.
+      phase: 'creating',
       needs: [],
       queue: [],
       moodlets: [],
@@ -762,17 +936,33 @@ export const useGameStore = create<GameUiState>()((set, get) => ({
     set({ volumes: audio.settings })
   },
   toggleSaveMenu: () => set((s) => openDock(s, 'saves')),
+  /**
+   * Re-read the saved lives, and keep the menu's armed row honest.
+   *
+   * The selection is reconciled **here and nowhere else**, so there is one
+   * answer to "which life does Jugar start". Keep the current row if it still
+   * exists; otherwise arm the first one, or nothing when the list is empty.
+   * That is what seeds the button on the very first read — without it the big
+   * button the owner asked for would be disabled the moment the menu opened —
+   * and it is what stops it pointing at a slot the player has just deleted.
+   */
   refreshSlots: async () => {
-    set({ slots: await listSlots() })
+    const slots = await listSlots()
+    const current = get().selectedSlot
+    const kept = slots.some((s) => s.slotId === current) ? current : (slots[0]?.slotId ?? null)
+    set({ slots, selectedSlot: kept })
   },
   saveGame: async (slotId) => {
     await writeSlot(rt().captureSlot(slotId))
-    set({ slots: await listSlots() })
+    await get().refreshSlots()
   },
   loadGame: async (slotId) => {
+    // `beginLoad` reaches this with no runtime at all; the in-game save panel
+    // reaches it with one. Awaiting the build covers both, and costs the second
+    // caller nothing — `loadRuntime` hands back the promise it already kept.
+    const runtime = await ensureRuntime(set, get().ready)
     const record = await readSlot(slotId)
     if (!record) return false
-    const runtime = rt()
     // A save from before the town was replanned brings the sim across and
     // leaves the old geometry behind. Say so: a world that quietly rearranges
     // itself under a returning player is worse than one that explains itself.
@@ -835,7 +1025,7 @@ export const useGameStore = create<GameUiState>()((set, get) => ({
   dismissCancellation: () => set({ cancellation: null }),
   deleteSave: async (slotId) => {
     await deleteSlot(slotId)
-    set({ slots: await listSlots() })
+    await get().refreshSlots()
   },
   toggleHud: () => set((s) => ({ hudExpanded: !s.hudExpanded })),
   setSpeed: (speed) => {
