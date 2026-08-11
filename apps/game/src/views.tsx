@@ -97,6 +97,36 @@ const SimView = memo(function SimView({
   const shownLook = useRef(rt().simWorld.getAppearance(entity))
   const colors = criminal ? CRIMINAL_COLORS : simColors(entity)
 
+  /**
+   * Whether this rig has ever been *given* a place.
+   *
+   * A fresh `<group>` is at the world origin and `damp` eases from wherever
+   * the object already is — so without this every resident is born in the
+   * middle of the player's own lot and travels to their address with a 71 ms
+   * time constant: 0.33 s to close 99% of the gap, 0.49 s to close 99.9%, on
+   * every boot and on **every `<Canvas key>` remount**, i.e. every graphics
+   * preset and every art style. Measured: 52 of 52 sim groups at the origin
+   * before their first `useFrame`, against 0 of 677 object groups, which write
+   * their transform in the JSX.
+   *
+   * Two things made it worse than a slide. `dampAngle` is the same bug on the
+   * other axis — everyone mounts at `rotation.y = 0` and pirouettes to their
+   * facing — and the tail of the slide runs at about 2.5 m/s, under
+   * `TELEPORT_SPEED` and over `FULL_SPEED`, so `Character.tsx` believes they
+   * are walking and plays a full walk cycle over it. They marched.
+   *
+   * The blend exists to smooth a fixed-timestep sim against the render clock.
+   * There is nothing to smooth on the frame a body first exists.
+   *
+   * Three fixes that look reasonable and are wrong: passing the position as a
+   * **prop** puts a per-sync quantity into props and kills the `memo` that
+   * stage O measured as the entire frame budget (17.5 fps against 60.1);
+   * raising the damp speed is smoothing real walking and cannot reach zero
+   * anyway; and seeding `position` on the `<group>` JSX is a second copy of a
+   * fact the ECS already owns.
+   */
+  const placed = useRef(false)
+
   useFrame((_, dt) => {
     const g = group.current
     if (!g) return
@@ -107,8 +137,17 @@ const SimView = memo(function SimView({
       shownLook.current = look
       repaint()
     }
+    // the seat lift belongs in the snap too, or a sim who was in a car when
+    // the canvas remounted lands on the tarmac and then rises 42 cm
+    const y = pos.y + 0.1 + (driving ? SEAT_HEIGHT : 0)
+    if (!placed.current) {
+      placed.current = true
+      g.position.set(pos.x, y, pos.z)
+      g.rotation.y = pos.facing
+      return
+    }
     g.position.x = damp(g.position.x, pos.x, dt)
-    g.position.y = damp(g.position.y, pos.y + 0.1 + (driving ? SEAT_HEIGHT : 0), dt)
+    g.position.y = damp(g.position.y, y, dt)
     g.position.z = damp(g.position.z, pos.z, dt)
     g.rotation.y = dampAngle(g.rotation.y, pos.facing, dt)
   })
