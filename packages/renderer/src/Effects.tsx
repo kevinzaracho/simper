@@ -9,97 +9,41 @@ import {
   ToneMapping,
   Vignette,
 } from '@react-three/postprocessing'
-import type { ReactElement } from 'react'
-import { ART, TONE_MAPPING, type ToneCurve } from './artDirection'
-
-const CURVES: readonly ToneCurve[] = ['aces', 'agx', 'neutral']
-
-/**
- * The film curve, overridden for one page load by `?tone=neutral`.
- *
- * A treatment owns its curve and this does **not** change that: it exists
- * because choosing between two curves is a decision made by *looking*, and the
- * only honest way to put two curves side by side is two identical pages that
- * differ in one word. The alternative — editing the token, shooting, editing it
- * back — is a one-word edit sitting in a shared working tree for the length of a
- * screenshot run, which is how a temporary value gets swept into somebody else's
- * commit.
- *
- * Same rules as `?art=`: read per render from the URL, never written to storage,
- * so a tool photographing a curve cannot change what the player sees next time.
- * It only reaches the presets that mount a composer — on `low` the curve is
- * `FilmCurve`'s to write, because `EffectComposer` is what takes tone mapping
- * off the renderer in the first place.
- */
-function curveFor(fallback: ToneCurve): ToneCurve {
-  if (typeof location === 'undefined') return fallback
-  const asked = new URLSearchParams(location.search).get('tone')
-  return CURVES.includes(asked as ToneCurve) ? (asked as ToneCurve) : fallback
-}
+import { useCallback, type ReactElement } from 'react'
+import { ART, TONE_MAPPING } from './artDirection'
+import { aoColourFrom, aoModeFrom, aoNumberFrom, curveFrom, pageQuery } from './urlOverrides'
 
 /**
- * What `<N8AO>` puts on the screen, overridden for one page load by `?ao=1`.
+ * The one-page-load URL overrides — `?tone=`, `?ao=`, `?ao-*` — live in
+ * `urlOverrides.ts`, apart from this file and importing nothing, because they
+ * are the code that produced the most expensive wrong answer in this project's
+ * history and they have to be testable without a graphics card. **Read that
+ * file's header before touching any of them.**
  *
- * N8AO's own modes (`N8AO.js`, the `renderMode` branch of the compositor):
- * **0** the graded scene, **1** the occlusion term alone on white, **2** the
- * scene with the pass bypassed, **3** a split screen of 0 against 2, **4** a
- * split of 1 against 2.
+ * What each is for:
  *
- * This exists because *"the shadows are too dark on high"* is a report about a
- * pass that is mixed into everything else, and the only way to answer it is to
- * look at the pass on its own: mode 1 says whether this is contact shading or a
- * wash, and mode 3 says how much of the picture it is taking. Both are
- * questions you have to *see*, and neither is answerable from the combined
- * frame, which is why two stages guessed at this number.
+ * - **`?tone=neutral`** — a treatment owns its film curve, and choosing between
+ *   two curves is a decision made by *looking*. The only honest way to put two
+ *   curves side by side is two identical pages that differ in one word; the
+ *   alternative is a one-word edit sitting in a shared working tree for the
+ *   length of a screenshot run, which is how a temporary value gets swept into
+ *   somebody else's commit. It reaches only the presets that mount a composer —
+ *   on `low` the curve is `FilmCurve`'s to write, because `EffectComposer` is
+ *   what takes tone mapping off the renderer in the first place.
+ * - **`?ao=1`** — N8AO's own display modes, off the compositor's `renderMode`
+ *   branch: **0** the graded scene, **1** the occlusion term alone on white,
+ *   **2** the scene with the pass bypassed, **3** a split of 0 against 2, **4**
+ *   a split of 1 against 2. *"The shadows are too dark on high"* is a report
+ *   about a pass mixed into everything else, and **0 against 2 is the only
+ *   measurement that can say what the pass adds** — it is what
+ *   `tools/screenshots/ao.mjs` shoots and `diff.mjs` counts.
+ * - **`?ao-intensity=2.2`** and the rest — a ladder costs page loads instead of
+ *   edits to a token three other agents are committing around.
+ * - **`?ao-debug=1`** — publishes the live pass on `window.__simperAo`, which is
+ *   how `tools/screenshots/ao-probe.mjs` reads its buffers back.
  *
- * Same rules as `?art=` and `?tone=`: read per render, never written to
- * storage, undocumented in game. `low` and `medium` mount no `<N8AO>` at all,
- * so it reaches `high` only.
+ * None of them is written to storage and none is documented in game.
  */
-const AO_MODES = [0, 1, 2, 3, 4] as const
-type AoMode = (typeof AO_MODES)[number]
-
-function aoRenderMode(): AoMode {
-  if (typeof location === 'undefined') return 0
-  const asked = Number(new URLSearchParams(location.search).get('ao'))
-  return (AO_MODES as readonly number[]).includes(asked) ? (asked as AoMode) : 0
-}
-
-/**
- * One occlusion number, overridden for one page load by `?ao-intensity=2.2`.
- *
- * The occlusion is the most expensive pass in this renderer *and* the one whose
- * settings can only be judged by looking, which is a bad combination for a
- * shared working tree: the way this ladder would otherwise be climbed is by
- * editing a token, shooting, editing it back — a temporary value sitting in a
- * tree three other agents are committing into, which is exactly how a
- * temporary value gets swept into somebody else's commit. Stage AE hit this
- * with the film curve and answered it with `?tone=`; this is the same answer.
- *
- * `?ao-color=` takes a hex **without the hash** (`?ao-color=3a4260`), because a
- * `#` in a query string is a fragment.
- */
-function aoNumber(name: string, fallback: number): number {
-  if (typeof location === 'undefined') return fallback
-  const raw = new URLSearchParams(location.search).get(`ao-${name}`)
-  // **`Number(null)` is 0, and 0 is a perfectly finite non-negative number.**
-  // Written as `Number.isFinite(Number(raw)) ? …` this reads exactly like a
-  // guard and silently returns 0 for every parameter nobody passed — which is
-  // an occlusion radius of zero and an intensity of zero, i.e. a pass that does
-  // nothing, on every page load that is not explicitly overriding it. It cost
-  // an afternoon of photographs of an occlusion pass that had been switched off
-  // by its own reader. `URLSearchParams.get` returns `null` for absent, and
-  // absent has to be tested before the cast, never after it.
-  if (raw === null) return fallback
-  const asked = Number(raw)
-  return Number.isFinite(asked) && asked >= 0 ? asked : fallback
-}
-
-function aoColour(fallback: string): string {
-  if (typeof location === 'undefined') return fallback
-  const asked = new URLSearchParams(location.search).get('ao-color')
-  return asked && /^[0-9a-f]{6}$/i.test(asked) ? `#${asked}` : fallback
-}
 
 /**
  * Lighting pass: ambient occlusion, anti-aliasing and colour grading.
@@ -180,6 +124,25 @@ function aoColour(fallback: string): string {
  */
 export function LightingEffects({ ao = true }: { ao?: boolean }) {
   const { post } = ART
+  const url = pageQuery()
+  /**
+   * The live `N8AOPostPass`, published on `window.__simperAo` under `?ao-debug`.
+   *
+   * Every question worth asking about this pass is about state nothing else can
+   * see: which depth texture postprocessing handed it, whether it decided the
+   * scene is transparency-aware, and what is actually in its internal buffers.
+   * Two stages in a row reasoned about that from the shipped source and got a
+   * plausible wrong answer, so the pass is reachable now and the answers are
+   * read off it.
+   *
+   * Gated on the parameter and never written to storage, exactly like `?ao=`
+   * and `?tone=`: a handle onto a render pass is not something a player's page
+   * should be carrying.
+   */
+  const publishAo = useCallback((pass: unknown) => {
+    if (!pageQuery().has('ao-debug')) return
+    ;(globalThis as unknown as Record<string, unknown>).__simperAo = pass
+  }, [])
   // An array rather than `{ao && …}` in the JSX: `EffectComposer` types its
   // children as elements, and a `false` child does not typecheck even though
   // React would drop it.
@@ -193,6 +156,7 @@ export function LightingEffects({ ao = true }: { ao?: boolean }) {
     passes.push(
       <N8AO
         key="ao"
+        ref={publishAo}
         /**
          * Quarter of the pixels for a soft, low-frequency signal — and it is
          * the single biggest lever on this pass's cost.
@@ -203,15 +167,15 @@ export function LightingEffects({ ao = true }: { ao?: boolean }) {
          * occlusion wrong, or is the upsample wrong" is a question you can only
          * answer by taking it out.
          */
-        halfRes={aoNumber('halfres', 1) > 0}
+        halfRes={aoNumberFrom(url, 'halfres', 1) > 0}
         // Pixels, not metres. `screenSpaceRadius` is what makes an occlusion
         // pass mean the same thing on a doorstep and across a village; with a
         // world radius the town-wide view sampled inside one texel and the
         // whole pass did nothing but cost.
         screenSpaceRadius
-        aoRadius={aoNumber('radius', post.aoPixelRadius)}
-        intensity={aoNumber('intensity', post.aoIntensity)}
-        color={aoColour(post.aoColor)}
+        aoRadius={aoNumberFrom(url, 'radius', post.aoPixelRadius)}
+        intensity={aoNumberFrom(url, 'intensity', post.aoIntensity)}
+        color={aoColourFrom(url, post.aoColor)}
         /**
          * How far the occlusion reaches beyond its own radius, as a multiple of
          * it — `distanceFalloffToUse = radiusToUse * distanceFalloff` in the
@@ -222,9 +186,9 @@ export function LightingEffects({ ao = true }: { ao?: boolean }) {
          * contact shading. Every other treatment keeps 1, so nothing but
          * `diorama` moves.
          */
-        distanceFalloff={aoNumber('falloff', post.aoFalloff)}
+        distanceFalloff={aoNumberFrom(url, 'falloff', post.aoFalloff)}
         quality="performance"
-        renderMode={aoRenderMode()}
+        renderMode={aoModeFrom(url)}
       />,
     )
   }
@@ -243,7 +207,7 @@ export function LightingEffects({ ao = true }: { ao?: boolean }) {
     )
   }
   passes.push(
-    <ToneMapping key="tone" mode={TONE_MAPPING[curveFor(post.toneMapping)].post as never} />,
+    <ToneMapping key="tone" mode={TONE_MAPPING[curveFrom(url, post.toneMapping)].post as never} />,
     <HueSaturation key="hue" saturation={post.saturation} />,
     <BrightnessContrast key="contrast" contrast={post.contrast} brightness={post.brightness} />,
   )
@@ -264,5 +228,5 @@ export function LightingEffects({ ao = true }: { ao?: boolean }) {
       darkness={post.vignetteDarkness}
     />,
   )
-  return <EffectComposer multisampling={aoNumber('msaa', 8)}>{passes}</EffectComposer>
+  return <EffectComposer multisampling={aoNumberFrom(url, 'msaa', 8)}>{passes}</EffectComposer>
 }
